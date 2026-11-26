@@ -24,6 +24,7 @@ func StatsMount(service *stats.Service, authentication *auth.Service, logger *sl
 		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/history", handler.history)
 		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/books", handler.books)
 		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/reading", handler.reading)
+		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/reading/recent", handler.recent)
 	}
 }
 
@@ -58,6 +59,47 @@ func (h *statsHTTP) reading(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(result); err != nil {
 		h.logger.Error("write reading stats response", "error", err)
 	}
+}
+
+func (h *statsHTTP) recent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	user, ok := ViewerFromRequest(r)
+	if !ok {
+		WriteProblem(w, h.logger, http.StatusUnauthorized, "")
+		return
+	}
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	days, daysErr := strconv.Atoi(values.Get("days"))
+	if err != nil || len(values) != 2 || len(values["days"]) != 1 || len(values["timezone"]) != 1 ||
+		values.Get("timezone") == "" || daysErr != nil || !jsonIntegerString(values.Get("days"), days) ||
+		!validRecentDays(days) {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Exactly one days (7, 30, or 90) and timezone parameter are required.")
+		return
+	}
+	result, err := h.service.ReadingRecent(r.Context(), stats.Viewer{
+		UserID: user.ID, IsAdmin: user.Role == "admin",
+	}, days, values.Get("timezone"))
+	if err != nil {
+		if errors.Is(err, stats.ErrInvalid) {
+			WriteProblem(w, h.logger, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid stats request: "))
+		} else {
+			h.logger.Error("recent reading stats request failed", "request_id", RequestID(r), "error", err)
+			WriteProblem(w, h.logger, http.StatusInternalServerError, "")
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if err := json.NewEncoder(w).Encode(result); err != nil {
+		h.logger.Error("write recent reading stats response", "error", err)
+	}
+}
+
+func validRecentDays(days int) bool {
+	return days == 7 || days == 30 || days == 90
+}
+
+func jsonIntegerString(value string, parsed int) bool {
+	return strconv.Itoa(parsed) == value
 }
 
 func (h *statsHTTP) books(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,88 @@
+package stats
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+//go:embed recent.sql
+var recentQuery string
+
+var recentDayPresets = map[int]bool{7: true, 30: true, 90: true}
+
+// ReadingRecent returns a local-calendar recent-reading snapshot. The current
+// period ends on today's date in the requested timezone.
+func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, timezone string) (RecentResponse, error) {
+	if viewer.UserID < 1 || !recentDayPresets[days] {
+		return RecentResponse{}, fmt.Errorf("%w: viewer must be valid and days must be 7, 30, or 90", ErrInvalid)
+	}
+	location, err := LoadTimezone(timezone)
+	if err != nil {
+		return RecentResponse{}, err
+	}
+	to := time.Now().In(location).Format(time.DateOnly)
+	toDate, _ := time.Parse(time.DateOnly, to)
+	from := toDate.AddDate(0, 0, -(days - 1)).Format(time.DateOnly)
+	previousTo := toDate.AddDate(0, 0, -days).Format(time.DateOnly)
+	previousFrom := toDate.AddDate(0, 0, -(2*days - 1)).Format(time.DateOnly)
+	cal, err := parseCalendarSpan(from, to, timezone, days)
+	if err != nil {
+		return RecentResponse{}, err
+	}
+	previous, err := parseCalendarSpan(previousFrom, previousTo, timezone, days)
+	if err != nil {
+		return RecentResponse{}, err
+	}
+	daysJSON, err := json.Marshal(cal.days)
+	if err != nil {
+		return RecentResponse{}, fmt.Errorf("encode recent calendar: %w", err)
+	}
+	previousJSON, err := json.Marshal(previous.days)
+	if err != nil {
+		return RecentResponse{}, fmt.Errorf("encode previous recent calendar: %w", err)
+	}
+	var admin int64
+	if viewer.IsAdmin {
+		admin = 1
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	result := RecentResponse{
+		From: from, To: to, Timezone: timezone, Days: days,
+		Books: []RecentBook{},
+	}
+	var booksJSON, currentJSON, previousSummaryJSON string
+	err = s.reader.QueryRowContext(ctx, recentQuery,
+		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
+		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
+	).Scan(&booksJSON, &currentJSON, &previousSummaryJSON)
+	if err != nil {
+		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
+	}
+	if err := json.Unmarshal([]byte(booksJSON), &result.Books); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent books: %w", err)
+	}
+	if len(result.Books) > maxBooks {
+		return RecentResponse{}, fmt.Errorf("%w: period exceeds 1000 active books; choose a smaller range", ErrInvalid)
+	}
+	var summary RecentSummary
+	if err := json.Unmarshal([]byte(currentJSON), &summary.RecentTotals); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent summary: %w", err)
+	}
+	if err := json.Unmarshal([]byte(previousSummaryJSON), &summary.Previous); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode previous recent summary: %w", err)
+	}
+	if summary.ActiveDays > 0 {
+		summary.AvgActiveDaySeconds = summary.ActiveSeconds / summary.ActiveDays
+	}
+	if summary.Previous.ActiveSeconds > 0 {
+		delta := 100 * float64(summary.ActiveSeconds-summary.Previous.ActiveSeconds) / float64(summary.Previous.ActiveSeconds)
+		summary.DeltaPercent = &delta
+	}
+	result.Summary = summary
+	return result, nil
+}
