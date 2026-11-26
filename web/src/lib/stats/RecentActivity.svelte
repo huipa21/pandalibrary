@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { api } from '#lib/api/client.js';
@@ -17,6 +17,7 @@
 	import RecentTimeline from './RecentTimeline.svelte';
 	import RecentRhythm from './RecentRhythm.svelte';
 	import RecentMilestones from './RecentMilestones.svelte';
+	import RecentBookComparison from './RecentBookComparison.svelte';
 
 	type LoadState =
 		| { status: 'loading' }
@@ -31,6 +32,8 @@
 	let controller: AbortController | null = null;
 	let generation = 0;
 	let destroyed = false;
+	let comparisonBook = $state<RecentBook | null>(null);
+	let comparisonTrigger: HTMLButtonElement | null = null;
 	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
 	const locale = $derived(getLocale());
 	const books = $derived(result.status === 'ready' ? sortRecentBooks(result.data.books, sort) : []);
@@ -48,6 +51,12 @@
 		destroyed = true;
 		generation++;
 		controller?.abort();
+	});
+	$effect(() => {
+		if (!comparisonBook) return;
+		const onPop = () => finishClose();
+		window.addEventListener('popstate', onPop);
+		return () => window.removeEventListener('popstate', onPop);
 	});
 
 	async function load(range: number) {
@@ -100,6 +109,25 @@
 
 	function formatDate(value: string): string {
 		return formatCalendar(value, locale);
+	}
+
+	function openComparison(book: RecentBook, trigger: HTMLButtonElement) {
+		if (comparisonBook) return;
+		comparisonTrigger = trigger;
+		comparisonBook = book;
+		history.pushState({ ...history.state, recentBookComparison: book.book_id }, '');
+	}
+
+	function finishClose() {
+		const trigger = comparisonTrigger;
+		comparisonBook = null;
+		comparisonTrigger = null;
+		void tick().then(() => trigger?.focus());
+	}
+
+	function closeComparison() {
+		if (history.state?.recentBookComparison) history.back();
+		else finishClose();
 	}
 
 	function bucketLabel(bucket: ActivityBucket): string {
@@ -226,11 +254,12 @@
 					<caption class="sr-only">{m['stats.recent.table']()}</caption>
 					<thead class="border-b border-slate-200 text-xs text-slate-500">
 						<tr>
-							<th scope="col" class="w-[34%] pb-2 pr-3 font-medium">{m['stats.recent.book']()}</th>
-							<th scope="col" class="w-[16%] pb-2 pr-3 font-medium">{m['stats.recent.last_read']()}</th>
-							<th scope="col" class="w-[18%] pb-2 pr-3 font-medium">{m['stats.recent.time']()}</th>
+							<th scope="col" class="w-[32%] pb-2 pr-3 font-medium">{m['stats.recent.book']()}</th>
+							<th scope="col" class="w-[15%] pb-2 pr-3 font-medium">{m['stats.recent.last_read']()}</th>
+							<th scope="col" class="w-[17%] pb-2 pr-3 font-medium">{m['stats.recent.time']()}</th>
 							<th scope="col" class="w-[10%] pb-2 pr-3 font-medium">{m['stats.recent.sessions_short']()}</th>
-							<th scope="col" class="w-[22%] pb-2 font-medium">{m['stats.recent.progress']()}</th>
+							<th scope="col" class="w-[16%] pb-2 pr-3 font-medium">{m['stats.recent.progress']()}</th>
+							<th scope="col" class="w-[10%] pb-2 font-medium"><span class="sr-only">{m['stats.recent.compare']()}</span></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -256,9 +285,14 @@
 									</div>
 								</td>
 								<td class="py-3 pr-3 tabular-nums text-slate-600">{localeNumber(book.session_count)}</td>
-								<td class="py-3">
+								<td class="py-3 pr-3">
 									<span title={book.latest_percentage !== null ? m['stats.recent.latest']({ percent: formatPercent(book.latest_percentage) }) : undefined}>{formatProgress(book)}</span>
 									{#if formatProgressGain(book)}<span class="ml-1 text-xs text-slate-500">{formatProgressGain(book)}</span>{/if}
+								</td>
+								<td class="py-3">
+									<button type="button" class="text-xs text-slate-600 underline underline-offset-2 hover:text-slate-900 {focusRing}"
+										aria-label={m['stats.recent.compare_book']({ title: book.title })}
+										onclick={(event) => openComparison(book, event.currentTarget)}>{m['stats.recent.compare']()}</button>
 								</td>
 							</tr>
 						{/each}
@@ -281,6 +315,9 @@
 										<div class="col-span-2"><dt class="sr-only">{m['stats.recent.progress']()}</dt><dd>{formatProgress(book)} <span class="text-slate-500">{formatProgressGain(book)}</span></dd></div>
 										{#if book.pages_turned !== null}<div class="col-span-2 text-slate-500">{m['stats.recent.pages']({ pages: localeNumber(book.pages_turned) })}</div>{/if}
 									</dl>
+									<button type="button" class="mt-1 text-xs text-slate-600 underline underline-offset-2 hover:text-slate-900 {focusRing}"
+										aria-label={m['stats.recent.compare_book']({ title: book.title })}
+										onclick={(event) => openComparison(book, event.currentTarget)}>{m['stats.recent.compare']()}</button>
 									<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
 										<div class="h-full rounded-full bg-slate-500" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
 									</div>
@@ -293,6 +330,9 @@
 
 			<RecentMilestones milestones={data.milestones} />
 		</div>
+	{/if}
+	{#if comparisonBook}
+		<RecentBookComparison book={comparisonBook} days={days} onclose={closeComparison} />
 	{/if}
 </section>
 

@@ -1,7 +1,8 @@
 import * as m from '#lib/paraglide/messages.js';
 import { addDays, dayNumber, formatDuration } from './api.js';
 import type {
-	RecentBook, RecentCurrent, RecentDaily, RecentDailyBook, RecentMilestone, RecentRhythm
+	RecentBook, RecentBookProgress, RecentBookWeek, RecentCurrent, RecentDaily,
+	RecentDailyBook, RecentMilestone, RecentRhythm
 } from './recent-activity-types.js';
 
 export type RecentSort = 'recent' | 'time' | 'progress';
@@ -222,4 +223,48 @@ export function milestoneMessage(event: RecentMilestone): string {
 				title: event.title, percent: Math.round((event.percentage ?? 0) * 100)
 			});
 	}
+}
+
+export interface ProgressPoint {
+	recorded_on: string;
+	percentage: number;
+	x: number;
+	y: number;
+}
+
+/** Week-over-week active-time change with an explicit no-baseline null. */
+export function weekDeltaPercent(weekly: readonly RecentBookWeek[]): number | null {
+	if (weekly.length < 2) return null;
+	return deltaPercent(
+		weekly[weekly.length - 1].active_seconds,
+		weekly[weekly.length - 2].active_seconds
+	);
+}
+
+/** Maps progress samples onto the selected from→to x axis and a 0–100% inverted y axis. */
+export function progressPoints(
+	progress: readonly RecentBookProgress[], from: string, to: string, width: number, height: number
+): ProgressPoint[] {
+	const start = dayNumber(from);
+	const end = dayNumber(to);
+	if (start === null || end === null || end <= start) return [];
+	return [...progress]
+		.map((sample) => ({ sample, day: dayNumber(sample.recorded_on) }))
+		.filter(({ sample, day }) =>
+			day !== null && day >= start && day <= end &&
+			Number.isFinite(sample.percentage) && sample.percentage >= 0 && sample.percentage <= 1)
+		.sort((a, b) => (a.day ?? 0) - (b.day ?? 0))
+		.map(({ sample, day }) => ({
+			recorded_on: sample.recorded_on,
+			percentage: sample.percentage,
+			x: ((day! - start) / (end - start)) * width,
+			y: (1 - sample.percentage) * height
+		}));
+}
+
+/** Signed one-decimal percentage-points-per-hour value; null has no invented number. */
+export function formatProgressPerHour(value: number | null): string {
+	if (value === null || !Number.isFinite(value)) return '';
+	const sign = value > 0 ? '+' : value < 0 ? '−' : '±';
+	return `${sign}${Math.abs(value).toFixed(1)}`;
 }

@@ -95,3 +95,34 @@ type RecentMilestone struct {
 	GapDays       *int     `json:"gap_days,omitempty"`
 	Percentage    *float64 `json:"percentage,omitempty"`
 }
+
+type RecentBookResponse struct {
+	BookID                int64                `json:"book_id"`
+	Title                 string               `json:"title"`
+	Authors               []string             `json:"authors"`
+	CoverURL              *string              `json:"cover_url"`
+	From                  string               `json:"from"`
+	To                    string               `json:"to"`
+	Timezone              string               `json:"timezone"`
+	Days                  int                  `json:"days"`
+	ActiveSeconds         int64                `json:"active_seconds"`
+	SessionCount          int64                `json:"session_count"`
+	LastRead              *string              `json:"last_read"`
+	LastSessionAt         *int64               `json:"last_session_at"`
+	LatestPercentage      *float64             `json:"latest_percentage"`
+	Weekly                []RecentBookWeek     `json:"weekly"`
+	Progress              []RecentBookProgress `json:"progress"`
+	ProgressPerHour       *float64             `json:"progress_per_hour"`
+	EstimatedCompletionOn *string              `json:"estimated_completion_on"`
+}
+
+type RecentBookWeek struct {
+	WeekStart     string `json:"week_start"`
+	ActiveSeconds int64  `json:"active_seconds"`
+	SessionCount  int64  `json:"session_count"`
+}
+
+type RecentBookProgress struct {
+	RecordedOn string  `json:"recorded_on"`
+	Percentage float64 `json:"percentage"`
+}

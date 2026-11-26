@@ -71,6 +71,37 @@ export interface RecentMilestone {
 	percentage?: number;
 }
 
+export interface RecentBookWeek {
+	week_start: string;
+	active_seconds: number;
+	session_count: number;
+}
+
+export interface RecentBookProgress {
+	recorded_on: string;
+	percentage: number;
+}
+
+export interface RecentBookResponse {
+	book_id: number;
+	title: string;
+	authors: string[];
+	cover_url: string | null;
+	from: string;
+	to: string;
+	timezone: string;
+	days: number;
+	active_seconds: number;
+	session_count: number;
+	last_read: string | null;
+	last_session_at: number | null;
+	latest_percentage: number | null;
+	weekly: RecentBookWeek[];
+	progress: RecentBookProgress[];
+	progress_per_hour: number | null;
+	estimated_completion_on: string | null;
+}
+
 export interface RecentResponse {
 	from: string;
 	to: string;

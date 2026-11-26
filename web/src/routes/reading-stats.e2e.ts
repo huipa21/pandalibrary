@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ReadingStats } from '#lib/stats/reading-types.js';
-import type { RecentResponse } from '#lib/stats/recent-activity-types.js';
+import type { RecentBookResponse, RecentResponse } from '#lib/stats/recent-activity-types.js';
 
 test.use({ timezoneId: 'America/New_York' });
 
@@ -79,6 +79,30 @@ function recentStats(days: number, empty = false): RecentResponse {
 				session_count: 1, pages_turned: null, progress_start: null, progress_end: null, latest_percentage: null
 			}
 		]
+	};
+}
+
+function bookComparison(days: number, estimate: string | null = '2026-03-12'): RecentBookResponse {
+	const weekly = [
+		['2026-01-05', 600], ['2026-01-12', 1200], ['2026-01-19', 0], ['2026-01-26', 900],
+		['2026-02-02', 1500], ['2026-02-09', 0], ['2026-02-16', 1800], ['2026-02-23', 3600]
+	] as const;
+	return {
+		book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null,
+		from: '2026-02-01', to: '2026-03-02', timezone: 'America/New_York', days,
+		active_seconds: 5400, session_count: 3, last_read: '2026-03-02',
+		last_session_at: 1772413200000, latest_percentage: 0.55,
+		weekly: weekly.map(([week_start, active_seconds]) => ({
+			week_start, active_seconds, session_count: active_seconds > 0 ? 1 : 0
+		})),
+		progress: [
+			{ recorded_on: '2026-02-26', percentage: 0.1 },
+			{ recorded_on: '2026-02-27', percentage: 0.2 },
+			{ recorded_on: '2026-02-28', percentage: 0.3 },
+			{ recorded_on: '2026-03-01', percentage: 0.4 },
+			{ recorded_on: '2026-03-02', percentage: 0.5 }
+		],
+		progress_per_hour: 8.4, estimated_completion_on: estimate
 	};
 }
 
@@ -347,4 +371,52 @@ test('recent reading panel recovers from a failed request and shows its empty st
 	await expect(panel.getByText('Mark books as Reading to track them here.', { exact: true })).toBeVisible();
 	await expect(panel.getByRole('region', { name: 'Milestones', exact: true }).getByText('No milestones in this period.', { exact: true })).toBeVisible();
 	expect(calls).toBe(2);
+});
+
+
+test('book comparison opens from a row, closes with focus return and Back, and handles missing estimates', async ({ page }) => {
+	await authenticate(page);
+	let estimate: string | null = '2026-03-12';
+	const requests: URL[] = [];
+	await page.route('**/api/v1/stats/reading/recent/book?*', (route) => {
+		const url = new URL(route.request().url());
+		requests.push(url);
+		return route.fulfill({ json: bookComparison(Number(url.searchParams.get('days')), estimate) });
+	});
+	await page.goto('/stats/reading');
+	const panel = page.getByRole('region', { name: 'Recent reading', exact: true });
+	const compare = panel.getByRole('table').getByRole('button', { name: 'Compare Recent book', exact: true });
+	await compare.click();
+	const dialog = page.getByRole('dialog', { name: 'Recent book', exact: true });
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
+	await expect(dialog.getByText('+8.4% / hour', { exact: true })).toBeVisible();
+	await expect(dialog.getByText('↑ 100%', { exact: true })).toBeVisible();
+	await expect(dialog.getByRole('group', { name: 'Daily reading time stacked by book' })).toBeVisible();
+	await expect(dialog.getByRole('img', { name: 'Book progress over the selected period' })).toBeVisible();
+	const estimateLine = dialog.locator('p').filter({ hasText: 'Estimated finish:' });
+	await expect(estimateLine).toContainText('Mar 12, 2026');
+	expect([...requests[0].searchParams.keys()]).toEqual(['book_id', 'days', 'timezone']);
+	expect(requests[0].searchParams.get('book_id')).toBe('11');
+	expect(requests[0].searchParams.get('days')).toBe('30');
+	expect(requests[0].searchParams.get('timezone')).toBe('America/New_York');
+	const close = dialog.getByRole('button', { name: 'Close book comparison', exact: true }).last();
+	await expect(close).toBeFocused();
+	await close.click();
+	await expect(dialog).toHaveCount(0);
+	await expect(compare).toBeFocused();
+
+	await compare.click();
+	await expect(dialog).toBeVisible();
+	await page.goBack();
+	await expect(dialog).toHaveCount(0);
+	await expect(compare).toBeFocused();
+
+	estimate = null;
+	await compare.click();
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByText('Not enough trend data to estimate a finish date.', { exact: true })).toBeVisible();
+	await expect(dialog.getByText('Estimated finish:', { exact: true })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Close book comparison', exact: true }).last().click();
+	await expect(dialog).toHaveCount(0);
 });

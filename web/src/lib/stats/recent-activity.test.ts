@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
 	deltaPercent, formatDeltaPercent, progressGain, formatProgress, formatProgressGain, relativeLastRead, sharePercent, sortRecentBooks,
-	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, rhythmWeeks, milestoneMessage
+	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, rhythmWeeks, milestoneMessage,
+	weekDeltaPercent, progressPoints, formatProgressPerHour
 } from './recent-activity.js';
-import type { RecentBook, RecentCurrent, RecentDaily, RecentMilestone } from './recent-activity-types.js';
+import type {
+	RecentBook, RecentBookProgress, RecentBookWeek, RecentCurrent, RecentDaily, RecentMilestone
+} from './recent-activity-types.js';
 
 function book(id: number, overrides: Partial<RecentBook> = {}): RecentBook {
 	return {
@@ -170,5 +173,39 @@ describe('recent milestone messages', () => {
 	it('never renders undefined when sparse milestone fields are absent', () => {
 		expect(milestoneMessage({ ...base, kind: 'finished' } as RecentMilestone)).toContain('0 days');
 		expect(milestoneMessage({ ...base, kind: 'progress' } as RecentMilestone)).toContain('0%');
+	});
+});
+
+describe('recent book comparison helpers', () => {
+	const week = (start: string, seconds: number): RecentBookWeek => ({
+		week_start: start, active_seconds: seconds, session_count: 1
+	});
+
+	it('compares the last two weeks and reports a missing baseline', () => {
+		expect(weekDeltaPercent([week('2026-02-16', 1800), week('2026-02-23', 3600)])).toBe(100);
+		expect(weekDeltaPercent([week('2026-02-16', 0), week('2026-02-23', 3600)])).toBeNull();
+		expect(weekDeltaPercent([week('2026-02-16', 3600)])).toBeNull();
+	});
+
+	it('maps progress samples onto the selected x range and inverted y axis', () => {
+		const progress: RecentBookProgress[] = [
+			{ recorded_on: '2026-03-02', percentage: 0.5 },
+			{ recorded_on: '2026-02-28', percentage: 0.25 },
+			{ recorded_on: '2026-02-20', percentage: 0.9 },
+			{ recorded_on: '2026-03-03', percentage: 0.1 },
+			{ recorded_on: '2026-03-01', percentage: 1.5 }
+		];
+		expect(progressPoints(progress, '2026-02-27', '2026-03-02', 300, 100)).toEqual([
+			{ recorded_on: '2026-02-28', percentage: 0.25, x: 100, y: 75 },
+			{ recorded_on: '2026-03-02', percentage: 0.5, x: 300, y: 50 }
+		]);
+		expect(progressPoints(progress, '2026-03-02', '2026-03-02', 300, 100)).toEqual([]);
+	});
+
+	it('formats progress per hour with direction and no invented value', () => {
+		expect(formatProgressPerHour(8.437)).toBe('+8.4');
+		expect(formatProgressPerHour(-2)).toBe('−2.0');
+		expect(formatProgressPerHour(0)).toBe('±0.0');
+		expect(formatProgressPerHour(null)).toBe('');
 	});
 });
