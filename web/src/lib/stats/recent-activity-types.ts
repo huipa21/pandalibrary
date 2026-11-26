@@ -1,0 +1,37 @@
+/** Mirrors internal/stats/recent_types.go. Keep field names and nullability in sync. */
+export interface RecentTotals {
+	active_seconds: number;
+	session_count: number;
+	books: number;
+	active_days: number;
+}
+
+export interface RecentSummary extends RecentTotals {
+	avg_active_day_seconds: number;
+	previous: RecentTotals;
+	delta_percent: number | null;
+}
+
+export interface RecentBook {
+	book_id: number;
+	title: string;
+	authors: string[];
+	cover_url: string | null;
+	last_read: string;
+	last_session_at: number;
+	active_seconds: number;
+	session_count: number;
+	pages_turned: number | null;
+	progress_start: number | null;
+	progress_end: number | null;
+	latest_percentage: number | null;
+}
+
+export interface RecentResponse {
+	from: string;
+	to: string;
+	timezone: string;
+	days: number;
+	summary: RecentSummary;
+	books: RecentBook[];
+}

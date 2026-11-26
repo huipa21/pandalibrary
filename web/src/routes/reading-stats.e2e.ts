@@ -1,10 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ReadingStats } from '#lib/stats/reading-types.js';
+import type { RecentResponse } from '#lib/stats/recent-activity-types.js';
 
 test.use({ timezoneId: 'America/New_York' });
 
 async function authenticate(page: Page, locale = 'en') {
+	await page.route('**/api/v1/stats/reading/recent?*', (route) => {
+		const days = Number(new URL(route.request().url()).searchParams.get('days'));
+		return route.fulfill({ json: recentStats(days) });
+	});
 	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
@@ -14,6 +19,30 @@ async function authenticate(page: Page, locale = 'en') {
 	await page.route('**/api/v1/auth/me', (route) => route.fulfill({
 		json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale } }
 	}));
+}
+
+function recentStats(days: number, empty = false): RecentResponse {
+	return {
+		from: '2026-02-01', to: '2026-03-02', timezone: 'America/New_York', days,
+		summary: {
+			active_seconds: empty ? 0 : 5400, session_count: empty ? 0 : 3, books: empty ? 0 : 2,
+			active_days: empty ? 0 : 2, avg_active_day_seconds: empty ? 0 : 2700,
+			previous: { active_seconds: empty ? 0 : 3600, session_count: empty ? 0 : 2, books: empty ? 0 : 1, active_days: empty ? 0 : 1 },
+			delta_percent: empty ? null : 50
+		},
+		books: empty ? [] : [
+			{
+				book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null,
+				last_read: '2026-03-02', last_session_at: 1772413200000, active_seconds: 3600,
+				session_count: 2, pages_turned: 24, progress_start: 0.34, progress_end: 0.51, latest_percentage: 0.55
+			},
+			{
+				book_id: 12, title: 'Older book', authors: [], cover_url: null,
+				last_read: '2026-02-20', last_session_at: 1771558800000, active_seconds: 1800,
+				session_count: 1, pages_turned: null, progress_start: null, progress_end: 0.2, latest_percentage: null
+			}
+		]
+	};
 }
 
 function stats(year: number, empty = false): ReadingStats {
@@ -191,4 +220,53 @@ test('completed books without observed progress retain details without invented 
 	await expect(race.getByRole('table').locator('tbody tr')).toHaveCount(3);
 	await expect(race.getByRole('link', { name: 'Completed book 1', exact: true })).toHaveAttribute('href', '/books/1');
 	await expect(race.getByRole('table').locator('tbody tr').first()).toContainText('0 days');
+});
+
+
+test('recent reading panel renders a summary and table, switches range and sorts locally', async ({ page }) => {
+	await authenticate(page);
+	const requests: URL[] = [];
+	await page.route('**/api/v1/stats/reading/recent?*', (route) => {
+		const url = new URL(route.request().url());
+		requests.push(url);
+		return route.fulfill({ json: recentStats(Number(url.searchParams.get('days'))) });
+	});
+	await page.goto('/stats/reading');
+	const panel = page.getByRole('region', { name: 'Recent reading', exact: true });
+	await expect(panel.getByRole('heading', { name: 'Recent reading' })).toBeVisible();
+	await expect(panel.getByTestId('recent-comparison')).toContainText('↑ 50%');
+	await expect(panel.getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
+	await expect(panel.getByRole('link', { name: 'Recent book', exact: true })).toBeVisible();
+	await expect(panel.getByRole('cell', { name: 'Today' })).toBeVisible();
+	await expect(panel.getByText('34% → 51%', { exact: true })).toBeVisible();
+	await expect(panel.getByRole('table').getByText('20%', { exact: true })).toBeVisible();
+	expect([...requests[0].searchParams.keys()]).toEqual(['days', 'timezone']);
+	expect(requests[0].searchParams.get('days')).toBe('30');
+	expect(requests[0].searchParams.get('timezone')).toBe('America/New_York');
+	await panel.getByRole('button', { name: '90 days', exact: true }).click();
+	await expect.poll(() => requests.length).toBe(2);
+	expect(requests[1].searchParams.get('days')).toBe('90');
+	await panel.getByRole('combobox').selectOption('time');
+	await expect(panel.getByRole('row').nth(1)).toContainText('Recent book');
+	await expect(panel.getByRole('row').nth(2)).toContainText('Older book');
+	const accessibility = await new AxeBuilder({ page }).include('main').analyze();
+	expect(accessibility.violations).toEqual([]);
+});
+
+test('recent reading panel recovers from a failed request and shows its empty state', async ({ page }) => {
+	await authenticate(page);
+	let calls = 0;
+	await page.route('**/api/v1/stats/reading/recent?*', (route) => {
+		calls++;
+		if (calls === 1) return route.abort('failed');
+		return route.fulfill({ json: recentStats(30, true) });
+	});
+	await page.goto('/stats/reading');
+	const panel = page.getByRole('region', { name: 'Recent reading', exact: true });
+	await expect(panel.getByRole('alert')).toBeVisible();
+	await panel.getByRole('button', { name: 'Try again', exact: true }).click();
+	await expect(panel.getByRole('alert')).toHaveCount(0);
+	await expect(panel.getByText("You haven't recorded any reading in this period.", { exact: true })).toBeVisible();
+	await expect(panel.getByText('No reading in the previous period', { exact: true })).toBeVisible();
+	expect(calls).toBe(2);
 });

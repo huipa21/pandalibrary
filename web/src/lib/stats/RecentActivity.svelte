@@ -1,0 +1,270 @@
+<script lang="ts">
+	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import { onDestroy, onMount } from 'svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { api } from '#lib/api/client.js';
+	import BookCover from '#lib/bookview/BookCover.svelte';
+	import { translate } from '#lib/paging/translate.js';
+	import { requestErrorKind } from '#lib/paging/errors.js';
+	import { browserTimeZone, formatCalendar, formatDuration, statsErrorKey } from './api.js';
+	import {
+		deltaPercent, formatDeltaPercent, progressGain, relativeLastRead, sharePercent, sortRecentBooks,
+		type RecentSort, type RelativeRead
+	} from './recent-activity.js';
+	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
+
+	type LoadState =
+		| { status: 'loading' }
+		| { status: 'ready'; data: RecentResponse }
+		| { status: 'error'; error: unknown };
+
+	const timeZone = browserTimeZone();
+	const ranges = [7, 30, 90] as const;
+	let days = $state<(typeof ranges)[number]>(30);
+	let sort = $state<RecentSort>('recent');
+	let result = $state<LoadState>({ status: 'loading' });
+	let controller: AbortController | null = null;
+	let generation = 0;
+	let destroyed = false;
+	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
+	const locale = $derived(getLocale());
+	const books = $derived(result.status === 'ready' ? sortRecentBooks(result.data.books, sort) : []);
+	const maximumSeconds = $derived(Math.max(0, ...books.map((book) => book.active_seconds)));
+	const delta = $derived(result.status === 'ready'
+		? deltaPercent(result.data.summary.active_seconds, result.data.summary.previous.active_seconds)
+		: null);
+
+	onMount(() => void load(30));
+	onDestroy(() => {
+		destroyed = true;
+		generation++;
+		controller?.abort();
+	});
+
+	async function load(range: number) {
+		controller?.abort();
+		const current = new AbortController();
+		controller = current;
+		const version = ++generation;
+		result = { status: 'loading' };
+		try {
+			const query = new URLSearchParams({ days: String(range), timezone: timeZone });
+			const data = await api.request<RecentResponse>(`/stats/reading/recent?${query}`, {
+				signal: current.signal, cache: 'no-store'
+			});
+			if (current.signal.aborted || destroyed || version !== generation) return;
+			if (data.days !== range || data.timezone !== timeZone) {
+				throw new Error('Recent reading returned a different range or timezone.');
+			}
+			result = { status: 'ready', data };
+		} catch (error) {
+			if (current.signal.aborted || destroyed || version !== generation) return;
+			console.error('Could not load recent reading', error);
+			result = { status: 'error', error };
+		} finally {
+			if (controller === current) controller = null;
+		}
+	}
+
+	function selectRange(range: (typeof ranges)[number]) {
+		if (range === days) return;
+		days = range;
+		void load(range);
+	}
+
+	function lastReadLabel(value: RelativeRead): string {
+		switch (value.kind) {
+			case 'today': return m['stats.recent.today']();
+			case 'yesterday': return m['stats.recent.yesterday']();
+			case 'days': return m['stats.recent.days_ago']({ days: value.days });
+			default: return value.date;
+		}
+	}
+
+	function authors(book: RecentBook): string {
+		return book.authors.join(', ') || m['stats.recent.unknown_author']();
+	}
+
+	function percentage(value: number): string {
+		return `${Math.round(value * 100)}%`;
+	}
+
+	function progress(book: RecentBook): string {
+		if (book.progress_start !== null && book.progress_end !== null) {
+			return `${percentage(book.progress_start)} → ${percentage(book.progress_end)}`;
+		}
+		if (book.progress_end !== null) return percentage(book.progress_end);
+		return '—';
+	}
+
+	function gainLabel(book: RecentBook): string {
+		const gain = progressGain(book);
+		if (gain === null || Math.round(gain * 100) === 0) return '';
+		return `${gain > 0 ? '+' : '−'}${Math.abs(Math.round(gain * 100))}%`;
+	}
+
+	function retry() {
+		void load(days);
+	}
+
+	function formatDate(value: string): string {
+		return formatCalendar(value, locale);
+	}
+
+	function localeNumber(value: number): string {
+		return new Intl.NumberFormat(locale).format(value);
+	}
+</script>
+
+<section id="recent" class="card min-w-0" aria-labelledby="recent-heading" aria-busy={result.status === 'loading'}>
+	<header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+		<div>
+			<h2 id="recent-heading" class="text-base font-semibold text-slate-900">{m['stats.recent.title']()}</h2>
+			<p class="mt-1 text-xs text-slate-500">{timeZone}</p>
+		</div>
+		<fieldset class="flex items-center gap-1" aria-label={m['stats.recent.range']()}>
+			{#each ranges as range}
+				<button
+					type="button"
+					class="rounded-md px-3 py-1.5 text-sm {focusRing} {days === range
+						? 'bg-slate-800 text-white'
+						: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
+					aria-pressed={days === range}
+					onclick={() => selectRange(range)}
+				>{m['stats.recent.days']({ days: range })}</button>
+			{/each}
+		</fieldset>
+	</header>
+
+	{#if result.status === 'loading'}
+		<p use:showLoadingAfterDelay class="p-5 text-sm text-slate-600" role="status">{m['stats.loading']()}</p>
+	{:else if result.status === 'error'}
+		<div class="space-y-2 p-5 text-sm text-red-800" role="alert">
+			<p>{translate(statsErrorKey(result.error))}</p>
+			{#if requestErrorKind(result.error) === 'unauthorized'}
+				<a class="underline {focusRing}" href="/login">{m['stats.sign_in']()}</a>
+			{:else}
+				<button type="button" class="underline {focusRing}" onclick={retry}>{m['stats.retry']()}</button>
+			{/if}
+		</div>
+	{:else}
+		{@const data = result.data}
+		<div class="space-y-5 p-4 sm:p-5">
+			<div class="flex flex-wrap items-end justify-between gap-3">
+				<dl class="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5" aria-label={m['stats.recent.summary']()}>
+					<div><dd class="text-lg font-semibold text-slate-900">{formatDuration(data.summary.active_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.total_time']()}</dt></div>
+					<div><dd class="text-lg font-semibold text-slate-900">{localeNumber(data.summary.books)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.books']()}</dt></div>
+					<div><dd class="text-lg font-semibold text-slate-900">{localeNumber(data.summary.session_count)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.sessions']()}</dt></div>
+					<div><dd class="text-lg font-semibold text-slate-900">{localeNumber(data.summary.active_days)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.active_days']()}</dt></div>
+					<div><dd class="text-lg font-semibold text-slate-900">{formatDuration(data.summary.avg_active_day_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.average_day']()}</dt></div>
+				</dl>
+				<p class="text-sm text-slate-600" data-testid="recent-comparison">
+					{#if delta === null}
+						{m['stats.recent.no_previous']()}
+					{:else}
+						<strong class="font-semibold text-slate-900">{formatDeltaPercent(delta)}</strong>
+						{m['stats.recent.previous']({ days })}
+					{/if}
+				</p>
+			</div>
+
+			{#if books.length === 0}
+				<p class="rounded-md border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600" role="status">{m['stats.recent.empty']()}</p>
+			{:else}
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<p class="text-xs text-slate-500">{formatDate(data.from)} – {formatDate(data.to)}</p>
+					<label class="flex items-center gap-2 text-xs text-slate-600">
+						<span>{m['stats.recent.sort']()}</span>
+						<select class="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 {focusRing}" bind:value={sort}>
+							<option value="recent">{m['stats.recent.sort.recent']()}</option>
+							<option value="time">{m['stats.recent.sort.time']()}</option>
+							<option value="progress">{m['stats.recent.sort.progress']()}</option>
+						</select>
+					</label>
+				</div>
+
+				<table class="hidden w-full table-fixed border-collapse text-left text-sm md:table">
+					<caption class="sr-only">{m['stats.recent.table']()}</caption>
+					<thead class="border-b border-slate-200 text-xs text-slate-500">
+						<tr>
+							<th scope="col" class="w-[34%] pb-2 pr-3 font-medium">{m['stats.recent.book']()}</th>
+							<th scope="col" class="w-[16%] pb-2 pr-3 font-medium">{m['stats.recent.last_read']()}</th>
+							<th scope="col" class="w-[18%] pb-2 pr-3 font-medium">{m['stats.recent.time']()}</th>
+							<th scope="col" class="w-[10%] pb-2 pr-3 font-medium">{m['stats.recent.sessions_short']()}</th>
+							<th scope="col" class="w-[22%] pb-2 font-medium">{m['stats.recent.progress']()}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each books as book (book.book_id)}
+							<tr class="border-b border-slate-100 align-middle last:border-0">
+								<td class="py-3 pr-3">
+									<div class="flex min-w-0 items-center gap-3">
+										<a href={`/books/${book.book_id}`} tabindex="-1" aria-hidden="true" class="recent-cover block w-9 shrink-0">
+											<BookCover id={book.book_id} title={book.title} coverUrl={book.cover_url} size="xs" />
+										</a>
+										<div class="min-w-0">
+											<a class="font-medium text-slate-900 underline-offset-2 hover:underline {focusRing}" href={`/books/${book.book_id}`}>{book.title}</a>
+											<p class="mt-0.5 truncate text-xs text-slate-500">{authors(book)}</p>
+										</div>
+									</div>
+								</td>
+								<td class="py-3 pr-3 text-slate-600"><time datetime={book.last_read}>{lastReadLabel(relativeLastRead(book.last_read, data.to))}</time></td>
+								<td class="py-3 pr-3">
+									<span class="font-medium text-slate-800">{formatDuration(book.active_seconds)}</span>
+									{#if book.pages_turned !== null}<span class="mt-0.5 block text-xs text-slate-500">{m['stats.recent.pages']({ pages: localeNumber(book.pages_turned) })}</span>{/if}
+									<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+										<div class="h-full rounded-full bg-slate-500" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
+									</div>
+								</td>
+								<td class="py-3 pr-3 tabular-nums text-slate-600">{localeNumber(book.session_count)}</td>
+								<td class="py-3">
+									<span title={book.latest_percentage !== null ? m['stats.recent.latest']({ percent: percentage(book.latest_percentage) }) : undefined}>{progress(book)}</span>
+									{#if gainLabel(book)}<span class="ml-1 text-xs text-slate-500">{gainLabel(book)}</span>{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+
+				<ul class="space-y-3 md:hidden">
+					{#each books as book (book.book_id)}
+						<li class="rounded-md border border-slate-200 p-3">
+							<div class="flex min-w-0 items-start gap-3">
+								<a href={`/books/${book.book_id}`} tabindex="-1" aria-hidden="true" class="recent-cover block w-10 shrink-0">
+									<BookCover id={book.book_id} title={book.title} coverUrl={book.cover_url} size="xs" />
+								</a>
+								<div class="min-w-0 flex-1">
+									<a class="font-medium text-slate-900 underline-offset-2 hover:underline {focusRing}" href={`/books/${book.book_id}`}>{book.title}</a>
+									<p class="mt-0.5 text-xs text-slate-500">{authors(book)}</p>
+									<dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-600">
+										<div><dt class="sr-only">{m['stats.recent.last_read']()}</dt><dd>{lastReadLabel(relativeLastRead(book.last_read, data.to))}</dd></div>
+										<div><dt class="sr-only">{m['stats.recent.time']()}</dt><dd>{formatDuration(book.active_seconds)} · {m['stats.recent.sessions_count']({ count: localeNumber(book.session_count) })}</dd></div>
+										<div class="col-span-2"><dt class="sr-only">{m['stats.recent.progress']()}</dt><dd>{progress(book)} <span class="text-slate-500">{gainLabel(book)}</span></dd></div>
+										{#if book.pages_turned !== null}<div class="col-span-2 text-slate-500">{m['stats.recent.pages']({ pages: localeNumber(book.pages_turned) })}</div>{/if}
+									</dl>
+									<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+										<div class="h-full rounded-full bg-slate-500" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
+									</div>
+								</div>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	{/if}
+</section>
+
+
+<style>
+	:global(.recent-cover .generated-cover) {
+		background: #fff;
+	}
+	:global(.recent-cover .generated-cover .cover-title),
+	:global(.recent-cover .generated-cover .cover-author),
+	:global(.recent-cover .generated-cover .cover-series),
+	:global(.recent-cover .generated-cover .cover-subtitle) {
+		color: #0f172a;
+	}
+</style>

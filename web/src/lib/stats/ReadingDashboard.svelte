@@ -13,6 +13,7 @@
 	import ReadingHeatmap from './ReadingHeatmap.svelte';
 	import ReadingHabits from './ReadingHabits.svelte';
 	import ReadingCompletionRace from './ReadingCompletionRace.svelte';
+	import RecentActivity from './RecentActivity.svelte';
 
 	type Track = 'heatmap' | 'weekdays' | 'hours' | 'race';
 	type HabitTrack = 'weekdays' | 'hours';
@@ -121,6 +122,7 @@
 
 <section class="space-y-6" aria-labelledby="reading-stats-heading">
 	<h1 id="reading-stats-heading" class="sr-only">{m['organize.reading']()}</h1>
+	<RecentActivity />
 	{@render panel('heatmap', m['stats.reading.heatmap']())}
 	<div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
 		{@render panel('weekdays', m['stats.reading.weekdays']())}
