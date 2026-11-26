@@ -16,6 +16,7 @@
 	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
 	import RecentTimeline from './RecentTimeline.svelte';
 	import RecentRhythm from './RecentRhythm.svelte';
+	import RecentMilestones from './RecentMilestones.svelte';
 
 	type LoadState =
 		| { status: 'loading' }
@@ -289,6 +290,8 @@
 					{/each}
 				</ul>
 			{/if}
+
+			<RecentMilestones milestones={data.milestones} />
 		</div>
 	{/if}
 </section>

@@ -57,6 +57,20 @@ export interface RecentRhythm {
 	weekly: { week_start: string; book_id: number; active_seconds: number }[];
 }
 
+export type RecentMilestoneKind = 'finished' | 'started' | 'returned' | 'progress';
+
+export interface RecentMilestone {
+	kind: RecentMilestoneKind;
+	book_id: number;
+	title: string;
+	at: number;
+	date: string;
+	active_seconds?: number;
+	days?: number;
+	gap_days?: number;
+	percentage?: number;
+}
+
 export interface RecentResponse {
 	from: string;
 	to: string;
@@ -67,4 +81,5 @@ export interface RecentResponse {
 	daily: RecentDaily[];
 	current: RecentCurrent[];
 	rhythm: RecentRhythm;
+	milestones: RecentMilestone[];
 }

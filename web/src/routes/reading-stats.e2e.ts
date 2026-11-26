@@ -45,6 +45,12 @@ function recentStats(days: number, empty = false): RecentResponse {
 			{ book_id: 12, title: 'Older book', authors: [], cover_url: null, last_read: '2026-02-20', last_session_at: 1771558800000 },
 			{ book_id: 13, title: 'Never book', authors: [], cover_url: null, last_read: null, last_session_at: null }
 		],
+		milestones: empty ? [] : [
+			{ kind: 'finished', book_id: 11, title: 'Recent book', at: 1772456400000, date: '2026-03-02', active_seconds: 42000, days: 18 },
+			{ kind: 'started', book_id: 14, title: 'Plain book', at: 1772366400000, date: '2026-03-01' },
+			{ kind: 'returned', book_id: 12, title: 'Older book', at: 1772280000000, date: '2026-02-28', gap_days: 24 },
+			{ kind: 'progress', book_id: 11, title: 'Recent book', at: 1772193600000, date: '2026-02-27', percentage: 0.5 }
+		],
 		rhythm: empty ? {
 			avg_session_seconds: 0, longest_session_seconds: 0, sessions_per_active_day: null,
 			most_read_day: null, focus_percent: null, weekly: []
@@ -293,6 +299,11 @@ test('recent reading panel renders a summary and table, switches range and sorts
 	await rhythm.getByText('Reading rhythm', { exact: true }).click();
 	await expect(rhythm).not.toHaveAttribute('open');
 	await expect(rhythm.getByText('Average session', { exact: true })).toBeHidden();
+	const milestones = panel.getByRole('region', { name: 'Milestones', exact: true });
+	await expect(milestones.getByRole('link', { name: 'Finished Recent book — 11 h 40 min over 18 days', exact: true })).toHaveAttribute('href', '/books/11');
+	await expect(milestones.getByRole('link', { name: 'Started Plain book', exact: true })).toHaveAttribute('href', '/books/14');
+	await expect(milestones.getByRole('link', { name: 'Returned to Older book after 24 days', exact: true })).toHaveAttribute('href', '/books/12');
+	await expect(milestones.getByRole('link', { name: 'Passed 50% of Recent book', exact: true })).toHaveAttribute('href', '/books/11');
 	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });
 	await expect(timeline).toBeVisible();
 	const bar = panel.getByRole('button', { name: /Mar 2, 2026.*Recent book: 1 h 0 min.*Total: 1 h 30 min/i });
@@ -334,5 +345,6 @@ test('recent reading panel recovers from a failed request and shows its empty st
 	await expect(panel.getByText('No reading in the previous period', { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading activity in this period.', { exact: true })).toBeVisible();
 	await expect(panel.getByText('Mark books as Reading to track them here.', { exact: true })).toBeVisible();
+	await expect(panel.getByRole('region', { name: 'Milestones', exact: true }).getByText('No milestones in this period.', { exact: true })).toBeVisible();
 	expect(calls).toBe(2);
 });

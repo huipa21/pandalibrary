@@ -2624,5 +2624,11 @@
 	"stats.recent.rhythm.focus": "专注度",
 	"stats.recent.rhythm.focus_value": "{percent}% 集中在一本书",
 	"stats.recent.rhythm.most_read_value": "{date} · {duration}",
-	"stats.recent.rhythm.weekly": "每周各书阅读时长"
+	"stats.recent.rhythm.weekly": "每周各书阅读时长",
+	"stats.recent.milestone.title": "里程碑",
+	"stats.recent.milestone.empty": "此时段没有里程碑。",
+	"stats.recent.milestone.finished": "读完《{title}》—— 用时 {duration}，共 {days} 天",
+	"stats.recent.milestone.started": "开始阅读《{title}》",
+	"stats.recent.milestone.returned": "时隔 {days} 天重回《{title}》",
+	"stats.recent.milestone.progress": "《{title}》进度超过 {percent}%"
 }

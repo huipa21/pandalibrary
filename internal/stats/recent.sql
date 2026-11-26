@@ -59,6 +59,65 @@ WITH visible_books AS (
            )), json('[]')) AS authors
     FROM user_books ub JOIN visible_books b ON b.id = ub.book_id
     WHERE ub.user_id = @user_id AND ub.status IN ('reading', 'rereading')
+), finished_events AS (
+    SELECT rc.book_id, rc.started_at, rc.ended_at
+    FROM reading_cycles rc JOIN visible_books b ON b.id = rc.book_id
+    WHERE rc.user_id = @user_id AND rc.status = 'finished'
+      AND rc.ended_at >= @start AND rc.ended_at < @end
+    UNION ALL
+    SELECT ub.book_id, ub.started_at, COALESCE(ub.finished_at, ub.updated_at)
+    FROM user_books ub JOIN visible_books b ON b.id = ub.book_id
+    WHERE ub.user_id = @user_id AND ub.status = 'finished'
+      AND COALESCE(ub.finished_at, ub.updated_at) >= @start
+      AND COALESCE(ub.finished_at, ub.updated_at) < @end
+), valid_completions AS (
+    SELECT fe.*, ROW_NUMBER() OVER (
+        PARTITION BY fe.book_id ORDER BY fe.ended_at DESC, fe.started_at DESC
+    ) AS position
+    FROM finished_events fe
+    WHERE fe.started_at IS NOT NULL AND fe.started_at <= fe.ended_at
+), latest_completions AS (
+    SELECT v.book_id, b.title, v.started_at, v.ended_at,
+           COALESCE((SELECT SUM(rs.active_seconds) FROM reading_sessions rs
+                     WHERE rs.user_id = @user_id AND rs.book_id = v.book_id
+                       AND rs.started_at >= v.started_at AND rs.started_at <= v.ended_at), 0) AS active_seconds
+    FROM valid_completions v JOIN visible_books b ON b.id = v.book_id
+    WHERE v.position = 1
+), started_candidates AS (
+    SELECT rc.book_id, rc.started_at AS at
+    FROM reading_cycles rc JOIN visible_books b ON b.id = rc.book_id
+    WHERE rc.user_id = @user_id AND rc.started_at >= @start AND rc.started_at < @end
+    UNION ALL
+    SELECT ub.book_id, ub.started_at
+    FROM user_books ub JOIN visible_books b ON b.id = ub.book_id
+    WHERE ub.user_id = @user_id AND ub.status = 'reading'
+      AND ub.started_at >= @start AND ub.started_at < @end
+    UNION ALL
+    SELECT first_sessions.book_id, first_sessions.first_at
+    FROM (
+        SELECT book_id, MIN(started_at) AS first_at
+        FROM reading_sessions WHERE user_id = @user_id GROUP BY book_id
+    ) first_sessions JOIN visible_books b ON b.id = first_sessions.book_id
+    WHERE first_sessions.first_at >= @start AND first_sessions.first_at < @end
+), all_history_sessions AS (
+    SELECT rs.seq, rs.book_id, rs.started_at,
+           LAG(rs.started_at) OVER (PARTITION BY rs.book_id ORDER BY rs.started_at, rs.seq) AS previous_at
+    FROM reading_sessions rs WHERE rs.user_id = @user_id
+), return_candidates AS (
+    SELECT h.book_id, b.title, h.started_at, h.previous_at
+    FROM all_history_sessions h JOIN visible_books b ON b.id = h.book_id
+    WHERE h.started_at >= @start AND h.started_at < @end AND h.previous_at IS NOT NULL
+), history_percentages AS (
+    SELECT rs.seq, rs.book_id, rs.started_at, rs.start_percentage, rs.end_percentage,
+           LAG(rs.started_at) OVER (PARTITION BY rs.book_id ORDER BY rs.started_at, rs.seq) AS previous_at,
+           LAG(rs.end_percentage) OVER (PARTITION BY rs.book_id ORDER BY rs.started_at, rs.seq) AS previous_end,
+           LAG(rs.start_percentage) OVER (PARTITION BY rs.book_id ORDER BY rs.started_at, rs.seq) AS previous_start
+    FROM reading_sessions rs WHERE rs.user_id = @user_id
+), progress_candidates AS (
+    SELECT h.book_id, b.title, h.started_at, h.start_percentage, h.end_percentage,
+           h.previous_at, h.previous_end, h.previous_start
+    FROM history_percentages h JOIN visible_books b ON b.id = h.book_id
+    WHERE h.started_at >= @start AND h.started_at < @end
 ), book_rows AS (
     SELECT t.book_id, b.title, t.active_seconds, t.session_count, t.pages_turned,
            t.last_session_at,
@@ -112,6 +171,21 @@ SELECT
         SELECT * FROM current_books
         ORDER BY last_session_at IS NULL, last_session_at DESC, book_id
     ) c), json('[]')) AS current,
+    COALESCE((SELECT json_group_array(json_object(
+        'book_id', book_id, 'title', title, 'started_at', started_at, 'ended_at', ended_at,
+        'active_seconds', active_seconds
+    )) FROM (SELECT * FROM latest_completions ORDER BY book_id) f), json('[]')) AS finished_events,
+    COALESCE((SELECT json_group_array(json_object(
+        'book_id', c.book_id, 'title', b.title, 'at', c.at
+    )) FROM started_candidates c JOIN visible_books b ON b.id = c.book_id), json('[]')) AS started_events,
+    COALESCE((SELECT json_group_array(json_object(
+        'book_id', book_id, 'title', title, 'started_at', started_at, 'previous_at', previous_at
+    )) FROM return_candidates), json('[]')) AS returned_events,
+    COALESCE((SELECT json_group_array(json_object(
+        'book_id', book_id, 'title', title, 'started_at', started_at,
+        'start_percentage', start_percentage, 'end_percentage', end_percentage,
+        'previous_at', previous_at, 'previous_end', previous_end, 'previous_start', previous_start
+    )) FROM (SELECT * FROM progress_candidates ORDER BY book_id, started_at) pc), json('[]')) AS progress_events,
     json_object(
         'longest_session_seconds', COALESCE((SELECT MAX(active_seconds) FROM current_sessions), 0),
         'most_read_day', json((SELECT json_object('date', date, 'active_seconds', active_seconds)

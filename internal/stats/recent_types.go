@@ -2,15 +2,16 @@ package stats
 
 // RecentResponse is one local-calendar snapshot of a viewer's recent reading.
 type RecentResponse struct {
-	From     string          `json:"from"`
-	To       string          `json:"to"`
-	Timezone string          `json:"timezone"`
-	Days     int             `json:"days"`
-	Summary  RecentSummary   `json:"summary"`
-	Books    []RecentBook    `json:"books"`
-	Daily    []RecentDaily   `json:"daily"`
-	Current  []RecentCurrent `json:"current"`
-	Rhythm   RecentRhythm    `json:"rhythm"`
+	From       string            `json:"from"`
+	To         string            `json:"to"`
+	Timezone   string            `json:"timezone"`
+	Days       int               `json:"days"`
+	Summary    RecentSummary     `json:"summary"`
+	Books      []RecentBook      `json:"books"`
+	Daily      []RecentDaily     `json:"daily"`
+	Current    []RecentCurrent   `json:"current"`
+	Rhythm     RecentRhythm      `json:"rhythm"`
+	Milestones []RecentMilestone `json:"milestones"`
 }
 
 type RecentTotals struct {
@@ -81,4 +82,16 @@ type RecentWeek struct {
 	WeekStart     string `json:"week_start"`
 	BookID        int64  `json:"book_id"`
 	ActiveSeconds int64  `json:"active_seconds"`
+}
+
+type RecentMilestone struct {
+	Kind          string   `json:"kind"`
+	BookID        int64    `json:"book_id"`
+	Title         string   `json:"title"`
+	At            int64    `json:"at"`
+	Date          string   `json:"date"`
+	ActiveSeconds *int64   `json:"active_seconds,omitempty"`
+	Days          *int     `json:"days,omitempty"`
+	GapDays       *int     `json:"gap_days,omitempty"`
+	Percentage    *float64 `json:"percentage,omitempty"`
 }

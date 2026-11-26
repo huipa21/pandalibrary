@@ -54,7 +54,7 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	result := RecentResponse{
 		From: from, To: to, Timezone: timezone, Days: days,
 		Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)), Current: []RecentCurrent{},
-		Rhythm: RecentRhythm{Weekly: []RecentWeek{}},
+		Rhythm: RecentRhythm{Weekly: []RecentWeek{}}, Milestones: []RecentMilestone{},
 	}
 	dailyIndex := make(map[string]int, len(cal.days))
 	for i, day := range cal.days {
@@ -62,10 +62,14 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 		dailyIndex[day.Date] = i
 	}
 	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON, rhythmJSON string
+	start, end := cal.days[0].Start, cal.days[len(cal.days)-1].End
+	var finishedJSON, startedJSON, returnedJSON, progressJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
 		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
-	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON, &rhythmJSON)
+		sql.Named("start", start), sql.Named("end", end),
+	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON,
+		&finishedJSON, &startedJSON, &returnedJSON, &progressJSON, &rhythmJSON)
 	if err != nil {
 		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
 	}
@@ -132,5 +136,22 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 		value := float64(summary.SessionCount) / float64(summary.ActiveDays)
 		result.Rhythm.SessionsPerActiveDay = &value
 	}
+	var finished []recentFinishedEvent
+	var started []recentStartedEvent
+	var returned []recentReturnedEvent
+	var progress []recentProgressEvent
+	if err := json.Unmarshal([]byte(finishedJSON), &finished); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent finished milestones: %w", err)
+	}
+	if err := json.Unmarshal([]byte(startedJSON), &started); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent started milestones: %w", err)
+	}
+	if err := json.Unmarshal([]byte(returnedJSON), &returned); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent returned milestones: %w", err)
+	}
+	if err := json.Unmarshal([]byte(progressJSON), &progress); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent progress milestones: %w", err)
+	}
+	result.Milestones = recentMilestones(finished, started, returned, progress, location)
 	return result, nil
 }

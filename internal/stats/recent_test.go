@@ -319,3 +319,218 @@ func TestReadingRecentRhythm(t *testing.T) {
 		t.Fatalf("empty rhythm = %+v", empty.Rhythm)
 	}
 }
+
+func TestReadingRecentMilestoneFinished(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	start := recentInstant(t, addRecentDays(t, to, -10), 9, "UTC")
+	ended := recentInstant(t, to, 10, "UTC")
+	f.exec(t, `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		VALUES (105, 10, 'Legacy finish', 'legacy finish', 1, 1)`)
+	// An older completion is deduplicated by the latest completion for the book.
+	f.exec(t, `INSERT INTO reading_cycles (user_id, book_id, started_at, ended_at, status, percentage)
+		VALUES (2, 101, ?, ?, 'finished', 1)`, recentInstant(t, addRecentDays(t, to, -20), 9, "UTC"), recentInstant(t, addRecentDays(t, to, -1), 9, "UTC"))
+	f.exec(t, `INSERT INTO reading_cycles (user_id, book_id, started_at, ended_at, status, percentage)
+		VALUES (2, 101, ?, ?, 'finished', 1)`, start, ended)
+	f.session(t, 2, 101, start, 60)
+	f.session(t, 2, 101, ended-3600000, 120)
+	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, started_at, finished_at, updated_at, rev)
+		VALUES (2, 105, 'finished', ?, ?, 1, 1)`,
+		recentInstant(t, addRecentDays(t, to, -3), 9, "UTC"), recentInstant(t, addRecentDays(t, to, -2), 9, "UTC"))
+	f.session(t, 2, 105, recentInstant(t, addRecentDays(t, to, -3), 9, "UTC"), 30)
+	// Legacy completion without a start instant cannot produce duration facts.
+	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, started_at, finished_at, updated_at, rev)
+		VALUES (2, 104, 'finished', NULL, ?, 1, 1)`, recentInstant(t, to, 9, "UTC"))
+	// Hidden completions are not milestones.
+	f.exec(t, `INSERT INTO reading_cycles (user_id, book_id, started_at, ended_at, status, percentage)
+		VALUES (2, 102, ?, ?, 'finished', 1)`, start, ended)
+
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var finished []RecentMilestone
+	for _, event := range got.Milestones {
+		if event.Kind == "finished" {
+			finished = append(finished, event)
+		}
+	}
+	if len(finished) != 2 || finished[0].BookID != 101 || finished[1].BookID != 105 {
+		t.Fatalf("finished = %+v", finished)
+	}
+	first := finished[0]
+	if first.Title != "Visible" || first.At != ended || first.Date != to ||
+		first.ActiveSeconds == nil || *first.ActiveSeconds != 180 || first.Days == nil || *first.Days != 10 {
+		t.Fatalf("cycle completion = %+v", first)
+	}
+	second := finished[1]
+	if second.Title != "Legacy finish" || second.Date != addRecentDays(t, to, -2) ||
+		second.ActiveSeconds == nil || *second.ActiveSeconds != 30 || second.Days == nil || *second.Days != 1 {
+		t.Fatalf("legacy completion = %+v", second)
+	}
+}
+
+func TestReadingRecentMilestoneStartedUsesEarliestTrigger(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	f.exec(t, `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		VALUES (105, 10, 'Cycle start', 'cycle start', 1, 1)`)
+	earliest := recentInstant(t, addRecentDays(t, to, -4), 9, "UTC")
+	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, started_at, updated_at, rev)
+		VALUES (2, 101, 'reading', ?, 1, 1)`, earliest)
+	f.exec(t, `INSERT INTO reading_cycles (user_id, book_id, started_at, ended_at, status, percentage)
+		VALUES (2, 101, ?, ?, 'abandoned', 0.4)`, recentInstant(t, addRecentDays(t, to, -3), 9, "UTC"), recentInstant(t, addRecentDays(t, to, -2), 9, "UTC"))
+	f.session(t, 2, 101, recentInstant(t, addRecentDays(t, to, -1), 9, "UTC"), 60)
+	f.session(t, 2, 104, recentInstant(t, addRecentDays(t, to, -5), 9, "UTC"), 60)
+	f.exec(t, `INSERT INTO reading_cycles (user_id, book_id, started_at, ended_at, status, percentage)
+		VALUES (2, 105, ?, ?, 'finished', 1)`,
+		recentInstant(t, addRecentDays(t, to, -2), 9, "UTC"), recentInstant(t, addRecentDays(t, to, -1), 9, "UTC"))
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := map[int64]RecentMilestone{}
+	for _, event := range got.Milestones {
+		if event.Kind == "started" {
+			started[event.BookID] = event
+		}
+	}
+	if len(started) != 3 {
+		t.Fatalf("started = %+v", started)
+	}
+	if started[101].At != earliest || started[101].Date != addRecentDays(t, to, -4) {
+		t.Fatalf("user_books trigger = %+v", started[101])
+	}
+	if started[104].Date != addRecentDays(t, to, -5) {
+		t.Fatalf("first-session trigger = %+v", started[104])
+	}
+	if started[105].Date != addRecentDays(t, to, -2) || started[105].Title != "Cycle start" {
+		t.Fatalf("cycle trigger = %+v", started[105])
+	}
+}
+
+func TestReadingRecentMilestoneReturnedCalendarGap(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	f.session(t, 2, 101, recentInstant(t, addRecentDays(t, to, -60), 9, "UTC"), 60)
+	f.session(t, 2, 101, recentInstant(t, addRecentDays(t, to, -30), 9, "UTC"), 60)
+	f.session(t, 2, 101, recentInstant(t, to, 9, "UTC"), 60)
+	// 13 calendar days does not qualify.
+	f.session(t, 2, 104, recentInstant(t, addRecentDays(t, to, -13), 9, "UTC"), 60)
+	f.session(t, 2, 104, recentInstant(t, to, 10, "UTC"), 60)
+	// 14 calendar days qualifies even if the elapsed time is slightly under 14*24h.
+	f.exec(t, `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		VALUES (105, 10, 'Fourteen days', 'fourteen days', 1, 1)`)
+	f.session(t, 2, 105, recentInstant(t, addRecentDays(t, to, -14), 23, "UTC"), 60)
+	f.session(t, 2, 105, recentInstant(t, to, 1, "UTC"), 60)
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 30, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	returned := map[int64]RecentMilestone{}
+	for _, event := range got.Milestones {
+		if event.Kind == "returned" {
+			returned[event.BookID] = event
+		}
+	}
+	if len(returned) != 2 {
+		t.Fatalf("returned = %+v", returned)
+	}
+	if returned[101].GapDays == nil || *returned[101].GapDays != 30 || returned[101].Date != to {
+		t.Fatalf("most recent gap = %+v", returned[101])
+	}
+	if returned[105].GapDays == nil || *returned[105].GapDays != 14 {
+		t.Fatalf("calendar boundary = %+v", returned[105])
+	}
+	if _, ok := returned[104]; ok {
+		t.Fatal("13-day gap returned an event")
+	}
+}
+
+func TestReadingRecentMilestoneProgressCrossings(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	from := addRecentDays(t, to, -6)
+	// Pre-period baseline at 10% lets the first in-period session cross 25%.
+	f.exec(t, `INSERT INTO reading_sessions (id, user_id, book_id, source, started_at, ended_at, active_seconds,
+		start_percentage, end_percentage, created_at)
+		VALUES ('00000000-0000-7000-8000-000000009001', 2, 101, 'web', ?, ?, 60, 0.05, 0.10, ?)`,
+		recentInstant(t, addRecentDays(t, to, -8), 9, "UTC"), recentInstant(t, addRecentDays(t, to, -8), 9, "UTC")+60000,
+		recentInstant(t, addRecentDays(t, to, -8), 9, "UTC"))
+	recentSession(f, t, 2, 101, recentInstant(t, from, 9, "UTC"), 60, pct(0.10), pct(0.30), nil)
+	recentSession(f, t, 2, 101, recentInstant(t, addRecentDays(t, to, -5), 9, "UTC"), 60, pct(0.30), pct(0.60), nil)
+	recentSession(f, t, 2, 101, recentInstant(t, addRecentDays(t, to, -4), 9, "UTC"), 60, pct(0.60), pct(0.80), nil)
+	// Dropping and re-crossing must not duplicate a threshold.
+	recentSession(f, t, 2, 101, recentInstant(t, addRecentDays(t, to, -3), 9, "UTC"), 60, pct(0.20), pct(0.90), nil)
+	// The prior session before the period is already above every threshold.
+	f.exec(t, `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		VALUES (105, 10, 'Already ahead', 'already ahead', 1, 1)`)
+	recentSession(f, t, 2, 105, recentInstant(t, addRecentDays(t, to, -7), 9, "UTC"), 60, pct(0.80), pct(0.85), nil)
+	// Unknown baseline: previous and current percentages are null.
+	f.exec(t, `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		VALUES (106, 10, 'Unknown baseline', 'unknown baseline', 1, 1)`)
+	recentSession(f, t, 2, 106, recentInstant(t, addRecentDays(t, to, -7), 9, "UTC"), 60, nil, nil, nil)
+	recentSession(f, t, 2, 106, recentInstant(t, to, 9, "UTC"), 60, pct(0.20), pct(0.50), nil)
+
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress := map[int64][]RecentMilestone{}
+	for _, event := range got.Milestones {
+		if event.Kind == "progress" {
+			progress[event.BookID] = append(progress[event.BookID], event)
+		}
+	}
+	if len(progress[101]) != 3 {
+		t.Fatalf("book 101 progress = %+v", progress[101])
+	}
+	seen := map[float64]bool{}
+	for _, event := range progress[101] {
+		if event.Percentage != nil {
+			seen[*event.Percentage] = true
+		}
+	}
+	for _, want := range []float64{0.25, 0.50, 0.75} {
+		if !seen[want] {
+			t.Fatalf("missing threshold %.2f in %+v", want, progress[101])
+		}
+	}
+	if _, ok := progress[105]; ok {
+		t.Fatalf("above-baseline book emitted progress: %+v", progress[105])
+	}
+	if _, ok := progress[106]; ok {
+		t.Fatalf("unknown baseline emitted progress: %+v", progress[106])
+	}
+}
+
+func TestReadingRecentMilestoneOrderCapAndEmpty(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	at := recentInstant(t, to, 12, "UTC")
+	f.exec(t, `WITH RECURSIVE n(value) AS (SELECT 1000 UNION ALL SELECT value + 1 FROM n WHERE value < 1059)
+		INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		SELECT value, 10, 'Book ' || value, 'book ' || value, 1, 1 FROM n`)
+	f.exec(t, `WITH RECURSIVE n(value) AS (SELECT 1000 UNION ALL SELECT value + 1 FROM n WHERE value < 1059)
+		INSERT INTO reading_cycles (user_id, book_id, started_at, ended_at, status, percentage)
+		SELECT 2, value, ? - value * 1000, ? - value * 1000, 'finished', 1 FROM n`, at, at)
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Milestones) != 50 {
+		t.Fatalf("milestone cap = %d", len(got.Milestones))
+	}
+	for index := 1; index < len(got.Milestones); index++ {
+		if got.Milestones[index-1].At < got.Milestones[index].At {
+			t.Fatalf("milestones not newest first at %d: %+v", index, got.Milestones)
+		}
+	}
+	empty, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 1}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.Milestones == nil || len(empty.Milestones) != 0 {
+		t.Fatalf("empty milestones = %#v", empty.Milestones)
+	}
+}

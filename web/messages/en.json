@@ -2624,5 +2624,11 @@
 	"stats.recent.rhythm.focus": "Focus",
 	"stats.recent.rhythm.focus_value": "{percent}% on one book",
 	"stats.recent.rhythm.most_read_value": "{date} · {duration}",
-	"stats.recent.rhythm.weekly": "Time per book per week"
+	"stats.recent.rhythm.weekly": "Time per book per week",
+	"stats.recent.milestone.title": "Milestones",
+	"stats.recent.milestone.empty": "No milestones in this period.",
+	"stats.recent.milestone.finished": "Finished {title} — {duration} over {days} days",
+	"stats.recent.milestone.started": "Started {title}",
+	"stats.recent.milestone.returned": "Returned to {title} after {days} days",
+	"stats.recent.milestone.progress": "Passed {percent}% of {title}"
 }

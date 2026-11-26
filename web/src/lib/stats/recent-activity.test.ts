@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	deltaPercent, formatDeltaPercent, progressGain, formatProgress, formatProgressGain, relativeLastRead, sharePercent, sortRecentBooks,
-	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, rhythmWeeks
+	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, rhythmWeeks, milestoneMessage
 } from './recent-activity.js';
-import type { RecentBook, RecentCurrent, RecentDaily } from './recent-activity-types.js';
+import type { RecentBook, RecentCurrent, RecentDaily, RecentMilestone } from './recent-activity-types.js';
 
 function book(id: number, overrides: Partial<RecentBook> = {}): RecentBook {
 	return {
@@ -153,5 +153,22 @@ describe('recent rhythm weeks', () => {
 				{ book_id: 1, active_seconds: 60 }, { book_id: 2, active_seconds: 30 }
 			] }
 		]);
+	});
+});
+
+describe('recent milestone messages', () => {
+	const base = { book_id: 7, title: 'A book', at: 1, date: '2026-03-02' } as const;
+
+	it('assembles duration, calendar-day and percentage values with paraglide messages', () => {
+		expect(milestoneMessage({ ...base, kind: 'finished', active_seconds: 42000, days: 18 }))
+			.toBe('Finished A book — 11 h 40 min over 18 days');
+		expect(milestoneMessage({ ...base, kind: 'started' })).toBe('Started A book');
+		expect(milestoneMessage({ ...base, kind: 'returned', gap_days: 24 })).toBe('Returned to A book after 24 days');
+		expect(milestoneMessage({ ...base, kind: 'progress', percentage: 0.5 })).toBe('Passed 50% of A book');
+	});
+
+	it('never renders undefined when sparse milestone fields are absent', () => {
+		expect(milestoneMessage({ ...base, kind: 'finished' } as RecentMilestone)).toContain('0 days');
+		expect(milestoneMessage({ ...base, kind: 'progress' } as RecentMilestone)).toContain('0%');
 	});
 });
