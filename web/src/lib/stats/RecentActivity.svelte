@@ -9,8 +9,9 @@
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { browserTimeZone, formatCalendar, formatDuration, statsErrorKey } from './api.js';
 	import {
-		deltaPercent, formatDeltaPercent, groupCurrentBooks, progressGain, relativeLastRead,
-		sharePercent, sortRecentBooks, type ActivityBucket, type RecentSort, type RelativeRead
+		deltaPercent, formatDeltaPercent, formatPercent, formatProgress, formatProgressGain,
+		groupCurrentBooks, relativeLastRead, sharePercent, sortRecentBooks,
+		type ActivityBucket, type RecentSort, type RelativeRead
 	} from './recent-activity.js';
 	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
 	import RecentTimeline from './RecentTimeline.svelte';
@@ -89,24 +90,6 @@
 
 	function authors(book: RecentBook): string {
 		return book.authors.join(', ') || m['stats.recent.unknown_author']();
-	}
-
-	function percentage(value: number): string {
-		return `${Math.round(value * 100)}%`;
-	}
-
-	function progress(book: RecentBook): string {
-		if (book.progress_start !== null && book.progress_end !== null) {
-			return `${percentage(book.progress_start)} → ${percentage(book.progress_end)}`;
-		}
-		if (book.progress_end !== null) return percentage(book.progress_end);
-		return '—';
-	}
-
-	function gainLabel(book: RecentBook): string {
-		const gain = progressGain(book);
-		if (gain === null || Math.round(gain * 100) === 0) return '';
-		return `${gain > 0 ? '+' : '−'}${Math.abs(Math.round(gain * 100))}%`;
 	}
 
 	function retry() {
@@ -271,8 +254,8 @@
 								</td>
 								<td class="py-3 pr-3 tabular-nums text-slate-600">{localeNumber(book.session_count)}</td>
 								<td class="py-3">
-									<span title={book.latest_percentage !== null ? m['stats.recent.latest']({ percent: percentage(book.latest_percentage) }) : undefined}>{progress(book)}</span>
-									{#if gainLabel(book)}<span class="ml-1 text-xs text-slate-500">{gainLabel(book)}</span>{/if}
+									<span title={book.latest_percentage !== null ? m['stats.recent.latest']({ percent: formatPercent(book.latest_percentage) }) : undefined}>{formatProgress(book)}</span>
+									{#if formatProgressGain(book)}<span class="ml-1 text-xs text-slate-500">{formatProgressGain(book)}</span>{/if}
 								</td>
 							</tr>
 						{/each}
@@ -292,7 +275,7 @@
 									<dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-600">
 										<div><dt class="sr-only">{m['stats.recent.last_read']()}</dt><dd>{lastReadLabel(relativeLastRead(book.last_read, data.to))}</dd></div>
 										<div><dt class="sr-only">{m['stats.recent.time']()}</dt><dd>{formatDuration(book.active_seconds)} · {m['stats.recent.sessions_count']({ count: localeNumber(book.session_count) })}</dd></div>
-										<div class="col-span-2"><dt class="sr-only">{m['stats.recent.progress']()}</dt><dd>{progress(book)} <span class="text-slate-500">{gainLabel(book)}</span></dd></div>
+										<div class="col-span-2"><dt class="sr-only">{m['stats.recent.progress']()}</dt><dd>{formatProgress(book)} <span class="text-slate-500">{formatProgressGain(book)}</span></dd></div>
 										{#if book.pages_turned !== null}<div class="col-span-2 text-slate-500">{m['stats.recent.pages']({ pages: localeNumber(book.pages_turned) })}</div>{/if}
 									</dl>
 									<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">

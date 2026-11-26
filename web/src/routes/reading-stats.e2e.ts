@@ -55,6 +55,11 @@ function recentStats(days: number, empty = false): RecentResponse {
 				book_id: 12, title: 'Older book', authors: [], cover_url: null,
 				last_read: '2026-02-20', last_session_at: 1771558800000, active_seconds: 1800,
 				session_count: 1, pages_turned: null, progress_start: null, progress_end: 0.2, latest_percentage: null
+			},
+			{
+				book_id: 14, title: 'Plain book', authors: [], cover_url: null,
+				last_read: '2026-02-19', last_session_at: 1771472400000, active_seconds: 60,
+				session_count: 1, pages_turned: null, progress_start: null, progress_end: null, latest_percentage: null
 			}
 		]
 	};
@@ -254,7 +259,14 @@ test('recent reading panel renders a summary and table, switches range and sorts
 	await expect(panel.getByRole('table').getByRole('link', { name: 'Recent book', exact: true })).toBeVisible();
 	await expect(panel.getByRole('cell', { name: 'Today' })).toBeVisible();
 	await expect(panel.getByText('34% → 51%', { exact: true })).toBeVisible();
-	await expect(panel.getByRole('table').getByText('20%', { exact: true })).toBeVisible();
+	const recentRow = panel.getByRole('row').filter({ hasText: 'Recent book' });
+	await expect(recentRow).toContainText('34% → 51%');
+	await expect(recentRow).toContainText('+17%');
+	const olderRow = panel.getByRole('row').filter({ hasText: 'Older book' });
+	await expect(olderRow).toContainText('20%');
+	await expect(olderRow).not.toContainText('→');
+	const plainRow = panel.getByRole('row').filter({ hasText: 'Plain book' });
+	await expect(plainRow).toContainText('—');
 	await expect(panel.getByRole('region', { name: 'Active now' }).getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
 	await expect(panel.getByRole('region', { name: 'Slowing down' }).getByRole('link', { name: 'Older book', exact: true })).toHaveAttribute('href', '/books/12');
 	await expect(panel.getByRole('region', { name: 'Inactive' }).getByRole('link', { name: 'Never book', exact: true })).toHaveAttribute('href', '/books/13');

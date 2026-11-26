@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	deltaPercent, formatDeltaPercent, progressGain, relativeLastRead, sharePercent, sortRecentBooks,
+	deltaPercent, formatDeltaPercent, progressGain, formatProgress, formatProgressGain, relativeLastRead, sharePercent, sortRecentBooks,
 	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks
 } from './recent-activity.js';
 import type { RecentBook, RecentCurrent, RecentDaily } from './recent-activity-types.js';
@@ -29,6 +29,18 @@ describe('recent comparison', () => {
 		expect(progressGain(book(1, { progress_start: 0.34, progress_end: 0.51 }))).toBeCloseTo(0.17);
 		expect(progressGain(book(1, { progress_start: 0.5, progress_end: 0.2 }))).toBeCloseTo(-0.3);
 		expect(progressGain(book(1, { progress_start: null, progress_end: 0.5 }))).toBeNull();
+	});
+
+	it('formats both progress endpoints, only the latest, or a dash, with rounded gain chips', () => {
+		expect(formatProgress(book(1, { progress_start: 0.343, progress_end: 0.506 }))).toBe('34% → 51%');
+		expect(formatProgress(book(1, { progress_start: 0.34, progress_end: 0.51 }))).toBe('34% → 51%');
+		expect(formatProgress(book(1, { progress_start: null, progress_end: 0.51 }))).toBe('51%');
+		expect(formatProgress(book(1, { progress_start: 0.34, progress_end: null }))).toBe('—');
+		expect(formatProgress(book(1))).toBe('—');
+		expect(formatProgressGain(book(1, { progress_start: 0.34, progress_end: 0.51 }))).toBe('+17%');
+		expect(formatProgressGain(book(1, { progress_start: 0.51, progress_end: 0.48 }))).toBe('−3%');
+		expect(formatProgressGain(book(1, { progress_start: 0.5, progress_end: 0.5 }))).toBe('');
+		expect(formatProgressGain(book(1, { progress_start: null, progress_end: 0.5 }))).toBe('');
 	});
 });
 

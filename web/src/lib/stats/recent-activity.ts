@@ -39,6 +39,28 @@ export function progressGain(book: Pick<RecentBook, 'progress_start' | 'progress
 	return book.progress_end - book.progress_start;
 }
 
+export function formatPercent(value: number): string {
+	return `${Math.round(value * 100)}%`;
+}
+
+/** Raw progress cell: both endpoints, only the latest, or an explicit missing marker. */
+export function formatProgress(book: Pick<RecentBook, 'progress_start' | 'progress_end'>): string {
+	if (book.progress_start !== null && book.progress_end !== null) {
+		return `${formatPercent(book.progress_start)} → ${formatPercent(book.progress_end)}`;
+	}
+	if (book.progress_end !== null) return formatPercent(book.progress_end);
+	return '—';
+}
+
+/** Muted gain chip; regressions stay negative rather than being hidden. */
+export function formatProgressGain(book: Pick<RecentBook, 'progress_start' | 'progress_end'>): string {
+	const gain = progressGain(book);
+	if (gain === null) return '';
+	const points = Math.round(gain * 100);
+	if (points === 0) return '';
+	return `${points > 0 ? '+' : '−'}${Math.abs(points)}%`;
+}
+
 /** Stable client-side ordering; ties always fall back to the book id. */
 export function sortRecentBooks(books: readonly RecentBook[], mode: RecentSort): RecentBook[] {
 	return [...books].sort((a, b) => {
