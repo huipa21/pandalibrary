@@ -2649,5 +2649,8 @@
 	"stats.recent.book.no_progress": "此时段没有进度样本。",
 	"stats.recent.book.progress_label": "所选时段内的图书进度",
 	"stats.recent.book.estimate": "预计读完：",
-	"stats.recent.book.no_estimate": "趋势数据不足，无法估算读完日期。"
+	"stats.recent.book.estimate_explanation": "根据进度样本的线性趋势估算的读完日期。",
+	"stats.recent.book.chart_current": "当前：{percent}",
+	"stats.recent.book.dismiss": "关闭图书对比遮罩",
+	"stats.recent.book.last_session": "最近一次阅读"
 }

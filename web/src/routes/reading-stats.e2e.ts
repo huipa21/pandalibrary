@@ -415,8 +415,8 @@ test('book comparison opens from a row, closes with focus return and Back, and h
 	estimate = null;
 	await compare.click();
 	await expect(dialog).toBeVisible();
-	await expect(dialog.getByText('Not enough trend data to estimate a finish date.', { exact: true })).toBeVisible();
 	await expect(dialog.getByText('Estimated finish:', { exact: true })).toHaveCount(0);
+	await expect(dialog.getByText('Estimated completion from a linear trend over your progress samples.')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Close book comparison', exact: true }).last().click();
 	await expect(dialog).toHaveCount(0);
 });

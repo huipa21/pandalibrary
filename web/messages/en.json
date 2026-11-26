@@ -2649,5 +2649,8 @@
 	"stats.recent.book.no_progress": "No progress samples in this period.",
 	"stats.recent.book.progress_label": "Book progress over the selected period",
 	"stats.recent.book.estimate": "Estimated finish:",
-	"stats.recent.book.no_estimate": "Not enough trend data to estimate a finish date."
+	"stats.recent.book.estimate_explanation": "Estimated completion from a linear trend over your progress samples.",
+	"stats.recent.book.chart_current": "Current: {percent}",
+	"stats.recent.book.dismiss": "Dismiss book comparison",
+	"stats.recent.book.last_session": "Last session"
 }

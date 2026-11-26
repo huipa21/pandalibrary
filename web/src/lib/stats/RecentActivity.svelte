@@ -280,7 +280,8 @@
 								<td class="py-3 pr-3">
 									<span class="font-medium text-slate-800">{formatDuration(book.active_seconds)}</span>
 									{#if book.pages_turned !== null}<span class="mt-0.5 block text-xs text-slate-500">{m['stats.recent.pages']({ pages: localeNumber(book.pages_turned) })}</span>{/if}
-									<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+									<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"
+										title={`${Math.round(sharePercent(book.active_seconds, maximumSeconds))}%`}>
 										<div class="h-full rounded-full bg-slate-500" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
 									</div>
 								</td>
@@ -291,7 +292,7 @@
 								</td>
 								<td class="py-3">
 									<button type="button" class="text-xs text-slate-600 underline underline-offset-2 hover:text-slate-900 {focusRing}"
-										aria-label={m['stats.recent.compare_book']({ title: book.title })}
+										aria-label={m['stats.recent.compare_book']({ title: book.title })} aria-haspopup="dialog"
 										onclick={(event) => openComparison(book, event.currentTarget)}>{m['stats.recent.compare']()}</button>
 								</td>
 							</tr>
@@ -316,9 +317,10 @@
 										{#if book.pages_turned !== null}<div class="col-span-2 text-slate-500">{m['stats.recent.pages']({ pages: localeNumber(book.pages_turned) })}</div>{/if}
 									</dl>
 									<button type="button" class="mt-1 text-xs text-slate-600 underline underline-offset-2 hover:text-slate-900 {focusRing}"
-										aria-label={m['stats.recent.compare_book']({ title: book.title })}
+										aria-label={m['stats.recent.compare_book']({ title: book.title })} aria-haspopup="dialog"
 										onclick={(event) => openComparison(book, event.currentTarget)}>{m['stats.recent.compare']()}</button>
-									<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+									<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"
+										title={`${Math.round(sharePercent(book.active_seconds, maximumSeconds))}%`}>
 										<div class="h-full rounded-full bg-slate-500" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
 									</div>
 								</div>

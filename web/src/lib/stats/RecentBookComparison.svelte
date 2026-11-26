@@ -107,13 +107,10 @@
 		return Math.round(data.active_seconds / data.session_count);
 	}
 
-	function noEstimate(): string {
-		return m['stats.recent.book.no_estimate']();
-	}
 </script>
 
 <div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="presentation">
-	<button type="button" class="absolute inset-0 cursor-default bg-slate-900/40" aria-label={m['stats.recent.book.close']()} onclick={onclose} tabindex="-1"></button>
+	<button type="button" class="absolute inset-0 cursor-default bg-slate-900/40" aria-label={m['stats.recent.book.dismiss']()} onclick={onclose} tabindex="-1"></button>
 	<div class="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-white shadow-xl"
 		role="dialog" aria-modal="true" aria-labelledby="recent-book-heading">
 		<header class="sticky top-0 z-10 flex items-start gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
@@ -152,7 +149,7 @@
 					<div><dd class="font-medium text-slate-900">{formatDuration(data.active_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.time']()}</dt></div>
 					<div><dd class="font-medium text-slate-900">{data.session_count}</dd><dt class="text-xs text-slate-500">{m['stats.recent.sessions']()}</dt></div>
 					<div><dd class="font-medium text-slate-900">{formatDuration(averageSeconds())}</dd><dt class="text-xs text-slate-500">{m['stats.recent.book.average']()}</dt></div>
-					<div><dd class="font-medium text-slate-900">{lastReadLabel()}</dd><dt class="text-xs text-slate-500">{m['stats.recent.book.last_read']()}</dt></div>
+					<div><dd class="font-medium text-slate-900">{lastReadLabel()}</dd><dt class="text-xs text-slate-500">{m['stats.recent.book.last_session']()}</dt></div>
 					<div><dd class="font-medium text-slate-900">{data.progress_per_hour === null ? '—' : m['stats.recent.book.per_hour_value']({ value: formatProgressPerHour(data.progress_per_hour) })}</dd><dt class="text-xs text-slate-500">{m['stats.recent.book.per_hour']()}</dt></div>
 					<div><dd class="font-medium text-slate-900">{data.latest_percentage === null ? '—' : formatPercent(data.latest_percentage)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.book.position']()}</dt></div>
 				</dl>
@@ -173,7 +170,12 @@
 				</section>
 
 				<section class="border-t border-slate-200 pt-4" aria-labelledby="recent-book-progress">
-					<h3 id="recent-book-progress" class="mb-2 text-sm font-semibold text-slate-800">{m['stats.recent.book.progress']()}</h3>
+					<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+						<h3 id="recent-book-progress" class="text-sm font-semibold text-slate-800">{m['stats.recent.book.progress']()}</h3>
+						{#if data.latest_percentage !== null}
+							<p class="text-xs text-slate-600">{m['stats.recent.book.chart_current']({ percent: formatPercent(data.latest_percentage) })}</p>
+						{/if}
+					</div>
 					{#if points.length === 0}
 						<p class="text-sm text-slate-500">{m['stats.recent.book.no_progress']()}</p>
 					{:else}
@@ -194,14 +196,13 @@
 					{/if}
 				</section>
 
-				<p class="border-t border-slate-200 pt-3 text-sm text-slate-600">
-					{#if data.estimated_completion_on}
+				{#if data.estimated_completion_on}
+					<p class="border-t border-slate-200 pt-3 text-sm text-slate-600">
 						<strong class="font-medium text-slate-900">{m['stats.recent.book.estimate']()}</strong>
 						{dateLabel(data.estimated_completion_on)}
-					{:else}
-						{noEstimate()}
-					{/if}
-				</p>
+						<span class="block text-xs text-slate-500">{m['stats.recent.book.estimate_explanation']()}</span>
+					</p>
+				{/if}
 			{/if}
 		</div>
 	</div>
