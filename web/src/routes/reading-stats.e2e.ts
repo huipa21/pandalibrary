@@ -30,6 +30,16 @@ function recentStats(days: number, empty = false): RecentResponse {
 			previous: { active_seconds: empty ? 0 : 3600, session_count: empty ? 0 : 2, books: empty ? 0 : 1, active_days: empty ? 0 : 1 },
 			delta_percent: empty ? null : 50
 		},
+		daily: Array.from({ length: days }, (_, index) => {
+			const date = new Date(Date.UTC(2026, 2, 2 - (days - 1 - index))).toISOString().slice(0, 10);
+			const seconds = empty ? 0 : date === '2026-03-02' ? 5400 : 0;
+			return {
+				date, active_seconds: seconds, session_count: seconds ? 2 : 0,
+				books: seconds ? [
+					{ book_id: 11, active_seconds: 3600 }, { book_id: 12, active_seconds: 1800 }
+				] : []
+			};
+		}),
 		books: empty ? [] : [
 			{
 				book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null,
@@ -240,6 +250,17 @@ test('recent reading panel renders a summary and table, switches range and sorts
 	await expect(panel.getByRole('cell', { name: 'Today' })).toBeVisible();
 	await expect(panel.getByText('34% → 51%', { exact: true })).toBeVisible();
 	await expect(panel.getByRole('table').getByText('20%', { exact: true })).toBeVisible();
+	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });
+	await expect(timeline).toBeVisible();
+	const bar = panel.getByRole('button', { name: /Mar 2, 2026.*Recent book: 1 h 0 min.*Total: 1 h 30 min/i });
+	await expect(bar).toBeVisible();
+	await bar.focus();
+	await expect(panel.getByRole('tooltip')).toContainText('Mar 2, 2026');
+	await expect(panel.getByRole('tooltip')).toContainText('Recent book 1 h 0 min');
+	await panel.getByRole('button', { name: 'Recent book', exact: true }).click();
+	await expect(panel.locator('rect[data-book-id="12"]')).toHaveClass(/dimmed/);
+	await panel.getByRole('button', { name: 'All books', exact: true }).click();
+	await expect(panel.locator('rect[data-book-id="12"]')).not.toHaveClass(/dimmed/);
 	expect([...requests[0].searchParams.keys()]).toEqual(['days', 'timezone']);
 	expect(requests[0].searchParams.get('days')).toBe('30');
 	expect(requests[0].searchParams.get('timezone')).toBe('America/New_York');
@@ -268,5 +289,6 @@ test('recent reading panel recovers from a failed request and shows its empty st
 	await expect(panel.getByRole('alert')).toHaveCount(0);
 	await expect(panel.getByText("You haven't recorded any reading in this period.", { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading in the previous period', { exact: true })).toBeVisible();
+	await expect(panel.getByText('No reading activity in this period.', { exact: true })).toBeVisible();
 	expect(calls).toBe(2);
 });

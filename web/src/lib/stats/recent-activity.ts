@@ -1,5 +1,5 @@
-import { dayNumber } from './api.js';
-import type { RecentBook } from './recent-activity-types.js';
+import { addDays, dayNumber } from './api.js';
+import type { RecentBook, RecentDaily, RecentDailyBook } from './recent-activity-types.js';
 
 export type RecentSort = 'recent' | 'time' | 'progress';
 
@@ -61,4 +61,72 @@ export function sortRecentBooks(books: readonly RecentBook[], mode: RecentSort):
 export function sharePercent(seconds: number, maximum: number): number {
 	if (!Number.isFinite(seconds) || !Number.isFinite(maximum) || seconds <= 0 || maximum <= 0) return 0;
 	return Math.max(0, Math.min(100, (seconds / maximum) * 100));
+}
+
+export interface TimelineBucket {
+	key: string;
+	label: string;
+	start: string;
+	end: string;
+	active_seconds: number;
+	books: RecentDailyBook[];
+}
+
+export interface StackSegment extends RecentDailyBook {
+	start: number;
+	percent: number;
+}
+
+function isoWeekStart(date: string): string {
+	const days = dayNumber(date);
+	if (days === null) throw new RangeError(`Invalid calendar date: ${date}`);
+	const weekday = ((days + 4) % 7 + 7) % 7; // 1970-01-01 was Thursday; Monday = 0.
+	return addDays(date, -((weekday + 6) % 7));
+}
+
+/**
+ * Keeps daily bars for short ranges and rolls 90 days into ISO calendar weeks.
+ * Weeks are clipped to the supplied daily series; every bucket is non-null.
+ */
+export function weeklyBuckets(daily: readonly RecentDaily[], days: number): TimelineBucket[] {
+	const weekly = days === 90;
+	const buckets = new Map<string, TimelineBucket>();
+	for (const day of daily) {
+		const key = weekly ? isoWeekStart(day.date) : day.date;
+		let bucket = buckets.get(key);
+		if (!bucket) {
+			bucket = { key, label: key, start: day.date, end: day.date, active_seconds: 0, books: [] };
+			buckets.set(key, bucket);
+		}
+		bucket.end = day.date;
+		bucket.active_seconds += day.active_seconds;
+		for (const entry of day.books) {
+			let book = bucket.books.find((item) => item.book_id === entry.book_id);
+			if (!book) {
+				book = { book_id: entry.book_id, active_seconds: 0 };
+				bucket.books.push(book);
+			}
+			book.active_seconds += entry.active_seconds;
+		}
+	}
+	return [...buckets.values()].map((bucket) => ({
+		...bucket,
+		books: bucket.books
+			.filter((book) => book.active_seconds > 0)
+			.sort((a, b) => b.active_seconds - a.active_seconds || a.book_id - b.book_id)
+	}));
+}
+
+/** Converts ordered entries to percentage segments with a cumulative start offset. */
+export function stackSegments(entries: readonly RecentDailyBook[]): StackSegment[] {
+	const positive = entries.filter((entry) => Number.isFinite(entry.active_seconds) && entry.active_seconds > 0);
+	const total = positive.reduce((sum, entry) => sum + entry.active_seconds, 0);
+	if (total <= 0) return [];
+	let start = 0;
+	return positive.map((entry) => {
+		const percent = (entry.active_seconds / total) * 100;
+		const segment = { ...entry, start, percent };
+		start += percent;
+		return segment;
+	});
 }

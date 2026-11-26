@@ -53,13 +53,18 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	defer cancel()
 	result := RecentResponse{
 		From: from, To: to, Timezone: timezone, Days: days,
-		Books: []RecentBook{},
+		Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)),
 	}
-	var booksJSON, currentJSON, previousSummaryJSON string
+	dailyIndex := make(map[string]int, len(cal.days))
+	for i, day := range cal.days {
+		result.Daily[i] = RecentDaily{Date: day.Date, Books: []RecentDailyBook{}}
+		dailyIndex[day.Date] = i
+	}
+	var booksJSON, currentJSON, previousSummaryJSON, dailyJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
 		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
-	).Scan(&booksJSON, &currentJSON, &previousSummaryJSON)
+	).Scan(&booksJSON, &currentJSON, &previousSummaryJSON, &dailyJSON)
 	if err != nil {
 		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
 	}
@@ -68,6 +73,26 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	}
 	if len(result.Books) > maxBooks {
 		return RecentResponse{}, fmt.Errorf("%w: period exceeds 1000 active books; choose a smaller range", ErrInvalid)
+	}
+	var daily []struct {
+		Date          string `json:"date"`
+		BookID        int64  `json:"book_id"`
+		ActiveSeconds int64  `json:"active_seconds"`
+		SessionCount  int64  `json:"session_count"`
+	}
+	if err := json.Unmarshal([]byte(dailyJSON), &daily); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent daily activity: %w", err)
+	}
+	for _, item := range daily {
+		index, ok := dailyIndex[item.Date]
+		if !ok {
+			return RecentResponse{}, fmt.Errorf("invalid recent daily bucket")
+		}
+		result.Daily[index].ActiveSeconds += item.ActiveSeconds
+		result.Daily[index].SessionCount += item.SessionCount
+		result.Daily[index].Books = append(result.Daily[index].Books, RecentDailyBook{
+			BookID: item.BookID, ActiveSeconds: item.ActiveSeconds,
+		})
 	}
 	var summary RecentSummary
 	if err := json.Unmarshal([]byte(currentJSON), &summary.RecentTotals); err != nil {

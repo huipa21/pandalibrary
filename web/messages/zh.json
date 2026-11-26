@@ -2600,5 +2600,14 @@
 	"stats.recent.unknown_author": "未知作者",
 	"stats.recent.today": "今天",
 	"stats.recent.yesterday": "昨天",
-	"stats.recent.days_ago": "{days} 天前"
+	"stats.recent.days_ago": "{days} 天前",
+	"stats.recent.timeline.title": "阅读时间线",
+	"stats.recent.timeline.filter": "按图书筛选时间线",
+	"stats.recent.timeline.all": "全部图书",
+	"stats.recent.timeline.week_of": "{date} 当周",
+	"stats.recent.timeline.total": "合计：{duration}",
+	"stats.recent.timeline.empty": "此时段没有阅读活动。",
+	"stats.recent.timeline.hours": "{hours} 小时",
+	"stats.recent.timeline.minutes": "{minutes} 分钟",
+	"stats.recent.timeline.label": "按图书堆叠的每日阅读时长"
 }

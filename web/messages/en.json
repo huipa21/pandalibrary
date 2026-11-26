@@ -2600,5 +2600,14 @@
 	"stats.recent.unknown_author": "Unknown author",
 	"stats.recent.today": "Today",
 	"stats.recent.yesterday": "Yesterday",
-	"stats.recent.days_ago": "{days} days ago"
+	"stats.recent.days_ago": "{days} days ago",
+	"stats.recent.timeline.title": "Reading timeline",
+	"stats.recent.timeline.filter": "Filter timeline by book",
+	"stats.recent.timeline.all": "All books",
+	"stats.recent.timeline.week_of": "Week of {date}",
+	"stats.recent.timeline.total": "Total: {duration}",
+	"stats.recent.timeline.empty": "No reading activity in this period.",
+	"stats.recent.timeline.hours": "{hours} h",
+	"stats.recent.timeline.minutes": "{minutes} min",
+	"stats.recent.timeline.label": "Daily reading time stacked by book"
 }

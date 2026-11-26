@@ -8,6 +8,7 @@ type RecentResponse struct {
 	Days     int           `json:"days"`
 	Summary  RecentSummary `json:"summary"`
 	Books    []RecentBook  `json:"books"`
+	Daily    []RecentDaily `json:"daily"`
 }
 
 type RecentTotals struct {
@@ -37,4 +38,16 @@ type RecentBook struct {
 	ProgressStart    *float64 `json:"progress_start"`
 	ProgressEnd      *float64 `json:"progress_end"`
 	LatestPercentage *float64 `json:"latest_percentage"`
+}
+
+type RecentDaily struct {
+	Date          string            `json:"date"`
+	ActiveSeconds int64             `json:"active_seconds"`
+	SessionCount  int64             `json:"session_count"`
+	Books         []RecentDailyBook `json:"books"`
+}
+
+type RecentDailyBook struct {
+	BookID        int64 `json:"book_id"`
+	ActiveSeconds int64 `json:"active_seconds"`
 }

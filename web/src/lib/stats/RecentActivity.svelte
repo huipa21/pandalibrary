@@ -13,6 +13,7 @@
 		type RecentSort, type RelativeRead
 	} from './recent-activity.js';
 	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
+	import RecentTimeline from './RecentTimeline.svelte';
 
 	type LoadState =
 		| { status: 'loading' }
@@ -168,6 +169,8 @@
 					{/if}
 				</p>
 			</div>
+
+			<RecentTimeline daily={data.daily} books={data.books} days={data.days} />
 
 			{#if books.length === 0}
 				<p class="rounded-md border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600" role="status">{m['stats.recent.empty']()}</p>

@@ -27,6 +27,18 @@ export interface RecentBook {
 	latest_percentage: number | null;
 }
 
+export interface RecentDailyBook {
+	book_id: number;
+	active_seconds: number;
+}
+
+export interface RecentDaily {
+	date: string;
+	active_seconds: number;
+	session_count: number;
+	books: RecentDailyBook[];
+}
+
 export interface RecentResponse {
 	from: string;
 	to: string;
@@ -34,4 +46,5 @@ export interface RecentResponse {
 	days: number;
 	summary: RecentSummary;
 	books: RecentBook[];
+	daily: RecentDaily[];
 }

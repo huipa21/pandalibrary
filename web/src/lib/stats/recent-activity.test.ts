@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-	deltaPercent, formatDeltaPercent, progressGain, relativeLastRead, sharePercent, sortRecentBooks
+	deltaPercent, formatDeltaPercent, progressGain, relativeLastRead, sharePercent, sortRecentBooks,
+	stackSegments, weeklyBuckets
 } from './recent-activity.js';
-import type { RecentBook } from './recent-activity-types.js';
+import type { RecentBook, RecentDaily } from './recent-activity-types.js';
 
 function book(id: number, overrides: Partial<RecentBook> = {}): RecentBook {
 	return {
@@ -59,5 +60,47 @@ describe('recent labels and shares', () => {
 		expect(sharePercent(90, 60)).toBe(100);
 		expect(sharePercent(0, 60)).toBe(0);
 		expect(sharePercent(30, 0)).toBe(0);
+	});
+});
+
+describe('recent timeline buckets', () => {
+	function dailyDay(date: string, books: RecentDaily['books']): RecentDaily {
+		return {
+			date, books, active_seconds: books.reduce((sum, book) => sum + book.active_seconds, 0),
+			session_count: books.length
+		};
+	}
+
+	it('keeps daily granularity for 7 and 30 days and preserves books', () => {
+		const daily = [dailyDay('2026-03-01', [{ book_id: 2, active_seconds: 30 }]), dailyDay('2026-03-02', [])];
+		expect(weeklyBuckets(daily, 7)).toEqual([
+			{ key: '2026-03-01', label: '2026-03-01', start: '2026-03-01', end: '2026-03-01', active_seconds: 30, books: [{ book_id: 2, active_seconds: 30 }] },
+			{ key: '2026-03-02', label: '2026-03-02', start: '2026-03-02', end: '2026-03-02', active_seconds: 0, books: [] }
+		]);
+		expect(weeklyBuckets(daily, 30)).toHaveLength(2);
+	});
+
+	it('rolls 90 days into at most 14 Monday-started ISO weeks with correct sums', () => {
+		const daily: RecentDaily[] = [];
+		for (let offset = 0; offset < 90; offset++) {
+			const date = new Date(Date.UTC(2026, 2, 1 + offset)).toISOString().slice(0, 10);
+			const books = offset % 7 === 0 ? [{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }] : [];
+			daily.push(dailyDay(date, books));
+		}
+		const buckets = weeklyBuckets(daily, 90);
+		expect(buckets).toHaveLength(14);
+		expect(buckets[0]).toMatchObject({ key: '2026-02-23', start: '2026-03-01', end: '2026-03-01', active_seconds: 90 });
+		expect(buckets[0].books).toEqual([{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }]);
+		expect(buckets.every((bucket) => bucket.key.length === 10)).toBe(true);
+		expect(buckets.reduce((sum, bucket) => sum + bucket.active_seconds, 0)).toBe(90 * Math.ceil(90 / 7));
+	});
+
+	it('normalizes stacked segments deterministically and ignores zero values', () => {
+		expect(stackSegments([{ book_id: 2, active_seconds: 1 }, { book_id: 1, active_seconds: 3 }, { book_id: 3, active_seconds: 0 }]))
+			.toEqual([
+				{ book_id: 2, active_seconds: 1, start: 0, percent: 25 },
+				{ book_id: 1, active_seconds: 3, start: 25, percent: 75 }
+			]);
+		expect(stackSegments([])).toEqual([]);
 	});
 });

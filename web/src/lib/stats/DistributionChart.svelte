@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ChartDatum } from './book-types.js';
 	import { areaPath, chartPositions, chartWeights, pieSlices, treemapRects } from './chart-geometry.js';
+	import { colors } from './palette.js';
 
 	interface Props {
 		data: readonly ChartDatum[];
@@ -41,7 +42,6 @@
 	const boundaries = $derived([0, ...positions.slice(1).map((position, index) => (position + positions[index]) / 2), 1]);
 	const area = $derived(areaPath(data.map((datum) => datum.value), 640, 200, positions));
 	const detail = $derived(data.find((datum) => datum.key === (hovered ?? focused ?? (interaction === 'click' ? selected : null))));
-	const colors = ['#475569', '#64748b', '#0f766e', '#647c72', '#a16207', '#7c6e91', '#587a91', '#8b6b60'];
 
 	function select(key: string) {
 		if (interaction === 'click') selected = selected === key ? null : key;

@@ -115,7 +115,8 @@ func TestReadingRecentSummaryPeriodAndPreviousDelta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if empty.Summary.DeltaPercent != nil || len(empty.Books) != 0 || empty.Books == nil {
+	if empty.Summary.DeltaPercent != nil || len(empty.Books) != 0 || empty.Books == nil ||
+		len(empty.Daily) != 7 || empty.Daily[0].Date == "" || empty.Daily[0].Books == nil {
 		t.Fatalf("empty = %+v", empty)
 	}
 }
@@ -190,5 +191,55 @@ func TestReadingRecentBookCap(t *testing.T) {
 		SELECT printf('00000000-0000-7000-8000-%012d', value), 2, value, 'web', ?, ?, 1, ? FROM n`, at, at+1000, at)
 	if _, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 7, "UTC"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cap error = %v, want invalid", err)
+	}
+}
+
+func TestReadingRecentDailyCompletenessOrderAndInvariant(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	yesterday := addRecentDays(t, to, -1)
+	f.session(t, 2, 104, recentInstant(t, to, 10, "UTC"), 30)
+	f.session(t, 2, 101, recentInstant(t, to, 11, "UTC"), 60)
+	f.session(t, 2, 101, recentInstant(t, yesterday, 9, "UTC"), 0)
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Daily) != 7 || got.Daily[0].Date != addRecentDays(t, to, -6) || got.Daily[6].Date != to {
+		t.Fatalf("daily bounds = %+v", got.Daily)
+	}
+	known := make(map[int64]bool, len(got.Books))
+	for _, book := range got.Books {
+		known[book.BookID] = true
+	}
+	total := int64(0)
+	for _, day := range got.Daily {
+		if day.Books == nil {
+			t.Fatalf("nil books for %s", day.Date)
+		}
+		sum := int64(0)
+		for _, book := range day.Books {
+			if !known[book.BookID] {
+				t.Fatalf("daily book %d missing from books[]", book.BookID)
+			}
+			sum += book.ActiveSeconds
+		}
+		if sum != day.ActiveSeconds {
+			t.Fatalf("%s books sum %d != day total %d", day.Date, sum, day.ActiveSeconds)
+		}
+		total += day.ActiveSeconds
+	}
+	if total != got.Summary.ActiveSeconds {
+		t.Fatalf("daily total %d != summary %d", total, got.Summary.ActiveSeconds)
+	}
+	today := got.Daily[6]
+	if today.ActiveSeconds != 90 || today.SessionCount != 2 || len(today.Books) != 2 ||
+		today.Books[0].BookID != 101 || today.Books[0].ActiveSeconds != 60 ||
+		today.Books[1].BookID != 104 || today.Books[1].ActiveSeconds != 30 {
+		t.Fatalf("today = %+v", today)
+	}
+	if got.Daily[5].Date != yesterday || got.Daily[5].ActiveSeconds != 0 ||
+		got.Daily[5].SessionCount != 1 || len(got.Daily[5].Books) != 1 {
+		t.Fatalf("yesterday = %+v", got.Daily[5])
 	}
 }

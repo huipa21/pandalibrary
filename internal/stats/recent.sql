@@ -38,6 +38,9 @@ WITH visible_books AS (
     SELECT book_id, SUM(active_seconds) AS active_seconds, COUNT(*) AS session_count,
            MAX(started_at) AS last_session_at, SUM(pages_turned) AS pages_turned
     FROM current_sessions GROUP BY book_id
+), daily_groups AS (
+    SELECT date, book_id, SUM(active_seconds) AS active_seconds, COUNT(*) AS session_count
+    FROM current_sessions GROUP BY date, book_id
 ), book_rows AS (
     SELECT t.book_id, b.title, t.active_seconds, t.session_count, t.pages_turned,
            t.last_session_at,
@@ -76,4 +79,10 @@ SELECT
         'session_count', (SELECT COUNT(*) FROM period_sessions WHERE current = 0),
         'books', (SELECT COUNT(DISTINCT book_id) FROM period_sessions WHERE current = 0),
         'active_days', (SELECT COUNT(DISTINCT date) FROM period_sessions WHERE current = 0)
-    ) AS previous_summary;
+    ) AS previous_summary,
+    COALESCE((SELECT json_group_array(json_object(
+        'date', d.date, 'book_id', d.book_id, 'active_seconds', d.active_seconds,
+        'session_count', d.session_count
+    )) FROM (
+        SELECT * FROM daily_groups ORDER BY date, active_seconds DESC, book_id
+    ) d), json('[]')) AS daily;
