@@ -40,6 +40,11 @@ function recentStats(days: number, empty = false): RecentResponse {
 				] : []
 			};
 		}),
+		current: empty ? [] : [
+			{ book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null, last_read: '2026-03-02', last_session_at: 1772413200000 },
+			{ book_id: 12, title: 'Older book', authors: [], cover_url: null, last_read: '2026-02-20', last_session_at: 1771558800000 },
+			{ book_id: 13, title: 'Never book', authors: [], cover_url: null, last_read: null, last_session_at: null }
+		],
 		books: empty ? [] : [
 			{
 				book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null,
@@ -245,11 +250,15 @@ test('recent reading panel renders a summary and table, switches range and sorts
 	const panel = page.getByRole('region', { name: 'Recent reading', exact: true });
 	await expect(panel.getByRole('heading', { name: 'Recent reading' })).toBeVisible();
 	await expect(panel.getByTestId('recent-comparison')).toContainText('↑ 50%');
-	await expect(panel.getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
-	await expect(panel.getByRole('link', { name: 'Recent book', exact: true })).toBeVisible();
+	await expect(panel.getByRole('table').getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
+	await expect(panel.getByRole('table').getByRole('link', { name: 'Recent book', exact: true })).toBeVisible();
 	await expect(panel.getByRole('cell', { name: 'Today' })).toBeVisible();
 	await expect(panel.getByText('34% → 51%', { exact: true })).toBeVisible();
 	await expect(panel.getByRole('table').getByText('20%', { exact: true })).toBeVisible();
+	await expect(panel.getByRole('region', { name: 'Active now' }).getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
+	await expect(panel.getByRole('region', { name: 'Slowing down' }).getByRole('link', { name: 'Older book', exact: true })).toHaveAttribute('href', '/books/12');
+	await expect(panel.getByRole('region', { name: 'Inactive' }).getByRole('link', { name: 'Never book', exact: true })).toHaveAttribute('href', '/books/13');
+	await expect(panel.getByRole('region', { name: 'Inactive' }).getByText('Never read', { exact: true })).toBeVisible();
 	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });
 	await expect(timeline).toBeVisible();
 	const bar = panel.getByRole('button', { name: /Mar 2, 2026.*Recent book: 1 h 0 min.*Total: 1 h 30 min/i });
@@ -290,5 +299,6 @@ test('recent reading panel recovers from a failed request and shows its empty st
 	await expect(panel.getByText("You haven't recorded any reading in this period.", { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading in the previous period', { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading activity in this period.', { exact: true })).toBeVisible();
+	await expect(panel.getByText('Mark books as Reading to track them here.', { exact: true })).toBeVisible();
 	expect(calls).toBe(2);
 });

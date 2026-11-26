@@ -9,8 +9,8 @@
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { browserTimeZone, formatCalendar, formatDuration, statsErrorKey } from './api.js';
 	import {
-		deltaPercent, formatDeltaPercent, progressGain, relativeLastRead, sharePercent, sortRecentBooks,
-		type RecentSort, type RelativeRead
+		deltaPercent, formatDeltaPercent, groupCurrentBooks, progressGain, relativeLastRead,
+		sharePercent, sortRecentBooks, type ActivityBucket, type RecentSort, type RelativeRead
 	} from './recent-activity.js';
 	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
 	import RecentTimeline from './RecentTimeline.svelte';
@@ -35,6 +35,10 @@
 	const delta = $derived(result.status === 'ready'
 		? deltaPercent(result.data.summary.active_seconds, result.data.summary.previous.active_seconds)
 		: null);
+	const currentGroups = $derived(result.status === 'ready'
+		? groupCurrentBooks(result.data.current, result.data.to)
+		: { active: [], slowing: [], inactive: [] });
+	const bucketKeys = ['active', 'slowing', 'inactive'] as const;
 
 	onMount(() => void load(30));
 	onDestroy(() => {
@@ -113,6 +117,14 @@
 		return formatCalendar(value, locale);
 	}
 
+	function bucketLabel(bucket: ActivityBucket): string {
+		switch (bucket) {
+			case 'active': return m['stats.recent.current.active']();
+			case 'slowing': return m['stats.recent.current.slowing']();
+			default: return m['stats.recent.current.inactive']();
+		}
+	}
+
 	function localeNumber(value: number): string {
 		return new Intl.NumberFormat(locale).format(value);
 	}
@@ -171,6 +183,43 @@
 			</div>
 
 			<RecentTimeline daily={data.daily} books={data.books} days={data.days} />
+
+			<section class="border-t border-slate-200 pt-4" aria-labelledby="recent-current-heading">
+				<h3 id="recent-current-heading" class="text-sm font-semibold text-slate-800">{m['stats.recent.current.title']()}</h3>
+				{#if data.current.length === 0}
+					<p class="mt-2 text-sm text-slate-500">{m['stats.recent.current.empty']()}</p>
+				{:else}
+					<div class="mt-3 grid gap-4 md:grid-cols-3">
+						{#each bucketKeys as bucket (bucket)}
+							{@const items = currentGroups[bucket]}
+							{#if items.length > 0}
+								<section class="min-w-0" aria-labelledby={`recent-current-${bucket}`}>
+									<h4 id={`recent-current-${bucket}`} class="text-xs font-medium uppercase tracking-wide text-slate-500">{bucketLabel(bucket)}</h4>
+									<ul class="mt-2 space-y-2">
+										{#each items as book (book.book_id)}
+											<li class="flex min-w-0 items-center gap-2">
+												<a href={`/books/${book.book_id}`} tabindex="-1" aria-hidden="true" class="recent-cover block w-7 shrink-0">
+													<BookCover id={book.book_id} title={book.title} coverUrl={book.cover_url} size="xs" />
+												</a>
+												<div class="min-w-0">
+													<a class="block truncate text-sm text-slate-800 underline-offset-2 hover:underline {focusRing}" href={`/books/${book.book_id}`}>{book.title}</a>
+													<p class="text-xs text-slate-500">
+														{#if book.last_read === null}
+															{m['stats.recent.current.never']()}
+														{:else}
+															<time datetime={book.last_read}>{lastReadLabel(relativeLastRead(book.last_read, data.to))}</time>
+														{/if}
+													</p>
+												</div>
+											</li>
+										{/each}
+									</ul>
+								</section>
+							{/if}
+						{/each}
+					</div>
+				{/if}
+			</section>
 
 			{#if books.length === 0}
 				<p class="rounded-md border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600" role="status">{m['stats.recent.empty']()}</p>

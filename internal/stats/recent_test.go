@@ -243,3 +243,31 @@ func TestReadingRecentDailyCompletenessOrderAndInvariant(t *testing.T) {
 		t.Fatalf("yesterday = %+v", got.Daily[5])
 	}
 }
+
+func TestReadingRecentCurrentUsesAllHistoryAndStatus(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	old := recentInstant(t, addRecentDays(t, to, -40), 9, "UTC")
+	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES
+		(2, 101, 'rereading', 1, 1), (2, 104, 'reading', 1, 1), (2, 102, 'reading', 1, 1),
+		(2, 103, 'reading', 1, 1), (3, 104, 'reading', 1, 1)`)
+	f.session(t, 2, 101, old, 60)
+	f.session(t, 2, 102, old, 60)
+	f.session(t, 2, 103, old, 60)
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Current) != 2 {
+		t.Fatalf("current = %+v", got.Current)
+	}
+	first, second := got.Current[0], got.Current[1]
+	if first.BookID != 101 || first.Title != "Visible" || len(first.Authors) != 2 ||
+		first.LastSessionAt == nil || *first.LastSessionAt != old ||
+		first.LastRead == nil || *first.LastRead != addRecentDays(t, to, -40) {
+		t.Fatalf("read book = %+v", first)
+	}
+	if second.BookID != 104 || second.LastRead != nil || second.LastSessionAt != nil || second.CoverURL != nil {
+		t.Fatalf("never read book = %+v", second)
+	}
+}

@@ -2609,5 +2609,11 @@
 	"stats.recent.timeline.empty": "No reading activity in this period.",
 	"stats.recent.timeline.hours": "{hours} h",
 	"stats.recent.timeline.minutes": "{minutes} min",
-	"stats.recent.timeline.label": "Daily reading time stacked by book"
+	"stats.recent.timeline.label": "Daily reading time stacked by book",
+	"stats.recent.current.title": "Current reading",
+	"stats.recent.current.active": "Active now",
+	"stats.recent.current.slowing": "Slowing down",
+	"stats.recent.current.inactive": "Inactive",
+	"stats.recent.current.never": "Never read",
+	"stats.recent.current.empty": "Mark books as Reading to track them here."
 }

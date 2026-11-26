@@ -1,5 +1,5 @@
 import { addDays, dayNumber } from './api.js';
-import type { RecentBook, RecentDaily, RecentDailyBook } from './recent-activity-types.js';
+import type { RecentBook, RecentCurrent, RecentDaily, RecentDailyBook } from './recent-activity-types.js';
 
 export type RecentSort = 'recent' | 'time' | 'progress';
 
@@ -129,4 +129,27 @@ export function stackSegments(entries: readonly RecentDailyBook[]): StackSegment
 		start += percent;
 		return segment;
 	});
+}
+
+export type ActivityBucket = 'active' | 'slowing' | 'inactive';
+
+/** Session recency in whole calendar days, independent of the selected period. */
+export function activityBucket(lastRead: string | null, today: string): ActivityBucket {
+	if (lastRead === null) return 'inactive';
+	const last = dayNumber(lastRead);
+	const current = dayNumber(today);
+	if (last === null || current === null) return 'inactive';
+	const days = current - last;
+	if (days <= 7) return 'active';
+	if (days <= 30) return 'slowing';
+	return 'inactive';
+}
+
+/** Groups current-shelf books while preserving the server's recency order in each bucket. */
+export function groupCurrentBooks(
+	books: readonly RecentCurrent[], today: string
+): Record<ActivityBucket, RecentCurrent[]> {
+	const groups: Record<ActivityBucket, RecentCurrent[]> = { active: [], slowing: [], inactive: [] };
+	for (const book of books) groups[activityBucket(book.last_read, today)].push(book);
+	return groups;
 }

@@ -53,18 +53,18 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	defer cancel()
 	result := RecentResponse{
 		From: from, To: to, Timezone: timezone, Days: days,
-		Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)),
+		Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)), Current: []RecentCurrent{},
 	}
 	dailyIndex := make(map[string]int, len(cal.days))
 	for i, day := range cal.days {
 		result.Daily[i] = RecentDaily{Date: day.Date, Books: []RecentDailyBook{}}
 		dailyIndex[day.Date] = i
 	}
-	var booksJSON, currentJSON, previousSummaryJSON, dailyJSON string
+	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
 		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
-	).Scan(&booksJSON, &currentJSON, &previousSummaryJSON, &dailyJSON)
+	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON)
 	if err != nil {
 		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
 	}
@@ -95,7 +95,16 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 		})
 	}
 	var summary RecentSummary
-	if err := json.Unmarshal([]byte(currentJSON), &summary.RecentTotals); err != nil {
+	if err := json.Unmarshal([]byte(currentJSON), &result.Current); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent current books: %w", err)
+	}
+	for index := range result.Current {
+		if result.Current[index].LastSessionAt != nil {
+			date := time.UnixMilli(*result.Current[index].LastSessionAt).In(location).Format(time.DateOnly)
+			result.Current[index].LastRead = &date
+		}
+	}
+	if err := json.Unmarshal([]byte(summaryJSON), &summary.RecentTotals); err != nil {
 		return RecentResponse{}, fmt.Errorf("decode recent summary: %w", err)
 	}
 	if err := json.Unmarshal([]byte(previousSummaryJSON), &summary.Previous); err != nil {

@@ -41,6 +41,16 @@ WITH visible_books AS (
 ), daily_groups AS (
     SELECT date, book_id, SUM(active_seconds) AS active_seconds, COUNT(*) AS session_count
     FROM current_sessions GROUP BY date, book_id
+), current_books AS (
+    SELECT ub.book_id, b.title, b.cover_sha256,
+           (SELECT MAX(rs.started_at) FROM reading_sessions rs
+            WHERE rs.user_id = @user_id AND rs.book_id = ub.book_id) AS last_session_at,
+           COALESCE((SELECT json_group_array(name) FROM (
+               SELECT a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+               WHERE ba.book_id = ub.book_id AND ba.role = 'author' ORDER BY ba.position, a.id
+           )), json('[]')) AS authors
+    FROM user_books ub JOIN visible_books b ON b.id = ub.book_id
+    WHERE ub.user_id = @user_id AND ub.status IN ('reading', 'rereading')
 ), book_rows AS (
     SELECT t.book_id, b.title, t.active_seconds, t.session_count, t.pages_turned,
            t.last_session_at,
@@ -85,4 +95,12 @@ SELECT
         'session_count', d.session_count
     )) FROM (
         SELECT * FROM daily_groups ORDER BY date, active_seconds DESC, book_id
-    ) d), json('[]')) AS daily;
+    ) d), json('[]')) AS daily,
+    COALESCE((SELECT json_group_array(json_object(
+        'book_id', c.book_id, 'title', c.title, 'authors', json(c.authors),
+        'cover_url', CASE WHEN c.cover_sha256 IS NOT NULL THEN '/api/v1/books/' || c.book_id || '/cover' END,
+        'last_session_at', c.last_session_at
+    )) FROM (
+        SELECT * FROM current_books
+        ORDER BY last_session_at IS NULL, last_session_at DESC, book_id
+    ) c), json('[]')) AS current;

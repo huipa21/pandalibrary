@@ -39,6 +39,15 @@ export interface RecentDaily {
 	books: RecentDailyBook[];
 }
 
+export interface RecentCurrent {
+	book_id: number;
+	title: string;
+	authors: string[];
+	cover_url: string | null;
+	last_read: string | null;
+	last_session_at: number | null;
+}
+
 export interface RecentResponse {
 	from: string;
 	to: string;
@@ -47,4 +56,5 @@ export interface RecentResponse {
 	summary: RecentSummary;
 	books: RecentBook[];
 	daily: RecentDaily[];
+	current: RecentCurrent[];
 }

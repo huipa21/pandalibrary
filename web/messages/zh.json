@@ -2609,5 +2609,11 @@
 	"stats.recent.timeline.empty": "此时段没有阅读活动。",
 	"stats.recent.timeline.hours": "{hours} 小时",
 	"stats.recent.timeline.minutes": "{minutes} 分钟",
-	"stats.recent.timeline.label": "按图书堆叠的每日阅读时长"
+	"stats.recent.timeline.label": "按图书堆叠的每日阅读时长",
+	"stats.recent.current.title": "当前阅读",
+	"stats.recent.current.active": "最近活跃",
+	"stats.recent.current.slowing": "逐渐放缓",
+	"stats.recent.current.inactive": "已搁置",
+	"stats.recent.current.never": "尚未阅读",
+	"stats.recent.current.empty": "将图书标记为“在读”后即可在这里跟踪。"
 }

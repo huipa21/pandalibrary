@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	deltaPercent, formatDeltaPercent, progressGain, relativeLastRead, sharePercent, sortRecentBooks,
-	stackSegments, weeklyBuckets
+	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks
 } from './recent-activity.js';
-import type { RecentBook, RecentDaily } from './recent-activity-types.js';
+import type { RecentBook, RecentCurrent, RecentDaily } from './recent-activity-types.js';
 
 function book(id: number, overrides: Partial<RecentBook> = {}): RecentBook {
 	return {
@@ -102,5 +102,29 @@ describe('recent timeline buckets', () => {
 				{ book_id: 1, active_seconds: 3, start: 25, percent: 75 }
 			]);
 		expect(stackSegments([])).toEqual([]);
+	});
+});
+
+describe('current reading buckets', () => {
+	it('uses inclusive 7/8/30/31-day boundaries and treats never-read as inactive', () => {
+		const today = '2026-03-31';
+		expect(activityBucket('2026-03-24', today)).toBe('active');
+		expect(activityBucket('2026-03-23', today)).toBe('slowing');
+		expect(activityBucket('2026-03-01', today)).toBe('slowing');
+		expect(activityBucket('2026-02-28', today)).toBe('inactive');
+		expect(activityBucket(null, today)).toBe('inactive');
+		expect(activityBucket('not-a-date', today)).toBe('inactive');
+	});
+
+	it('keeps server order within each bucket', () => {
+		const row = (book_id: number, last_read: string | null): RecentCurrent => ({
+			book_id, title: `Book ${book_id}`, authors: [], cover_url: null, last_read, last_session_at: null
+		});
+		const groups = groupCurrentBooks([
+			row(1, '2026-03-31'), row(2, '2026-03-20'), row(3, null), row(4, '2026-03-30')
+		], '2026-03-31');
+		expect(groups.active.map((book) => book.book_id)).toEqual([1, 4]);
+		expect(groups.slowing.map((book) => book.book_id)).toEqual([2]);
+		expect(groups.inactive.map((book) => book.book_id)).toEqual([3]);
 	});
 });
