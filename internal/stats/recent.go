@@ -54,17 +54,18 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	result := RecentResponse{
 		From: from, To: to, Timezone: timezone, Days: days,
 		Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)), Current: []RecentCurrent{},
+		Rhythm: RecentRhythm{Weekly: []RecentWeek{}},
 	}
 	dailyIndex := make(map[string]int, len(cal.days))
 	for i, day := range cal.days {
 		result.Daily[i] = RecentDaily{Date: day.Date, Books: []RecentDailyBook{}}
 		dailyIndex[day.Date] = i
 	}
-	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON string
+	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON, rhythmJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
 		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
-	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON)
+	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON, &rhythmJSON)
 	if err != nil {
 		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
 	}
@@ -118,5 +119,18 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 		summary.DeltaPercent = &delta
 	}
 	result.Summary = summary
+	if err := json.Unmarshal([]byte(rhythmJSON), &result.Rhythm); err != nil {
+		return RecentResponse{}, fmt.Errorf("decode recent rhythm: %w", err)
+	}
+	if result.Rhythm.Weekly == nil {
+		result.Rhythm.Weekly = []RecentWeek{}
+	}
+	if summary.SessionCount > 0 {
+		result.Rhythm.AvgSessionSeconds = summary.ActiveSeconds / summary.SessionCount
+	}
+	if summary.ActiveDays > 0 {
+		value := float64(summary.SessionCount) / float64(summary.ActiveDays)
+		result.Rhythm.SessionsPerActiveDay = &value
+	}
 	return result, nil
 }

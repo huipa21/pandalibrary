@@ -271,3 +271,51 @@ func TestReadingRecentCurrentUsesAllHistoryAndStatus(t *testing.T) {
 		t.Fatalf("never read book = %+v", second)
 	}
 }
+
+func TestReadingRecentRhythm(t *testing.T) {
+	f := newStatsFixture(t)
+	_, to := recentToday(t, "UTC")
+	from := addRecentDays(t, to, -20)
+	second := to
+	f.session(t, 2, 101, recentInstant(t, from, 9, "UTC"), 60)
+	f.session(t, 2, 104, recentInstant(t, from, 10, "UTC"), 30)
+	f.session(t, 2, 101, recentInstant(t, second, 9, "UTC"), 90)
+	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2}, 30, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rhythm := got.Rhythm
+	if rhythm.AvgSessionSeconds != 60 || rhythm.LongestSessionSeconds != 90 ||
+		rhythm.SessionsPerActiveDay == nil || *rhythm.SessionsPerActiveDay != 1.5 {
+		t.Fatalf("rhythm = %+v", rhythm)
+	}
+	if rhythm.MostReadDay == nil || rhythm.MostReadDay.Date != from || rhythm.MostReadDay.ActiveSeconds != 90 {
+		t.Fatalf("most read day = %+v", rhythm.MostReadDay)
+	}
+	if rhythm.FocusPercent == nil || *rhythm.FocusPercent != 150.0/180.0*100 {
+		t.Fatalf("focus = %v", rhythm.FocusPercent)
+	}
+	if len(rhythm.Weekly) != 3 || rhythm.Weekly[0].BookID != 101 || rhythm.Weekly[0].ActiveSeconds != 60 ||
+		rhythm.Weekly[1].BookID != 104 || rhythm.Weekly[1].ActiveSeconds != 30 ||
+		rhythm.Weekly[0].WeekStart != rhythm.Weekly[1].WeekStart ||
+		rhythm.Weekly[2].BookID != 101 || rhythm.Weekly[2].ActiveSeconds != 90 ||
+		rhythm.Weekly[2].WeekStart == rhythm.Weekly[0].WeekStart {
+		t.Fatalf("weekly = %+v", rhythm.Weekly)
+	}
+	for _, entry := range rhythm.Weekly {
+		parsed, err := time.Parse(time.DateOnly, entry.WeekStart)
+		if err != nil || parsed.Weekday() != time.Monday || entry.ActiveSeconds <= 0 {
+			t.Fatalf("weekly entry = %+v", entry)
+		}
+	}
+
+	empty, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 1}, 7, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.Rhythm.MostReadDay != nil || empty.Rhythm.SessionsPerActiveDay != nil ||
+		empty.Rhythm.FocusPercent != nil || empty.Rhythm.Weekly == nil || len(empty.Rhythm.Weekly) != 0 ||
+		empty.Rhythm.AvgSessionSeconds != 0 || empty.Rhythm.LongestSessionSeconds != 0 {
+		t.Fatalf("empty rhythm = %+v", empty.Rhythm)
+	}
+}

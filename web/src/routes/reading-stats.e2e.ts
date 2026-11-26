@@ -45,6 +45,17 @@ function recentStats(days: number, empty = false): RecentResponse {
 			{ book_id: 12, title: 'Older book', authors: [], cover_url: null, last_read: '2026-02-20', last_session_at: 1771558800000 },
 			{ book_id: 13, title: 'Never book', authors: [], cover_url: null, last_read: null, last_session_at: null }
 		],
+		rhythm: empty ? {
+			avg_session_seconds: 0, longest_session_seconds: 0, sessions_per_active_day: null,
+			most_read_day: null, focus_percent: null, weekly: []
+		} : {
+			avg_session_seconds: 1800, longest_session_seconds: 3600, sessions_per_active_day: 1.5,
+			most_read_day: { date: '2026-03-02', active_seconds: 5400 }, focus_percent: 66.7,
+			weekly: [
+				{ week_start: '2026-02-23', book_id: 11, active_seconds: 3600 },
+				{ week_start: '2026-03-02', book_id: 12, active_seconds: 1800 }
+			]
+		},
 		books: empty ? [] : [
 			{
 				book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null,
@@ -271,6 +282,17 @@ test('recent reading panel renders a summary and table, switches range and sorts
 	await expect(panel.getByRole('region', { name: 'Slowing down' }).getByRole('link', { name: 'Older book', exact: true })).toHaveAttribute('href', '/books/12');
 	await expect(panel.getByRole('region', { name: 'Inactive' }).getByRole('link', { name: 'Never book', exact: true })).toHaveAttribute('href', '/books/13');
 	await expect(panel.getByRole('region', { name: 'Inactive' }).getByText('Never read', { exact: true })).toBeVisible();
+	const rhythm = panel.locator('details');
+	await rhythm.getByText('Reading rhythm', { exact: true }).click();
+	await expect(rhythm.getByText('Average session', { exact: true })).toBeVisible();
+	await expect(rhythm.getByText('30 min', { exact: true })).toBeVisible();
+	await expect(rhythm.getByText('1.5', { exact: true })).toBeVisible();
+	await expect(rhythm.getByText('Mar 2, 2026 · 1 h 30 min', { exact: true })).toBeVisible();
+	await expect(rhythm.getByText('67% on one book', { exact: true })).toBeVisible();
+	await expect(rhythm.getByRole('img', { name: 'Time per book per week' })).toBeVisible();
+	await rhythm.getByText('Reading rhythm', { exact: true }).click();
+	await expect(rhythm).not.toHaveAttribute('open');
+	await expect(rhythm.getByText('Average session', { exact: true })).toBeHidden();
 	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });
 	await expect(timeline).toBeVisible();
 	const bar = panel.getByRole('button', { name: /Mar 2, 2026.*Recent book: 1 h 0 min.*Total: 1 h 30 min/i });

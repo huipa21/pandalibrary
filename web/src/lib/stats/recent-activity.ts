@@ -1,5 +1,7 @@
 import { addDays, dayNumber } from './api.js';
-import type { RecentBook, RecentCurrent, RecentDaily, RecentDailyBook } from './recent-activity-types.js';
+import type {
+	RecentBook, RecentCurrent, RecentDaily, RecentDailyBook, RecentRhythm
+} from './recent-activity-types.js';
 
 export type RecentSort = 'recent' | 'time' | 'progress';
 
@@ -174,4 +176,31 @@ export function groupCurrentBooks(
 	const groups: Record<ActivityBucket, RecentCurrent[]> = { active: [], slowing: [], inactive: [] };
 	for (const book of books) groups[activityBucket(book.last_read, today)].push(book);
 	return groups;
+}
+
+export interface RhythmWeek {
+	week_start: string;
+	entries: RecentDailyBook[];
+}
+
+/** Complete ISO-week columns for the period, including weeks with no sessions. */
+export function rhythmWeeks(
+	weekly: RecentRhythm['weekly'], from: string, to: string
+): RhythmWeek[] {
+	const first = isoWeekStart(from);
+	const last = isoWeekStart(to);
+	const byWeek = new Map<string, RecentDailyBook[]>();
+	for (const entry of weekly) {
+		if (!Number.isFinite(entry.active_seconds) || entry.active_seconds <= 0) continue;
+		const entries = byWeek.get(entry.week_start) ?? [];
+		entries.push({ book_id: entry.book_id, active_seconds: entry.active_seconds });
+		byWeek.set(entry.week_start, entries);
+	}
+	const result: RhythmWeek[] = [];
+	for (let week = first; dayNumber(week) !== null && week <= last; week = addDays(week, 7)) {
+		const entries = (byWeek.get(week) ?? []).sort((a, b) =>
+			b.active_seconds - a.active_seconds || a.book_id - b.book_id);
+		result.push({ week_start: week, entries });
+	}
+	return result;
 }

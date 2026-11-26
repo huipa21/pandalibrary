@@ -41,6 +41,14 @@ WITH visible_books AS (
 ), daily_groups AS (
     SELECT date, book_id, SUM(active_seconds) AS active_seconds, COUNT(*) AS session_count
     FROM current_sessions GROUP BY date, book_id
+), day_totals AS (
+    SELECT date, SUM(active_seconds) AS active_seconds
+    FROM current_sessions GROUP BY date
+), weekly_groups AS (
+    SELECT date(date, 'weekday 0', '-6 days') AS week_start, book_id,
+           SUM(active_seconds) AS active_seconds
+    FROM current_sessions GROUP BY week_start, book_id
+    HAVING SUM(active_seconds) > 0
 ), current_books AS (
     SELECT ub.book_id, b.title, b.cover_sha256,
            (SELECT MAX(rs.started_at) FROM reading_sessions rs
@@ -103,4 +111,18 @@ SELECT
     )) FROM (
         SELECT * FROM current_books
         ORDER BY last_session_at IS NULL, last_session_at DESC, book_id
-    ) c), json('[]')) AS current;
+    ) c), json('[]')) AS current,
+    json_object(
+        'longest_session_seconds', COALESCE((SELECT MAX(active_seconds) FROM current_sessions), 0),
+        'most_read_day', json((SELECT json_object('date', date, 'active_seconds', active_seconds)
+                               FROM day_totals WHERE active_seconds > 0
+                               ORDER BY active_seconds DESC, date LIMIT 1)),
+        'focus_percent', (SELECT CASE WHEN SUM(active_seconds) > 0
+            THEN 100.0 * MAX(active_seconds) / SUM(active_seconds) END
+            FROM (SELECT SUM(active_seconds) AS active_seconds FROM current_sessions GROUP BY book_id)),
+        'weekly', json(COALESCE((SELECT json_group_array(json_object(
+            'week_start', week_start, 'book_id', book_id, 'active_seconds', active_seconds
+        )) FROM (
+            SELECT * FROM weekly_groups ORDER BY week_start, active_seconds DESC, book_id
+        ) w), json('[]')))
+    ) AS rhythm;

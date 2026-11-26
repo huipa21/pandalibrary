@@ -2615,5 +2615,14 @@
 	"stats.recent.current.slowing": "逐渐放缓",
 	"stats.recent.current.inactive": "已搁置",
 	"stats.recent.current.never": "尚未阅读",
-	"stats.recent.current.empty": "将图书标记为“在读”后即可在这里跟踪。"
+	"stats.recent.current.empty": "将图书标记为“在读”后即可在这里跟踪。",
+	"stats.recent.rhythm.title": "阅读节奏",
+	"stats.recent.rhythm.average": "平均阅读时长",
+	"stats.recent.rhythm.longest": "最长阅读时长",
+	"stats.recent.rhythm.per_day": "每个活跃日阅读次数",
+	"stats.recent.rhythm.most_read": "阅读最多的一天",
+	"stats.recent.rhythm.focus": "专注度",
+	"stats.recent.rhythm.focus_value": "{percent}% 集中在一本书",
+	"stats.recent.rhythm.most_read_value": "{date} · {duration}",
+	"stats.recent.rhythm.weekly": "每周各书阅读时长"
 }

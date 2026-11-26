@@ -15,6 +15,7 @@
 	} from './recent-activity.js';
 	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
 	import RecentTimeline from './RecentTimeline.svelte';
+	import RecentRhythm from './RecentRhythm.svelte';
 
 	type LoadState =
 		| { status: 'loading' }
@@ -166,6 +167,7 @@
 			</div>
 
 			<RecentTimeline daily={data.daily} books={data.books} days={data.days} />
+			<RecentRhythm rhythm={data.rhythm} books={data.books} from={data.from} to={data.to} />
 
 			<section class="border-t border-slate-200 pt-4" aria-labelledby="recent-current-heading">
 				<h3 id="recent-current-heading" class="text-sm font-semibold text-slate-800">{m['stats.recent.current.title']()}</h3>

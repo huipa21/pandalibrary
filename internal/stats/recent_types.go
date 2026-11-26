@@ -10,6 +10,7 @@ type RecentResponse struct {
 	Books    []RecentBook    `json:"books"`
 	Daily    []RecentDaily   `json:"daily"`
 	Current  []RecentCurrent `json:"current"`
+	Rhythm   RecentRhythm    `json:"rhythm"`
 }
 
 type RecentTotals struct {
@@ -60,4 +61,24 @@ type RecentCurrent struct {
 	CoverURL      *string  `json:"cover_url"`
 	LastRead      *string  `json:"last_read"`
 	LastSessionAt *int64   `json:"last_session_at"`
+}
+
+type RecentRhythm struct {
+	AvgSessionSeconds     int64        `json:"avg_session_seconds"`
+	LongestSessionSeconds int64        `json:"longest_session_seconds"`
+	SessionsPerActiveDay  *float64     `json:"sessions_per_active_day"`
+	MostReadDay           *RecentDay   `json:"most_read_day"`
+	FocusPercent          *float64     `json:"focus_percent"`
+	Weekly                []RecentWeek `json:"weekly"`
+}
+
+type RecentDay struct {
+	Date          string `json:"date"`
+	ActiveSeconds int64  `json:"active_seconds"`
+}
+
+type RecentWeek struct {
+	WeekStart     string `json:"week_start"`
+	BookID        int64  `json:"book_id"`
+	ActiveSeconds int64  `json:"active_seconds"`
 }

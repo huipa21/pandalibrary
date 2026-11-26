@@ -48,6 +48,15 @@ export interface RecentCurrent {
 	last_session_at: number | null;
 }
 
+export interface RecentRhythm {
+	avg_session_seconds: number;
+	longest_session_seconds: number;
+	sessions_per_active_day: number | null;
+	most_read_day: { date: string; active_seconds: number } | null;
+	focus_percent: number | null;
+	weekly: { week_start: string; book_id: number; active_seconds: number }[];
+}
+
 export interface RecentResponse {
 	from: string;
 	to: string;
@@ -57,4 +66,5 @@ export interface RecentResponse {
 	books: RecentBook[];
 	daily: RecentDaily[];
 	current: RecentCurrent[];
+	rhythm: RecentRhythm;
 }

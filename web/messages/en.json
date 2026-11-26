@@ -2615,5 +2615,14 @@
 	"stats.recent.current.slowing": "Slowing down",
 	"stats.recent.current.inactive": "Inactive",
 	"stats.recent.current.never": "Never read",
-	"stats.recent.current.empty": "Mark books as Reading to track them here."
+	"stats.recent.current.empty": "Mark books as Reading to track them here.",
+	"stats.recent.rhythm.title": "Reading rhythm",
+	"stats.recent.rhythm.average": "Average session",
+	"stats.recent.rhythm.longest": "Longest session",
+	"stats.recent.rhythm.per_day": "Sessions per active day",
+	"stats.recent.rhythm.most_read": "Most-read day",
+	"stats.recent.rhythm.focus": "Focus",
+	"stats.recent.rhythm.focus_value": "{percent}% on one book",
+	"stats.recent.rhythm.most_read_value": "{date} · {duration}",
+	"stats.recent.rhythm.weekly": "Time per book per week"
 }

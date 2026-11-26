@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	deltaPercent, formatDeltaPercent, progressGain, formatProgress, formatProgressGain, relativeLastRead, sharePercent, sortRecentBooks,
-	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks
+	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, rhythmWeeks
 } from './recent-activity.js';
 import type { RecentBook, RecentCurrent, RecentDaily } from './recent-activity-types.js';
 
@@ -138,5 +138,20 @@ describe('current reading buckets', () => {
 		expect(groups.active.map((book) => book.book_id)).toEqual([1, 4]);
 		expect(groups.slowing.map((book) => book.book_id)).toEqual([2]);
 		expect(groups.inactive.map((book) => book.book_id)).toEqual([3]);
+	});
+});
+
+describe('recent rhythm weeks', () => {
+	it('includes clipped blank ISO-week columns and reuses the timeline week-start semantics', () => {
+		const weeks = rhythmWeeks([
+			{ week_start: '2026-03-02', book_id: 2, active_seconds: 30 },
+			{ week_start: '2026-03-02', book_id: 1, active_seconds: 60 }
+		], '2026-02-23', '2026-03-08');
+		expect(weeks).toEqual([
+			{ week_start: '2026-02-23', entries: [] },
+			{ week_start: '2026-03-02', entries: [
+				{ book_id: 1, active_seconds: 60 }, { book_id: 2, active_seconds: 30 }
+			] }
+		]);
 	});
 });
