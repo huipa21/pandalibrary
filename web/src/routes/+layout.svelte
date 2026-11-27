@@ -13,6 +13,7 @@
 	import { readerChrome } from '#lib/shell/reader-chrome.js';
 	import { initializeBookDisplay } from '#lib/catalog/book-display.svelte.js';
 	import { prefetchDashboardSettings } from '#lib/dashboard/storage.js';
+	import { forgetDisplayOverrides, loadUserDisplayOverrides } from '#lib/display/user.js';
 	import { loadDisplaySettings, refreshDisplayContext } from '#lib/display/preferences.svelte.js';
 	import ShelfNavigation from '#lib/shelves/ShelfNavigation.svelte';
 	import { activateOffline, deactivateOffline, offlineStatus, rememberedViewer, syncNow } from '#lib/sync/client.js';
@@ -90,6 +91,7 @@
 				// The response was just verified, so activateOffline need not repeat it.
 				await activateOffline(response.user, false, true);
 				viewer = response.user;
+				void loadUserDisplayOverrides(response.user.id);
 				if (!preserveDeviceLocale) await setLocale(response.user.locale, { reload: false });
 				updateDocumentLocale();
 				if (path === '/login' || path === '/setup') await goto('/');
@@ -114,6 +116,7 @@
 					if (remembered) {
 						await activateOffline(remembered, true);
 						viewer = remembered;
+						void loadUserDisplayOverrides(remembered.id);
 						if (!preserveDeviceLocale) await setLocale(remembered.locale, { reload: false });
 						updateDocumentLocale();
 						return;
@@ -172,6 +175,7 @@
 			});
 			viewer = null;
 			clearLocalLanguageOverride();
+			forgetDisplayOverrides();
 			await goto('/login');
 		} catch (error) {
 			console.error('Could not sign out', error);

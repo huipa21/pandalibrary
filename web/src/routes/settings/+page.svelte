@@ -4,6 +4,7 @@
 	import { setLocale, type Locale } from '#lib/paraglide/runtime.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import StorageSettings from '#lib/sync/StorageSettings.svelte';
+	import UserDisplaySettings from '#lib/display/UserDisplaySettings.svelte';
 
 	interface UserProfile {
 		id: number;
@@ -210,6 +211,8 @@
 			{m['auth.password.save']()}
 		</button>
 	</form>
+
+	{#if profile}<UserDisplaySettings account={profile.id} />{/if}
 
 	<StorageSettings />
 
