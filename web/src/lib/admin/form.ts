@@ -222,8 +222,6 @@ export function providerCapabilities(provider: string): ProviderCapabilities {
 	return PROVIDERS[provider] ?? { token: 'optional', baseURL: false, defaultBaseURL: null };
 }
 
-export type TokenMode = 'keep' | 'replace' | 'remove';
-
 /** Editable fields of the "Add provider" dialog; the server defaults unset values. */
 export interface ProviderCreateDraft {
 	enabled: boolean;
@@ -272,8 +270,8 @@ export interface ProviderDraft {
 	enabled: boolean;
 	priority: string;
 	baseURL: string;
-	tokenMode: TokenMode;
 	token: string;
+	clearToken: boolean;
 }
 
 export function providerDraft(settings: ProviderSettings): ProviderDraft {
@@ -281,8 +279,8 @@ export function providerDraft(settings: ProviderSettings): ProviderDraft {
 		enabled: settings.enabled,
 		priority: String(settings.priority),
 		baseURL: settings.base_url ?? '',
-		tokenMode: 'keep',
-		token: ''
+		token: '',
+		clearToken: false
 	};
 }
 
@@ -295,17 +293,17 @@ export type ProviderFieldError =
 	| 'enable_requires_token'
 	| 'no_changes';
 
-export interface ProviderChange {
-	readonly patch: ProviderPatch;
-	/** True when the patch disables a provider that needs a credential to run. */
-	readonly disablesCredentialProvider: boolean;
-	/** True when the patch deliberately removes a stored token. */
-	readonly removesToken: boolean;
-}
-
 export type ProviderPatchResult =
-	| ({ readonly ok: true } & ProviderChange)
+	| { readonly ok: true; readonly patch: ProviderPatch }
 	| { readonly ok: false; readonly field: 'priority' | 'base_url' | 'token' | 'enabled' | 'form'; readonly error: ProviderFieldError };
+
+/** Provider priorities are positive whole numbers, lower values first. */
+export function validProviderPriority(value: string): boolean {
+	const text = String(value).trim();
+	if (!/^\d{1,5}$/.test(text)) return false;
+	const priority = Number(text);
+	return priority >= 1 && priority <= MAX_PROVIDER_PRIORITY;
+}
 
 /** Accepts an HTTP(S) origin without credentials, path, query, or fragment, as M1 requires. */
 export function validBaseURL(value: string): boolean {
@@ -330,7 +328,7 @@ export function buildProviderPatch(settings: ProviderSettings, draft: ProviderDr
 	const patch: ProviderPatch = {};
 
 	const priorityText = String(draft.priority).trim();
-	if (!/^\d{1,5}$/.test(priorityText) || Number(priorityText) > MAX_PROVIDER_PRIORITY) {
+	if (!validProviderPriority(priorityText)) {
 		return { ok: false, field: 'priority', error: 'priority_invalid' };
 	}
 	const priority = Number(priorityText);
@@ -348,8 +346,9 @@ export function buildProviderPatch(settings: ProviderSettings, draft: ProviderDr
 	}
 
 	let hasToken = settings.has_token;
-	if (draft.tokenMode === 'replace') {
-		if (capabilities.token === 'none') return { ok: false, field: 'token', error: 'token_unsupported' };
+	if (capabilities.token === 'none') {
+		if (draft.token !== '') return { ok: false, field: 'token', error: 'token_unsupported' };
+	} else if (draft.token !== '') {
 		const token = draft.token.trim();
 		if (!token) return { ok: false, field: 'token', error: 'token_required' };
 		if (encoder.encode(token).length > MAX_PROVIDER_TOKEN_BYTES || /[\r\n\t\u0000]/.test(token)) {
@@ -357,7 +356,7 @@ export function buildProviderPatch(settings: ProviderSettings, draft: ProviderDr
 		}
 		patch.api_token = token;
 		hasToken = true;
-	} else if (draft.tokenMode === 'remove' && settings.has_token) {
+	} else if (draft.clearToken && settings.has_token) {
 		patch.api_token = null;
 		hasToken = false;
 	}
@@ -368,12 +367,7 @@ export function buildProviderPatch(settings: ProviderSettings, draft: ProviderDr
 	}
 
 	if (Object.keys(patch).length === 0) return { ok: false, field: 'form', error: 'no_changes' };
-	return {
-		ok: true,
-		patch,
-		disablesCredentialProvider: patch.enabled === false && capabilities.token === 'required',
-		removesToken: patch.api_token === null
-	};
+	return { ok: true, patch };
 }
 
 export const MAX_DICTIONARY_NAME_CHARS = 200;

@@ -1,83 +1,70 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { translate } from '#lib/paging/translate.js';
-	import {
-		buildProviderCreate,
-		buildProviderPatch,
-		providerCapabilities,
-		providerCreateDraft,
-		providerDraft,
-		providerFieldErrorKey,
-		type ProviderDraft
-	} from './form.js';
+	import { buildProviderPatch, providerCapabilities, providerDraft, providerFieldErrorKey } from './form.js';
 	import { providerName } from './provider-name.js';
-	import type { ProviderCatalogEntry, ProviderCreate, ProviderPatch, ProviderSettings } from './types.js';
-	import { dangerButton, errorBox, focusRing, inputClass, primaryButton, secondaryButton, warningBox } from './ui.js';
+	import type { ProviderPatch, ProviderSettings } from './types.js';
+	import { errorBox, focusRing, inputClass, primaryButton, secondaryButton } from './ui.js';
+	import Icon from '#lib/bookview/Icon.svelte';
 
 	let {
 		open,
-		mode,
 		settings,
-		catalog,
 		onclose,
-		oncreate,
-		onupdate,
-		ondelete
+		onupdate
 	}: {
 		open: boolean;
-		mode: 'create' | 'edit';
-		settings?: ProviderSettings;
-		catalog?: ProviderCatalogEntry[];
+		settings: ProviderSettings;
 		onclose: () => void;
-		oncreate?: (input: ProviderCreate) => Promise<string | null>;
 		onupdate?: (patch: ProviderPatch) => Promise<string | null>;
-		ondelete?: () => Promise<string | null>;
 	} = $props();
 
-	// The dialog is mounted per open, so the initial props are intentionally read once.
-	const initial = untrack(() => settings?.provider ?? catalog?.[0]?.provider ?? '');
-	let selected = $state(initial);
-	let draft = $state<ProviderDraft>(
-		untrack(() =>
-			settings
-				? providerDraft(settings)
-				: {
-						...providerCreateDraft(catalog?.find((entry) => entry.provider === initial)?.default_priority ?? 100),
-						tokenMode: 'keep'
-					}
-		)
-	);
+	const MASKED_TOKEN = '************';
+
+	let draft = $state(untrack(() => providerDraft(settings)));
+	let tokenFocused = $state(false);
 	let dialogElement = $state<HTMLDialogElement | null>(null);
 	let busy = $state(false);
 	let error = $state('');
 	let fieldError = $state<{ field: string; message: string } | null>(null);
 
-	const provider = $derived(mode === 'create' ? selected : (settings?.provider ?? ''));
-	const capabilities = $derived(providerCapabilities(provider));
-	const name = $derived(providerName(provider));
-	const titleID = $derived(mode === 'create' ? 'create-provider-heading' : 'edit-provider-heading');
-	const title = $derived(mode === 'create' ? m['admin.providers.add_title']() : m['admin.providers.edit_title']({ name }));
+	const name = $derived(providerName(settings.provider));
+	const capabilities = $derived(providerCapabilities(settings.provider));
+	const tokenDisabled = $derived(capabilities.token === 'none');
+	const showMaskedToken = $derived(
+		settings.has_token && !draft.clearToken && draft.token === '' && !tokenFocused
+	);
+	const tokenValue = $derived(draft.token !== '' ? draft.token : showMaskedToken ? MASKED_TOKEN : '');
+	const showClearToken = $derived(!tokenDisabled && settings.has_token && !draft.clearToken);
+	const toggleLabel = $derived(
+		draft.enabled
+			? m['admin.providers.disable_provider']({ name })
+			: m['admin.providers.enable_provider']({ name })
+	);
+	const tokenPlaceholder = $derived(
+		tokenDisabled
+			? m['admin.providers.api_key_placeholder_none']()
+			: capabilities.token === 'required'
+				? m['admin.providers.api_key_placeholder_required']()
+				: m['admin.providers.api_key_placeholder_optional']()
+	);
+
+	// The dialog is mounted per open, so the initial props are intentionally read once.
+	const titleID = 'edit-provider-heading';
 
 	$effect(() => {
 		if (!open || !dialogElement) return;
 		const dialog = dialogElement;
 		const originalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		dialog.showModal();
-		dialog.querySelector<HTMLElement>('select, input')?.focus();
+		dialog.querySelector<HTMLElement>('input')?.focus();
 		return () => {
 			if (dialog.open) dialog.close();
 			if (originalFocus?.isConnected) originalFocus.focus();
 		};
 	});
-
-	function tokenRule(): string {
-		if (capabilities.token === 'none') return m['admin.providers.token_none']();
-		if (capabilities.token === 'required') return m['admin.providers.token_required_rule']();
-		return m['admin.providers.token_optional']();
-	}
 
 	function edited() {
 		error = '';
@@ -88,10 +75,38 @@
 		return fieldError?.field === field ? fieldError.message : '';
 	}
 
-	function chooseProvider(event: Event) {
-		selected = (event.currentTarget as HTMLSelectElement).value;
-		const entry = catalog?.find((item) => item.provider === selected);
-		draft = { ...providerCreateDraft(entry?.default_priority ?? 100), tokenMode: 'keep' };
+	function toggleEnabled() {
+		draft.enabled = !draft.enabled;
+		edited();
+	}
+
+	function inputPriority(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const digits = input.value.replace(/\D/g, '').slice(0, 5);
+		input.value = digits;
+		draft.priority = digits;
+		edited();
+	}
+
+	function focusToken() {
+		if (tokenDisabled) return;
+		tokenFocused = true;
+	}
+
+	function blurToken() {
+		tokenFocused = false;
+	}
+
+	function inputToken(event: Event) {
+		draft.token = (event.currentTarget as HTMLInputElement).value;
+		draft.clearToken = false;
+		edited();
+	}
+
+	function clearToken() {
+		draft.token = '';
+		draft.clearToken = true;
+		tokenFocused = false;
 		edited();
 	}
 
@@ -110,35 +125,12 @@
 		event.preventDefault();
 		if (busy) return;
 		edited();
-		if (mode === 'create') {
-			const result = buildProviderCreate(selected, {
-				enabled: draft.enabled,
-				priority: draft.priority,
-				baseURL: draft.baseURL,
-				token: draft.token
-			});
-			if (!result.ok) {
-				fieldError = { field: result.field, message: translate(providerFieldErrorKey(result.error)) };
-				return;
-			}
-			await run(() => oncreate?.(result.input));
-			return;
-		}
-		if (!settings) return;
 		const result = buildProviderPatch(settings, draft);
 		if (!result.ok) {
 			fieldError = { field: result.field, message: translate(providerFieldErrorKey(result.error)) };
 			return;
 		}
-		if (result.removesToken && !(await confirmAction(m['admin.providers.remove_token_confirm']({ name })))) return;
-		if (result.disablesCredentialProvider && !(await confirmAction(m['admin.providers.disable_confirm']({ name })))) return;
 		await run(() => onupdate?.(result.patch));
-	}
-
-	async function remove() {
-		if (busy || !ondelete) return;
-		if (!(await confirmAction(m['admin.providers.delete_confirm']({ name })))) return;
-		await run(ondelete);
 	}
 
 	function close() {
@@ -169,60 +161,89 @@
 		oncancel={cancel}
 		{onkeydown}
 	>
-		<h2 id={titleID} class="mb-4 text-lg font-semibold">{title}</h2>
 		<form class="grid gap-4" onsubmit={save} novalidate>
-			{#if mode === 'create'}
-				<div class="grid gap-1">
-					<label class="text-sm font-medium" for="provider-dialog-provider">{m['admin.providers.select']()}</label>
-					<select
-						id="provider-dialog-provider"
-						class={inputClass}
-						value={selected}
-						onchange={chooseProvider}
+			<div class="flex flex-wrap items-start justify-between gap-4">
+				<div class="flex min-w-0 items-center gap-2">
+					<h2 id={titleID} class="truncate text-lg font-semibold">{name}</h2>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={draft.enabled}
+						aria-label={toggleLabel}
+						aria-describedby={fieldErrorFor('enabled') ? 'provider-dialog-enabled-error' : undefined}
+						title={toggleLabel}
+						class={`inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-60 ${draft.enabled ? 'bg-emerald-600' : 'bg-slate-300'} ${focusRing}`}
 						disabled={busy}
+						onclick={toggleEnabled}
 					>
-						{#each catalog ?? [] as entry (entry.provider)}
-							<option value={entry.provider}>{providerName(entry.provider)}</option>
-						{/each}
-					</select>
-					{#if (catalog?.length ?? 0) === 0}
-						<p class="text-sm text-slate-600">{m['admin.providers.none_available']()}</p>
+						<span
+							class={`grid size-6 place-items-center rounded-full bg-white text-slate-700 shadow-sm transition-transform ${draft.enabled ? 'translate-x-5' : 'translate-x-0'}`}
+						>
+							<Icon name={draft.enabled ? 'check' : 'x'} class="size-3.5" />
+						</span>
+					</button>
+				</div>
+
+				<div class="grid gap-1">
+					<label class="text-sm font-medium" for="provider-dialog-priority">{m['admin.providers.priority']()}</label>
+					<input
+						id="provider-dialog-priority"
+						class={`${inputClass} w-28 tabular-nums`}
+						type="text"
+						inputmode="numeric"
+						pattern="[0-9]*"
+						maxlength={5}
+						autocomplete="off"
+						value={draft.priority}
+						oninput={inputPriority}
+						disabled={busy}
+						aria-invalid={fieldErrorFor('priority') ? 'true' : undefined}
+						aria-describedby={`provider-dialog-priority-hint${fieldErrorFor('priority') ? ' provider-dialog-priority-error' : ''}`}
+					/>
+					<p id="provider-dialog-priority-hint" class="text-xs text-slate-500">{m['admin.providers.priority_hint']()}</p>
+					{#if fieldErrorFor('priority')}
+						<p id="provider-dialog-priority-error" class="text-sm text-red-700">{fieldErrorFor('priority')}</p>
 					{/if}
 				</div>
+			</div>
+
+			{#if fieldErrorFor('enabled')}
+				<p id="provider-dialog-enabled-error" class="text-sm text-red-700">{fieldErrorFor('enabled')}</p>
 			{/if}
 
 			<div class="grid gap-1">
-				<label class="flex items-center gap-2 text-sm font-medium">
+				<label class="text-sm font-medium" for="provider-dialog-token">{m['admin.providers.api_key']()}</label>
+				<div class="relative">
 					<input
-						type="checkbox"
-						class={`h-4 w-4 ${focusRing}`}
-						bind:checked={draft.enabled}
-						onchange={edited}
-						aria-describedby={fieldErrorFor('enabled') ? 'provider-dialog-enabled-error' : undefined}
+						id="provider-dialog-token"
+						class={`${inputClass} w-full pr-10 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500 disabled:placeholder:text-slate-400`}
+						type="text"
+						autocomplete="off"
+						spellcheck="false"
+						value={tokenValue}
+						placeholder={tokenPlaceholder}
+						onfocus={focusToken}
+						onblur={blurToken}
+						oninput={inputToken}
+						disabled={busy || tokenDisabled}
+						aria-invalid={fieldErrorFor('token') ? 'true' : undefined}
+						aria-describedby={fieldErrorFor('token') ? 'provider-dialog-token-error' : undefined}
 					/>
-					{m['admin.providers.enabled']()}
-				</label>
-				{#if fieldErrorFor('enabled')}
-					<p id="provider-dialog-enabled-error" class="text-sm text-red-700">{fieldErrorFor('enabled')}</p>
-				{/if}
-			</div>
-
-			<div class="grid gap-1">
-				<label class="text-sm font-medium" for="provider-dialog-priority">{m['admin.providers.priority']()}</label>
-				<input
-					id="provider-dialog-priority"
-					class={`${inputClass} sm:max-w-40`}
-					type="text"
-					inputmode="numeric"
-					autocomplete="off"
-					bind:value={draft.priority}
-					oninput={edited}
-					aria-invalid={fieldErrorFor('priority') ? 'true' : undefined}
-					aria-describedby={`provider-dialog-priority-hint${fieldErrorFor('priority') ? ' provider-dialog-priority-error' : ''}`}
-				/>
-				<p id="provider-dialog-priority-hint" class="text-xs text-slate-500">{m['admin.providers.priority_hint']()}</p>
-				{#if fieldErrorFor('priority')}
-					<p id="provider-dialog-priority-error" class="text-sm text-red-700">{fieldErrorFor('priority')}</p>
+					{#if showClearToken}
+						<button
+							type="button"
+							class={`absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 ${focusRing}`}
+							aria-label={m['admin.providers.api_key_clear']()}
+							title={m['admin.providers.api_key_clear']()}
+							disabled={busy}
+							onclick={clearToken}
+						>
+							<Icon name="x" class="size-4" />
+						</button>
+					{/if}
+				</div>
+				{#if fieldErrorFor('token')}
+					<p id="provider-dialog-token-error" class="text-sm text-red-700">{fieldErrorFor('token')}</p>
 				{/if}
 			</div>
 
@@ -238,6 +259,7 @@
 						placeholder={capabilities.defaultBaseURL ?? ''}
 						bind:value={draft.baseURL}
 						oninput={edited}
+						disabled={busy}
 						aria-invalid={fieldErrorFor('base_url') ? 'true' : undefined}
 						aria-describedby={`provider-dialog-base-url-hint${fieldErrorFor('base_url') ? ' provider-dialog-base-url-error' : ''}`}
 					/>
@@ -250,94 +272,15 @@
 				</div>
 			{/if}
 
-			{#if mode === 'create'}
-				{#if capabilities.token !== 'none'}
-					<div class="grid gap-1">
-						<label class="text-sm font-medium" for="provider-dialog-token">{m['admin.providers.token_value']()}</label>
-						<input
-							id="provider-dialog-token"
-							class={`${inputClass} sm:max-w-md`}
-							type="password"
-							autocomplete="new-password"
-							spellcheck="false"
-							bind:value={draft.token}
-							oninput={edited}
-							aria-invalid={fieldErrorFor('token') ? 'true' : undefined}
-							aria-describedby={`provider-dialog-token-hint${fieldErrorFor('token') ? ' provider-dialog-token-error' : ''}`}
-						/>
-						<p id="provider-dialog-token-hint" class="text-xs text-slate-500">
-							{tokenRule()} {m['admin.providers.token_hint']()}
-						</p>
-						{#if fieldErrorFor('token')}
-							<p id="provider-dialog-token-error" class="text-sm text-red-700">{fieldErrorFor('token')}</p>
-						{/if}
-					</div>
-				{/if}
-			{:else if settings}
-				<fieldset class="grid gap-2" aria-describedby="provider-dialog-token-rule">
-					<legend class="text-sm font-medium">{m['admin.providers.token']()}</legend>
-					<p id="provider-dialog-token-rule" class="text-xs text-slate-500">{tokenRule()}</p>
-					{#if capabilities.token !== 'none' || settings.has_token}
-						<label class="flex items-center gap-2 text-sm">
-							<input type="radio" class={focusRing} name="provider-dialog-token-mode" value="keep" bind:group={draft.tokenMode} onchange={edited} />
-							{settings.has_token ? m['admin.providers.token_keep']() : m['admin.providers.token_leave_empty']()}
-						</label>
-						{#if capabilities.token !== 'none'}
-							<label class="flex items-center gap-2 text-sm">
-								<input type="radio" class={focusRing} name="provider-dialog-token-mode" value="replace" bind:group={draft.tokenMode} onchange={edited} />
-								{settings.has_token ? m['admin.providers.token_replace']() : m['admin.providers.token_set']()}
-							</label>
-						{/if}
-						{#if settings.has_token}
-							<label class="flex items-center gap-2 text-sm">
-								<input type="radio" class={focusRing} name="provider-dialog-token-mode" value="remove" bind:group={draft.tokenMode} onchange={edited} />
-								{m['admin.providers.token_remove']()}
-							</label>
-						{/if}
-					{/if}
-					{#if draft.tokenMode === 'replace'}
-						<div class="grid gap-1">
-							<label class="text-sm font-medium" for="provider-dialog-token">{m['admin.providers.token_value']()}</label>
-							<input
-								id="provider-dialog-token"
-								class={`${inputClass} sm:max-w-md`}
-								type="password"
-								autocomplete="new-password"
-								spellcheck="false"
-								bind:value={draft.token}
-								oninput={edited}
-								aria-invalid={fieldErrorFor('token') ? 'true' : undefined}
-								aria-describedby={`provider-dialog-token-hint${fieldErrorFor('token') ? ' provider-dialog-token-error' : ''}`}
-							/>
-							<p id="provider-dialog-token-hint" class="text-xs text-slate-500">{m['admin.providers.token_hint']()}</p>
-						</div>
-					{/if}
-					{#if draft.tokenMode === 'remove'}
-						<p class={warningBox}>{m['admin.providers.remove_token_warning']()}</p>
-					{/if}
-					{#if fieldErrorFor('token')}
-						<p id="provider-dialog-token-error" class="text-sm text-red-700">{fieldErrorFor('token')}</p>
-					{/if}
-				</fieldset>
-			{/if}
-
 			{#if error}<p class={errorBox} role="alert">{error}</p>{/if}
+			{#if fieldErrorFor('form')}<p class={errorBox} role="alert">{fieldErrorFor('form')}</p>{/if}
 
 			<div class="flex flex-wrap items-center gap-2">
-				{#if mode === 'edit' && ondelete}
-					<button type="button" class={dangerButton} disabled={busy} onclick={remove}>
-						{m['admin.providers.delete']()}
-					</button>
-				{/if}
 				<button type="button" class={`${secondaryButton} ml-auto`} disabled={busy} onclick={close}>
 					{m['admin.cancel']()}
 				</button>
-				<button
-					type="submit"
-					class={primaryButton}
-					disabled={busy || (mode === 'create' && (catalog?.length ?? 0) === 0)}
-				>
-					{mode === 'create' ? m['admin.providers.create']() : busy ? m['admin.providers.saving']() : m['admin.providers.save']()}
+				<button type="submit" class={primaryButton} disabled={busy}>
+					{busy ? m['admin.providers.saving']() : m['admin.providers.save']()}
 				</button>
 			</div>
 		</form>

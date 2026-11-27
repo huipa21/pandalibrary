@@ -1,4 +1,4 @@
-import { autoConfirmInApp, confirmInApp } from '#lib/shell/confirmation.e2e-helper.js';
+import { confirmInApp } from '#lib/shell/confirmation.e2e-helper.js';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 async function authenticate(page: Page, role = 'admin', locale = 'en') {
@@ -417,95 +417,90 @@ test('shows compact import history, search, deleted titles, and live status upda
 	await expect(page.getByText('No uploads match your search.')).toBeVisible();
 });
 
-test('adds, edits and removes metadata providers', async ({ page }) => {
-	await autoConfirmInApp(page);
+test('edits metadata providers, orders enabled first and masks stored API keys', async ({ page }) => {
 	await authenticate(page);
-	let neodb = { provider: 'neodb', enabled: true, priority: 20, base_url: null as string | null, has_token: true, updated_at: stamp };
 	let providers = [
-		neodb,
-		{ provider: 'openlibrary', enabled: true, priority: 10, base_url: null as string | null, has_token: false, updated_at: stamp }
-	];
-	const catalog = [
-		{ provider: 'neodb', default_priority: 30 },
-		{ provider: 'openlibrary', default_priority: 10 },
-		{ provider: 'douban', default_priority: 70 }
+		{ provider: 'neodb', enabled: true, priority: 20, base_url: null as string | null, has_token: true, updated_at: stamp },
+		{ provider: 'openlibrary', enabled: true, priority: 10, base_url: null as string | null, has_token: false, updated_at: stamp },
+		{ provider: 'douban', enabled: false, priority: 1, base_url: null as string | null, has_token: false, updated_at: stamp }
 	];
 	const patches: unknown[] = [];
-	const creates: unknown[] = [];
-	const deletes: string[] = [];
 	await page.route('**/api/v1/admin/metadata/providers**', async (route) => {
 		const request = route.request();
 		const url = new URL(request.url());
-		if (request.method() === 'GET') return route.fulfill({ json: { providers, catalog } });
-		if (request.method() === 'DELETE') {
-			const name = url.pathname.split('/').pop() as string;
-			deletes.push(name);
-			providers = providers.filter((item) => item.provider !== name);
-			return route.fulfill({ json: { deleted: true } });
-		}
+		if (request.method() === 'GET') return route.fulfill({ json: { providers, catalog: [] } });
+
+		const name = decodeURIComponent(url.pathname.split('/').pop() as string);
 		const body = request.postDataJSON() as Record<string, unknown>;
-		if (request.method() === 'POST') {
-			creates.push(body);
-			const created = {
-				provider: body.provider as string,
-				enabled: Boolean(body.enabled),
-				priority: body.priority as number,
-				base_url: null as string | null,
-				has_token: false,
-				updated_at: stamp
-			};
-			providers = [...providers, created];
-			return route.fulfill({ status: 201, json: { provider: created } });
-		}
 		patches.push(body);
 		if (body.base_url === 'https://bad.example') return problem(route, 400);
-		neodb = {
-			...neodb,
-			...(body.enabled !== undefined ? { enabled: body.enabled as boolean } : {}),
-			...(body.priority !== undefined ? { priority: body.priority as number } : {}),
-			...(body.base_url !== undefined ? { base_url: body.base_url as string | null } : {}),
-			...(body.api_token !== undefined ? { has_token: body.api_token !== null } : {})
-		};
-		providers = providers.map((item) => (item.provider === 'neodb' ? neodb : item));
-		return route.fulfill({ json: { provider: neodb } });
+		providers = providers.map((item) => item.provider === name
+			? {
+				...item,
+				...(body.enabled !== undefined ? { enabled: body.enabled as boolean } : {}),
+				...(body.priority !== undefined ? { priority: body.priority as number } : {}),
+				...(body.base_url !== undefined ? { base_url: body.base_url as string | null } : {}),
+				...(body.api_token !== undefined ? { has_token: body.api_token !== null } : {})
+			}
+			: item);
+		return route.fulfill({ json: { provider: providers.find((item) => item.provider === name) } });
 	});
 
 	await page.goto('/admin/providers');
-	const neodbRow = page.getByRole('button', { name: /NeoDB/ });
-	await expect(page.getByRole('checkbox', { name: /NeoDB.*Token stored/ })).toBeChecked();
-	await expect(page.getByRole('checkbox', { name: /NeoDB.*Enabled/ })).toBeChecked();
+	const rowNames = () => page.locator('tbody tr').evaluateAll((rows) =>
+		rows.map((row) => row.querySelector('button')?.textContent?.trim() ?? '')
+	);
+	await expect.poll(rowNames).toEqual(['Open Library', 'NeoDB', 'Douban']);
+	await expect(page.getByRole('button', { name: 'Add provider' })).toHaveCount(0);
 
-	await neodbRow.click();
+	const openlibraryRow = page.getByRole('button', { name: 'Open Library' });
+	await openlibraryRow.click();
 	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByRole('heading', { name: 'Edit NeoDB' })).toBeVisible();
+	await expect(dialog.getByRole('heading', { name: 'Open Library' })).toBeVisible();
+	await expect(dialog.getByLabel('API key')).toBeDisabled();
+	await expect(dialog.getByLabel('API key')).toHaveAttribute('placeholder', 'No API key required');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+	const neodbRow = page.getByRole('button', { name: 'NeoDB' });
+	await neodbRow.click();
+	await expect(dialog.getByRole('heading', { name: 'NeoDB' })).toBeVisible();
+	await expect(dialog.getByRole('switch', { name: 'Disable NeoDB' })).toHaveAttribute('aria-checked', 'true');
+	await expect(dialog.getByLabel('API key')).toHaveValue('************');
+	await expect(dialog.getByRole('button', { name: 'Clear API key' })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Remove provider' })).toHaveCount(0);
+
+	await dialog.getByLabel('Priority').fill('0');
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog.getByText('Enter a positive whole number from 1 to 10000.')).toBeVisible();
 	await dialog.getByLabel('Priority').fill('5');
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByText('Saved NeoDB.')).toBeVisible();
 	expect(patches.at(-1)).toEqual({ priority: 5 });
+	await expect.poll(rowNames).toEqual(['NeoDB', 'Open Library', 'Douban']);
 
 	await neodbRow.click();
+	await dialog.getByRole('button', { name: 'Clear API key' }).click();
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog.getByText('Set an API key before enabling this provider.')).toBeVisible();
+	await dialog.getByRole('switch', { name: 'Disable NeoDB' }).click();
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('Saved NeoDB.')).toBeVisible();
+	expect(patches.at(-1)).toEqual({ api_token: null, enabled: false });
+	await expect.poll(rowNames).toEqual(['Open Library', 'Douban', 'NeoDB']);
+
+	await neodbRow.click();
+	await expect(dialog.getByLabel('API key')).toHaveValue('');
+	await expect(dialog.getByLabel('API key')).toHaveAttribute('placeholder', 'API key required to enable this provider');
+	await expect(dialog.getByRole('button', { name: 'Clear API key' })).toHaveCount(0);
+	await dialog.getByRole('switch', { name: 'Enable NeoDB' }).click();
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog.getByText('Set an API key before enabling this provider.')).toBeVisible();
+	await dialog.getByLabel('API key').fill('secret');
 	await dialog.getByLabel('Server address').fill('https://bad.example');
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog.getByText('The server rejected these provider settings.')).toBeVisible();
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toHaveCount(0);
-
-	await page.getByRole('button', { name: 'Add provider' }).click();
-	await expect(dialog.getByRole('heading', { name: 'Add metadata provider' })).toBeVisible();
-	await dialog.getByLabel('Provider').selectOption('douban');
-	await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect(page.getByText('Added Douban.')).toBeVisible();
-	expect(creates.at(-1)).toEqual({ provider: 'douban', enabled: false, priority: 70 });
-
-	const doubanRow = page.getByRole('button', { name: /Douban/ });
-	await expect(doubanRow).toBeVisible();
-	await expect(page.getByRole('checkbox', { name: /Douban.*No token needed/ })).toBeDisabled();
-	await doubanRow.click();
-	await dialog.getByRole('button', { name: 'Remove provider' }).click();
-	await expect(page.getByText('Removed Douban. You can add it back later.')).toBeVisible();
-	expect(deletes.at(-1)).toBe('douban');
-	await expect(doubanRow).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Add provider' })).toBeEnabled();
 });
 
 test('runs maintenance jobs and handles a job that is already running', async ({ page }) => {

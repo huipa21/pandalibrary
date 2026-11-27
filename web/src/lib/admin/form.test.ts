@@ -17,6 +17,7 @@ import {
 	providerCreateDraft,
 	providerDraft,
 	providerFieldErrorKey,
+	validProviderPriority,
 	suggestSlug,
 	userPatch,
 	validateUserDraft,
@@ -77,7 +78,7 @@ describe('IDs and library drafts', () => {
 describe('provider patches', () => {
 	it('preserves a stored token by omitting it', () => {
 		const result = buildProviderPatch(provider(), { ...providerDraft(provider()), priority: '5' });
-		expect(result).toEqual({ ok: true, patch: { priority: 5 }, disablesCredentialProvider: false, removesToken: false });
+		expect(result).toEqual({ ok: true, patch: { priority: 5 } });
 	});
 
 	describe('account drafts', () => {
@@ -111,21 +112,18 @@ describe('provider patches', () => {
 		});
 	});
 
-	it('removes a token with explicit null and requires disabling a credentialed provider', () => {
-		const draft = { ...providerDraft(provider()), tokenMode: 'remove' as const };
+	it('clears a stored token with explicit null and requires disabling a credentialed provider', () => {
+		const draft = { ...providerDraft(provider()), clearToken: true };
 		expect(buildProviderPatch(provider(), draft)).toMatchObject({ ok: false, field: 'enabled', error: 'enable_requires_token' });
-		const result = buildProviderPatch(provider(), { ...draft, enabled: false });
-		expect(result).toEqual({
+		expect(buildProviderPatch(provider(), { ...draft, enabled: false })).toEqual({
 			ok: true,
-			patch: { api_token: null, enabled: false },
-			disablesCredentialProvider: true,
-			removesToken: true
+			patch: { api_token: null, enabled: false }
 		});
 	});
 
 	it('validates replacement tokens and providers without tokens', () => {
 		const settings = provider({ provider: 'hardcover', enabled: false, has_token: false });
-		const draft = { ...providerDraft(settings), enabled: true, tokenMode: 'replace' as const };
+		const draft = { ...providerDraft(settings), enabled: true };
 		expect(buildProviderPatch(settings, { ...draft, token: '  ' })).toMatchObject({ error: 'token_required' });
 		expect(buildProviderPatch(settings, { ...draft, token: 'a\tb' })).toMatchObject({ error: 'token_invalid' });
 		expect(buildProviderPatch(settings, { ...draft, token: ' secret ' })).toMatchObject({
@@ -133,16 +131,20 @@ describe('provider patches', () => {
 			patch: { api_token: 'secret', enabled: true }
 		});
 		const openlibrary = provider({ provider: 'openlibrary', has_token: false });
-		expect(buildProviderPatch(openlibrary, { ...providerDraft(openlibrary), tokenMode: 'replace', token: 'x' })).toMatchObject({
+		expect(buildProviderPatch(openlibrary, { ...providerDraft(openlibrary), token: 'x' })).toMatchObject({
 			error: 'token_unsupported'
 		});
 	});
 
-	it('checks priority and base URLs and restores the default base URL with null', () => {
+	it('checks positive priority and base URLs and restores the default base URL with null', () => {
 		const settings = provider({ base_url: 'https://neodb.example' });
 		const draft = providerDraft(settings);
+		expect(buildProviderPatch(settings, { ...draft, priority: '0' })).toMatchObject({ error: 'priority_invalid' });
 		expect(buildProviderPatch(settings, { ...draft, priority: '10001' })).toMatchObject({ error: 'priority_invalid' });
 		expect(buildProviderPatch(settings, { ...draft, priority: '1.5' })).toMatchObject({ error: 'priority_invalid' });
+		expect(validProviderPriority('1')).toBe(true);
+		expect(validProviderPriority('10000')).toBe(true);
+		for (const value of ['', '0', '-1', '1.5', '10001', 'abc']) expect(validProviderPriority(value)).toBe(false);
 		expect(buildProviderPatch(settings, { ...draft, baseURL: 'https://neodb.example/api' })).toMatchObject({ error: 'base_url_invalid' });
 		expect(buildProviderPatch(settings, { ...draft, baseURL: '' })).toMatchObject({ ok: true, patch: { base_url: null } });
 		expect(buildProviderPatch(settings, draft)).toMatchObject({ ok: false, error: 'no_changes' });

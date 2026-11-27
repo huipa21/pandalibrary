@@ -4,21 +4,19 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
 	import ProviderDialog from '#lib/admin/ProviderDialog.svelte';
-	import { createProvider, deleteProvider, listProviders, updateProvider } from '#lib/admin/api.js';
+	import { listProviders, updateProvider } from '#lib/admin/api.js';
 	import { adminErrorKey, providerCapabilities } from '#lib/admin/form.js';
 	import { providerName } from '#lib/admin/provider-name.js';
-	import type { ProviderCatalogEntry, ProviderCreate, ProviderPatch, ProviderSettings } from '#lib/admin/types.js';
+	import type { ProviderPatch, ProviderSettings } from '#lib/admin/types.js';
 	import { focusRing, panelClass } from '#lib/admin/ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { controlIconClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
+	import { controlIconClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let loadError = $state<unknown>(null);
 	let providers = $state<ProviderSettings[]>([]);
-	let catalog = $state<ProviderCatalogEntry[]>([]);
-	let creating = $state(false);
 	let editing = $state<ProviderSettings | null>(null);
 	let notice = $state('');
 	let controller: AbortController | null = null;
@@ -26,7 +24,7 @@
 	let activeQuery = $state('');
 	let showHelp = $state(false);
 
-	const busy = $derived(creating || editing !== null);
+	const busy = $derived(editing !== null);
 	const visibleProviders = $derived.by(() => {
 		const needle = activeQuery.toLowerCase();
 		if (!needle) return providers;
@@ -35,18 +33,16 @@
 			|| settings.provider.toLowerCase().includes(needle)
 		);
 	});
-	// Builtin providers that are not configured yet, ordered by their default priority.
-	const available = $derived(
-		catalog
-			.filter((entry) => !providers.some((item) => item.provider === entry.provider))
-			.sort((a, b) => a.default_priority - b.default_priority || a.provider.localeCompare(b.provider))
-	);
 
 	onMount(() => void load());
 	onDestroy(() => controller?.abort());
 
-	function byPriority(items: ProviderSettings[]): ProviderSettings[] {
-		return [...items].sort((a, b) => a.priority - b.priority || a.provider.localeCompare(b.provider));
+	function enabledFirst(items: ProviderSettings[]): ProviderSettings[] {
+		return [...items].sort((a, b) =>
+			Number(b.enabled) - Number(a.enabled)
+			|| a.priority - b.priority
+			|| a.provider.localeCompare(b.provider)
+		);
 	}
 
 	function search(event: SubmitEvent) {
@@ -64,8 +60,7 @@
 		try {
 			const result = await listProviders(current.signal);
 			if (current.signal.aborted) return;
-			providers = byPriority(result.providers);
-			catalog = result.catalog;
+			providers = enabledFirst(result.providers);
 			status = 'ready';
 		} catch (cause) {
 			if (current.signal.aborted) return;
@@ -80,43 +75,17 @@
 		return settings.has_token ? m['admin.providers.token_stored']() : m['admin.providers.token_missing']();
 	}
 
-	async function create(input: ProviderCreate): Promise<string | null> {
-		notice = '';
-		try {
-			const settings = await createProvider(input);
-			providers = byPriority([...providers, settings]);
-			notice = m['admin.providers.created']({ name: providerName(settings.provider) });
-			return null;
-		} catch (cause) {
-			return translate(adminErrorKey(cause, 'create_provider'));
-		}
-	}
-
 	async function update(patch: ProviderPatch): Promise<string | null> {
 		const target = editing;
 		if (!target) return null;
 		notice = '';
 		try {
 			const settings = await updateProvider(target.provider, patch);
-			providers = byPriority(providers.map((item) => (item.provider === settings.provider ? settings : item)));
+			providers = enabledFirst(providers.map((item) => (item.provider === settings.provider ? settings : item)));
 			notice = m['admin.providers.saved']({ name: providerName(settings.provider) });
 			return null;
 		} catch (cause) {
 			return translate(adminErrorKey(cause, 'save_provider'));
-		}
-	}
-
-	async function remove(): Promise<string | null> {
-		const target = editing;
-		if (!target) return null;
-		notice = '';
-		try {
-			await deleteProvider(target.provider);
-			providers = providers.filter((item) => item.provider !== target.provider);
-			notice = m['admin.providers.deleted']({ name: providerName(target.provider) });
-			return null;
-		} catch (cause) {
-			return translate(adminErrorKey(cause, 'delete_provider'));
 		}
 	}
 </script>
@@ -128,10 +97,8 @@
 <section class="space-y-8" aria-labelledby="providers-heading">
 	<h1 id="providers-heading" class="sr-only">{m['admin.providers.title']()}</h1>
 
-	{#if creating}
-		<ProviderDialog open mode="create" catalog={available} onclose={() => (creating = false)} oncreate={create} />
-	{:else if editing}
-		<ProviderDialog open mode="edit" settings={editing} onclose={() => (editing = null)} onupdate={update} ondelete={remove} />
+	{#if editing}
+		<ProviderDialog open settings={editing} onclose={() => (editing = null)} onupdate={update} />
 	{/if}
 
 	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>{/if}
@@ -161,16 +128,6 @@
 					onclick={() => (showHelp = !showHelp)}
 				>
 					<Icon name="info" class={controlIconClass} />
-				</button>
-				<button
-					type="button"
-					class={primaryIconControlClass}
-					aria-label={m['admin.providers.add']()}
-					title={available.length === 0 ? m['admin.providers.none_available']() : m['admin.providers.add']()}
-					disabled={busy || status !== 'ready' || available.length === 0}
-					onclick={() => (creating = true)}
-				>
-					<Icon name="plus" class={controlIconClass} />
 				</button>
 			</div>
 		</div>
@@ -209,7 +166,6 @@
 									<button
 										type="button"
 										class={`rounded-sm text-left font-medium underline-offset-4 hover:underline disabled:opacity-60 ${focusRing}`}
-										title={m['admin.providers.edit_title']({ name })}
 										disabled={busy}
 										onclick={() => (editing = settings)}
 									>
