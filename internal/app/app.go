@@ -25,6 +25,7 @@ import (
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
 	"pandalibrary/internal/dictionary"
+	"pandalibrary/internal/display"
 	notesexport "pandalibrary/internal/export"
 	"pandalibrary/internal/httpapi"
 	"pandalibrary/internal/importer"
@@ -202,6 +203,10 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure stats: %w", err)
 	}
+	displayService, err := display.NewService(databases.Writer, databases.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("configure display settings: %w", err)
+	}
 	dictionaryCache, err = dictionary.OpenCache(ctx, dictionary.CachePath(cfg.DataDir))
 	if err != nil {
 		logger.WarnContext(ctx, "dictionary cache is unavailable; lookups will not be cached", "error", err)
@@ -249,6 +254,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.BackupMount(backups, authentication, logger),
 			httpapi.AuthMount(authentication, logger),
 			httpapi.AdminUsersMount(authentication, logger),
+			httpapi.DisplayMount(displayService, authentication, logger),
 			httpapi.CatalogMount(catalogService, authentication, logger),
 			httpapi.MetadataMount(metadataService, authentication, logger),
 			httpapi.ReadingMount(readingService, authentication, logger),
