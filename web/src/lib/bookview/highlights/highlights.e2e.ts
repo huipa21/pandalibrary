@@ -197,20 +197,20 @@ test('groups highlights by chapter with counts, notes and a summary', async ({ p
 test('search narrows the list, marks matches and syncs ?q=', async ({ page }) => {
 	await mockApi(page);
 	await open(page);
-	await page.getByRole('searchbox', { name: 'Search annotations' }).fill('cafe');
+	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('cafe');
 	await expect(page).toHaveURL(/[?&]q=cafe/);
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).first().locator('mark')).toHaveText('Café');
 	await expect(page.getByText('Showing 1 of 7')).toBeVisible();
-	await page.getByRole('searchbox', { name: 'Search annotations' }).fill('proust');
+	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('proust');
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).first()).toContainText('Memory is a strange garden');
-	await page.getByRole('searchbox', { name: 'Search annotations' }).fill('zzz');
+	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('zzz');
 	await expect(page.getByText('No annotations match these filters')).toBeVisible();
 	await page.getByRole('button', { name: 'Clear filters' }).click();
 	await expect(items(page)).toHaveCount(7);
 	await expect(page).not.toHaveURL(/[?&]q=/);
-	await expect(page.getByRole('searchbox', { name: 'Search annotations' })).toHaveValue('');
+	await expect(page.getByRole('searchbox', { name: 'Search Annotations' })).toHaveValue('');
 });
 
 test('the Notes toggle shows only highlights with notes', async ({ page }) => {
@@ -245,25 +245,25 @@ test('colour chips in the sidebar and the filters popover filter by colour', asy
 test('changing the sort reorders highlights and syncs ?sort=', async ({ page }) => {
 	await mockApi(page);
 	await open(page);
-	await page.getByRole('combobox', { name: 'Sort annotations' }).selectOption('newest');
+	await page.getByRole('combobox', { name: 'Sort Annotations' }).selectOption('newest');
 	await expect(page).toHaveURL(/[?&]sort=newest/);
 	await expect(items(page).first()).toContainText('Epilogue words linger');
-	await page.getByRole('combobox', { name: 'Sort annotations' }).selectOption('oldest');
+	await page.getByRole('combobox', { name: 'Sort Annotations' }).selectOption('oldest');
 	await expect(items(page).first()).toContainText('It was a bright cold day in April');
 	await page.reload();
-	await expect(page.getByRole('combobox', { name: 'Sort annotations' })).toHaveValue('oldest');
+	await expect(page.getByRole('combobox', { name: 'Sort Annotations' })).toHaveValue('oldest');
 });
 
 test('the compact toggle clamps text and persists after reload', async ({ page }) => {
 	await mockApi(page);
 	await open(page);
-	const compact = page.getByRole('button', { name: 'Compact view' });
+	const compact = page.getByRole('button', { name: 'Compact View' });
 	await expect(compact).toHaveAttribute('aria-pressed', 'false');
 	await compact.click();
 	await expect(compact).toHaveAttribute('aria-pressed', 'true');
 	await expect(items(page).first().getByTestId('highlight-text')).toHaveClass(/line-clamp-2/);
 	await page.reload();
-	await expect(page.getByRole('button', { name: 'Compact view' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Compact View' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(items(page).first().getByTestId('highlight-text')).toHaveClass(/line-clamp-2/);
 });
 
@@ -305,7 +305,7 @@ test('a book without annotations shows the empty state', async ({ page }) => {
 	await mockApi(page, { highlights: [], notes: [] });
 	await page.goto(`/books/${BOOK_ID}/highlights`);
 	await expect(page.getByText('No annotations yet – your annotations for this book appear here')).toBeVisible();
-	await expect(page.getByRole('searchbox', { name: 'Search annotations' })).toHaveCount(0);
+	await expect(page.getByRole('searchbox', { name: 'Search Annotations' })).toHaveCount(0);
 });
 
 test('Annotations includes every type for this book and shares the sidebar type filter', async ({ page }) => {
@@ -337,7 +337,7 @@ test('Annotations includes every type for this book and shares the sidebar type 
 	await expect(page.getByText('Other book highlight')).toHaveCount(0);
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);
 	await expect(page.getByText('Deleted insert')).toHaveCount(0);
-	const type = page.getByRole('combobox', { name: 'Annotation type' });
+	const type = page.getByRole('combobox', { name: 'Annotation Type' });
 	await expect(type.locator('option')).toHaveCount(9);
 	await expect(type.getByRole('option', { name: 'Private note' })).toHaveCount(0);
 	for (const kind of ['review', 'text', 'ink', 'image']) {
@@ -352,7 +352,7 @@ test('Annotations includes every type for this book and shares the sidebar type 
 	await expect(items(page).first()).toContainText('strong');
 	await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Compare with');
 	await type.selectOption('text');
-	await page.getByRole('searchbox', { name: 'Search annotations' }).fill('absent');
+	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('absent');
 	await expect(page.getByText('No annotations match these filters')).toBeVisible();
 	await page.getByRole('button', { name: 'Clear filters' }).click();
 	await expect(type).toHaveValue('');

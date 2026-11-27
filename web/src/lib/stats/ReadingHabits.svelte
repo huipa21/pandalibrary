@@ -1,6 +1,5 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ReadingStats } from './reading-types.js';
 	import { aggregateReadingHabits } from './reading-habits.js';
@@ -16,7 +15,7 @@
 	const weekdayPeak = $derived(Math.max(1 / 3600, ...totals.weekdays));
 	const hourPeak = $derived(Math.max(1 / 3600, ...totals.hours));
 	const locale = $derived(getLocale());
-	const dateLocale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(getLocale());
 	const weekdayNames = $derived(Array.from({ length: 7 }, (_, index) =>
 		new Intl.DateTimeFormat(dateLocale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + index)))));
 	const weekdayLabels = $derived(Array.from({ length: 7 }, (_, index) =>

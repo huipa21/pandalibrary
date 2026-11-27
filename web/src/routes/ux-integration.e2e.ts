@@ -14,7 +14,7 @@ async function login(page: Page, username: string, password: string) {
 	await page.goto('/login');
 	await page.getByLabel('Username', { exact: true }).fill(username);
 	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 	await expect(page).toHaveURL('/');
 }
 
@@ -68,15 +68,15 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 	test.setTimeout(150_000);
 	await signInRealAdmin(page);
 	await page.goto('/admin/users');
-	await page.getByRole('button', { name: 'Create account', exact: true }).click();
-	const create = page.getByRole('region', { name: 'Create account' });
+	await page.getByRole('button', { name: 'Create Account', exact: true }).click();
+	const create = page.getByRole('region', { name: 'Create Account' });
 	await create.getByLabel('Username', { exact: true }).fill('ux-reader');
-	await create.getByLabel('Display name').fill('UX Reader');
+	await create.getByLabel('Display Name').fill('UX Reader');
 	await create.getByLabel('Password', { exact: true }).fill('ux-reader-password');
 	const creation = page.waitForResponse((response) =>
 		new URL(response.url()).pathname === '/api/v1/admin/users' && response.request().method() === 'POST'
 	);
-	await create.getByRole('button', { name: 'Create account' }).click();
+	await create.getByRole('button', { name: 'Create Account' }).click();
 	const created = await creation;
 	expect(created.status()).toBe(201);
 	const { user: { id } } = await created.json() as { user: { id: number } };
@@ -84,9 +84,9 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 	await expect(row).toBeVisible();
 	await row.getByRole('checkbox').check();
 	await page.getByRole('toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
-	const edit = page.getByRole('region', { name: 'Edit account' });
-	await edit.getByLabel('Display name').fill('Renamed Reader');
-	await edit.getByRole('button', { name: 'Save changes' }).click();
+	const edit = page.getByRole('region', { name: 'Edit Account' });
+	await edit.getByLabel('Display Name').fill('Renamed Reader');
+	await edit.getByRole('button', { name: 'Save Changes' }).click();
 	await expect(row).toContainText('Renamed Reader');
 	const readerContext = await browser.newContext();
 	const reader = await readerContext.newPage();
@@ -104,23 +104,23 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 		await row.getByRole('checkbox').check();
 		await page.getByRole('toolbar').getByRole('button', { name: 'Reset password', exact: true }).click();
 		const reset = page.getByRole('region', { name: 'Reset password' });
-		await reset.getByLabel('New password', { exact: true }).fill('ux-replacement-password');
-		await reset.getByLabel('Confirm new password').fill('different-password');
-		await reset.getByRole('button', { name: 'Save changes' }).click();
+		await reset.getByLabel('New Password', { exact: true }).fill('ux-replacement-password');
+		await reset.getByLabel('Confirm New Password').fill('different-password');
+		await reset.getByRole('button', { name: 'Save Changes' }).click();
 		await expect(reset.locator('#field-confirmation')).toHaveAttribute('aria-invalid', 'true');
-		await reset.getByLabel('Confirm new password').fill('ux-replacement-password');
-		await reset.getByRole('button', { name: 'Save changes' }).click();
+		await reset.getByLabel('Confirm New Password').fill('ux-replacement-password');
+		await reset.getByRole('button', { name: 'Save Changes' }).click();
 		await expect(page.getByText('Password reset. Sessions and device credentials were revoked.')).toBeVisible();
 		await login(reader, 'ux-reader', 'ux-replacement-password');
 		await confirmInApp(page, () => page.getByRole('toolbar').getByRole('button', { name: 'Revoke credentials', exact: true }).click());
 		await expect(page.getByText('Completed for 1 account(s).', { exact: true })).toBeVisible();
 		expect((await reader.request.get('/api/v1/auth/me')).status()).toBe(401);
 		await page.goto('/admin/libraries');
-		const library = page.getByRole('region', { name: 'New library' });
+		const library = page.getByRole('region', { name: 'New Library' });
 		await library.getByLabel('Name').fill('UX Grants');
 		await library.getByLabel('Slug').fill('ux-grants');
 		await library.getByRole('button', { name: 'Create library' }).click();
-		await page.getByRole('button', { name: 'Manage access UX Grants' }).click();
+		await page.getByRole('button', { name: 'Manage Access UX Grants' }).click();
 		await selectAdminUser(page, id);
 		await page.getByRole('button', { name: 'Grant access', exact: true }).click();
 		await expect(page.getByText(`User #${id} can now see “UX Grants”.`)).toBeVisible();
@@ -154,9 +154,9 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 		const selfRow = reader.getByRole('row').filter({ has: reader.getByRole('cell', { name: 'ux-self', exact: true }) });
 		await selfRow.getByRole('checkbox').check();
 		await reader.getByRole('toolbar').getByRole('button', { name: 'Reset password', exact: true }).click();
-		await reader.getByLabel('New password', { exact: true }).fill('ux-self-new-password');
-		await reader.getByLabel('Confirm new password').fill('ux-self-new-password');
-		await reader.getByRole('button', { name: 'Save changes' }).click();
+		await reader.getByLabel('New Password', { exact: true }).fill('ux-self-new-password');
+		await reader.getByLabel('Confirm New Password').fill('ux-self-new-password');
+		await reader.getByRole('button', { name: 'Save Changes' }).click();
 		await expect(reader).toHaveURL('/login');
 		await login(reader, 'ux-self', 'ux-self-new-password');
 		await reader.goto('/admin/users');
@@ -192,7 +192,7 @@ test('book-scoped PDF and CFI bookmarks jump, rename, survive offline reload and
 	await expect(epubItem).toContainText('CFI saved position');
 	await expect(epubBookmarks).not.toContainText('PDF saved page');
 	await expectEpubSection(page, 'First section');
-	await page.getByRole('slider', { name: 'Reading position' }).evaluate((element: HTMLInputElement) => {
+	await page.getByRole('slider', { name: 'Reading Position' }).evaluate((element: HTMLInputElement) => {
 		element.value = '1000';
 		element.dispatchEvent(new Event('change', { bubbles: true }));
 	});
@@ -278,8 +278,8 @@ test('book-scoped PDF and CFI bookmarks jump, rename, survive offline reload and
 	await page.goto('/');
 	await page.screenshot({ path: info.outputPath('dashboard-before-restoration.png'), fullPage: true });
 	// Restore the intentionally empty dashboard left by its persistence test.
-	await page.getByRole('button', { name: 'Configure dashboard' }).click();
-	const config = page.getByRole('dialog', { name: 'Configure dashboard' });
+	await page.getByRole('button', { name: 'Configure Dashboard' }).click();
+	const config = page.getByRole('dialog', { name: 'Configure Dashboard' });
 	await expect(config).toBeVisible();
 	const sections = config.locator('[data-config-section]');
 	let remaining = await sections.count();
@@ -288,8 +288,8 @@ test('book-scoped PDF and CFI bookmarks jump, rename, survive offline reload and
 		await expect(sections).toHaveCount(--remaining);
 	}
 	for (const label of ['Continue Reading', 'Recently Added', 'Read']) {
-		await config.getByLabel('Choose a section').selectOption({ label });
-		await config.getByRole('button', { name: 'Add section', exact: true }).click();
+		await config.getByLabel('Choose a Section').selectOption({ label });
+		await config.getByRole('button', { name: 'Add Section', exact: true }).click();
 	}
 	await config.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.locator('[data-dashboard-section]')).toHaveCount(3);
@@ -370,7 +370,7 @@ test('real libraries, collections and Favorites share filtering and series order
 		await expect.poll(() => main.locator('ul.book-grid > li a[title]').evaluateAll((links) =>
 			links.map((link) => Number(link.getAttribute('href')?.split('/').at(-1)))
 		)).toEqual(destination.ids);
-		await expect(main.getByRole('button', { name: 'Edit details' })).toHaveCount(0);
+		await expect(main.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
 	}
 });
 
@@ -397,8 +397,8 @@ test('real sidebar shelves, automatic rule changes, favorites and bilingual resp
 	await expect(page.getByRole('main').getByRole('link', { name: 'Manual UX shelf', exact: true })).toBeVisible();
 	await expect(page.getByRole('main').getByRole('button', { name: 'Create shelf', exact: true })).toHaveCount(0);
 	await page.goto(`/books/${book.id}`);
-	await page.getByRole('button', { name: 'Add to collection', exact: true }).click();
-	await page.getByRole('dialog', { name: 'Add to collection' })
+	await page.getByRole('button', { name: 'Add to Collection', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Add to Collection' })
 		.getByRole('button', { name: 'Manual UX shelf Private', exact: true }).click();
 	await expect(page.getByText('Added to “Manual UX shelf”.')).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: 'Manual UX shelf 1', exact: true })).toBeVisible();
@@ -412,7 +412,7 @@ test('real sidebar shelves, automatic rule changes, favorites and bilingual resp
 	await creator.getByLabel('Automatic', { exact: true }).check();
 	await creator.getByLabel('Shelf name').fill('Automatic UX shelf with a deliberately long bilingual name 自动书架');
 	if (await creator.getByLabel('Field', { exact: true }).count() === 0) {
-		await creator.getByRole('button', { name: 'Add condition' }).click();
+		await creator.getByRole('button', { name: 'Add Condition' }).click();
 	}
 	await creator.getByLabel('Field', { exact: true }).selectOption('title');
 	await creator.getByLabel('Operator', { exact: true }).selectOption('contains');

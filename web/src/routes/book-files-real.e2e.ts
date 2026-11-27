@@ -42,10 +42,10 @@ test('admins review and verify attachments in Files and choose the default file'
 	}, { timeout: 30_000 }).toBe('imported');
 
 	await page.goto(`/books/${bookID}`);
-	await expect(page.getByRole('button', { name: 'Add file', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Add File', exact: true })).toHaveCount(0);
 	await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Files', exact: true }).click();
-	await page.getByRole('button', { name: 'Add file', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Add file', exact: true });
+	await page.getByRole('button', { name: 'Add File', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Add File', exact: true });
 	await expect(dialog.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled();
 	const chooser = page.waitForEvent('filechooser');
 	await dialog.getByRole('button', { name: 'Select files', exact: true }).click();
@@ -63,7 +63,7 @@ test('admins review and verify attachments in Files and choose the default file'
 	expect(attached.files.map((file) => file.format).sort()).toEqual(['epub', 'pdf']);
 	expect(attached.files.every((file) => !file.is_default)).toBe(true);
 
-	await page.getByRole('button', { name: 'Add file', exact: true }).click();
+	await page.getByRole('button', { name: 'Add File', exact: true }).click();
 	await dialog.getByTestId('add-file-input').setInputFiles({
 		name: `Files ${suffix} repeated.epub`, mimeType: 'application/epub+zip',
 		buffer: epubFixture(`Files ${suffix} 2nd`)
@@ -104,10 +104,10 @@ test('admins review and verify attachments in Files and choose the default file'
 	const { shelf } = await collectionResponse.json() as { shelf: { id: number } };
 	await checked(await page.request.put(`/api/v1/shelves/${shelf.id}/books/${bookID}`, { data: {} }));
 	await page.goto(`/books/${bookID}/files`);
-	await page.getByRole('button', { name: 'Move book', exact: true }).click();
-	const moveDialog = page.getByRole('dialog', { name: 'Move book', exact: true });
-	await moveDialog.getByRole('combobox', { name: 'Destination library' }).selectOption(String(target.id));
-	await moveDialog.getByRole('button', { name: 'Move book', exact: true }).click();
+	await page.getByRole('button', { name: 'Move Book', exact: true }).click();
+	const moveDialog = page.getByRole('dialog', { name: 'Move Book', exact: true });
+	await moveDialog.getByRole('combobox', { name: 'Destination Library' }).selectOption(String(target.id));
+	await moveDialog.getByRole('button', { name: 'Move Book', exact: true }).click();
 	await expect(page.getByText(`Book moved to Moved files ${suffix}.`, { exact: true })).toBeVisible();
 	const moved = await getBook(page.request, bookID);
 	expect(moved.library_id).toBe(target.id);

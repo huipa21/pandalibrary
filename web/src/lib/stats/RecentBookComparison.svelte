@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { X } from '@lucide/svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { api } from '#lib/api/client.js';
@@ -22,7 +23,7 @@
 	}
 	let { book, days, onclose }: Props = $props();
 	const timeZone = $derived(displayPreferences.timeZone);
-	const dateLocale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(getLocale());
 	let data = $state<RecentBookResponse | null>(null);
 	let error = $state<unknown>(null);
 	let loading = $state(true);

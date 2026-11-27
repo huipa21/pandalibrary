@@ -39,7 +39,7 @@ test('meaning preferences persist and merge deletion preserves entries on the re
 	await expect(preview).not.toContainText('りんご');
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-	const meanings = dialog.getByRole('group', { name: 'Meaning language', exact: true });
+	const meanings = dialog.getByRole('group', { name: 'Meaning Language', exact: true });
 	await expect(meanings.getByRole('checkbox', { name: 'English–Chinese (Simplified)' })).toBeChecked();
 	await meanings.getByRole('checkbox', { name: 'English–Japanese' }).check();
 	await dialog.getByRole('radio', { name: 'Charcoal', exact: true }).check();
@@ -64,7 +64,7 @@ test('meaning preferences persist and merge deletion preserves entries on the re
 		name: 'realistic-cover.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(image, 'base64')
 	});
 	await expect(dialog.locator('img[src^="data:image/jpeg;base64,"]')).toBeVisible();
-	await dialog.getByLabel('Description (optional)', { exact: true }).fill('Saved from the actual settings dialog');
+	await dialog.getByLabel('Description (Optional)', { exact: true }).fill('Saved from the actual settings dialog');
 	const saveResponse = page.waitForResponse((response) =>
 		response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/wordbooks/${source.id}`));
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();

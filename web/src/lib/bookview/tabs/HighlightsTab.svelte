@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { requestNotesExport, saveBlob } from '#lib/notes/export.js';
-	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { getBookState } from '#lib/reader/api.js';
 	import type { BookState, Highlight, HighlightStyle, Note } from '#lib/reader/types.js';
 	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
@@ -34,7 +34,7 @@
 
 	const COMPACT_KEY = 'pandalibrary.bookview.highlights.compact';
 	const context = getBookContext();
-	const locale = $derived(displayPreferences.formatLocale);
+	const locale = $derived(getLocale());
 
 	let highlights = $state<Highlight[]>([]);
 	let notes = $state<Note[]>([]);

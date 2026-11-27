@@ -19,7 +19,7 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 	await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
 
 	await page.goto('/admin/libraries');
-	const form = page.getByRole('region', { name: 'New library' });
+	const form = page.getByRole('region', { name: 'New Library' });
 	await form.getByLabel('Name').fill('Release Library');
 	await form.getByLabel('Slug').fill('release-library');
 	await form.getByRole('button', { name: 'Create library' }).click();
@@ -36,7 +36,7 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 	await expect(page.getByRole('heading', { name: 'Release Library' })).toBeVisible();
 
 	await page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true }).click();
-	const uploadDialog = page.getByRole('dialog', { name: 'Upload books' });
+	const uploadDialog = page.getByRole('dialog', { name: 'Upload Books' });
 	await expect(uploadDialog).toBeVisible();
 	await expect(uploadDialog.locator('#bh3-library')).toBeEnabled();
 	await uploadDialog.locator('#bh3-library').selectOption({ label: 'Release Library' });
@@ -114,11 +114,11 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 	}, bookID)).toMatchObject({ highlights: 1, notes: 1, progress: true });
 
 	await page.goto('/notes');
-	const notesSearch = page.getByRole('searchbox', { name: 'Search annotations', exact: true });
+	const notesSearch = page.getByRole('searchbox', { name: 'Search Annotations', exact: true });
 	await notesSearch.fill('Release validation note');
 	await notesSearch.press('Enter');
 	await expect(page.getByText('Release validation note', { exact: true })).toBeVisible();
-	await page.getByText('Export notes', { exact: true }).click();
+	await page.getByText('Export Notes', { exact: true }).click();
 	await page.getByRole('checkbox', { name: /Book \d+ \(matches: 1\)/ }).check();
 	const markdownDownload = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download Markdown' }).click();
@@ -126,19 +126,19 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 
 	await page.goto('/shelves');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
-	const creator = page.getByRole('dialog', { name: 'Create collection' });
-	await creator.getByLabel('Collection name').fill('Release Shelf');
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	const creator = page.getByRole('dialog', { name: 'Create Collection' });
+	await creator.getByLabel('Collection Name').fill('Release Shelf');
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(page.getByRole('link', { name: 'Release Shelf' }).first()).toBeVisible();
 
-	await page.getByRole('button', { name: 'Account menu' }).click();
+	await page.getByRole('button', { name: 'Account Menu' }).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 	await expect(page).toHaveURL('/login');
 	await page.getByLabel('Username').fill(realAdmin.username);
 	await page.getByLabel('Password').fill(realAdmin.password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByRole('button', { name: 'Sign In' }).click();
 	await expect(page).toHaveURL('/');
 	await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
 });

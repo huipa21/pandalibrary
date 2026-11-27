@@ -39,7 +39,7 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 		requests.push(url);
 		const path = url.pathname.replace('/api/v1', '');
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -136,13 +136,13 @@ test('Libraries and Collections use section headings while collection navigation
 	await expect(sidebar.getByRole('link', { name: /^Fiction/ })).toBeVisible();
 	await expect(sidebar.locator('a[href="/library/2"]')).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).toBeVisible();
-	await expect(sidebar.getByRole('button', { name: 'Library actions' })).toBeVisible();
+	await expect(sidebar.getByRole('button', { name: 'Library Actions' })).toBeVisible();
 	await expect(sidebar.locator('a[href="/books"]')).toHaveCount(0);
 	const fiction = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Fiction' });
 	await expect(fiction).toContainText('7 books');
 	await fiction.getByRole('link', { name: /Fiction/ }).first().click();
 	await expect(page).toHaveURL('/libraries/1');
-	await expect(page.getByRole('heading', { name: 'Manage access', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Manage Access', exact: true })).toBeVisible();
 	await sidebar.getByRole('link', { name: /^Fiction/ }).click();
 	await expect(page).toHaveURL('/library/1');
 	await expect(sidebar.getByRole('link', { name: /^Fiction/ })).toHaveAttribute('aria-current', 'page');
@@ -154,7 +154,7 @@ test('Libraries and Collections use section headings while collection navigation
 	await expect.poll(() => requests.some((url) =>
 		url.pathname.endsWith('/shelves/12/books') && !url.searchParams.has('library_id')
 	)).toBe(true);
-	await sidebar.getByRole('button', { name: 'Collection actions', exact: true }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions', exact: true }).click();
 	await expect(sidebar.getByRole('menuitem', { name: 'New collection', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('menuitem', { name: 'All Collections', exact: true })).toHaveAttribute('href', '/shelves');
 	await expect(sidebar.getByRole('menuitem', { name: 'Manage collection', exact: true })).toHaveCount(0);
@@ -227,7 +227,7 @@ test('library actions offer a creation dialog and all-library management without
 	const { unexpected } = await mockLibraries(page);
 	await page.goto('/library/2');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const actions = sidebar.getByRole('button', { name: 'Library actions' });
+	const actions = sidebar.getByRole('button', { name: 'Library Actions' });
 	await actions.click();
 	await expect(sidebar.getByRole('menuitem', { name: 'New Library', exact: true }))
 		.toHaveAttribute('type', 'button');
@@ -240,7 +240,7 @@ test('library actions offer a creation dialog and all-library management without
 	await actions.click();
 	await expect(sidebar.getByRole('menuitem', { name: 'Edit Library', exact: true })).toHaveCount(0);
 	await page.keyboard.press('Escape');
-	await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+	await page.getByRole('button', { name: 'Account Menu', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: 'Admin', exact: true })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('navigation', { name: 'Main navigation' })
@@ -262,7 +262,7 @@ test('navigation and popup items lead with icons, preserving selected and semant
 	for (const link of await sidebar.locator('.shell-link').all()) {
 		await expect(link.locator(':scope > svg:first-child')).toBeVisible();
 	}
-	for (const label of ['Library actions', 'Collection actions', 'Account menu']) {
+	for (const label of ['Library Actions', 'Collection Actions', 'Account Menu']) {
 		await page.getByRole('button', { name: label, exact: true }).click();
 		const items = page.getByRole('menuitem');
 		expect(await items.count()).toBeGreaterThan(0);
@@ -320,14 +320,14 @@ test('editing the current library refreshes its sidebar name and New Library foc
 	await page.goto('/library/1');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar.getByRole('link', { name: /^Fiction/ })).toBeVisible();
-	await sidebar.getByRole('button', { name: 'Library actions' }).click();
+	await sidebar.getByRole('button', { name: 'Library Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'All Libraries', exact: true }).click();
 	await page.getByRole('main').getByRole('link', { name: 'Fiction', exact: true }).click();
-	const editor = page.getByRole('region', { name: 'Library settings', exact: true });
+	const editor = page.getByRole('region', { name: 'Library Settings', exact: true });
 	await editor.getByLabel('Name', { exact: true }).fill('Renamed Fiction');
 	await editor.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sidebar.getByRole('link', { name: /^Renamed Fiction/ })).toBeVisible();
-	await sidebar.getByRole('button', { name: 'Library actions' }).click();
+	await sidebar.getByRole('button', { name: 'Library Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'New Library', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'New Library', exact: true }).getByLabel('Name', { exact: true })).toBeFocused();
 	expect(unexpected).toEqual([]);
@@ -380,7 +380,7 @@ test('library cover-size control cycles presets, persists, and stays out of othe
 	await page.goto('/library/1');
 	const main = page.getByRole('main');
 	const grid = main.locator('.book-grid-configurable');
-	const control = main.getByRole('button', { name: 'Cover size', exact: true });
+	const control = main.getByRole('button', { name: 'Cover Size', exact: true });
 	await expect(control).toHaveCount(1);
 	await expect(grid.locator(':scope > li')).toHaveCSS('width', '208px');
 
@@ -393,11 +393,11 @@ test('library cover-size control cycles presets, persists, and stays out of othe
 
 	await page.reload();
 	await expect(grid.locator(':scope > li')).toHaveCSS('width', '240px');
-	await expect(main.getByRole('button', { name: 'Cover size', exact: true })).toHaveCount(1);
+	await expect(main.getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(1);
 	await page.goto('/books');
-	await expect(page.getByRole('main').getByRole('button', { name: 'Cover size', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 	await page.goto('/libraries');
-	await expect(page.getByRole('main').getByRole('button', { name: 'Cover size', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 	expect(unexpected).toEqual([]);
 });
 
@@ -426,8 +426,8 @@ test('library and collection controls are left-aligned without repeated headings
 			await expect(main.getByRole('heading', { name: destination.title, level: 1, exact: true })).toHaveClass('sr-only');
 			await expect(main.getByRole('link', { name: /Back to (libraries|collections)/ })).toHaveCount(0);
 			await expect(main.getByRole('heading', { name: 'Books', level: 2, exact: true })).toHaveClass('sr-only');
-			await expect(main.getByRole('button', { name: 'Edit details' })).toHaveCount(0);
-			await expect(main.getByRole('heading', { name: 'Add books to this collection' })).toHaveCount(0);
+			await expect(main.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
+			await expect(main.getByRole('heading', { name: 'Add Books to this collection' })).toHaveCount(0);
 			await expect(main.getByText(/\d+ visible books/)).toHaveCount(0);
 
 			const grid = main.locator('ul.book-grid');
@@ -437,7 +437,7 @@ test('library and collection controls are left-aligned without repeated headings
 				return saved ? JSON.parse(saved).label : null;
 			})).toBe(destination.title);
 			// The cover-size preset only exists on library pages; collections share /appearance.
-			const settings = main.getByRole('button', { name: 'Cover size', exact: true });
+			const settings = main.getByRole('button', { name: 'Cover Size', exact: true });
 			const viewSwitch = main.getByRole('button', { name: 'Switch to list view', exact: true });
 			const controls = [
 				main.getByRole('combobox', { name: 'Author', exact: true }),
@@ -522,7 +522,7 @@ test('collections and system collections apply catalog filters, sorting, paging,
 		const metadataCount = requests.filter((url) => url.pathname === destination.api).length;
 		const latest = () => bookURLs.filter((url) => url.pathname === `${destination.api}/books`).at(-1);
 
-		await main.getByRole('button', { name: 'Load more books', exact: true }).click();
+		await main.getByRole('button', { name: 'Load More Books', exact: true }).click();
 		await expect(main.getByTitle('Second book', { exact: true })).toBeVisible();
 		expect(latest()?.searchParams.get('cursor')).toBe('next/+page');
 		await main.getByRole('combobox', { name: 'Author', exact: true }).selectOption('4');
@@ -575,7 +575,7 @@ test('a stale collection page can be reloaded from the beginning', async ({ page
 	});
 	await page.goto('/shelves/11?library_id=2');
 	const main = page.getByRole('main');
-	await main.getByRole('button', { name: 'Load more books' }).click();
+	await main.getByRole('button', { name: 'Load More Books' }).click();
 	const alert = main.getByRole('alert');
 	await expect(alert).toContainText('This collection changed while you were browsing.');
 	await alert.getByRole('button', { name: 'Try again' }).click();
@@ -613,11 +613,11 @@ test('changing collection filters while another page loads starts a fresh pageab
 	try {
 		await page.goto('/shelves/11');
 		const main = page.getByRole('main');
-		await main.getByRole('button', { name: 'Load more books' }).click();
+		await main.getByRole('button', { name: 'Load More Books' }).click();
 		await started;
 		await main.getByRole('combobox', { name: 'Author', exact: true }).selectOption('4');
 		await expect(main.getByTitle('Filtered first', { exact: true })).toBeVisible();
-		const loadMore = main.getByRole('button', { name: 'Load more books' });
+		const loadMore = main.getByRole('button', { name: 'Load More Books' });
 		await expect(loadMore).toBeEnabled();
 		releaseSlow();
 		await loadMore.click();
@@ -634,7 +634,7 @@ test('collection settings have an icon-only Back link to All Collections', async
 	await expect(page.getByRole('main').getByLabel('Name', { exact: true })).toHaveValue('Weekend reads');
 	expect(new URL(page.url()).searchParams.get('library_id')).toBe('2');
 	expect(new URL(page.url()).searchParams.get('author_id')).toBe('4');
-	const back = page.getByRole('main').getByRole('link', { name: 'Back to collections' });
+	const back = page.getByRole('main').getByRole('link', { name: 'Back to Collections' });
 	await expect(back).toHaveText('');
 	await expect(back.locator('svg')).toHaveAttribute('data-icon', 'arrow-left');
 	await back.click();

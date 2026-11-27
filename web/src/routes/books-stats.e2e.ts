@@ -264,7 +264,7 @@ test('catalog handles loading, retryable connection and server failures, and exp
 	await page.route('**/api/v1/stats/books?*', (route) => problem(route, 401));
 	await page.reload();
 	await expect(page.getByRole('alert')).toContainText('Your session has ended');
-	await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', '/login');
+	await expect(page.getByRole('link', { name: 'Sign In', exact: true })).toHaveAttribute('href', '/login');
 	await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
 });
 

@@ -164,7 +164,7 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap items: 2');
 	await page.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
 	await page.getByRole('button', { name: 'Assign…' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Assign to a library' });
+	const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
 	await dialog.getByLabel('Library', { exact: true }).selectOption({ label: 'Main' });
 	await dialog.getByLabel(/Classics/).check();
 	await dialog.getByRole('button', { name: 'Assign (1)' }).click();
@@ -246,7 +246,7 @@ for (const view of ['grid', 'list'] as const) {
 		await expect(page.getByTestId('bh4-selected-count')).toHaveText('Selected: 51');
 
 		await page.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Assign…' }).click();
-		const dialog = page.getByRole('dialog', { name: 'Assign to a library' });
+		const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 51');
 		await expect(dialog.getByLabel('Library')).toBeFocused();
@@ -301,7 +301,7 @@ test('Assign skips items that cannot be assigned and the combined active filter 
 	await main.getByRole('checkbox', { name: 'Select Ready one', exact: true }).check();
 	await main.getByRole('checkbox', { name: 'Select Twin', exact: true }).check();
 	await page.getByRole('button', { name: 'Assign…' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Assign to a library' });
+	const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
 	await expect(dialog.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 1');
 	await expect(dialog.getByTestId('bh4-assign-skipped')).toContainText(': 1');
 	await expect(dialog.getByRole('checkbox', { name: 'Classics', exact: true })).toBeVisible();
@@ -395,7 +395,7 @@ test('grid is the default, uses standard covers, and respects responsive sizing 
 	await expect(frame).toHaveCSS('transform', 'none');
 	await expect(frame).toHaveCSS('transition-duration', '0s');
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole('list', { name: 'Bookheap files' })).toHaveCSS('grid-template-columns', /^\d+(?:\.\d+)?px \d+(?:\.\d+)?px$/);
+	await expect(page.getByRole('list', { name: 'Bookheap Files' })).toHaveCSS('grid-template-columns', /^\d+(?:\.\d+)?px \d+(?:\.\d+)?px$/);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

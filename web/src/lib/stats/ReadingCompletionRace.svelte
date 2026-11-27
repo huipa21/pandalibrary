@@ -1,6 +1,5 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatCalendar } from './api.js';
 	import { completionMaximum, completionPoints, completionSummary, orderedCompletions, recordedProgress, steppedPath } from './reading-completion.js';
@@ -12,7 +11,7 @@
 
 	let { data }: Props = $props();
 	const locale = $derived(getLocale());
-	const dateLocale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(getLocale());
 	const numbers = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }));
 	const completions = $derived(orderedCompletions(data.completions));
 	const summary = $derived(completionSummary(completions));

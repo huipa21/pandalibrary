@@ -595,7 +595,7 @@ test('scanned pages are recognized, marked with the recognized text, and the swi
 	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
 	await expect.poll(() => highlightPushes(state)[0]?.data.text).toContain('Scanned');
 	await expect(page.locator('.reader-pdf-highlight')).not.toHaveCount(0);
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	await page.getByRole('menuitemcheckbox', { name: 'Auto OCR' }).click();
 	await expect(text).toHaveCount(0);
 	await expect(page.locator('.reader-pdf-highlight')).not.toHaveCount(0);

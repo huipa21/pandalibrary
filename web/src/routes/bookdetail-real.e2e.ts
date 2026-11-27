@@ -92,8 +92,8 @@ async function setStatus(page: Page, label: string) {
 }
 
 async function writeReview(page: Page, body: string) {
-	await reviews(page).getByRole('button', { name: 'Write a review', exact: true }).click();
-	await reviews(page).getByRole('textbox', { name: 'Your review', exact: true }).fill(body);
+	await reviews(page).getByRole('button', { name: 'Write a Review', exact: true }).click();
+	await reviews(page).getByRole('textbox', { name: 'Your Review', exact: true }).fill(body);
 	await reviews(page).getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(reviews(page).getByText(body, { exact: true })).toBeVisible();
 }
@@ -120,7 +120,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await page.getByRole('button', { name: 'Close reader', exact: true }).click();
 			await expect(page).toHaveURL(bookPath);
 			await expect(back(page)).toHaveAttribute('href', origin);
-			await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit metadata' }).click();
+			await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' }).click();
 			await expect(page).toHaveURL(`${bookPath}/metadata`);
 			await expect(back(page)).toHaveAttribute('href', origin);
 			await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Details' }).click();
@@ -156,7 +156,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 		await reader.goto('/login');
 		await reader.getByLabel('Username', { exact: true }).fill(username);
 		await reader.getByLabel('Password', { exact: true }).fill(password);
-		await reader.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
 		await expect(reader).toHaveURL('/');
 
 		await test.step('R1/R2: private and Favorites membership deletion persists; shared is read-only', async () => {
@@ -168,8 +168,8 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await expect(reader.locator(`[data-shelf-id="${data.shelf.id}"]`)).toBeVisible();
 			await expect(reader.locator(`[data-shelf-id="${data.shelf.id}"] button`)).toHaveCount(0);
 			for (const name of ['BD8 Private', 'Favorites']) {
-				await reader.getByRole('button', { name: 'Add to collection', exact: true }).click();
-				await reader.getByRole('dialog', { name: 'Add to collection' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+				await reader.getByRole('button', { name: 'Add to Collection', exact: true }).click();
+				await reader.getByRole('dialog', { name: 'Add to Collection' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 				const tag = reader.locator('.shelf-chip').filter({ has: reader.getByRole('link', { name, exact: true }) });
 				await expect(tag).toBeVisible();
 				await reader.reload();
@@ -188,7 +188,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 		await test.step('R3/R5-R9/R11/R13: assembled Details layout and permission gate', async () => {
 			await page.goto(bookPath);
 			const details = page.getByRole('region', { name: 'Details', exact: true });
-			await expect(details.getByRole('link', { name: 'Edit metadata' })).toHaveAttribute('href', `${bookPath}/metadata`);
+			await expect(details.getByRole('link', { name: 'Edit Metadata' })).toHaveAttribute('href', `${bookPath}/metadata`);
 			await expect(details.getByText('Metadata source', { exact: true })).toBeVisible();
 			expect(data.book.field_sources.length).toBeGreaterThan(0);
 			await details.getByText('Show fields', { exact: true }).click();
@@ -199,14 +199,14 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 				await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
 			}
 			await expect(page.getByRole('link', { name: 'Back to library', exact: true })).toHaveCount(0);
-			await expect(page.getByRole('button', { name: 'Edit metadata', exact: true })).toHaveCount(0);
+			await expect(page.getByRole('button', { name: 'Edit Metadata', exact: true })).toHaveCount(0);
 			await expect(page.getByRole('link', { name: 'Personal review', exact: true })).toHaveCount(0);
 			await expect(page.getByRole('main').locator('header [aria-label^="Formats:"]')).toHaveCount(0);
 			await expect(heroStatus(page)).toHaveCSS('border-top-width', '0px');
 			await expect(heroStatus(page)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 			await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 			await expect(page.getByRole('link', { name: 'Activities', exact: true })).toBeVisible();
-			await expect(reader.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
+			await expect(reader.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 		});
 
 		await test.step('R10: automatic status, manual hold, re-read reset and new attempt', async () => {
@@ -274,7 +274,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await reader.goto(bookPath);
 			await expect(reviews(reader).getByText('BD8 public administrator review', { exact: true })).toBeVisible();
 			await writeReview(reader, 'BD8 public reader review');
-			await expect(reviews(reader).locator('article').first()).toHaveAccessibleName('Your review');
+			await expect(reviews(reader).locator('article').first()).toHaveAccessibleName('Your Review');
 			const highlightId = uuidv7();
 			await push(reader.request, [
 				{
@@ -297,7 +297,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await expect(readerReview).toHaveCount(0);
 			await reader.reload();
 			await expect(reviews(reader).getByText('BD8 public reader review', { exact: true })).toHaveCount(0);
-			await expect(reviews(reader).getByRole('button', { name: 'Write a review' })).toBeVisible();
+			await expect(reviews(reader).getByRole('button', { name: 'Write a Review' })).toBeVisible();
 		});
 	} finally {
 		await context.close();
@@ -401,10 +401,10 @@ test('BD8 visual matrix: light/dark 360/768/1440, keyboard and reduced motion', 
 			await screenshot(page, info, `${prefix}-status`);
 			await page.keyboard.press('Escape');
 			await expect(heroStatus(page)).toBeFocused();
-			const add = page.getByRole('button', { name: 'Add to collection', exact: true });
+			const add = page.getByRole('button', { name: 'Add to Collection', exact: true });
 			await keyboardFocus(page, add);
 			await page.keyboard.press('Enter');
-			await expect(page.getByRole('dialog', { name: 'Add to collection' })).toBeVisible();
+			await expect(page.getByRole('dialog', { name: 'Add to Collection' })).toBeVisible();
 			await screenshot(page, info, `${prefix}-shelf`);
 			await page.keyboard.press('Escape');
 			await expect(add).toBeFocused();
@@ -417,7 +417,7 @@ test('BD8 visual matrix: light/dark 360/768/1440, keyboard and reduced motion', 
 			await keyboardFocus(page, remove);
 			await confirmInApp(page, () => page.keyboard.press('Enter'), false);
 			await expect(tag).toBeVisible();
-			const plus = reviews(page).getByRole('button', { name: 'Write a review' });
+			const plus = reviews(page).getByRole('button', { name: 'Write a Review' });
 			await keyboardFocus(page, plus);
 			await page.keyboard.press('Enter');
 			await expect(reviews(page).getByRole('textbox')).toBeFocused();
@@ -433,12 +433,12 @@ test('BD8 visual matrix: light/dark 360/768/1440, keyboard and reduced motion', 
 	await heroStatus(page).click();
 	await expect(heroStatus(page).locator('svg').last()).toHaveCSS('transition-property', 'none');
 	await page.keyboard.press('Escape');
-	await keyboardFocus(page, reviews(page).getByRole('button', { name: 'Write a review' }));
+	await keyboardFocus(page, reviews(page).getByRole('button', { name: 'Write a Review' }));
 	await page.keyboard.press('Enter');
 	await reviews(page).getByRole('textbox').fill('BD8 keyboard review');
 	await keyboardFocus(page, reviews(page).getByRole('button', { name: 'Save', exact: true }));
 	await page.keyboard.press('Enter');
-	const edit = reviews(page).getByRole('button', { name: 'Edit your review', exact: true });
+	const edit = reviews(page).getByRole('button', { name: 'Edit Your Review', exact: true });
 	await expect(edit).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(reviews(page).getByRole('textbox')).toHaveValue('BD8 keyboard review');
@@ -446,7 +446,7 @@ test('BD8 visual matrix: light/dark 360/768/1440, keyboard and reduced motion', 
 	await page.keyboard.press('Enter');
 	await keyboardFocus(page, reviews(page).getByRole('button', { name: 'Delete your review', exact: true }));
 	await confirmInApp(page, () => page.keyboard.press('Enter'));
-	await expect(reviews(page).getByRole('button', { name: 'Write a review' })).toBeFocused();
+	await expect(reviews(page).getByRole('button', { name: 'Write a Review' })).toBeFocused();
 	await keyboardFocus(page, back(page));
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/');

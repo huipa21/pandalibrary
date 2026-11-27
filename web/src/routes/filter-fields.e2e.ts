@@ -114,8 +114,8 @@ for (const theme of ['light', 'dark']) {
 		const standard = await fieldStyle(page.getByRole('banner').getByRole('searchbox'));
 		for (const destination of [
 			{ path: '/bookheap', label: 'Search', button: 'Search' },
-			{ path: '/notes', label: 'Search annotations', button: 'Search' },
-			{ path: '/books/21/highlights', label: 'Search annotations', button: 'Search' }
+			{ path: '/notes', label: 'Search Annotations', button: 'Search' },
+			{ path: '/books/21/highlights', label: 'Search Annotations', button: 'Search' }
 		]) {
 			await page.goto(destination.path);
 			const main = page.getByRole('main');
@@ -216,11 +216,11 @@ for (const theme of ['light', 'dark']) {
 		await checkNarrowLayout(page, collectionSort);
 
 		await page.goto('/books/21/files');
-		await expect(page.getByRole('combobox', { name: 'Sort files', exact: true })).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'Sort Files', exact: true })).toHaveCount(0);
 
 		await page.goto('/books/21/highlights');
-		const highlightsSearch = page.getByRole('searchbox', { name: 'Search annotations' });
-		const highlightsSort = page.getByRole('combobox', { name: 'Sort annotations', exact: true });
+		const highlightsSearch = page.getByRole('searchbox', { name: 'Search Annotations' });
+		const highlightsSort = page.getByRole('combobox', { name: 'Sort Annotations', exact: true });
 		expect.soft(await fieldStyle(highlightsSearch), 'Highlights search').toEqual(standardSearch);
 		expect.soft(await fieldStyle(highlightsSort), 'Highlights sort').toEqual(standard);
 		await checkNarrowLayout(page, highlightsSearch);

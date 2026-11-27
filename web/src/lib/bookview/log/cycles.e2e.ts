@@ -86,7 +86,7 @@ async function mockApi(page: Page): Promise<{ sessionRequests: URLSearchParams[]
 test('the reading cycles card shows only the latest cycle and links to the cycles page', async ({ page }) => {
 	await mockApi(page);
 	await page.goto('/books/21/activities');
-	const card = page.getByRole('region', { name: 'Reading cycles 3' });
+	const card = page.getByRole('region', { name: 'Reading Cycles 3' });
 	await expect(card).toBeVisible();
 	await expect(card.getByText('Cycle 3 · In progress', { exact: true })).toBeVisible();
 	await expect(card.getByText('Cycle 2 · Stopped')).toHaveCount(0);
@@ -96,21 +96,21 @@ test('the reading cycles card shows only the latest cycle and links to the cycle
 
 	await card.getByRole('link', { name: 'Open reading cycle details' }).click();
 	await expect(page).toHaveURL(/\/books\/21\/activities\/cycles$/);
-	await expect(page.getByRole('heading', { level: 1, name: 'Reading cycles' })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: 'Reading Cycles' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Activities', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('the cycles page lists every cycle with its sessions', async ({ page }) => {
 	const state = await mockApi(page);
 	await page.goto('/books/21/activities/cycles');
-	const overview = page.getByRole('region', { name: 'Cycle overview' });
+	const overview = page.getByRole('region', { name: 'Cycle Overview' });
 	await expect(overview).toBeVisible();
 	const stat = (label: string) => overview.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
 	await expect(stat('Cycles')).toHaveText('3');
-	await expect(stat('Completed cycles')).toHaveText('1');
+	await expect(stat('Completed Cycles')).toHaveText('1');
 	await expect(stat('Sessions')).toHaveText('150');
-	await expect(stat('Total time')).toHaveText('25h');
-	await expect(stat('Furthest reached')).toHaveText('100%');
+	await expect(stat('Total Time')).toHaveText('25h');
+	await expect(stat('Furthest Reached')).toHaveText('100%');
 
 	const headings = page.locator('ol > li > section h2');
 	await expect(headings).toHaveText(['Cycle 3 · In progress', 'Cycle 2 · Stopped', 'Read once · Read']);
@@ -118,12 +118,12 @@ test('the cycles page lists every cycle with its sessions', async ({ page }) => 
 	await expect(page.getByRole('table', { name: 'Sessions in cycle 2' }).locator('tbody tr')).toHaveCount(20);
 	const first = page.getByRole('region', { name: 'Read once · Read' });
 	await expect(first.getByRole('table', { name: 'Sessions in cycle 1' }).locator('tbody tr')).toHaveCount(10);
-	await expect(first.locator('dl > div').filter({ has: page.getByText('Active days', { exact: true }) }).locator('dd')).toHaveText('10');
+	await expect(first.locator('dl > div').filter({ has: page.getByText('Active Days', { exact: true }) }).locator('dd')).toHaveText('10');
 	await expect(first.getByText('10% to 20%').first()).toBeVisible();
 	expect(state.sessionRequests.map((query) => [query.get('range'), query.get('limit'), query.get('cursor')]))
 		.toEqual([['all', '100', null], ['all', '100', '100']]);
 
 	await page.getByRole('link', { name: 'Back to Activities' }).click();
 	await expect(page).toHaveURL(/\/books\/21\/activities$/);
-	await expect(page.getByRole('heading', { name: 'Reading summary' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
 });

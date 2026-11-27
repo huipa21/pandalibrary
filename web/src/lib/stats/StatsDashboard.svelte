@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { ApiError } from '#lib/api/client.js';
@@ -37,7 +38,7 @@
 	let controller: AbortController | null = null;
 	let pendingKey = '';
 
-	const locale = $derived(displayPreferences.formatLocale);
+	const locale = $derived(getLocale());
 	const summary = $derived(data ? totals(data.daily) : null);
 	const errorKind = $derived(requestErrorKind(error));
 	const serverDetail = $derived(

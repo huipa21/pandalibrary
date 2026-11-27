@@ -143,7 +143,7 @@ describe('origin label', () => {
 		expect(originLabel('/shelves/4')).toBe('Sci-fi');
 		expect(originLabel('/shelves/5')).toBe('Collection');
 		rememberBrowseContext({ ids: [1], label: ' ', href: '/books' });
-		expect(originLabel('/books')).toBe('All books');
+		expect(originLabel('/books')).toBe('All Books');
 	});
 
 	it('always names the Dashboard, not its row', () => {
@@ -153,7 +153,7 @@ describe('origin label', () => {
 
 	it('names the known routes', () => {
 		expect(originLabel('/')).toBe('Dashboard');
-		expect(originLabel('/books?sort=title')).toBe('All books');
+		expect(originLabel('/books?sort=title')).toBe('All Books');
 		expect(originLabel('/search?q=x')).toBe('Search');
 		expect(originLabel('/bookheap')).toBe('Bookheap');
 		expect(originLabel('/notes')).toBe('Annotations');

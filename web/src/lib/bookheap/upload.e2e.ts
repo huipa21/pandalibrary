@@ -113,7 +113,7 @@ test('closing and reopening the upload dialog clears an active drag highlight', 
 	await page.goto('/');
 	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	const zone = dialog.getByTestId('bh3-drop-zone');
 	const transfer = await page.evaluateHandle(() => new DataTransfer());
 	await zone.dispatchEvent('dragenter', { dataTransfer: transfer });
@@ -138,7 +138,7 @@ test('remembers the last used library when several are available', async ({ page
 	await page.goto('/');
 	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	const library = dialog.getByLabel('Library (required)', { exact: true });
 	await expect(library).toHaveValue('');
 	await library.selectOption('3');
@@ -165,7 +165,7 @@ test('administrators upload many files from the header dialog with per-file resu
 	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	await expect(dialog).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Select files' })).toBeFocused();
 	await expect(dialog.getByText('No files yet.', { exact: false })).toBeVisible();
@@ -173,7 +173,7 @@ test('administrators upload many files from the header dialog with per-file resu
 	const library = dialog.getByLabel('Library (required)', { exact: true });
 	await expect(library).toBeEnabled();
 	await expect(library).toHaveValue('2');
-	const visibility = dialog.getByRole('switch', { name: 'Book visibility' });
+	const visibility = dialog.getByRole('switch', { name: 'Book Visibility' });
 	await expect(visibility).toHaveAttribute('aria-checked', 'true');
 	await expect(visibility).toHaveAttribute('title', 'Public — all signed-in users');
 	await expect(visibility).not.toContainText('Public');
@@ -197,7 +197,7 @@ test('administrators upload many files from the header dialog with per-file resu
 	const chooser = page.waitForEvent('filechooser');
 	await dialog.getByRole('button', { name: 'Select files' }).click();
 	await (await chooser).setFiles([book('Copy.pdf'), book('Heap.mobi'), book('Flaky.cbz'), book('Gone.fb2')]);
-	const list = dialog.getByRole('list', { name: 'Files to upload' });
+	const list = dialog.getByRole('list', { name: 'Files to Upload' });
 	await expect(list.getByRole('listitem')).toHaveCount(5);
 	await expect(dialog.getByTestId('bh3-summary')).toHaveText('0 uploaded, 0 duplicate, 0 failed · 136 B total');
 
@@ -267,11 +267,11 @@ test('unsupported files are flagged after the server rejects them', async ({ pag
 	});
 	await page.goto('/');
 	await page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	const library = dialog.getByLabel('Library (required)', { exact: true });
 	await expect(library).toHaveValue('2');
 	await dialog.getByTestId('bh3-file-input').setInputFiles(book('notes.txt'));
-	const list = dialog.getByRole('list', { name: 'Files to upload' });
+	const list = dialog.getByRole('list', { name: 'Files to Upload' });
 	await expect(list.getByRole('listitem')).toHaveCount(1);
 	await expect(dialog.getByRole('status')).toHaveCount(0);
 	const upload = dialog.getByRole('button', { name: 'Upload', exact: true });
@@ -302,10 +302,10 @@ test('uploads assign optional shelves and retry assignment failures without re-u
 	});
 	await page.goto('/');
 	await page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	await dialog.getByLabel('Library (required)', { exact: true }).selectOption({ label: 'Main' });
 	await dialog.locator('#bh3-shelf').selectOption({ label: 'Favorites' });
-	await dialog.getByRole('switch', { name: 'Book visibility' }).click();
+	await dialog.getByRole('switch', { name: 'Book Visibility' }).click();
 	await dialog.getByTestId('bh3-file-input').setInputFiles(book('Dune.epub'));
 	await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
 	await expect(dialog.getByTestId('bh3-row-status')).toHaveText('Uploaded, but library assignment failed. Retry or assign from Bookheap.');
@@ -350,7 +350,7 @@ test('uploads require a loaded library, omit optional shelves and default to pub
 	});
 	await page.goto('/');
 	await page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	const upload = dialog.getByRole('button', { name: 'Upload', exact: true });
 	const library = dialog.getByLabel('Library (required)', { exact: true });
 	await dialog.getByTestId('bh3-file-input').setInputFiles(book('Dune.epub'));
@@ -368,7 +368,7 @@ test('uploads require a loaded library, omit optional shelves and default to pub
 	await expect(library).toHaveAttribute('aria-invalid', 'true');
 	expect(multipart).toHaveLength(0);
 	await library.selectOption('2');
-	await expect(dialog.getByRole('switch', { name: 'Book visibility' })).toHaveAttribute('aria-checked', 'true');
+	await expect(dialog.getByRole('switch', { name: 'Book Visibility' })).toHaveAttribute('aria-checked', 'true');
 	await expect(dialog.locator('#bh3-shelf')).toHaveValue('');
 	await upload.click();
 	await expect(dialog.getByTestId('bh3-row-status')).toHaveCount(0);
@@ -393,7 +393,7 @@ test('failed target reloads clear stale selections and provide retry and no-libr
 	await page.goto('/');
 	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	const library = dialog.getByLabel('Library (required)', { exact: true });
 	await library.selectOption('2');
 	await dialog.locator('#bh3-shelf').selectOption({ label: 'Weekend reads' });
@@ -429,7 +429,7 @@ test('closing during an upload asks for confirmation and aborts in-flight files'
 	await page.goto('/');
 	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	await dialog.getByLabel('Library (required)', { exact: true }).selectOption({ label: 'Main' });
 	await dialog.getByTestId('bh3-file-input').setInputFiles([book('One.epub'), book('Two.epub'), book('Three.epub')]);
 	await dialog.getByRole('button', { name: 'Upload', exact: true }).click();

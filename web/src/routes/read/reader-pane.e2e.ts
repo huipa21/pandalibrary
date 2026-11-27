@@ -232,8 +232,8 @@ test('PDF navigation, sidebar, marks, appearance and bookmarks work together', a
 	await expect(dialog).toContainText('Red');
 	await dialog.getByRole('button', { name: 'Close annotation details' }).click();
 
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
-	const display = page.getByRole('menu', { name: 'Page display' });
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
+	const display = page.getByRole('menu', { name: 'Page Display' });
 	await expect(display.getByRole('menuitemradio')).toHaveCount(4);
 	await expect(display.getByRole('menuitemcheckbox')).toHaveCount(1);
 	await expect(display.getByText(/cover alone|background|sepia/i)).toHaveCount(0);
@@ -338,10 +338,10 @@ test('EPUB zoom offers four modes and manual adjustments remain Automatic indepe
 	const zoomButton = page.getByRole('button', { name: /^Zoom \d+%$/ });
 	await zoomButton.click();
 	const zoom = page.getByRole('menu', { name: 'Zoom', exact: true });
-	await expect(zoom.getByRole('menuitemradio')).toHaveText(['Automatic', 'Actual size', 'Fit page', 'Page width']);
+	await expect(zoom.getByRole('menuitemradio')).toHaveText(['Automatic', 'Actual Size', 'Fit Page', 'Page Width']);
 	await expect(zoom.getByRole('menuitemradio', { name: /^\d+%$/ })).toHaveCount(0);
 	for (const [label, mode] of [
-		['Actual size', 'page-actual'], ['Fit page', 'page-fit'], ['Page width', 'page-width'], ['Automatic', 'auto']
+		['Actual Size', 'page-actual'], ['Fit Page', 'page-fit'], ['Page Width', 'page-width'], ['Automatic', 'auto']
 	]) {
 		await zoom.getByRole('menuitemradio', { name: label, exact: true }).click();
 		await expect.poll(() => state.settings.find((setting) => setting.key === 'reader.book.21')?.value)
@@ -349,7 +349,7 @@ test('EPUB zoom offers four modes and manual adjustments remain Automatic indepe
 		await zoomButton.click();
 		await expect(zoom.getByRole('menuitemradio', { name: label, exact: true })).toHaveAttribute('aria-checked', 'true');
 	}
-	await zoom.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
+	await zoom.getByRole('menuitem', { name: 'Zoom In', exact: true }).click();
 	await expect(zoom.getByRole('menuitemradio', { name: 'Automatic', exact: true })).toHaveAttribute('aria-checked', 'true');
 	await expect.poll(() => {
 		const value = state.settings.find((setting) => setting.key === 'reader.book.21')?.value as { reflowZoom?: unknown } | undefined;
@@ -357,7 +357,7 @@ test('EPUB zoom offers four modes and manual adjustments remain Automatic indepe
 	}).toBe('number');
 	const increased = (state.settings.find((setting) => setting.key === 'reader.book.21')?.value as { reflowZoom: number }).reflowZoom;
 	await expect(zoomButton).toContainText(`${Math.round(increased * 100)}%`);
-	await zoom.getByRole('menuitem', { name: 'Zoom out', exact: true }).click();
+	await zoom.getByRole('menuitem', { name: 'Zoom Out', exact: true }).click();
 	await expect.poll(() => state.settings.find((setting) => setting.key === 'reader.book.21')?.value)
 		.toMatchObject({ reflowZoom: Math.max(0.1, Math.round((increased - 0.1) * 100) / 100), size: 100 });
 	await expect(frame.locator('body')).toHaveCSS('font-size', fontSize);

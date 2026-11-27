@@ -7,8 +7,10 @@
 	import { saveDisplaySettings } from '#lib/display/api.js';
 	import {
 		DATE_PRESETS,
-		TIME_PRESETS,
+		TIME_PRESET_OPTIONS,
+		datePresetExample,
 		previewDateTime,
+		timePresetExample,
 		validateCustomDateFormat,
 		validateCustomTimeFormat,
 		type DateFormatSpec,
@@ -17,15 +19,12 @@
 		type TimePreset
 	} from '#lib/display/datetime.js';
 	import {
-		AUTO,
 		DEFAULT_DISPLAY_SETTINGS,
-		FORMAT_LOCALES,
 		browserTimeZone,
-		uiFallbackFormatLocale,
-		type DisplaySettings,
-		type FormatLocale,
-		type FormatLocalePreference
+		editableTimeZone,
+		type DisplaySettings
 	} from '#lib/display/model.js';
+	import { timeZoneLabel, timeZoneOptions as buildTimeZoneOptions } from '#lib/display/timezone.js';
 	import {
 		displayPreferences,
 		loadDisplaySettings,
@@ -34,44 +33,19 @@
 
 	type Status = 'loading' | 'ready' | 'error';
 
-	const datePresetLabels: Record<DatePreset, () => string> = {
-		iso: () => m['admin.general.format.date.iso'](),
-		short: () => m['admin.general.format.date.short'](),
-		medium: () => m['admin.general.format.date.medium'](),
-		long: () => m['admin.general.format.date.long'](),
-		full: () => m['admin.general.format.date.full']()
-	};
-	const timePresetLabels: Record<TimePreset, () => string> = {
-		short: () => m['admin.general.format.time.short'](),
-		'12h': () => m['admin.general.format.time.12h'](),
-		'12h_seconds': () => m['admin.general.format.time.12h_seconds'](),
-		'24h': () => m['admin.general.format.time.24h'](),
-		'24h_seconds': () => m['admin.general.format.time.24h_seconds']()
-	};
-	const localeLabels: Record<FormatLocale, () => string> = {
-		'en-US': () => m['admin.general.locale.en_us'](),
-		'en-GB': () => m['admin.general.locale.en_gb'](),
-		'zh-CN': () => m['admin.general.locale.zh_cn'](),
-		'zh-TW': () => m['admin.general.locale.zh_tw']()
-	};
-
 	let status = $state<Status>('loading');
 	let loadError = $state('');
 	let saveError = $state('');
 	let notice = $state('');
 	let saving = $state(false);
 	let loadedSettings = $state<DisplaySettings>(DEFAULT_DISPLAY_SETTINGS);
-	let timeZone = $state<string>(AUTO);
-	let formatLocale = $state<FormatLocalePreference>(AUTO);
+	let timeZone = $state<string>(browserTimeZone());
 	let datePreset = $state<DatePreset | 'custom'>('medium');
-	let timePreset = $state<TimePreset | 'custom'>('short');
+	let timePreset = $state<TimePreset | 'custom'>('24h');
 	let datePattern = $state('dd-mmm-yyyy');
 	let timePattern = $state('HH:mm');
 
-	const timeZoneOptions = $derived.by(() => {
-		const values = new Set<string>([AUTO, browserTimeZone(), 'UTC', ...supportedTimeZones(), timeZone]);
-		return [...values];
-	});
+	const timeZoneValues = $derived(buildTimeZoneOptions(timeZone, browserTimeZone()));
 	const current = $derived(buildSettings());
 	const dateValidation = $derived(validateCustomDateFormat(datePattern));
 	const timeValidation = $derived(validateCustomTimeFormat(timePattern));
@@ -83,12 +57,8 @@
 		: '');
 	const dirty = $derived(JSON.stringify(current) !== JSON.stringify(loadedSettings));
 	const preview = $derived.by(() => {
-		const locale = formatLocale === AUTO
-			? uiFallbackFormatLocale(getLocale())
-			: formatLocale;
-		const zone = timeZone === AUTO ? browserTimeZone() : timeZone;
 		try {
-			return previewDateTime(locale, zone, current.date_format, current.time_format);
+			return previewDateTime(timeZone, current.date_format, current.time_format, getLocale());
 		} catch {
 			return '—';
 		}
@@ -123,29 +93,39 @@
 		return {
 			version: 1,
 			time_zone: timeZone,
-			format_locale: formatLocale,
 			date_format: date,
 			time_format: time
 		};
 	}
 
+	function normalizeSettings(settings: DisplaySettings): DisplaySettings {
+		const timeFormat = settings.time_format.kind === 'preset' && settings.time_format.id === 'short'
+			? { kind: 'preset' as const, id: '24h' as const }
+			: settings.time_format;
+		return {
+			...settings,
+			time_zone: editableTimeZone(settings.time_zone),
+			time_format: timeFormat
+		};
+	}
+
 	function apply(settings: DisplaySettings) {
-		loadedSettings = cloneSettings(settings);
-		timeZone = settings.time_zone;
-		formatLocale = settings.format_locale;
-		if (settings.date_format.kind === 'preset') {
-			datePreset = settings.date_format.id;
+		const normalized = normalizeSettings(settings);
+		loadedSettings = cloneSettings(normalized);
+		timeZone = normalized.time_zone;
+		if (normalized.date_format.kind === 'preset') {
+			datePreset = normalized.date_format.id;
 			datePattern = 'dd-mmm-yyyy';
 		} else {
 			datePreset = 'custom';
-			datePattern = settings.date_format.pattern;
+			datePattern = normalized.date_format.pattern;
 		}
-		if (settings.time_format.kind === 'preset') {
-			timePreset = settings.time_format.id;
+		if (normalized.time_format.kind === 'preset') {
+			timePreset = normalized.time_format.id;
 			timePattern = 'HH:mm';
 		} else {
 			timePreset = 'custom';
-			timePattern = settings.time_format.pattern;
+			timePattern = normalized.time_format.pattern;
 		}
 	}
 
@@ -200,11 +180,6 @@
 			default: return m['admin.general.pattern.invalid']();
 		}
 	}
-
-	function supportedTimeZones(): string[] {
-		const intl = Intl as typeof Intl & { supportedValuesOf?: (key: 'timeZone') => string[] };
-		return intl.supportedValuesOf ? intl.supportedValuesOf('timeZone') : [];
-	}
 </script>
 
 <svelte:head>
@@ -231,27 +206,14 @@
 				<p class="max-w-3xl text-sm text-slate-600">{m['admin.general.time.description']()}</p>
 			</div>
 
-			<div class="grid gap-5 sm:grid-cols-2">
+			<div class="grid gap-5">
 				<label class="block space-y-2 text-sm font-medium" for="display-time-zone">
 					<span>{m['admin.general.time.timezone']()}</span>
 					<select id="display-time-zone" class={`w-full ${inputClass}`} bind:value={timeZone} onchange={markDirty}>
-						<option value={AUTO}>{m['admin.general.time.timezone_auto_zone']({ zone: browserTimeZone() })}</option>
-						{#each timeZoneOptions as zone (zone)}
-							{#if zone !== AUTO}<option value={zone}>{zone}</option>{/if}
+						{#each timeZoneValues as zone (zone)}
+							<option value={zone}>{timeZoneLabel(zone)}</option>
 						{/each}
 					</select>
-					<span class="block text-xs font-normal text-slate-500">{m['admin.general.time.timezone_hint']()}</span>
-				</label>
-
-				<label class="block space-y-2 text-sm font-medium" for="display-format-locale">
-					<span>{m['admin.general.time.locale']()}</span>
-					<select id="display-format-locale" class={`w-full ${inputClass}`} bind:value={formatLocale} onchange={markDirty}>
-						<option value={AUTO}>{m['admin.general.time.locale_auto']()}</option>
-						{#each FORMAT_LOCALES as locale (locale)}
-							<option value={locale}>{localeLabels[locale]()}</option>
-						{/each}
-					</select>
-					<span class="block text-xs font-normal text-slate-500">{m['admin.general.time.locale_hint']()}</span>
 				</label>
 			</div>
 
@@ -261,7 +223,7 @@
 						<span>{m['admin.general.time.date_format']()}</span>
 						<select id="display-date-format" class={`w-full ${inputClass}`} bind:value={datePreset} onchange={markDirty}>
 							{#each DATE_PRESETS as preset (preset)}
-								<option value={preset}>{datePresetLabels[preset]()}</option>
+								<option value={preset}>{datePresetExample(preset)}</option>
 							{/each}
 							<option value="custom">{m['admin.general.format.custom']()}</option>
 						</select>
@@ -289,8 +251,8 @@
 					<label class="block space-y-2 text-sm font-medium" for="display-time-format">
 						<span>{m['admin.general.time.time_format']()}</span>
 						<select id="display-time-format" class={`w-full ${inputClass}`} bind:value={timePreset} onchange={markDirty}>
-							{#each TIME_PRESETS as preset (preset)}
-								<option value={preset}>{timePresetLabels[preset]()}</option>
+							{#each TIME_PRESET_OPTIONS as preset (preset)}
+								<option value={preset}>{timePresetExample(preset)}</option>
 							{/each}
 							<option value="custom">{m['admin.general.format.custom']()}</option>
 						</select>

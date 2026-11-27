@@ -31,7 +31,7 @@
 	let destroyed = false;
 	const cursors = new Set<string>();
 	const locale = $derived(getLocale());
-	const dateLocale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(getLocale());
 	const query = $derived(search.trim().toLocaleLowerCase(locale));
 	const months = $derived.by(() => {
 		const groups: { month: string; rows: HistoryRow[] }[] = [];

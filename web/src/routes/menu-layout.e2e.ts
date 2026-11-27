@@ -21,7 +21,7 @@ async function mockApi(page: Page, state: MockState) {
 		const url = new URL(request.url());
 		const path = url.pathname.replace('/api/v1', '');
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -89,13 +89,13 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/authors', heading: 'Authors' },
 		{ path: '/series', heading: 'Series' },
 		{ path: '/tags', heading: 'Tags' },
-		{ path: '/read', heading: 'Choose a book to read', description: 'Choose an available format to open it in your browser.' },
+		{ path: '/read', heading: 'Choose a Book to Read', description: 'Choose an available format to open it in your browser.' },
 		{ path: '/search', heading: 'Search', description: 'Find books by title, author, series, tag, or other details.' },
-		{ path: '/stats', heading: 'Reading stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
+		{ path: '/stats', heading: 'Reading Stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
 		{ path: '/admin/general', heading: 'General', description: 'Site-wide defaults for visitors. Signed-in users can override these in their own settings.' },
 		{ path: '/appearance', heading: 'Appearance', description: 'Choose the cover size and spacing used by book, library, collection, and wordbook grids on this device.' },
-		{ path: '/settings', heading: 'Account settings', description: 'Manage your profile and device passwords.' }
+		{ path: '/settings', heading: 'Account Settings', description: 'Manage your profile and device passwords.' }
 	];
 	for (const destination of destinations) {
 		await page.goto(destination.path);
@@ -105,7 +105,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		else await expect(heading).toHaveClass('sr-only');
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);
 		if (destination.path === '/settings') {
-			await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+			await page.getByRole('button', { name: 'Account Menu', exact: true }).click();
 			await expect(page.getByRole('menuitem', { name: 'Profile', exact: true }))
 				.toHaveAttribute('aria-current', 'page');
 		} else if (destination.path === '/shelves') {
@@ -135,13 +135,13 @@ test('shelf descriptions remain available without showing introductory text by d
 	await page.goto('/shelves/11');
 	await expect(page.getByText('Picked for weekends.')).toBeHidden();
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
 	await page.getByRole('main').getByRole('link', { name: 'Weekend reads', exact: true }).click();
-	await expect(page.getByLabel('Description (optional)')).toHaveValue('Picked for weekends.');
+	await expect(page.getByLabel('Description (Optional)')).toHaveValue('Picked for weekends.');
 	await page.goto('/shelves/system/favorites');
 	await expect(page.getByText('Books marked as favorites.')).toBeHidden();
-	await page.getByRole('main').getByText('Collection details', { exact: true }).click();
+	await page.getByRole('main').getByText('Collection Details', { exact: true }).click();
 	await expect(page.getByText('Books marked as favorites.')).toBeVisible();
 	expect(unexpected).toEqual([]);
 });
@@ -207,9 +207,9 @@ for (const theme of ['light', 'dark'] as const) {
 			await expect(page).toHaveURL(/status=ready/);
 
 			await page.goto('/notes');
-			await expect(main.getByRole('search', { name: 'Annotations search' })).toBeVisible();
-			const type = main.getByRole('combobox', { name: 'Annotation type' });
-			const search = main.getByRole('searchbox', { name: 'Search annotations', exact: true });
+			await expect(main.getByRole('search', { name: 'Annotations Search' })).toBeVisible();
+			const type = main.getByRole('combobox', { name: 'Annotation Type' });
+			const search = main.getByRole('searchbox', { name: 'Search Annotations', exact: true });
 			await expectGreenFocus(type);
 			await type.press('Tab');
 			await expect(search).toBeFocused();

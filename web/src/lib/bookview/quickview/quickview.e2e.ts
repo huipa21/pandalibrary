@@ -68,7 +68,7 @@ async function mockApi(page: Page, state: MockState) {
 		const url = new URL(request.url());
 		const path = url.pathname.slice('/api/v1'.length);
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -174,12 +174,12 @@ test('shows the quick view structure and expands the synopsis', async ({ page })
 	const { drawer } = await openHarbor(page);
 
 	await expect(drawer).toHaveAttribute('aria-modal', 'true');
-	await expect(drawer.getByRole('button', { name: 'Close quick view' })).toBeFocused();
+	await expect(drawer.getByRole('button', { name: 'Close Quick View' })).toBeFocused();
 	await expect(drawer.getByRole('link', { name: 'Quiet Harbor' })).toHaveAttribute('href', '/books/2');
 	await expect(drawer.getByRole('link', { name: 'Mara Quill' })).toHaveAttribute('href', '/authors/4');
 	await expect(drawer.getByRole('link', { name: /Open Library/ }).first()).toHaveAttribute('target', '_blank');
 
-	const facts = drawer.getByRole('list', { name: 'Book facts' });
+	const facts = drawer.getByRole('list', { name: 'Book Facts' });
 	await expect(facts).toContainText('EPUB');
 	await expect(facts).toContainText('PDF');
 	await expect(facts).toContainText('320 pages');
@@ -188,7 +188,7 @@ test('shows the quick view structure and expands the synopsis', async ({ page })
 	await expect(drawer).toContainText('Lighthouse Press');
 	await expect(drawer.getByRole('link', { name: 'Coastline #2' })).toHaveAttribute('href', '/series/6');
 
-	const primary = drawer.getByRole('region', { name: 'Primary file' });
+	const primary = drawer.getByRole('region', { name: 'Primary File' });
 	await expect(primary).toContainText('quiet-harbor.epub');
 	await expect(primary).toContainText('2.4 MB');
 	await expect(primary).toContainText('42% read');
@@ -210,7 +210,7 @@ test('shows the quick view structure and expands the synopsis', async ({ page })
 	await expect(drawer.getByRole('button', { name: 'Resume' })).toBeEnabled();
 	await expect(drawer.getByRole('link', { name: 'Details' })).toBeVisible();
 	await expect(drawer.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
-	await expect(drawer.getByRole('button', { name: 'Add to collection' })).toBeVisible();
+	await expect(drawer.getByRole('button', { name: 'Add to Collection' })).toBeVisible();
 	expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
 });
 
@@ -259,14 +259,14 @@ test('keeps status changes in Details while adding the book to a shelf', async (
 	await expect(drawer.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute('href', '/books/2');
 	expect(state.pushes).toHaveLength(0);
 
-	await drawer.getByRole('button', { name: 'Add to collection' }).click();
-	const popover = drawer.getByRole('dialog', { name: 'Add to collection' });
+	await drawer.getByRole('button', { name: 'Add to Collection' }).click();
+	const popover = drawer.getByRole('dialog', { name: 'Add to Collection' });
 	await expect(popover.getByRole('button', { name: /Weekend reads/ })).toHaveAttribute('aria-disabled', 'true');
 	await popover.getByRole('button', { name: /Classics/ }).click();
 	await expect.poll(() => state.shelfPuts).toEqual(['/shelves/14/books/2']);
 	await expect(drawer.getByRole('region', { name: 'Collections' }).getByRole('link'))
 		.toHaveText(['Favorites', 'Classics', 'Weekend reads']);
-	await expect(drawer.getByRole('button', { name: 'Add to collection' })).toBeFocused();
+	await expect(drawer.getByRole('button', { name: 'Add to Collection' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(card(page, 'Quiet Harbor').getByRole('img',
 		{ name: 'Reading status: Unread', exact: true })).toBeAttached();
@@ -279,15 +279,15 @@ test('the empty shelf picker points to the shelf menu and management page', asyn
 	);
 	await page.setViewportSize({ width: 1280, height: 900 });
 	const { drawer } = await openHarbor(page);
-	await drawer.getByRole('button', { name: 'Add to collection' }).click();
-	const popover = drawer.getByRole('dialog', { name: 'Add to collection' });
+	await drawer.getByRole('button', { name: 'Add to Collection' }).click();
+	const popover = drawer.getByRole('dialog', { name: 'Add to Collection' });
 	await expect(popover).toContainText('Create one from the collections menu in the sidebar.');
 	const manage = popover.getByRole('link', { name: 'All Collections' });
 	await expect(manage).toHaveAttribute('href', '/shelves');
 	await manage.click();
 	await expect(page).toHaveURL('/shelves');
 	await expect(page.getByRole('main')).toContainText('choose New collection from the collections menu');
-	await expect(page.getByRole('button', { name: 'Collection actions' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Collection Actions' })).toBeVisible();
 });
 
 test('shows not found and replaces the book without stale responses', async ({ page }) => {
@@ -298,7 +298,7 @@ test('shows not found and replaces the book without stale responses', async ({ p
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-quick-view', {
 		detail: { bookId: 404, trigger: null }
 	})));
-	const missing = page.getByRole('dialog', { name: 'Book unavailable' });
+	const missing = page.getByRole('dialog', { name: 'Book Unavailable' });
 	await expect(missing).toContainText('This book is unavailable or you do not have access.');
 	await page.keyboard.press('Escape');
 	await expect(missing).toHaveCount(0);

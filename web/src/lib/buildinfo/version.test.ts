@@ -45,7 +45,7 @@ describe('public build version', () => {
 	it('renders a short date and commit hash without an expandable details drawer', () => {
 		const state: VersionState = { status: 'ready', info };
 		const { body } = render(BuildVersionView, { props: { state, onretry: () => {} } });
-		expect(body).toContain('Build version');
+		expect(body).toContain('Build Version');
 		expect(body).toContain('Version 251231-0123456');
 		expect(body).not.toContain('<details');
 		expect(body).not.toContain(info.commit);

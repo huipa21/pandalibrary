@@ -95,7 +95,6 @@ func TestDisplayPublicReadAndAdminWrite(t *testing.T) {
 
 	want := display.DefaultSettings
 	want.TimeZone = "America/New_York"
-	want.FormatLocale = "en-GB"
 	want.DateFormat = display.Format{Kind: "custom", Pattern: "dd-mmm-yyyy"}
 	want.TimeFormat = display.Format{Kind: "preset", ID: "24h"}
 	written := displayRequest(t, fixture.router, http.MethodPut, "/api/v1/admin/display", want, fixture.admin, "https://books.example")
@@ -183,19 +182,9 @@ func TestDisplayAdminWriteValidation(t *testing.T) {
 		},
 		{
 			"unknown field",
-			map[string]any{"version": 1, "time_zone": "UTC", "format_locale": "auto", "unknown": true},
+			map[string]any{"version": 1, "time_zone": "UTC", "unknown": true},
 			http.StatusBadRequest,
 			"JSON",
-		},
-		{
-			"unsupported locale",
-			func() display.Settings {
-				settings := display.DefaultSettings
-				settings.FormatLocale = "fr-FR"
-				return settings
-			}(),
-			http.StatusBadRequest,
-			"format_locale",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -209,7 +198,7 @@ func TestDisplayAdminWriteValidation(t *testing.T) {
 
 func TestDisplayRejectsOversizedBody(t *testing.T) {
 	fixture := newDisplayHTTPFixture(t)
-	body := `{"version":1,"time_zone":"UTC","format_locale":"auto","date_format":{"kind":"custom","pattern":"` +
+	body := `{"version":1,"time_zone":"UTC","date_format":{"kind":"custom","pattern":"` +
 		strings.Repeat("y", maxDisplayJSONBytes) + `"}}`
 	request := httptest.NewRequest(http.MethodPut, "/api/v1/admin/display", strings.NewReader(body))
 	request.AddCookie(fixture.admin)

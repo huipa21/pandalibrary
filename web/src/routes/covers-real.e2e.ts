@@ -507,7 +507,7 @@ test('captures responsive rest, hover and static status states and supports keyb
 
 	await page.goto(allBooksPath());
 	const unread = card(page, book(0).title);
-	const details = unread.getByRole('link', { name: 'Open book details' });
+	const details = unread.getByRole('link', { name: 'Open Book Details' });
 	for (let i = 0; i < 100 && !(await details.evaluate((node) => node === document.activeElement)); i++) {
 		await page.keyboard.press('Tab');
 	}
@@ -515,7 +515,7 @@ test('captures responsive rest, hover and static status states and supports keyb
 	await expect(unread.locator('.cover-status.unread')).toHaveCSS('opacity', '1');
 	await page.keyboard.press('Tab');
 	await expect(unread.getByRole('button', { name: /^Quick view:/ })).toBeFocused();
-	await expect(unread.getByRole('menu', { name: 'Reading status' })).toHaveCount(0);
+	await expect(unread.getByRole('menu', { name: 'Reading Status' })).toHaveCount(0);
 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	const frame = unread.locator('.book-tile-lift');
@@ -555,7 +555,7 @@ test.describe('touch viewport', () => {
 		await attachScreenshot(page, info, 'all-books-360-touch');
 
 		await expect(unread.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
-		await expect(unread.getByRole('menu', { name: 'Reading status' })).toHaveCount(0);
+		await expect(unread.getByRole('menu', { name: 'Reading Status' })).toHaveCount(0);
 	});
 });
 
@@ -575,7 +575,7 @@ test('Play resumes the saved file and a Details status change moves the dashboar
 	reading = card(continuing, title);
 	await reading.locator('.cover-frame').hover();
 	await expect(reading.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
-	await reading.getByRole('link', { name: 'Open book details' }).click();
+	await reading.getByRole('link', { name: 'Open Book Details' }).click();
 	await page.getByRole('button', { name: 'Reading status: Reading', exact: true }).click();
 	await page.getByRole('menuitemradio', { name: 'Skimmed' }).click();
 	await expect.poll(async () => {

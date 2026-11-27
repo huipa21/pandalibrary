@@ -11,7 +11,7 @@ async function authenticate(page: Page, role = 'admin') {
 	await page.route((url) => url.pathname.startsWith('/api/v1/'), (route) => {
 		const path = new URL(route.request().url()).pathname.slice('/api/v1'.length);
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -76,7 +76,7 @@ test('admin cards open settings and deep links load targets beyond the first pag
 	await page.getByRole('link', { name: 'Open Archive settings' }).click();
 	await expect(page.locator('#library-settings-99-name')).toHaveValue('Archive');
 	await expect(page.locator('#library-settings-99-slug')).toHaveValue('archive');
-	await expect(page.getByRole('heading', { name: 'Manage access', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Manage Access', exact: true })).toBeVisible();
 	expect(lookups).toContain(99);
 
 	await page.goto('/libraries/99');
@@ -137,7 +137,7 @@ test('library deletion lives in settings and keeps confirmation, conflict locali
 	});
 	await main.getByRole('button', { name: 'Delete Main', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Delete', exact: true });
-	await dialog.getByLabel('Move all books to').selectOption('2');
+	await dialog.getByLabel('Move All Books To').selectOption('2');
 	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(dialog.getByRole('alert')).toContainText('The library could not be deleted.');
 	conflict = false;

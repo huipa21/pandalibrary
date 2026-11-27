@@ -130,7 +130,7 @@ async function setup(page: Page, options: { empty?: boolean; locale?: 'en' | 'zh
 	return state;
 }
 
-const panel = (page: Page) => page.getByRole('region', { name: 'This file' });
+const panel = (page: Page) => page.getByRole('region', { name: 'This File' });
 const group = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
 async function saveFromPanel(page: Page, name: string) {
@@ -171,16 +171,16 @@ test('groups formats, selects the progress file, updates the panel, and resumes 
 	await expect(page.getByRole('navigation', { name: 'File location' })).toContainText('First Author');
 	await expect(page.getByRole('navigation', { name: 'File location' })).toContainText('Manual.pdf');
 	await expect(page.locator('[aria-labelledby^="file-group-"] h3')).toHaveText(['Ebook', 'Document', 'Comic']);
-	await expect(page.getByText('Grouped by reader', { exact: true })).toHaveCount(0);
-	await expect(page.getByRole('combobox', { name: 'Sort files' })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Move book', exact: true })).toHaveCount(0);
+	await expect(page.getByText('Grouped by Reader', { exact: true })).toHaveCount(0);
+	await expect(page.getByRole('combobox', { name: 'Sort Files' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Move Book', exact: true })).toHaveCount(0);
 	await expect(panel(page).getByRole('link')).toHaveCount(0);
 	await expect(panel(page).getByRole('button', { name: /^Actions for / })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Select Manual.pdf' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(panel(page).getByRole('heading', { name: 'Manual.pdf' })).toBeVisible();
 	await expect(panel(page)).toContainText('Primary');
 	await expect(panel(page)).toContainText('You are 21% through this copy');
-	await expect(panel(page)).toContainText('Last read');
+	await expect(panel(page)).toContainText('Last Read');
 	const added = await page.evaluate(() => new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date('2026-02-01T00:00:00Z')));
 	await expect(panel(page).locator('dl')).toContainText(added);
 	await expect(panel(page).getByRole('img', { name: '21% read' })).toBeVisible();
@@ -218,7 +218,7 @@ test('keeps fixed format ordering and does not overflow a narrow viewport', asyn
 		buttons.map((button) => button.getAttribute('aria-label'))
 	);
 	await expect.poll(labels).toEqual([`Select ${longName}`, 'Select Z.epub', 'Select M.mobi']);
-	await expect(page.getByLabel('Sort files')).toHaveCount(0);
+	await expect(page.getByLabel('Sort Files')).toHaveCount(0);
 	await expect(group(page, 'Document')).toBeVisible();
 	await expect(group(page, 'Comic')).toBeVisible();
 	await page.getByRole('button', { name: `Select ${longName}` }).click();
@@ -411,7 +411,7 @@ test('refreshes the book and progress after reconnecting from an offline load', 
 test('shows an empty state and localizes the files view', async ({ page }) => {
 	await setup(page, { empty: true });
 	await page.goto('/books/21/files');
-	await expect(page.getByRole('heading', { name: 'No files' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'No Files' })).toBeVisible();
 	await expect(panel(page)).toHaveCount(0);
 });
 
@@ -433,9 +433,9 @@ test('places book actions beside the cover and toggles the selected default file
 	});
 	await page.goto('/books/21/files');
 	const identity = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Multi-format Book', exact: true }) });
-	await expect(identity.getByRole('button', { name: 'Move book', exact: true })).toBeVisible();
-	await expect(identity.getByRole('button', { name: 'Add to collection', exact: true })).toBeVisible();
-	await expect(identity.getByRole('button', { name: 'Add file', exact: true })).toBeVisible();
+	await expect(identity.getByRole('button', { name: 'Move Book', exact: true })).toBeVisible();
+	await expect(identity.getByRole('button', { name: 'Add to Collection', exact: true })).toBeVisible();
+	await expect(identity.getByRole('button', { name: 'Add File', exact: true })).toBeVisible();
 	const summary = page.locator('section.card').filter({ has: page.getByRole('region', { name: 'Library', exact: true }) });
 	await expect(summary.locator('dl')).toContainText('Formats');
 	await expect(summary).toContainText('Family Library');
@@ -471,7 +471,7 @@ test('places book actions beside the cover and toggles the selected default file
 		const right = await summary.boundingBox();
 		const selected = await panel(page).boundingBox();
 		const star = await toggle.boundingBox();
-		const heading = await panel(page).getByRole('heading', { name: 'This file', exact: true }).boundingBox();
+		const heading = await panel(page).getByRole('heading', { name: 'This File', exact: true }).boundingBox();
 		if (!left || !right || !selected || !star || !heading) throw new Error('Missing Files card layout.');
 		if (width >= 1024) {
 			expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
@@ -508,30 +508,30 @@ test('moves all book files, updates the library tag, and reports load and destin
 		if (route.request().method() === 'PATCH') {
 			patches.push(route.request().postDataJSON());
 			if (moveStatus !== 200) return route.fulfill({ status: moveStatus, contentType: 'application/problem+json', json: {
-				detail: "Destination library already contains this book's file"
+				detail: "Destination Library already contains this book's file"
 			} });
 			state.book = { ...state.book, library_id: 2 };
 		}
 		await route.fulfill({ json: { book: state.book } });
 	});
 	await page.goto('/books/21/files');
-	await page.getByRole('button', { name: 'Move book', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Move book', exact: true });
+	await page.getByRole('button', { name: 'Move Book', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Move Book', exact: true });
 	await expect(dialog.getByRole('alert')).toHaveText('Could not load libraries. Please try again.');
 	loadStatus = 200;
 	await dialog.getByRole('button', { name: 'Try again' }).click();
-	const destination = dialog.getByRole('combobox', { name: 'Destination library' });
-	await expect(destination.locator('option')).toHaveText(['Choose a library', 'New Library']);
+	const destination = dialog.getByRole('combobox', { name: 'Destination Library' });
+	await expect(destination.locator('option')).toHaveText(['Choose a Library', 'New Library']);
 	await destination.selectOption('2');
 	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 	expect(patches).toHaveLength(0);
-	await page.getByRole('button', { name: 'Move book', exact: true }).click();
+	await page.getByRole('button', { name: 'Move Book', exact: true }).click();
 	await destination.selectOption('2');
-	await dialog.getByRole('button', { name: 'Move book', exact: true }).click();
-	await expect(dialog.getByRole('alert')).toHaveText("Destination library already contains this book's file");
+	await dialog.getByRole('button', { name: 'Move Book', exact: true }).click();
+	await expect(dialog.getByRole('alert')).toHaveText("Destination Library already contains this book's file");
 	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText('Family Library');
 	moveStatus = 200;
-	await dialog.getByRole('button', { name: 'Move book', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Move Book', exact: true }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link')).toHaveAttribute('href', '/library/2');
 	await expect(page.getByText('Book moved to New Library.', { exact: true })).toBeVisible();
@@ -548,12 +548,12 @@ test('disables moving when there are no destination libraries or the connection 
 		items: [{ id: 1, name: 'Family Library' }], next_cursor: null
 	} }));
 	await page.goto('/books/21/files');
-	await page.getByRole('button', { name: 'Move book', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Move book', exact: true });
+	await page.getByRole('button', { name: 'Move Book', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Move Book', exact: true });
 	await expect(dialog.getByText('No other libraries are available.')).toBeVisible();
-	await expect(dialog.getByRole('button', { name: 'Move book', exact: true })).toBeDisabled();
+	await expect(dialog.getByRole('button', { name: 'Move Book', exact: true })).toBeDisabled();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 	await context.setOffline(true);
-	await expect(page.getByRole('button', { name: 'Move book', exact: true })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Move Book', exact: true })).toBeDisabled();
 	await expect(panel(page).getByRole('button', { name: 'Set as default', exact: true })).toBeDisabled();
 });

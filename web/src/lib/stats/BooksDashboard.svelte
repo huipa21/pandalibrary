@@ -16,7 +16,7 @@
 
 	const timeZone = $derived(displayPreferences.timeZone);
 	const locale = $derived(getLocale());
-	const dateLocale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(getLocale());
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let data = $state<BookStatsResponse | null>(null);
 	let error = $state<unknown>(null);

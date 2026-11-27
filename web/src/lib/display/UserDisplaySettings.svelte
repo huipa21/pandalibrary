@@ -4,8 +4,10 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		DATE_PRESETS,
-		TIME_PRESETS,
+		TIME_PRESET_OPTIONS,
+		datePresetExample,
 		previewDateTime,
+		timePresetExample,
 		validateCustomDateFormat,
 		validateCustomTimeFormat,
 		type DateFormatSpec,
@@ -14,16 +16,12 @@
 		type TimePreset
 	} from './datetime.js';
 	import {
-		AUTO,
-		FORMAT_LOCALES,
-		browserLanguages,
 		browserTimeZone,
+		editableTimeZone,
 		resolveDisplay,
-		uiFallbackFormatLocale,
-		type DisplayOverrides,
-		type FormatLocale,
-		type FormatLocalePreference
+		type DisplayOverrides
 	} from './model.js';
+	import { timeZoneLabel, timeZoneOptions as buildTimeZoneOptions } from './timezone.js';
 	import { displayPreferences } from './preferences.svelte.js';
 	import { loadUserDisplayOverrides, saveUserDisplayOverrides } from './user.js';
 
@@ -34,43 +32,21 @@
 	const primaryButton = 'rounded-md button-primary px-4 py-2 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 app-focus-ring disabled:opacity-60';
 	const secondaryButton = 'rounded-md border border-slate-300 bg-white px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 app-focus-ring disabled:opacity-60';
 
-	const datePresetLabels: Record<DatePreset, () => string> = {
-		iso: () => m['admin.general.format.date.iso'](),
-		short: () => m['admin.general.format.date.short'](),
-		medium: () => m['admin.general.format.date.medium'](),
-		long: () => m['admin.general.format.date.long'](),
-		full: () => m['admin.general.format.date.full']()
-	};
-	const timePresetLabels: Record<TimePreset, () => string> = {
-		short: () => m['admin.general.format.time.short'](),
-		'12h': () => m['admin.general.format.time.12h'](),
-		'12h_seconds': () => m['admin.general.format.time.12h_seconds'](),
-		'24h': () => m['admin.general.format.time.24h'](),
-		'24h_seconds': () => m['admin.general.format.time.24h_seconds']()
-	};
-	const localeLabels: Record<FormatLocale, () => string> = {
-		'en-US': () => m['admin.general.locale.en_us'](),
-		'en-GB': () => m['admin.general.locale.en_gb'](),
-		'zh-CN': () => m['admin.general.locale.zh_cn'](),
-		'zh-TW': () => m['admin.general.locale.zh_tw']()
-	};
-
 	let loading = $state(true);
 	let saving = $state(false);
 	let error = $state('');
 	let notice = $state('');
 	let loaded = $state<DisplayOverrides>({ version: 1 });
 	let timeZone = $state('inherit');
-	let formatLocale = $state<'inherit' | FormatLocalePreference>('inherit');
 	let dateChoice = $state<'inherit' | DatePreset | 'custom'>('inherit');
 	let timeChoice = $state<'inherit' | TimePreset | 'custom'>('inherit');
 	let datePattern = $state('dd-mmm-yyyy');
 	let timePattern = $state('HH:mm');
 
-	const timeZoneOptions = $derived.by(() => {
-		const values = new Set<string>(['inherit', AUTO, browserTimeZone(), 'UTC', ...supportedTimeZones(), timeZone]);
-		return [...values];
-	});
+	const timeZoneValues = $derived(buildTimeZoneOptions(
+		timeZone === 'inherit' ? displayPreferences.timeZone : timeZone,
+		browserTimeZone()
+	));
 	const current = $derived(buildOverrides());
 	const dirty = $derived(JSON.stringify(current) !== JSON.stringify(loaded));
 	const dateValidation = $derived(validateCustomDateFormat(datePattern));
@@ -81,16 +57,10 @@
 	const timeError = $derived(timeChoice === 'custom' && !timeValidation.ok
 		? patternMessage(timeValidation.error)
 		: '');
-	const effective = $derived(resolveDisplay(
-		displayPreferences.settings,
-		current,
-		uiFallbackFormatLocale(getLocale()),
-		browserTimeZone(),
-		browserLanguages()
-	));
+	const effective = $derived(resolveDisplay(displayPreferences.settings, current, browserTimeZone()));
 	const preview = $derived.by(() => {
 		try {
-			return previewDateTime(effective.formatLocale, effective.timeZone, effective.dateFormat, effective.timeFormat);
+			return previewDateTime(effective.timeZone, effective.dateFormat, effective.timeFormat, getLocale());
 		} catch {
 			return '—';
 		}
@@ -116,7 +86,6 @@
 		return {
 			version: 1,
 			time_zone: timeZone === 'inherit' ? null : timeZone,
-			format_locale: formatLocale === 'inherit' ? null : formatLocale,
 			date_format: date,
 			time_format: time
 		};
@@ -124,10 +93,9 @@
 
 	function hydrate(overrides: DisplayOverrides) {
 		loaded = cloneOverrides(overrides);
-		timeZone = overrides.time_zone === undefined || overrides.time_zone === null ? 'inherit' : overrides.time_zone;
-		formatLocale = overrides.format_locale === undefined || overrides.format_locale === null
+		timeZone = overrides.time_zone === undefined || overrides.time_zone === null
 			? 'inherit'
-			: overrides.format_locale;
+			: editableTimeZone(overrides.time_zone);
 		if (!overrides.date_format) {
 			dateChoice = 'inherit';
 			datePattern = 'dd-mmm-yyyy';
@@ -142,7 +110,8 @@
 			timeChoice = 'inherit';
 			timePattern = 'HH:mm';
 		} else if (overrides.time_format.kind === 'preset') {
-			timeChoice = overrides.time_format.id;
+			const normalized = normalizeTimeFormat(overrides.time_format);
+			timeChoice = normalized.kind === 'preset' ? normalized.id : 'custom';
 			timePattern = 'HH:mm';
 		} else {
 			timeChoice = 'custom';
@@ -150,13 +119,20 @@
 		}
 	}
 
+	function normalizeTimeFormat(format: TimeFormatSpec): TimeFormatSpec {
+		return format.kind === 'preset' && format.id === 'short'
+			? { kind: 'preset', id: '24h' }
+			: format;
+	}
+
 	function cloneOverrides(overrides: DisplayOverrides): DisplayOverrides {
 		return {
 			version: 1,
-			time_zone: overrides.time_zone ?? null,
-			format_locale: overrides.format_locale ?? null,
+			time_zone: overrides.time_zone === undefined || overrides.time_zone === null
+				? null
+				: editableTimeZone(overrides.time_zone),
 			date_format: overrides.date_format ? { ...overrides.date_format } : null,
-			time_format: overrides.time_format ? { ...overrides.time_format } : null
+			time_format: overrides.time_format ? { ...normalizeTimeFormat(overrides.time_format) } : null
 		};
 	}
 
@@ -204,11 +180,6 @@
 			default: return m['admin.general.pattern.invalid']();
 		}
 	}
-
-	function supportedTimeZones(): string[] {
-		const intl = Intl as typeof Intl & { supportedValuesOf?: (key: 'timeZone') => string[] };
-		return intl.supportedValuesOf ? intl.supportedValuesOf('timeZone') : [];
-	}
 </script>
 
 <section class={panelClass} aria-labelledby="user-display-heading">
@@ -229,20 +200,8 @@
 				<span>{m['settings.display.timezone']()}</span>
 				<select id="user-display-time-zone" class={`w-full ${fieldClass}`} bind:value={timeZone} onchange={markDirty}>
 					<option value="inherit">{m['settings.display.inherit']()}</option>
-					<option value={AUTO}>{m['settings.display.browser_zone']()}</option>
-					{#each timeZoneOptions as zone (zone)}
-						{#if zone !== 'inherit' && zone !== AUTO}<option value={zone}>{zone}</option>{/if}
-					{/each}
-				</select>
-			</label>
-
-			<label class="block space-y-2 text-sm font-medium" for="user-display-locale">
-				<span>{m['settings.display.locale']()}</span>
-				<select id="user-display-locale" class={`w-full ${fieldClass}`} bind:value={formatLocale} onchange={markDirty}>
-					<option value="inherit">{m['settings.display.inherit']()}</option>
-					<option value={AUTO}>{m['settings.display.browser']()}</option>
-					{#each FORMAT_LOCALES as item (item)}
-						<option value={item}>{localeLabels[item]()}</option>
+					{#each timeZoneValues as zone (zone)}
+						<option value={zone}>{timeZoneLabel(zone)}</option>
 					{/each}
 				</select>
 			</label>
@@ -255,7 +214,7 @@
 					<select id="user-display-date-format" class={`w-full ${fieldClass}`} bind:value={dateChoice} onchange={markDirty}>
 						<option value="inherit">{m['settings.display.inherit']()}</option>
 						{#each DATE_PRESETS as item (item)}
-							<option value={item}>{datePresetLabels[item]()}</option>
+							<option value={item}>{datePresetExample(item)}</option>
 						{/each}
 						<option value="custom">{m['admin.general.format.custom']()}</option>
 					</select>
@@ -284,8 +243,8 @@
 					<span>{m['settings.display.time_format']()}</span>
 					<select id="user-display-time-format" class={`w-full ${fieldClass}`} bind:value={timeChoice} onchange={markDirty}>
 						<option value="inherit">{m['settings.display.inherit']()}</option>
-						{#each TIME_PRESETS as item (item)}
-							<option value={item}>{timePresetLabels[item]()}</option>
+						{#each TIME_PRESET_OPTIONS as item (item)}
+							<option value={item}>{timePresetExample(item)}</option>
 						{/each}
 						<option value="custom">{m['admin.general.format.custom']()}</option>
 					</select>

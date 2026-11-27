@@ -92,7 +92,7 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 		await other.dispose();
 	}
 	await page.goto('/notes');
-	await expect(page.getByRole('combobox', { name: 'Annotation type' })
+	await expect(page.getByRole('combobox', { name: 'Annotation Type' })
 		.getByRole('option', { name: 'Private note' })).toHaveCount(0);
 	const feed = page.getByRole('list', { name: 'Your annotations, newest first' });
 	await expect(feed.getByRole('listitem')).toHaveCount(5);
@@ -107,7 +107,7 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 	await expect(pdfPageBox(page)).toHaveValue('5', { timeout: 30_000 });
 	await jumpToPdfPage(page, 1);
 	await page.goto('/notes');
-	const search = page.getByRole('search', { name: 'Annotations search' });
+	const search = page.getByRole('search', { name: 'Annotations Search' });
 	await search.getByRole('searchbox').fill('扣子');
 	await search.getByRole('button', { name: 'Search', exact: true }).click();
 	const matches = page.getByRole('list', { name: 'Matching annotations, newest first' });

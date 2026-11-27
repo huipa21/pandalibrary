@@ -41,7 +41,7 @@ describe('signed-in display preferences', () => {
 	it('loads the server row and caches it', async () => {
 		mocks.getSettings.mockResolvedValue([{
 			key: DISPLAY_SETTINGS_KEY,
-			value: { version: 1, time_zone: 'Europe/Berlin', format_locale: 'en-GB' },
+			value: { version: 1, time_zone: 'Europe/Berlin' },
 			updated_at: '2026-11-21T00:00:00Z',
 			rev: 4
 		}]);
@@ -49,7 +49,6 @@ describe('signed-in display preferences', () => {
 		const expected = {
 			version: 1,
 			time_zone: 'Europe/Berlin',
-			format_locale: 'en-GB',
 			date_format: undefined,
 			time_format: undefined
 		};
@@ -65,7 +64,6 @@ describe('signed-in display preferences', () => {
 		expect(mocks.setDisplayOverrides).toHaveBeenCalledWith({
 			version: 1,
 			time_zone: 'Asia/Tokyo',
-			format_locale: undefined,
 			date_format: undefined,
 			time_format: undefined
 		});
@@ -76,7 +74,6 @@ describe('signed-in display preferences', () => {
 		const overrides = {
 			version: 1 as const,
 			time_zone: 'UTC',
-			format_locale: 'en-US' as const,
 			date_format: { kind: 'custom' as const, pattern: 'dd-mmm-yyyy' },
 			time_format: { kind: 'preset' as const, id: '24h' as const }
 		};

@@ -55,7 +55,7 @@ async function mockApi(page: Page, options: {
 		const request = route.request();
 		const path = new URL(request.url()).pathname.slice('/api/v1'.length);
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -109,7 +109,7 @@ test('shelf actions are a keyboard-accessible three-dot menu in both themes', as
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	const section = sidebar.getByRole('region', { name: 'Collections' });
-	const trigger = section.getByRole('button', { name: 'Collection actions' });
+	const trigger = section.getByRole('button', { name: 'Collection Actions' });
 	await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
 	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 	expect(await trigger.locator('svg circle').evaluateAll((circles) =>
@@ -117,11 +117,11 @@ test('shelf actions are a keyboard-accessible three-dot menu in both themes', as
 	)).toEqual([['10', '4'], ['10', '10'], ['10', '16']]);
 	await expect(section.getByRole('menuitem')).toHaveCount(0);
 	await expect(section.getByRole('link', { name: 'All Collections' })).toHaveCount(0);
-	await expect(page.getByRole('main').getByRole('button', { name: 'Create collection' })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
 
 	await trigger.focus();
 	await page.keyboard.press('ArrowDown');
-	const menu = section.getByRole('menu', { name: 'Collection actions' });
+	const menu = section.getByRole('menu', { name: 'Collection Actions' });
 	const newShelf = menu.getByRole('menuitem', { name: 'New collection' });
 	const manage = menu.getByRole('menuitem', { name: 'All Collections' });
 	await expect(menu.getByRole('menuitem')).toHaveText(['New collection', 'All Collections']);
@@ -152,7 +152,7 @@ test('shelf actions are a keyboard-accessible three-dot menu in both themes', as
 	await expect(menu).toHaveCount(0);
 	await trigger.click();
 	const lightBackground = await menu.evaluate((element) => getComputedStyle(element).backgroundColor);
-	await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+	await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
 	await expect(menu).toHaveCount(0);
 	await trigger.click();
 	const darkBackground = await menu.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -168,39 +168,39 @@ test('one creation dialog refreshes the management page and sidebar', async ({ p
 	await page.goto('/books');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const trigger = sidebar.getByRole('button', { name: 'Collection actions' });
+	const trigger = sidebar.getByRole('button', { name: 'Collection Actions' });
 	await trigger.click();
 	await sidebar.getByRole('menuitem', { name: 'All Collections' }).click();
 	await expect(page).toHaveURL('/shelves');
 	const main = page.getByRole('main');
 	await expect(main.getByRole('heading', { name: 'All Collections' })).toBeVisible();
-	await expect(main.getByRole('button', { name: 'Create collection' })).toHaveCount(0);
-	await expect(main.getByLabel('Collection name')).toHaveCount(0);
+	await expect(main.getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
+	await expect(main.getByLabel('Collection Name')).toHaveCount(0);
 
 	await trigger.click();
 	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
-	const creator = page.getByRole('dialog', { name: 'Create collection' });
-	const name = creator.getByLabel('Collection name');
+	const creator = page.getByRole('dialog', { name: 'Create Collection' });
+	const name = creator.getByLabel('Collection Name');
 	await expect(name).toBeFocused();
 	await expectSelectedIconBorder(creator.getByRole('radio', { name: 'Automatic', exact: true }));
 	const controls = creator.getByRole('group', { name: 'Icon' }).locator('label, button');
 	expect(new Set(await controls.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top))).size).toBe(1);
 	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(name).toHaveAttribute('aria-invalid', 'true');
 	await expect(creator.getByRole('alert')).toContainText('Enter a collection name.');
 	expect(server.requests).toHaveLength(0);
 
 	await name.fill('Duplicate');
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator.getByRole('alert')).toContainText('A collection with this name already exists.');
 	await name.fill('  New reading  ');
 	await creator.getByRole('button', { name: 'Show more icons' }).click();
 	await creator.getByRole('radio', { name: 'Clock', exact: true }).check();
 	await creator.getByRole('button', { name: 'Show fewer icons' }).click();
 	await expectSelectedIconBorder(creator.getByRole('radio', { name: 'Clock', exact: true }));
-	await creator.getByLabel('Description (optional)').fill('  Notes  ');
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	await creator.getByLabel('Description (Optional)').fill('  Notes  ');
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator).toHaveCount(0);
 	await expect(trigger).toBeFocused();
 	expect(server.requests.at(-1)).toEqual({
@@ -221,9 +221,9 @@ test('mobile administrator drawer keeps focus and creates a private collection w
 	const toggle = page.getByRole('button', { name: 'Open navigation menu' });
 	await toggle.click();
 	const drawer = page.getByRole('dialog', { name: 'Sidebar' });
-	const trigger = drawer.getByRole('button', { name: 'Collection actions' });
+	const trigger = drawer.getByRole('button', { name: 'Collection Actions' });
 	await trigger.click();
-	const menu = drawer.getByRole('menu', { name: 'Collection actions' });
+	const menu = drawer.getByRole('menu', { name: 'Collection Actions' });
 	const menuBox = await menu.boundingBox();
 	const drawerBox = await drawer.boundingBox();
 	if (!menuBox || !drawerBox) throw new Error('Shelf menu or drawer is not visible');
@@ -232,8 +232,8 @@ test('mobile administrator drawer keeps focus and creates a private collection w
 	await drawer.screenshot({ path: info.outputPath('shelves-menu-mobile.png') });
 	await menu.getByRole('menuitem', { name: 'New collection' }).click();
 
-	let creator = page.getByRole('dialog', { name: 'Create collection' });
-	await expect(creator.getByLabel('Collection name')).toBeFocused();
+	let creator = page.getByRole('dialog', { name: 'Create Collection' });
+	await expect(creator.getByLabel('Collection Name')).toBeFocused();
 	const controls = creator.getByRole('group', { name: 'Icon' }).locator('label, button');
 	await expect(creator.getByRole('button', { name: 'Show more icons' })).toBeVisible();
 	expect(await controls.count()).toBeGreaterThan(2);
@@ -253,8 +253,8 @@ test('mobile administrator drawer keeps focus and creates a private collection w
 
 	await trigger.click();
 	await drawer.getByRole('menuitem', { name: 'New collection' }).click();
-	creator = page.getByRole('dialog', { name: 'Create collection' });
-	await creator.getByLabel('Collection name').fill('Private recommendations');
+	creator = page.getByRole('dialog', { name: 'Create Collection' });
+	await creator.getByLabel('Collection Name').fill('Private recommendations');
 	await creator.getByRole('button', { name: 'Show more icons' }).click();
 	await creator.getByRole('radio', { name: 'Rocket', exact: true }).check();
 	await expect(creator.getByRole('button', { name: 'Show fewer icons' })).toBeVisible();
@@ -263,10 +263,10 @@ test('mobile administrator drawer keeps focus and creates a private collection w
 	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
 	await expect(creator.getByRole('group', { name: 'Visibility', exact: true })).toHaveCount(0);
 	await creator.getByRole('button', { name: 'Add group' }).click();
-	await creator.getByLabel('Rule name', { exact: true }).fill('Moon titles');
+	await creator.getByLabel('Rule Name', { exact: true }).fill('Moon titles');
 	await creator.getByRole('combobox', { name: 'Field', exact: true }).selectOption('title');
 	await creator.getByLabel('Value', { exact: true }).fill('Moon');
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	try {
 		await expect(creator.getByRole('button', { name: 'Creating collection…' })).toBeDisabled();
 		await page.keyboard.press('Escape');
@@ -295,7 +295,7 @@ test('shelf actions stay available when sidebar shelf loading fails', async ({ p
 	await page.goto('/books');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar.getByRole('alert')).toContainText('The collection request failed.');
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await expect(sidebar.getByRole('menuitem', { name: 'New collection' })).toBeVisible();
 	await sidebar.getByRole('menuitem', { name: 'All Collections' }).click();
 	await expect(page).toHaveURL('/shelves');
@@ -308,8 +308,8 @@ test('the full shelf menu remains visible in a short mobile drawer', async ({ pa
 	await page.goto('/books');
 	await page.getByRole('button', { name: 'Open navigation menu' }).click();
 	const drawer = page.getByRole('dialog', { name: 'Sidebar' });
-	await drawer.getByRole('button', { name: 'Collection actions' }).click();
-	const menu = drawer.getByRole('menu', { name: 'Collection actions' });
+	await drawer.getByRole('button', { name: 'Collection Actions' }).click();
+	const menu = drawer.getByRole('menu', { name: 'Collection Actions' });
 	const menuBox = await menu.boundingBox();
 	const scrollBox = await drawer.getByRole('navigation', { name: 'Main navigation' }).boundingBox();
 	if (!menuBox || !scrollBox) throw new Error('Shelf menu or drawer navigation is not visible');

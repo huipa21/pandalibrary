@@ -199,7 +199,7 @@ async function openAnnotations(page: Page) {
 async function expectNoAnnotationCreationControls(page: Page) {
 	const panel = page.getByRole('tabpanel', { name: 'Annotations', exact: true });
 	await expect(panel.getByRole('button', { name: /^(Add book note|Highlight selection|Highlight current page)$/ })).toHaveCount(0);
-	await expect(panel.getByText('Selected text', { exact: true })).toHaveCount(0);
+	await expect(panel.getByText('Selected Text', { exact: true })).toHaveCount(0);
 	await expect(panel.getByRole('combobox')).toHaveCount(0);
 }
 
@@ -398,11 +398,11 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await expect.poll(() => state.notes[0].body_md).toBe('Edited **plain** comment');
 	await page.getByRole('dialog').getByRole('button', { name: 'Close annotation details', exact: true }).click();
 	await expect(row.locator('.rp7-comment')).toHaveText('Edited **plain** comment');
-	await page.getByRole('searchbox', { name: 'Search annotations', exact: true }).fill('missing');
+	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('missing');
 	await expect(row).toHaveCount(0);
-	await page.getByRole('searchbox', { name: 'Search annotations', exact: true }).fill('plain');
+	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('plain');
 	await expect(row).toHaveCount(1);
-	await page.getByRole('searchbox', { name: 'Search annotations', exact: true }).fill('');
+	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('');
 	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
 
 	const frame = await bookFrame(page);
@@ -571,7 +571,7 @@ test('CBZ creates page highlights from the header toolbar, not the annotation pa
 	await openAnnotations(page);
 	await expectNoAnnotationCreationControls(page);
 	expect(highlights(state)).toHaveLength(0);
-	await page.getByRole('toolbar', { name: 'Reader controls', exact: true })
+	await page.getByRole('toolbar', { name: 'Reader Controls', exact: true })
 		.getByRole('button', { name: 'Highlight current page', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	expect(state.highlights[0]).toMatchObject({
@@ -595,8 +595,8 @@ test('CBZ creates page highlights from the header toolbar, not the annotation pa
 });
 
 async function chooseInsert(page: Page, type: 'Text' | 'Draw' | 'Image') {
-	await page.getByRole('button', { name: 'Insert text, drawing or image', exact: true }).click();
-	const menu = page.getByRole('menu', { name: 'Insert text, drawing or image', exact: true });
+	await page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true }).click();
+	const menu = page.getByRole('menu', { name: 'Insert Text, Drawing or Image', exact: true });
 	await expect(menu.getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
 	await menu.getByRole('menuitem', { name: type, exact: true }).click();
 	await expect(page.getByText('Click in the book to place the annotation.')).toBeVisible();
@@ -629,7 +629,7 @@ for (const [format, fixture] of [
 		const state = await setup(page, format, fixture());
 		if (format === 'cbz') {
 			await page.getByRole('button', { name: /^Zoom/ }).click();
-			await page.getByRole('menuitemradio', { name: 'Fit page', exact: true }).click();
+			await page.getByRole('menuitemradio', { name: 'Fit Page', exact: true }).click();
 		}
 		await chooseInsert(page, 'Text');
 		await clickBook(page, format);
@@ -706,7 +706,7 @@ test('EPUB image placement reports upload errors without silently discarding the
 		Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
 		window.dispatchEvent(new Event('offline'));
 	});
-	await page.getByRole('button', { name: 'Insert text, drawing or image', exact: true }).click();
+	await page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: 'Image', exact: true })).toBeDisabled();
 	await expect(page.getByRole('menuitem', { name: 'Text', exact: true })).toBeEnabled();
 	await expect(page.getByRole('menuitem', { name: 'Draw', exact: true })).toBeEnabled();

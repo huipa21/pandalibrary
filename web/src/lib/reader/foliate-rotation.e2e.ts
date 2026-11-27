@@ -74,7 +74,7 @@ async function rotate(page: Page, direction: 'left' | 'right') {
 	const button = page.getByRole('button', { name: 'Rotate', exact: true });
 	if (await button.isVisible()) await button.click();
 	else {
-		await page.getByRole('button', { name: 'More view options', exact: true }).click();
+		await page.getByRole('button', { name: 'More View Options', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'Rotate', exact: true }).click();
 	}
 	await page.getByRole('menuitem', { name: `Rotate ${direction}`, exact: true }).click();

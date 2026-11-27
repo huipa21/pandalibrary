@@ -27,7 +27,7 @@ async function mockCollection(page: Page, locale = 'en', kind: Shelf['kind'] = '
 		const url = new URL(request.url());
 		const path = url.pathname.slice('/api/v1'.length);
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -93,26 +93,26 @@ test('All Collections covers open settings while sidebar links still browse book
 	await expect(page).toHaveURL('/shelves/7?manage=1');
 	await expect(main.getByLabel('Name', { exact: true })).toHaveValue('Across libraries');
 	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeChecked();
-	await expect(main.getByLabel('Description (optional)')).toBeVisible();
+	await expect(main.getByLabel('Description (Optional)')).toBeVisible();
 	await expect(main.getByLabel('Visibility', { exact: true })).toHaveCount(0);
-	const settings = main.getByRole('region', { name: 'Collection settings', exact: true });
+	const settings = main.getByRole('region', { name: 'Collection Settings', exact: true });
 	await expect(main.locator('.app-panel > *')).toHaveCount(1);
 	await expect(settings).toHaveClass('card space-y-4 p-6');
-	await expect(settings.getByRole('heading', { level: 1 })).toHaveText('Collection settings');
+	await expect(settings.getByRole('heading', { level: 1 })).toHaveText('Collection Settings');
 	await expect(settings.locator('header')).toHaveClass('flex items-center justify-between gap-4');
-	const back = settings.getByRole('link', { name: 'Back to collections', exact: true });
+	const back = settings.getByRole('link', { name: 'Back to Collections', exact: true });
 	await expect(main.getByRole('link')).toHaveCount(1);
 	await expect(back).toHaveAttribute('href', '/shelves');
-	await expect(back).toHaveAttribute('title', 'Back to collections');
+	await expect(back).toHaveAttribute('title', 'Back to Collections');
 	await expect(back).toHaveClass('shell-icon-button');
 	await expect(back).toHaveText('');
 	await expect(back.locator('svg')).toBeVisible();
 	await expect(main.getByText('Manage book membership', { exact: true })).toHaveCount(0);
-	await expect(main.getByRole('heading', { name: 'Add books', exact: true })).toHaveCount(0);
-	await expect(main.getByRole('heading', { name: 'Automatic rules', exact: true })).toBeVisible();
-	await expect(main.getByRole('button', { name: 'Cover size', exact: true })).toHaveCount(0);
+	await expect(main.getByRole('heading', { name: 'Add Books', exact: true })).toHaveCount(0);
+	await expect(main.getByRole('heading', { name: 'Automatic Rules', exact: true })).toBeVisible();
+	await expect(main.getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 	await expect(main.getByRole('combobox', { name: 'Sort', exact: true })).toHaveCount(0);
-	await expect(main.getByLabel('Find a book to add')).toHaveCount(0);
+	await expect(main.getByLabel('Find a Book to Add')).toHaveCount(0);
 	expect(server.bookURLs).toHaveLength(0);
 
 	await back.click();
@@ -131,8 +131,8 @@ test('shared collection settings are read-only for a non-administrator', async (
 	await expect(main.getByLabel('Name', { exact: true })).toBeDisabled();
 	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeDisabled();
 	await expect(main.getByLabel('Visibility', { exact: true })).toHaveCount(0);
-	await expect(main.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
-	await expect(main.getByRole('button', { name: 'Delete collection', exact: true })).toHaveCount(0);
+	await expect(main.getByRole('button', { name: 'Save Changes', exact: true })).toHaveCount(0);
+	await expect(main.getByRole('button', { name: 'Delete Collection', exact: true })).toHaveCount(0);
 	await expect(main.getByText('Manage book membership', { exact: true })).toHaveCount(0);
 	expect(server.patches).toHaveLength(0);
 	expect(server.bookURLs).toHaveLength(0);
@@ -144,19 +144,19 @@ test('collection icon edits preserve existing selections, save changes, and clea
 	const main = page.getByRole('main');
 	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeChecked();
 	await main.getByLabel('Name', { exact: true }).fill('Renamed collection');
-	await main.getByRole('button', { name: 'Save changes', exact: true }).click();
+	await main.getByRole('button', { name: 'Save Changes', exact: true }).click();
 	await expect.poll(() => server.patches.length).toBe(1);
 	expect(server.patches[0]).not.toHaveProperty('icon');
 
 	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeChecked();
 	await main.getByRole('radio', { name: 'Star', exact: true }).check();
-	await main.getByRole('button', { name: 'Save changes', exact: true }).click();
+	await main.getByRole('button', { name: 'Save Changes', exact: true }).click();
 	await expect.poll(() => server.patches.length).toBe(2);
 	expect(server.patches[1].icon).toBe('star');
 
 	await expect(main.getByRole('radio', { name: 'Star', exact: true })).toBeChecked();
 	await main.getByRole('radio', { name: 'Automatic', exact: true }).check();
-	await main.getByRole('button', { name: 'Save changes', exact: true }).click();
+	await main.getByRole('button', { name: 'Save Changes', exact: true }).click();
 	await expect.poll(() => server.patches.length).toBe(3);
 	expect(server.patches[2].icon).toBe('');
 });
@@ -165,20 +165,20 @@ test('edits several independent all/any rules while allowing manual additions to
 	const server = await mockCollection(page);
 	await page.goto('/shelves/7');
 	const main = page.getByRole('main');
-	await expect(main.getByRole('button', { name: 'Edit details' })).toHaveCount(0);
+	await expect(main.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
 	await main.getByRole('link', { name: 'Across libraries', exact: true }).click();
 	await main.getByRole('button', { name: 'Add group' }).click();
-	await page.getByLabel('Rule name', { exact: true }).nth(1).fill('Authors');
+	await page.getByLabel('Rule Name', { exact: true }).nth(1).fill('Authors');
 	await page.locator('#edit-shelf-rules-1-match').selectOption('any');
 	await page.locator('#edit-shelf-rules-1-0-field').selectOption('author_id');
 	await page.getByLabel('Numeric ID', { exact: true }).fill('12');
-	await page.getByLabel('NOT (exclude matching books)', { exact: true }).nth(1).check();
+	await page.getByLabel('NOT (Exclude Matching Books)', { exact: true }).nth(1).check();
 	await page.getByRole('button', { name: 'Add rule', exact: true }).nth(1).click();
 	await page.locator('#edit-shelf-rules-1-1-value').fill('Moon');
-	await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+	await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
 	await expect.poll(() => server.patches.length).toBe(1);
 	expect(server.patches[0].rule_groups).toEqual([
 		{ id: 'legacy', name: 'Novels', rules: { match: 'all', conditions: [{ field: 'title', op: 'contains', value: 'Novel' }] } },
@@ -188,8 +188,8 @@ test('edits several independent all/any rules while allowing manual additions to
 		] } })
 	]);
 	await page.goto('/books/42');
-	await page.getByRole('main').getByRole('button', { name: 'Add to collection', exact: true }).click();
-	await page.getByRole('dialog', { name: 'Add to collection', exact: true }).getByRole('button', { name: /Across libraries/ }).click();
+	await page.getByRole('main').getByRole('button', { name: 'Add to Collection', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Add to Collection', exact: true }).getByRole('button', { name: /Across libraries/ }).click();
 	await expect.poll(() => server.added).toEqual([42]);
 	expect(server.searchURLs).toHaveLength(0);
 	expect(server.detailURLs.every((url) => !new URL(url).searchParams.has('library_id'))).toBe(true);
@@ -201,11 +201,11 @@ for (const remove of [false, true]) {
 		await page.goto('/shelves/7?manage=1');
 		await page.getByRole('button', { name: 'Delete rule', exact: true }).click();
 		await expect(page.getByText('What happens to books mapped by deleted rules?')).toBeVisible();
-		await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
 		await expect(page.getByRole('alert')).toContainText('Choose whether to retain or remove');
 		expect(server.patches).toHaveLength(0);
-		await page.getByLabel(remove ? 'Remove the deleted rules’ mapped books from the collection' : 'Retain the mapped books as manual members').check();
-		await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+		await page.getByLabel(remove ? 'Remove the Deleted Rules’ Mapped Books from the Collection' : 'Retain the Mapped Books as Manual Members').check();
+		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
 		await expect.poll(() => server.patches.length).toBe(1);
 		expect(server.patches[0]).toMatchObject({ rule_groups: [], remove_rule_books: remove });
 	});
@@ -230,7 +230,7 @@ test('Chinese collection rule controls and deletion choices are localized', asyn
 test('explicit legacy library filters scope collection details and browsing without membership search', async ({ page }) => {
 	const server = await mockCollection(page);
 	await page.goto('/shelves/7?library_id=3&manage=1');
-	await expect(page.getByRole('heading', { name: 'Collection settings', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Collection Settings', exact: true })).toBeVisible();
 	expect(server.bookURLs).toHaveLength(0);
 	await page.goto('/shelves/7?library_id=3');
 	await expect.poll(() => server.bookURLs.length).toBeGreaterThan(0);
@@ -249,15 +249,15 @@ test('invalid explicit legacy library filters show an error without requesting c
 test('creates a collection with optional automatic rules instead of exclusive membership modes', async ({ page }) => {
 	const server = await mockCollection(page);
 	await page.goto('/library/1');
-	await page.getByRole('button', { name: 'Collection actions', exact: true }).click();
+	await page.getByRole('button', { name: 'Collection Actions', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'New collection', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Create collection' });
-	await dialog.getByLabel('Collection name', { exact: true }).fill('Mixed collection');
+	const dialog = page.getByRole('dialog', { name: 'Create Collection' });
+	await dialog.getByLabel('Collection Name', { exact: true }).fill('Mixed collection');
 	await dialog.getByRole('button', { name: 'Add group' }).click();
-	await dialog.getByLabel('Rule name', { exact: true }).fill('Reading list');
+	await dialog.getByLabel('Rule Name', { exact: true }).fill('Reading list');
 	await page.locator('#create-shelf-rules-0-0-field').selectOption('reading_status');
 	await page.locator('#create-shelf-rules-0-0-value').selectOption('reading');
-	await dialog.getByRole('button', { name: 'Create collection', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Create Collection', exact: true }).click();
 	await expect.poll(() => server.creates.length).toBe(1);
 	expect(server.creates[0]).toMatchObject({
 		kind: 'private', name: 'Mixed collection',
@@ -281,7 +281,7 @@ test('cover display preferences come from the shared appearance settings', async
 	// Collections no longer carry their own cover controls; the shared preference applies to all.
 	for (const path of ['/shelves/system/favorites', '/shelves/system/unshelved']) {
 		await page.goto(path);
-		await expect(page.getByRole('main').getByRole('button', { name: 'Cover size', exact: true })).toHaveCount(0);
+		await expect(page.getByRole('main').getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 	}
 });
 

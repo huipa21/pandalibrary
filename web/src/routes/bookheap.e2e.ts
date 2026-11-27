@@ -160,18 +160,18 @@ test('header Upload assigns books to the required library and optional shelf wit
 	await signInRealAdmin(page);
 	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'Upload books' });
+	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	await expect(dialog).toBeVisible();
 	await expect(dialog.locator('#bh3-library')).toHaveAttribute('required', '');
 	await dialog.locator('#bh3-library').selectOption(String(state.libraryID));
 	await dialog.locator('#bh3-shelf').selectOption(String(state.shelfID));
-	await expect(dialog.getByRole('switch', { name: 'Book visibility' })).toHaveAttribute('aria-checked', 'true');
+	await expect(dialog.getByRole('switch', { name: 'Book Visibility' })).toHaveAttribute('aria-checked', 'true');
 
 	const file = (name: string) => join(state.uploadDir, `${name}.epub`);
 	const chooser = page.waitForEvent('filechooser');
 	await dialog.getByRole('button', { name: 'Select files' }).click();
 	await (await chooser).setFiles([file('BH5 Upload One'), file('BH5 Upload Two'), file('BH5 Extra'), file('BH5 Existing copy')]);
-	const list = dialog.getByRole('list', { name: 'Files to upload' });
+	const list = dialog.getByRole('list', { name: 'Files to Upload' });
 	await expect(list.getByRole('listitem')).toHaveCount(4);
 	await dialog.getByRole('button', { name: 'Remove BH5 Extra.epub' }).click();
 	await expect(list.getByRole('listitem')).toHaveCount(3);
@@ -288,7 +288,7 @@ test('items selected across pages are assigned to a library and shelf and leave 
 	await expect(page.getByTestId('bh4-selected-count')).toHaveText('Selected: 4');
 
 	await page.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Assign…' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Assign to a library' });
+	const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
 	await expect(dialog.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 4');
 	await dialog.getByLabel('Library').selectOption({ label: 'BH5 Library' });
 	await dialog.getByLabel(/BH5 Shelf/).check();
@@ -354,7 +354,7 @@ test('readers see neither Upload nor Bookheap and the heap API refuses them', as
 		await reader.goto('/login');
 		await reader.getByLabel('Username', { exact: true }).fill('bh5-reader');
 		await reader.getByLabel('Password', { exact: true }).fill('bh5-reader-password');
-		await reader.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
 		await expect(reader).toHaveURL('/');
 		await expect(reader.getByRole('heading', { name: 'Dashboard', level: 1 })).toHaveClass('sr-only');
 		await expect(reader.getByRole('banner').getByRole('button', { name: 'Upload' })).toHaveCount(0);

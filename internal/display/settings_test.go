@@ -54,9 +54,8 @@ func TestServiceDefaultsAndRoundTrip(t *testing.T) {
 
 	want := validSettings()
 	want.TimeZone = "Asia/Shanghai"
-	want.FormatLocale = "zh-CN"
 	want.DateFormat = Format{Kind: "custom", Pattern: "yyyy年m月d日 dddd"}
-	want.TimeFormat = Format{Kind: "preset", ID: "24h_seconds"}
+	want.TimeFormat = Format{Kind: "preset", ID: "zh_12h_seconds"}
 	updated, err := service.Put(ctx, want)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +108,7 @@ func TestServiceRejectsCorruptStoredSettings(t *testing.T) {
 	ctx := context.Background()
 	if _, err := databases.Writer.ExecContext(ctx,
 		`INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?)`,
-		SettingsKey, `{"version":1,"time_zone":"Mars/Base","format_locale":"auto","date_format":{"kind":"preset","id":"medium"},"time_format":{"kind":"preset","id":"short"}}`, 1,
+		SettingsKey, `{"version":1,"time_zone":"Mars/Base","date_format":{"kind":"preset","id":"medium"},"time_format":{"kind":"preset","id":"24h"}}`, 1,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +128,6 @@ func TestServicePutValidation(t *testing.T) {
 		{"local timezone", func(s *Settings) { s.TimeZone = "Local" }},
 		{"blank timezone", func(s *Settings) { s.TimeZone = "" }},
 		{"padded timezone", func(s *Settings) { s.TimeZone = " UTC" }},
-		{"unsupported locale", func(s *Settings) { s.FormatLocale = "fr-FR" }},
 		{"unknown date kind", func(s *Settings) { s.DateFormat = Format{Kind: "other", ID: "medium"} }},
 		{"unknown date preset", func(s *Settings) { s.DateFormat = Format{Kind: "preset", ID: "nope"} }},
 		{"mixed date preset", func(s *Settings) { s.DateFormat = Format{Kind: "preset", ID: "medium", Pattern: "yyyy"} }},

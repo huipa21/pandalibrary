@@ -103,7 +103,7 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 
 	await page.goto('/');
 	const header = page.getByRole('banner');
-	const search = header.getByRole('searchbox', { name: 'Search books' });
+	const search = header.getByRole('searchbox', { name: 'Search Books' });
 	const submit = header.getByRole('button', { name: 'Search', exact: true });
 	const clear = header.getByRole('button', { name: 'Clear search', exact: true });
 	await search.fill('dune');
@@ -191,7 +191,7 @@ test('header clear restores the original filtered books URL and scroll after rep
 
 	await page.goto('/books?sort=added#browse-origin');
 	const origin = page.url();
-	const search = page.getByRole('banner').getByRole('searchbox', { name: 'Search books' });
+	const search = page.getByRole('banner').getByRole('searchbox', { name: 'Search Books' });
 	await expect(page.getByRole('img', { name: 'Browse book 40', exact: true })).toBeAttached();
 	await search.fill('dune');
 	await page.evaluate(() => window.scrollTo(0, 900));
@@ -227,8 +227,8 @@ test('clearing a directly opened search falls back to the dashboard', async ({ p
 
 	await header.getByRole('button', { name: 'Clear search', exact: true }).click();
 	await expect(page).toHaveURL(dashboard);
-	await expect(header.getByRole('searchbox', { name: 'Search books' })).toHaveValue('');
-	await expect(header.getByRole('searchbox', { name: 'Search books' })).toBeFocused();
+	await expect(header.getByRole('searchbox', { name: 'Search Books' })).toHaveValue('');
+	await expect(header.getByRole('searchbox', { name: 'Search Books' })).toBeFocused();
 	await expect(header.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
 });
 
@@ -238,7 +238,7 @@ test('submitting an empty header search returns to its original page', async ({ 
 	await page.route('**/api/v1/search?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.goto('/books?sort=added#browse-origin');
 	const origin = page.url();
-	const search = page.getByRole('banner').getByRole('searchbox', { name: 'Search books' });
+	const search = page.getByRole('banner').getByRole('searchbox', { name: 'Search Books' });
 	await expect(page.getByRole('img', { name: 'A Book', exact: true })).toBeVisible();
 	await search.fill('nothing');
 	await search.press('Enter');
@@ -295,23 +295,23 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	await page.goto('/shelves');
 	await expect(page.getByRole('main').getByRole('link', { name: 'Favorites' })).toBeVisible();
 	await expect(page.getByRole('main').getByText('Shared', { exact: true })).toHaveCount(0);
-	await expect(page.getByRole('main').getByRole('button', { name: 'Create collection' })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
-	const creator = page.getByRole('dialog', { name: 'Create collection' });
+	const creator = page.getByRole('dialog', { name: 'Create Collection' });
 	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator.getByText('Enter a collection name.')).toBeVisible();
 	expect(created).toHaveLength(0);
 
-	await creator.getByLabel('Collection name').fill('Favorites');
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	await creator.getByLabel('Collection Name').fill('Favorites');
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator.getByRole('alert')).toContainText('A collection with this name already exists.');
 
-	await creator.getByLabel('Collection name').fill('  To read  ');
-	await creator.getByRole('button', { name: 'Create collection' }).click();
+	await creator.getByLabel('Collection Name').fill('  To read  ');
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
 	expect(created.at(-1)).toEqual({ kind: 'private', name: 'To read', description: null, icon: '', rule_groups: [] });
 	await expect(creator).toHaveCount(0);
@@ -320,36 +320,36 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	await page.goto('/shelves/8');
 	await expect(page.getByRole('heading', { name: 'Staff picks' })).toHaveClass('sr-only');
 	await expect(page.getByTitle('A Book', { exact: true })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Edit details' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Remove manual membership of “A Book” in this collection' })).toHaveCount(0);
 
 	await page.goto('/shelves/7');
-	await expect(page.getByRole('button', { name: 'Edit details' })).toHaveCount(0);
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await expect(page.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
 	await page.getByRole('main').getByRole('link', { name: 'Favorites', exact: true }).click();
-	await expect(page.getByLabel('Description (optional)')).toHaveValue('Old notes');
+	await expect(page.getByLabel('Description (Optional)')).toHaveValue('Old notes');
 	await expect(page.getByLabel('Name')).toHaveValue('Favorites');
 	await page.getByLabel('Name').fill('Best books');
-	await page.getByLabel('Description (optional)').fill('');
-	await page.getByRole('button', { name: 'Save changes' }).click();
-	await expect(page.getByRole('heading', { name: 'Collection settings', level: 1 })).toBeVisible();
+	await page.getByLabel('Description (Optional)').fill('');
+	await page.getByRole('button', { name: 'Save Changes' }).click();
+	await expect(page.getByRole('heading', { name: 'Collection Settings', level: 1 })).toBeVisible();
 	await expect(page.getByText('Collection updated.')).toBeVisible();
 	await expect(page.getByText('Old notes')).toHaveCount(0);
 	expect(patches).toEqual([{ name: 'Best books', description: null, rule_groups: [] }]);
 
 	await page.goto('/shelves/7');
-	await expect(page.getByRole('link', { name: 'Open book details', exact: true })).toHaveAttribute('href', '/books/21');
+	await expect(page.getByRole('link', { name: 'Open Book Details', exact: true })).toHaveAttribute('href', '/books/21');
 	await expect(page.getByRole('button', { name: 'Remove manual membership of “A Book” in this collection' })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Load more books', exact: true }).click();
+	await page.getByRole('button', { name: 'Load More Books', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText('This collection changed while you were browsing.');
 	expect(bookQueries.at(-1)?.get('cursor')).toBe('shelf-cursor');
 
 	await page.goto('/shelves/7?manage=1');
 	await expect(page.getByText('Deleting a collection removes only the collection, not the books on it.')).toBeVisible();
-	await confirmInApp(page, () => page.getByRole('button', { name: 'Delete collection' }).click(), false);
+	await confirmInApp(page, () => page.getByRole('button', { name: 'Delete Collection' }).click(), false);
 	expect(deleted).toBe(false);
-	await confirmInApp(page, () => page.getByRole('button', { name: 'Delete collection' }).click(), true, (message) => {
+	await confirmInApp(page, () => page.getByRole('button', { name: 'Delete Collection' }).click(), true, (message) => {
 		expect(message).toContain('will not be deleted');
 	});
 	await expect(page).toHaveURL(/\/shelves$/);
@@ -439,10 +439,10 @@ test('manual and system shelves use the standard tile grid', async ({ page }) =>
 	await expect(page.locator('ul.book-grid')).toHaveCount(0);
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await page.getByRole('button', { name: 'Open navigation menu', exact: true }).click();
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
 	await page.getByRole('main').getByRole('link', { name: 'Favorites', exact: true }).click();
-	await expect(page.getByRole('main').getByRole('button', { name: 'Display settings' })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button', { name: 'Display Settings' })).toHaveCount(0);
 	await expect(page.getByText('Manage book membership', { exact: true })).toHaveCount(0);
 	await expect(remove).toHaveCount(0);
 

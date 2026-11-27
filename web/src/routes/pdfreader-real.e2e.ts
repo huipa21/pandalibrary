@@ -87,9 +87,9 @@ async function setting(api: APIRequestContext, key: string) {
 	return settings.find((entry) => entry.key === key)?.value;
 }
 
-async function openViewMenu(page: Page, name: 'Zoom' | 'Page display' | 'Rotate') {
+async function openViewMenu(page: Page, name: 'Zoom' | 'Page Display' | 'Rotate') {
 	if ((page.viewportSize()?.width ?? 0) < 640) {
-		const more = page.getByRole('button', { name: 'More view options', exact: true });
+		const more = page.getByRole('button', { name: 'More View Options', exact: true });
 		if (await more.getAttribute('aria-expanded') !== 'true') await more.click();
 		await page.getByRole('menuitem', { name, exact: true }).click();
 	} else {
@@ -99,12 +99,12 @@ async function openViewMenu(page: Page, name: 'Zoom' | 'Page display' | 'Rotate'
 
 async function closeViewMenu(page: Page) {
 	await page.keyboard.press('Escape');
-	const more = page.getByRole('button', { name: 'More view options', exact: true });
+	const more = page.getByRole('button', { name: 'More View Options', exact: true });
 	if (await more.isVisible() && await more.getAttribute('aria-expanded') === 'true') await page.keyboard.press('Escape');
 }
 
 async function setLayout(page: Page, label: string) {
-	await openViewMenu(page, 'Page display');
+	await openViewMenu(page, 'Page Display');
 	await page.getByRole('menuitemradio', { name: label, exact: true }).click();
 }
 
@@ -126,7 +126,7 @@ async function verifySyncedView(
 		await page.goto(`/read/${book.id}/${book.files[0].id}`);
 		await openedPdf(page);
 		if (expected.layout) {
-			await page.getByRole('button', { name: 'Page display', exact: true }).click();
+			await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 			if (expected.layout) {
 				await expect(page.getByRole('menuitemradio', { name: expected.layout, exact: true }))
 					.toHaveAttribute('aria-checked', 'true');
@@ -217,8 +217,8 @@ test('real PDF frame, link, saved offset, KOReader and synchronized view setting
 	await expect(pdfPageText(page, 3)).toContainText('Page 3 PDF page text');
 	await jumpToPdfPage(page, 2);
 	await expect(pdfPageText(page, 2)).toContainText('Second PDF page text');
-	await setLayout(page, 'Single page continuous');
-	await setZoom(page, 'Actual size');
+	await setLayout(page, 'Single Page Continuous');
+	await setZoom(page, 'Actual Size');
 	await page.locator('#reader-surface').evaluate((surface) => { surface.scrollTop += 150; });
 	await expect.poll(async () => {
 		const label = await page.getByLabel(/^Progress /).getAttribute('aria-label');
@@ -251,8 +251,8 @@ test('real PDF frame, link, saved offset, KOReader and synchronized view setting
 	await page.goto(`/read/${book.id}/${book.files[0].id}`);
 	await openedPdf(page, 2, 'Second PDF page text');
 	for (const [label, value] of [
-		['Single page', 'single'], ['Split', 'split'],
-		['Split continuous', 'split-continuous'], ['Single page continuous', 'single-continuous']
+		['Single Page', 'single'], ['Split', 'split'],
+		['Split Continuous', 'split-continuous'], ['Single Page Continuous', 'single-continuous']
 	] as const) {
 		await setLayout(page, label);
 		await expect(page.locator('#reader-surface')).toHaveAttribute('data-layout', value);
@@ -270,10 +270,10 @@ test('real PDF frame, link, saved offset, KOReader and synchronized view setting
 	await page.reload();
 	await openedPdf(page);
 	await verifySyncedView(browser, page, book, { layout: 'Split', background: 'green' });
-	await setLayout(page, 'Single page continuous');
+	await setLayout(page, 'Single Page Continuous');
 	for (const [label, value] of [
-		['Automatic', 'auto'], ['Actual size', 'page-actual'],
-		['Fit page', 'page-fit'], ['Page width', 'page-width']
+		['Automatic', 'auto'], ['Actual Size', 'page-actual'],
+		['Fit Page', 'page-fit'], ['Page Width', 'page-width']
 	] as const) {
 		await setZoom(page, label);
 		await expect.poll(() => setting(page.request, `reader.book.${book.id}`)).toMatchObject({ pdfZoom: value });
@@ -285,7 +285,7 @@ test('real PDF frame, link, saved offset, KOReader and synchronized view setting
 		await verifySyncedView(browser, page, book, { zoom: label });
 	}
 	await page.getByRole('button', { name: 'Zoom', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Zoom In', exact: true }).click();
 	await page.keyboard.press('Escape');
 	const readFreeZoom = async () => {
 		const value = await setting(page.request, `reader.book.${book.id}`);
@@ -300,12 +300,12 @@ test('real PDF frame, link, saved offset, KOReader and synchronized view setting
 	await expect(page.getByRole('button', { name: 'Zoom', exact: true }))
 		.toHaveText(`${Math.round(freeZoom * 100)}%`);
 	await verifySyncedView(browser, page, book, { freeZoom });
-	await setZoom(page, 'Page width');
+	await setZoom(page, 'Page Width');
 	await expect.poll(() => setting(page.request, `reader.book.${book.id}`)).toMatchObject({ pdfZoom: 'page-width' });
 
 	for (const [direction, rotation] of [
-		['Rotate right', 90], ['Rotate right', 180], ['Rotate right', 270], ['Rotate right', 0],
-		['Rotate left', 270], ['Rotate right', 0], ['Rotate right', 90]
+		['Rotate Right', 90], ['Rotate Right', 180], ['Rotate Right', 270], ['Rotate Right', 0],
+		['Rotate Left', 270], ['Rotate Right', 0], ['Rotate Right', 90]
 	] as const) {
 		await page.getByRole('button', { name: 'Rotate', exact: true }).click();
 		await page.getByRole('menuitem', { name: direction, exact: true }).click();
@@ -327,13 +327,13 @@ test('real PDF frame, link, saved offset, KOReader and synchronized view setting
 		await expect(second.locator('#reader-surface')).toHaveAttribute('data-layout', 'single-continuous');
 		await expect(second.locator('.textLayer').first()).toHaveAttribute('data-main-rotation', '90');
 		await second.getByRole('button', { name: 'Zoom', exact: true }).click();
-		await expect(second.getByRole('menuitemradio', { name: 'Page width', exact: true })).toHaveAttribute('aria-checked', 'true');
+		await expect(second.getByRole('menuitemradio', { name: 'Page Width', exact: true })).toHaveAttribute('aria-checked', 'true');
 		await second.goto(`/read/${other.book.id}/${other.book.files[0].id}`);
 		await openedPdf(second);
 		await expect(second.locator('#reader-surface')).toHaveAttribute('data-layout', 'single-continuous');
 		await expect(second.locator('.textLayer').first()).toHaveAttribute('data-main-rotation', '0');
 		await second.getByRole('button', { name: 'Zoom', exact: true }).click();
-		await expect(second.getByRole('menuitemradio', { name: 'Page width', exact: true })).toHaveAttribute('aria-checked', 'true');
+		await expect(second.getByRole('menuitemradio', { name: 'Page Width', exact: true })).toHaveAttribute('aria-checked', 'true');
 	} finally {
 		await context.close();
 	}
@@ -383,8 +383,8 @@ test('selection actions, comments, bookmarks, Highlights and export work on true
 	const scan = await upload(page, library, 'PV11 Scanned', scannedPdfFixture([await scannedFixtureImage(page)]));
 	await page.goto(`/read/${trueBook.book.id}/${trueBook.book.files[0].id}`);
 	await openedPdf(page, 1, 'First PDF page text');
-	await setLayout(page, 'Single page');
-	await setZoom(page, 'Fit page');
+	await setLayout(page, 'Single Page');
+	await setZoom(page, 'Fit Page');
 	const surface = page.locator('#reader-surface');
 	await page.getByRole('button', { name: 'Select tool', exact: true }).click();
 	await expect(surface).toHaveAttribute('data-tool', 'hand');
@@ -414,8 +414,8 @@ test('real text, ink and image inserts sync privately and asset GC retains refer
 	const { book } = await upload(page, library, 'PV11 Inserts', pdfFixture(2));
 	await page.goto(`/read/${book.id}/${book.files[0].id}`);
 	await openedPdf(page, 1, 'First PDF page text');
-	await setLayout(page, 'Single page');
-	await setZoom(page, 'Fit page');
+	await setLayout(page, 'Single Page');
+	await setZoom(page, 'Fit Page');
 	await addText(page, 'PV11 private text');
 	await addInk(page);
 	const chooser = page.waitForEvent('filechooser');
@@ -468,7 +468,7 @@ test('real text, ink and image inserts sync privately and asset GC retains refer
 		await reader.goto('/login');
 		await reader.getByLabel('Username', { exact: true }).fill(username);
 		await reader.getByLabel('Password', { exact: true }).fill(password);
-		await reader.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
 		await expect(reader).toHaveURL('/');
 		expect((await state(reader.request, book.id)).page_annotations).toEqual([]);
 		await checked(await reader.request.get(`/api/v1/me/annotation-assets/${asset}`), 404);
@@ -526,8 +526,8 @@ test('downloaded PDF queues marks, text and ink offline and syncs them on reconn
 	});
 	await page.goto(`/read/${book.id}/${book.files[0].id}`);
 	await openedPdf(page, 1, 'First PDF page text');
-	await setLayout(page, 'Single page');
-	await setZoom(page, 'Fit page');
+	await setLayout(page, 'Single Page');
+	await setZoom(page, 'Fit Page');
 	await context.setOffline(true);
 	await expect(page.getByRole('button', { name: 'Reader sync status' })).toBeVisible();
 	await selectPdfText(page, 'First PDF page text');
@@ -638,8 +638,8 @@ test('mobile OCR status preserves reader controls and its accessible failure mes
 			expect(retryBox.width).toBeGreaterThanOrEqual(36);
 			expect(retryBox.height).toBeGreaterThanOrEqual(36);
 			for (const name of [
-				'Reader sync status', 'Select tool', 'Insert text, drawing or image', 'Close reader',
-				...(width < 640 ? ['More view options'] : ['Zoom', 'Page display', 'Rotate'])
+				'Reader sync status', 'Select tool', 'Insert Text, Drawing or Image', 'Close reader',
+				...(width < 640 ? ['More View Options'] : ['Zoom', 'Page Display', 'Rotate'])
 			]) {
 				const control = reader.getByRole('button', { name, exact: true });
 				await expect(control).toBeInViewport({ ratio: 1 });
@@ -950,7 +950,7 @@ test('replays a committed PDF setting after a lost acknowledgement', async ({ pa
 	await page.goto(`/read/${book.id}/${book.files[0].id}`);
 	await openedPdf(page, 1, 'First PDF page text');
 	await expect(page.getByRole('button', { name: 'Reader sync status', exact: true })).toHaveCount(0, { timeout: 30_000 });
-	await openViewMenu(page, 'Page display');
+	await openViewMenu(page, 'Page Display');
 	await expect(page.getByRole('menuitemradio', { name: 'Split', exact: true })).toHaveAttribute('aria-checked', 'true');
 	const afterResponse = await checked(await page.request.get('/api/v1/me/settings'));
 	const { settings: afterSettings } = await afterResponse.json() as { settings: Setting[] };
@@ -1076,8 +1076,8 @@ test('measures large-PDF and annotation performance', async ({ page, context, br
 		paintSamples.push(...samples);
 	}
 	await sampleMemory('text-open');
-	await setLayout(page, 'Single page continuous');
-	await setZoom(page, 'Actual size');
+	await setLayout(page, 'Single Page Continuous');
+	await setZoom(page, 'Actual Size');
 	const textScrolling = await measureScroll();
 	expect(textScrolling.pixels).toBeGreaterThan(1000);
 	await sampleMemory('text-scroll');
@@ -1145,8 +1145,8 @@ test('measures large-PDF and annotation performance', async ({ page, context, br
 		firstPageMs.push(performance.now() - started);
 	}
 	await sampleMemory('scanned-open');
-	await setLayout(page, 'Single page continuous');
-	await setZoom(page, 'Actual size');
+	await setLayout(page, 'Single Page Continuous');
+	await setZoom(page, 'Actual Size');
 	const scrolling = await measureScroll();
 	expect(scrolling.pixels).toBeGreaterThan(1000);
 	await sampleMemory('scanned-scroll');
@@ -1157,11 +1157,11 @@ test('measures large-PDF and annotation performance', async ({ page, context, br
 	await sampleMemory('scanned-jump');
 
 	await context.setOffline(false);
-	await setLayout(page, 'Single page');
-	await setZoom(page, 'Fit page');
+	await setLayout(page, 'Single Page');
+	await setZoom(page, 'Fit Page');
 	await jumpToPdfPage(page, 4);
 	await expectRenderedScan(4);
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	const coldOcrStart = performance.now();
 	await page.getByRole('menuitemcheckbox', { name: 'Auto OCR' }).click();
 	await expect(page.locator('.reader-pdf-page[data-page="4"] .pv-ocr-text')).toContainText('Performance', { timeout: 120_000 });
@@ -1201,8 +1201,8 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 	const scanUrl = `/read/${scan.book.id}/${scan.book.files[0].id}`;
 	await page.goto(textUrl);
 	await openedPdf(page, 1, 'First PDF page text');
-	await setLayout(page, 'Single page');
-	await setZoom(page, 'Fit page');
+	await setLayout(page, 'Single Page');
+	await setZoom(page, 'Fit Page');
 	await selectPdfText(page, 'First PDF page text');
 	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
@@ -1223,7 +1223,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			document.documentElement.dataset.theme = color;
 			document.documentElement.style.colorScheme = color;
 		}, name.toLowerCase());
-		await openViewMenu(page, 'Page display');
+		await openViewMenu(page, 'Page Display');
 		await page.getByRole('menuitemradio', { name, exact: true }).click();
 	}
 	for (const width of [360, 768, 1440]) {
@@ -1232,16 +1232,16 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			const prefix = `${width}-${color.toLowerCase()}`;
 			await theme(color);
 			for (const [label, name] of [
-				['Single page', 'single'], ['Single page continuous', 'single-continuous'],
-				['Split', 'split'], ['Split continuous', 'split-continuous']
+				['Single Page', 'single'], ['Single Page Continuous', 'single-continuous'],
+				['Split', 'split'], ['Split Continuous', 'split-continuous']
 			] as const) {
 				await setLayout(page, label);
 				await shot(`${prefix}-rest-${name}`);
 			}
-			await setLayout(page, 'Single page');
-			await setZoom(page, 'Fit page');
+			await setLayout(page, 'Single Page');
+			await setZoom(page, 'Fit Page');
 			for (const [button, name] of [
-				['Zoom', 'zoom-menu'], ['Page display', 'layout-menu'], ['Rotate', 'rotate-menu']
+				['Zoom', 'zoom-menu'], ['Page Display', 'layout-menu'], ['Rotate', 'rotate-menu']
 			] as const) {
 				await openViewMenu(page, button);
 				await expect(page.getByRole('menu', { name: button, exact: true })).toBeVisible();
@@ -1318,11 +1318,11 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			await openedPdf(page);
 			await theme(color);
 			await page.emulateMedia({ reducedMotion: 'reduce' });
-			await openViewMenu(page, 'Page display');
+			await openViewMenu(page, 'Page Display');
 			await page.getByRole('menuitemcheckbox', { name: 'Auto OCR' }).click();
 			const ocr = page.locator('[role="status"]').filter({ hasText: /Loading OCR model|Recognizing text/ });
 			await expect(ocr).toBeVisible({ timeout: 30_000 });
-			for (const name of ['Insert text, drawing or image', 'Close reader']) {
+			for (const name of ['Insert Text, Drawing or Image', 'Close reader']) {
 				await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
 			}
 			await expect(page.getByRole('tab', { name: 'Annotations', exact: true })).toBeInViewport({ ratio: 1 });
@@ -1337,7 +1337,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 		}
 	}
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await setLayout(page, 'Single page');
+	await setLayout(page, 'Single Page');
 	const surface = page.locator('#reader-surface');
 	await surface.focus();
 	await page.keyboard.press('End');
@@ -1355,7 +1355,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 	await surface.focus();
 	await page.keyboard.press('Escape');
 	await expect(surface).toHaveAttribute('data-tool', 'select');
-	for (const name of ['Zoom', 'Page display', 'Rotate', 'Select tool', 'Insert text, drawing or image', 'Close reader']) {
+	for (const name of ['Zoom', 'Page Display', 'Rotate', 'Select tool', 'Insert Text, Drawing or Image', 'Close reader']) {
 		await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
 	}
 	await expect(page.getByRole('tab', { name: 'Annotations', exact: true })).toBeVisible();
@@ -1372,7 +1372,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 		const touch = await mobile.newPage();
 		await touch.goto(textUrl);
 		await openedPdf(touch, 1, 'First PDF page text');
-		await setZoom(touch, 'Actual size');
+		await setZoom(touch, 'Actual Size');
 		const touchPage = touch.locator('.reader-pdf-page[data-page="1"]');
 		const before = (await touchPage.boundingBox())?.width;
 		if (before === undefined) throw new Error('The touch PDF page is unavailable.');
@@ -1385,7 +1385,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 		});
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await expect.poll(async () => (await touchPage.boundingBox())?.width ?? 0).toBeGreaterThan(before);
-		await setZoom(touch, 'Fit page');
+		await setZoom(touch, 'Fit Page');
 		await chooseInsert(touch, 'Draw', 0.2, 0.5);
 		const drawing = touch.getByRole('application', { name: 'Draw', exact: true });
 		const box = await drawing.boundingBox();

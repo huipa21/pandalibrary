@@ -32,7 +32,7 @@ test('entry summaries open accessible details and preserve the exact reader loca
 	await expect(button).not.toContainText('Source book');
 	await button.focus();
 	await page.keyboard.press('Enter');
-	const dialog = page.getByRole('dialog', { name: 'Word details' });
+	const dialog = page.getByRole('dialog', { name: 'Word Details' });
 	await expect(dialog).toBeVisible();
 	await expect(dialog).toContainText('Personal meaning');
 	await expect(dialog).toContainText('A fruit');
@@ -89,9 +89,9 @@ test('dictionary meanings can be updated, removed, restored, and shown on multip
 	await expect(card.locator('[data-entry-meaning] li')).toHaveText(['A fruit', 'A tree', 'A unit of weight']);
 	await expect(card.locator('[data-entry-metadata]')).toHaveText('noun · ˈæpəl');
 	await card.getByRole('button', { name: 'apple', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Word details' });
+	const dialog = page.getByRole('dialog', { name: 'Word Details' });
 	await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
-	await dialog.getByLabel('apple Definition (editable) 1').fill('A tasty fruit');
+	await dialog.getByLabel('apple Definition (Editable) 1').fill('A tasty fruit');
 	await dialog.getByRole('button', { name: 'Remove meaning: A tree' }).click();
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(dialog).toContainText('A tasty fruit');

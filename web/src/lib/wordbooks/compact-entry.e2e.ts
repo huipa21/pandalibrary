@@ -69,7 +69,7 @@ test('compact entries reserve exactly four rows and retain full appropriate deta
 		expect(bounds.nowrap).toBe('nowrap');
 	}
 	await first.getByRole('button', { name: fullText, exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Word details' });
+	const dialog = page.getByRole('dialog', { name: 'Word Details' });
 	await expect(dialog.locator('[data-entry-text]')).toHaveText(fullText);
 	await expect(dialog).toContainText(firstMeaning);
 	await expect(dialog).toContainText('Secondary English meaning');
@@ -78,7 +78,7 @@ test('compact entries reserve exactly four rows and retain full appropriate deta
 	await expect(dialog).not.toContainText('Unrelated Japanese meaning');
 	await expect(dialog).not.toContainText('苹果');
 	await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
-	await expect(dialog.getByRole('textbox', { name: 'Selected text', exact: true })).toHaveValue(fullText);
+	await expect(dialog.getByRole('textbox', { name: 'Selected Text', exact: true })).toHaveValue(fullText);
 });
 
 test('explicit meaning language selects translations instead of same-language meanings', async ({ page }) => {
@@ -87,7 +87,7 @@ test('explicit meaning language selects translations instead of same-language me
 	const card = page.locator('[data-entry-id="1"] [data-entry-preview]');
 	await expect(card.locator('[data-entry-meaning]')).toHaveText('苹果');
 	await card.getByRole('button', { name: fullText, exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Word details' });
+	const dialog = page.getByRole('dialog', { name: 'Word Details' });
 	await expect(dialog).toContainText('苹果');
 	await expect(dialog).toContainText('Chinese translations');
 	await expect(dialog).not.toContainText('Secondary English meaning');

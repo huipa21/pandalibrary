@@ -10,7 +10,7 @@
 	import Icon from '../Icon.svelte';
 	import { notifyBookStateChanged } from '../events.js';
 	import { formatDate, formatDuration, formatPercent } from '../format.js';
-	import { displayPreferences, formatDisplayDateTime, formatDisplayTime } from '#lib/display/preferences.svelte.js';
+	import { formatDisplayDateTime, formatDisplayTime } from '#lib/display/preferences.svelte.js';
 	import { deleteBookSession, listBookSessions, type BookSession, type SessionRange } from '../log-api.js';
 	import { attemptDividers, changeTone, groupSessionsByDay, sessionsToCsv } from './log-model.js';
 
@@ -30,7 +30,7 @@
 		{ value: 'year', label: () => m['bv8.range_year']() }
 	];
 	const locale = $derived(getLocale());
-	const formatLocale = $derived(displayPreferences.formatLocale);
+	const formatLocale = $derived(getLocale());
 	const rawRange = $derived(page.url.searchParams.get('range'));
 	const range = $derived(rangeFromUrl(rawRange));
 	const rows = $derived(attemptDividers(pager.items));

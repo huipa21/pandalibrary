@@ -43,7 +43,7 @@ test('hides the admin area from readers and blocks direct navigation', async ({ 
 test('Admin Panel opens the admin sidebar and Exit Admin restores the normal menu', async ({ page }) => {
 	await authenticate(page);
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+	await page.getByRole('button', { name: 'Account Menu', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: 'Admin Panel', exact: true })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 
@@ -102,10 +102,10 @@ test('Users searches all pages and exposes selection-aware actions above numbere
 	await expect(tabs.getByRole('link', { name: 'Overview', exact: true })).toHaveCount(0);
 	await expect(tabs.getByRole('link', { name: 'Uploads', exact: true })).toBeVisible();
 	await expect(tabs.getByRole('link', { name: 'Backup', exact: true })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'User accounts', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Create Account', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'User Accounts', exact: true })).toHaveCount(0);
 	await expect(page.getByText('pandalibrary user create --username <name>')).toHaveCount(0);
-	await page.getByRole('button', { name: 'User accounts', exact: true }).click();
+	await page.getByRole('button', { name: 'User Accounts', exact: true }).click();
 	await expect(page.getByText('pandalibrary user create --username <name>')).toBeVisible();
 	await expect(page.getByRole('toolbar')).toHaveCount(0);
 	const alpha = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'alpha', exact: true }) });
@@ -133,10 +133,10 @@ test('Users searches all pages and exposes selection-aware actions above numbere
 	await expect(toolbar.getByRole('button', { name: 'Disable', exact: true })).toHaveCount(0);
 	await page.getByRole('checkbox', { name: 'Select beta', exact: true }).uncheck();
 	await expect(page.getByRole('toolbar')).toHaveCount(0);
-	const search = page.getByRole('search', { name: 'Search accounts' });
+	const search = page.getByRole('search', { name: 'Search Accounts' });
 	await expect(search.getByLabel('Category')).toHaveCount(0);
 	await search.getByRole('searchbox').fill('Beta');
-	await search.getByRole('button', { name: 'Search accounts' }).click();
+	await search.getByRole('button', { name: 'Search Accounts' }).click();
 	await expect(alpha).toHaveCount(0);
 	await expect(beta.getByRole('cell').first()).toHaveText('1');
 	expect(queries.at(-1)?.get('q')).toBe('Beta');
@@ -144,7 +144,7 @@ test('Users searches all pages and exposes selection-aware actions above numbere
 	expect(queries.at(-1)?.has('cursor')).toBe(false);
 	await page.getByRole('checkbox', { name: 'Select beta', exact: true }).check();
 	await search.getByRole('searchbox').fill('Not found');
-	await search.getByRole('button', { name: 'Search accounts' }).click();
+	await search.getByRole('button', { name: 'Search Accounts' }).click();
 	await expect(page.getByText('No users found.')).toBeVisible();
 	await expect(page.getByRole('toolbar')).toHaveCount(0);
 });
@@ -173,28 +173,28 @@ test('creates an encrypted server backup and stages a confirmed replacement rest
 	await page.goto('/admin/backup');
 	await expect(page.getByText('No backups saved on this server.')).toBeVisible();
 	await page.getByRole('button', { name: 'Create backup', exact: true }).click();
-	const createDialog = page.getByRole('dialog', { name: 'Create encrypted backup' });
-	await createDialog.getByLabel('Backup passphrase').fill(passphrase);
+	const createDialog = page.getByRole('dialog', { name: 'Create Encrypted Backup' });
+	await createDialog.getByLabel('Backup Passphrase').fill(passphrase);
 	await createDialog.getByLabel('Confirm passphrase').fill(passphrase);
-	await createDialog.getByRole('button', { name: 'Create encrypted backup' }).click();
+	await createDialog.getByRole('button', { name: 'Create Encrypted Backup' }).click();
 	await expect(page.getByText(`Encrypted backup saved on the server: ${backup.name}`)).toBeVisible();
 	expect(createBody).toEqual({ passphrase });
 	const row = page.getByRole('row').filter({ hasText: backup.name });
 	await expect(row.getByRole('cell', { name: '1.00 MiB' })).toBeVisible();
 	await expect(row.getByRole('link', { name: `Download ${backup.name}` })).toHaveAttribute('href', `/api/v1/admin/backups/${backup.name}`);
 	await row.getByRole('button', { name: `Restore ${backup.name}` }).click();
-	const restoreDialog = page.getByRole('dialog', { name: 'Restore backup' });
+	const restoreDialog = page.getByRole('dialog', { name: 'Restore Backup' });
 	await restoreDialog.getByRole('button', { name: 'Cancel' }).click();
 	expect(restoreBody).toBeUndefined();
 	await row.getByRole('button', { name: `Restore ${backup.name}` }).click();
-	await restoreDialog.getByLabel('Backup passphrase').fill(passphrase);
-	await restoreDialog.getByRole('button', { name: 'Restore backup' }).click();
+	await restoreDialog.getByLabel('Backup Passphrase').fill(passphrase);
+	await restoreDialog.getByRole('button', { name: 'Restore Backup' }).click();
 	await expect(page.getByText('Restore is staged. Restart the PandaLibrary server to apply it. Data has not been replaced yet.')).toBeVisible();
 	expect(restoreBody).toEqual({ name: backup.name, confirm: true, passphrase });
 	await expect(page.getByRole('button', { name: 'Create backup', exact: true })).toBeDisabled();
 	await page.reload();
 	await expect(page.getByText('Restore is staged. Restart the PandaLibrary server to apply it. Data has not been replaced yet.')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Upload and restore', exact: true })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Upload and Restore', exact: true })).toBeDisabled();
 });
 
 test('uploads an encrypted backup for restore and reports invalid archives without staging', async ({ page }) => {
@@ -208,15 +208,15 @@ test('uploads an encrypted backup for restore and reports invalid archives witho
 		return problem(route, 400);
 	});
 	await page.goto('/admin/backup');
-	await page.getByRole('button', { name: 'Upload and restore', exact: true }).click();
+	await page.getByRole('button', { name: 'Upload and Restore', exact: true }).click();
 	await expect(page.getByText('Choose a non-empty PandaLibrary .tar.gz.age or .tar.gz backup file.')).toBeVisible();
-	await page.getByLabel('Backup archive (.tar.gz.age or legacy .tar.gz)').setInputFiles({
+	await page.getByLabel('Backup Archive (.tar.gz.age or Legacy .tar.gz)').setInputFiles({
 		name: 'saved.tar.gz.age', mimeType: 'application/octet-stream', buffer: Buffer.from('not a real archive')
 	});
-	await page.getByRole('button', { name: 'Upload and restore', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Restore backup' });
-	await dialog.getByLabel('Backup passphrase').fill(passphrase);
-	await dialog.getByRole('button', { name: 'Restore backup' }).click();
+	await page.getByRole('button', { name: 'Upload and Restore', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Restore Backup' });
+	await dialog.getByLabel('Backup Passphrase').fill(passphrase);
+	await dialog.getByRole('button', { name: 'Restore Backup' }).click();
 	await expect(page.getByRole('alert')).toContainText('This backup is invalid, damaged, incompatible, or cannot be restored safely.');
 	expect(multipart).toContain('name="file"; filename="saved.tar.gz.age"');
 	expect(multipart).toContain('name="confirm"\r\n\r\ntrue');
@@ -263,7 +263,7 @@ test('manages libraries and access grants with conflicts', async ({ page }) => {
 	});
 
 	await page.goto('/admin/libraries');
-	const createForm = page.getByRole('region', { name: 'New library' });
+	const createForm = page.getByRole('region', { name: 'New Library' });
 	await createForm.getByLabel('Name').fill('Main Copy');
 	await createForm.getByLabel('Slug').fill('main');
 	await createForm.getByRole('button', { name: 'Create library' }).click();
@@ -278,19 +278,19 @@ test('manages libraries and access grants with conflicts', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'Delete Main', exact: true }).click();
 	let deleteDialog = page.getByRole('dialog', { name: 'Delete', exact: true });
-	await deleteDialog.getByLabel('Move all books to').selectOption({ label: 'Comics' });
+	await deleteDialog.getByLabel('Move All Books To').selectOption({ label: 'Comics' });
 	await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(deleteDialog.getByRole('alert')).toContainText('The library could not be deleted');
 	await deleteDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 
 	await page.getByRole('button', { name: 'Delete Comics', exact: true }).click();
 	deleteDialog = page.getByRole('dialog', { name: 'Delete', exact: true });
-	await deleteDialog.getByLabel('Move all books to').selectOption({ label: 'Main' });
+	await deleteDialog.getByLabel('Move All Books To').selectOption({ label: 'Main' });
 	await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.getByText('Deleted “Comics”.')).toBeVisible();
 	await expect(page.getByRole('listitem', { name: 'Comics' })).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Manage access Main', exact: true }).click();
+	await page.getByRole('button', { name: 'Manage Access Main', exact: true }).click();
 	const accessPanel = page.getByRole('region', { name: 'Access to “Main”' });
 	await expect(accessPanel.getByRole('cell', { name: '7', exact: true })).toBeVisible();
 	await accessPanel.getByLabel('User ID').selectOption('1');
@@ -381,7 +381,7 @@ test('shows compact import history, search, deleted titles, and live status upda
 	await page.goto('/admin/imports');
 	await expect(page.getByLabel('Book file')).toHaveCount(0);
 	await expect(page.getByLabel('Library', { exact: true })).toHaveCount(0);
-	await expect(page.getByRole('searchbox', { name: 'Search uploads' })).toBeVisible();
+	await expect(page.getByRole('searchbox', { name: 'Search Uploads' })).toBeVisible();
 	for (const name of ['Name', 'Job', 'By', 'Status', 'Uploaded']) {
 		await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible();
 	}
@@ -405,15 +405,15 @@ test('shows compact import history, search, deleted titles, and live status upda
 
 	const main = page.getByRole('main');
 	const search = main.getByRole('search');
-	await search.getByRole('searchbox', { name: 'Search uploads' }).fill('Removed');
-	await search.getByRole('button', { name: 'Search uploads' }).click();
+	await search.getByRole('searchbox', { name: 'Search Uploads' }).fill('Removed');
+	await search.getByRole('button', { name: 'Search Uploads' }).click();
 	await expect.poll(() => lastSearch).toBe('Removed');
 	await expect(page.getByRole('row')).toHaveCount(2);
 	await expect(page.getByText('Removed Book')).toBeVisible();
 	await expect(page.getByText('Dune')).toHaveCount(0);
 
-	await search.getByRole('searchbox', { name: 'Search uploads' }).fill('nothing');
-	await search.getByRole('button', { name: 'Search uploads' }).click();
+	await search.getByRole('searchbox', { name: 'Search Uploads' }).fill('nothing');
+	await search.getByRole('button', { name: 'Search Uploads' }).click();
 	await expect(page.getByText('No uploads match your search.')).toBeVisible();
 });
 
@@ -457,16 +457,16 @@ test('edits metadata providers, orders enabled first and masks stored API keys',
 	await openlibraryRow.click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('heading', { name: 'Open Library' })).toBeVisible();
-	await expect(dialog.getByRole('textbox', { name: 'API key' })).toBeDisabled();
-	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveAttribute('placeholder', 'No API key required');
+	await expect(dialog.getByRole('textbox', { name: 'API Key' })).toBeDisabled();
+	await expect(dialog.getByRole('textbox', { name: 'API Key' })).toHaveAttribute('placeholder', 'No API key required');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 
 	const neodbRow = page.getByRole('button', { name: 'NeoDB' });
 	await neodbRow.click();
 	await expect(dialog.getByRole('heading', { name: 'NeoDB' })).toBeVisible();
 	await expect(dialog.getByRole('switch', { name: 'Disable NeoDB' })).toHaveAttribute('aria-checked', 'true');
-	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveValue('************');
-	await expect(dialog.getByRole('button', { name: 'Clear API key' })).toBeVisible();
+	await expect(dialog.getByRole('textbox', { name: 'API Key' })).toHaveValue('************');
+	await expect(dialog.getByRole('button', { name: 'Clear API Key' })).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Remove provider' })).toHaveCount(0);
 
 	await dialog.getByLabel('Priority').fill('0');
@@ -479,7 +479,7 @@ test('edits metadata providers, orders enabled first and masks stored API keys',
 	await expect.poll(rowNames).toEqual(['NeoDB', 'Open Library', 'Douban']);
 
 	await neodbRow.click();
-	await dialog.getByRole('button', { name: 'Clear API key' }).click();
+	await dialog.getByRole('button', { name: 'Clear API Key' }).click();
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog.getByText('Set an API key before enabling this provider.')).toBeVisible();
 	await dialog.getByRole('switch', { name: 'Disable NeoDB' }).click();
@@ -489,13 +489,13 @@ test('edits metadata providers, orders enabled first and masks stored API keys',
 	await expect.poll(rowNames).toEqual(['Open Library', 'Douban', 'NeoDB']);
 
 	await neodbRow.click();
-	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveValue('');
-	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveAttribute('placeholder', 'API key required to enable this provider');
-	await expect(dialog.getByRole('button', { name: 'Clear API key' })).toHaveCount(0);
+	await expect(dialog.getByRole('textbox', { name: 'API Key' })).toHaveValue('');
+	await expect(dialog.getByRole('textbox', { name: 'API Key' })).toHaveAttribute('placeholder', 'API key required to enable this provider');
+	await expect(dialog.getByRole('button', { name: 'Clear API Key' })).toHaveCount(0);
 	await dialog.getByRole('switch', { name: 'Enable NeoDB' }).click();
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog.getByText('Set an API key before enabling this provider.')).toBeVisible();
-	await dialog.getByRole('textbox', { name: 'API key' }).fill('secret');
+	await dialog.getByRole('textbox', { name: 'API Key' }).fill('secret');
 	await dialog.getByLabel('Server address').fill('https://bad.example');
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog.getByText('The server rejected these provider settings.')).toBeVisible();

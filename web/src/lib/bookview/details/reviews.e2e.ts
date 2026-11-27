@@ -116,11 +116,11 @@ test('writes, edits and deletes my pinned review with the Plus button', async ({
 	const card = reviewsCard(page);
 	await expect(page.getByRole('region', { name: 'Overview', exact: true })).toContainText('The Emerald Library description');
 	await expect(card.locator('[data-review-total]')).toHaveText('25');
-	const plus = card.getByRole('button', { name: 'Write a review', exact: true });
+	const plus = card.getByRole('button', { name: 'Write a Review', exact: true });
 	await expect(plus).toHaveCSS('width', '32px');
 
 	await plus.click();
-	const field = card.getByRole('textbox', { name: 'Your review', exact: true });
+	const field = card.getByRole('textbox', { name: 'Your Review', exact: true });
 	await expect(field).toBeFocused();
 	await expect(plus).toHaveCount(0);
 	await card.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -130,16 +130,16 @@ test('writes, edits and deletes my pinned review with the Plus button', async ({
 	await field.fill('My first thoughts.\nSecond line.');
 	await expect(card.getByText('31 / 10,000 characters')).toBeVisible();
 	await card.getByRole('button', { name: 'Save', exact: true }).click();
-	const mine = card.getByRole('article', { name: 'Your review', exact: true });
+	const mine = card.getByRole('article', { name: 'Your Review', exact: true });
 	await expect(mine).toContainText('My first thoughts.');
 	await expect(mine.getByText('You', { exact: true })).toBeVisible();
 	await expect(mine).not.toContainText('edited');
-	await expect(card.getByRole('article').first()).toHaveAccessibleName('Your review');
+	await expect(card.getByRole('article').first()).toHaveAccessibleName('Your Review');
 	await expect(plus).toHaveCount(0);
 	await expect(card.locator('[data-review-total]')).toHaveText('26');
 	const created = await mine.locator('time').getAttribute('datetime');
 
-	await mine.getByRole('button', { name: 'Edit your review', exact: true }).click();
+	await mine.getByRole('button', { name: 'Edit Your Review', exact: true }).click();
 	await expect(field).toHaveValue('My first thoughts.\nSecond line.');
 	await field.fill('Changed my mind.');
 	await card.getByRole('button', { name: 'Save', exact: true }).click();
@@ -195,8 +195,8 @@ test('shows a validation message when the server rejects a review', async ({ pag
 	await page.goto('/books/21');
 	const card = reviewsCard(page);
 	state.putStatus = 400;
-	await card.getByRole('button', { name: 'Write a review', exact: true }).click();
-	const field = card.getByRole('textbox', { name: 'Your review', exact: true });
+	await card.getByRole('button', { name: 'Write a Review', exact: true }).click();
+	const field = card.getByRole('textbox', { name: 'Your Review', exact: true });
 	await field.fill('Rejected review');
 	await card.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(card.getByRole('alert')).toHaveText('A review must contain 1 to 10,000 characters.');
@@ -215,7 +215,7 @@ test('aborts a stale list when switching books and never mixes reviews', async (
 	await page.goto('/books/21');
 	const card = reviewsCard(page);
 	await expect(card.getByRole('status')).toHaveText('Loading reviews…');
-	await page.getByRole('region', { name: 'Related books' }).getByTitle('Another by the Author', { exact: true }).click();
+	await page.getByRole('region', { name: 'Related Books' }).getByTitle('Another by the Author', { exact: true }).click();
 	await expect(page).toHaveURL('/books/22');
 	await expect(card.getByRole('article')).toHaveCount(1);
 	await expect(card.getByRole('article').first()).toHaveAccessibleName('Other Book Reader');

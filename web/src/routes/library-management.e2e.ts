@@ -29,7 +29,7 @@ async function mockManagement(page: Page, role = 'admin') {
 		const url = new URL(request.url());
 		const path = url.pathname.slice('/api/v1'.length);
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -110,7 +110,7 @@ async function expectSettingsLayout(container: ReturnType<Page['locator']>, head
 test('New Library is a keyboard-accessible modal with creation fields and a visible selected icon border', async ({ page }) => {
 	const server = await mockManagement(page);
 	await page.goto('/libraries');
-	const actions = page.getByRole('button', { name: 'Library actions', exact: true });
+	const actions = page.getByRole('button', { name: 'Library Actions', exact: true });
 	await actions.focus();
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
@@ -164,8 +164,8 @@ test('New Library is a keyboard-accessible modal with creation fields and a visi
 test('library settings save fields and access search narrows paginated, scrollable keyboard choices', async ({ page }) => {
 	const server = await mockManagement(page);
 	await page.goto('/libraries/1');
-	const settings = page.getByRole('region', { name: 'Library settings', exact: true });
-	await expectSettingsLayout(settings, 'Library settings', 1, 'card space-y-4 p-6');
+	const settings = page.getByRole('region', { name: 'Library Settings', exact: true });
+	await expectSettingsLayout(settings, 'Library Settings', 1, 'card space-y-4 p-6');
 	await expect(settings.getByRole('link', { name: 'Back', exact: true })).toHaveAttribute('href', '/libraries');
 	await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveCount(1);
 	await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Fiction');
@@ -174,7 +174,7 @@ test('library settings save fields and access search narrows paginated, scrollab
 	await settings.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect.poll(() => server.patches).toEqual([{ icon: 'star' }]);
 	await expect(page.getByText('Saved “Fiction”.', { exact: true })).toBeVisible();
-	const search = page.getByRole('combobox', { name: 'Search accounts', exact: true });
+	const search = page.getByRole('combobox', { name: 'Search Accounts', exact: true });
 	const choices = page.getByRole('listbox', { name: 'User ID', exact: true });
 	await expect(search).toHaveAttribute('aria-expanded', 'false');
 	await expect(choices).toHaveCount(0);
@@ -229,7 +229,7 @@ test('library settings save fields and access search narrows paginated, scrollab
 test('reader library management opens read-only settings without requesting privileged APIs', async ({ page }) => {
 	const server = await mockManagement(page, 'user');
 	await page.goto('/libraries');
-	const actions = page.getByRole('button', { name: 'Library actions', exact: true });
+	const actions = page.getByRole('button', { name: 'Library Actions', exact: true });
 	await actions.click();
 	await expect(page.getByRole('menuitem', { name: 'New Library', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('menuitem', { name: 'All Libraries', exact: true })).toHaveAttribute('href', '/libraries');
@@ -237,10 +237,10 @@ test('reader library management opens read-only settings without requesting priv
 	const cover = page.getByRole('main').getByRole('link', { name: 'Fiction', exact: true });
 	await expect(cover).toHaveAttribute('href', '/libraries/1');
 	await cover.click();
-	await expect(page.getByRole('region', { name: 'Library settings', exact: true })).toContainText('fiction');
+	await expect(page.getByRole('region', { name: 'Library Settings', exact: true })).toContainText('fiction');
 	await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Delete Fiction', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Manage access', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Manage Access', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('radio', { name: 'Bookmark', exact: true })).toBeDisabled();
 	expect(server.patches).toEqual([]);
 	expect(server.unexpected).toEqual([]);
@@ -259,13 +259,13 @@ test('library deletion requires confirmation and cancellation preserves the entr
 	await expect(dialog).toContainText('Delete the library “Fiction”? This cannot be undone.');
 	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
 	await expect(dialog).toContainText('including hidden and private books');
-	await dialog.getByLabel('Move all books to').selectOption('2');
+	await dialog.getByLabel('Move All Books To').selectOption('2');
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(remove).toBeFocused();
 	await expect(page).toHaveURL('/libraries/1');
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Fiction');
-	await expect(page.getByRole('heading', { name: 'Manage access', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Manage Access', exact: true })).toBeVisible();
 	await expect(remove).toBeEnabled();
 	expect(server.deletes).toEqual([]);
 	expect(browserDialogs).toEqual([]);
@@ -279,7 +279,7 @@ test('the last library cannot be deleted and never sends a deletion request', as
 	const dialog = page.getByRole('dialog', { name: 'Delete', exact: true });
 	await expect(dialog.getByRole('alert')).toContainText('This is the last library.');
 	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
-	await expect(dialog.getByLabel('Move all books to')).toHaveCount(0);
+	await expect(dialog.getByLabel('Move All Books To')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 	expect(server.deletes).toEqual([]);
 	expect(server.unexpected).toEqual([]);
@@ -292,7 +292,7 @@ test('deletion requires a destination, keeps failures in the dialog, and refresh
 	await page.goto('/libraries/1');
 	await page.getByRole('button', { name: 'Delete Fiction', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Delete', exact: true });
-	const destination = dialog.getByLabel('Move all books to');
+	const destination = dialog.getByLabel('Move All Books To');
 	await expect(destination.locator('option')).toHaveCount(2);
 	await expect(destination.locator('option[value="1"]')).toHaveCount(0);
 	await destination.selectOption('2');

@@ -75,7 +75,7 @@ test('setup, manage an app password, sign out, and sign in', async ({ page }) =>
 	});
 
 	await page.goto('/setup');
-	await page.getByLabel('One-time setup token').fill('setup-token');
+	await page.getByLabel('One-Time Setup Token').fill('setup-token');
 	await page.getByLabel('Username').fill('admin');
 	const passwordInput = page.getByLabel('Password', { exact: true });
 	await passwordInput.fill('correct horse battery');
@@ -83,30 +83,30 @@ test('setup, manage an app password, sign out, and sign in', async ({ page }) =>
 	await expect(passwordInput).toHaveAttribute('type', 'text');
 	await page.getByRole('button', { name: 'Hide password' }).first().click();
 	await expect(passwordInput).toHaveAttribute('type', 'password');
-	const confirmationInput = page.getByLabel('Confirm password', { exact: true });
+	const confirmationInput = page.getByLabel('Confirm Password', { exact: true });
 	await confirmationInput.fill('different password');
 	await page.getByRole('button', { name: 'Create administrator' }).click();
 	await expect(page.getByText('The passwords do not match.')).toBeVisible();
 	await confirmationInput.fill('correct horse battery');
 	await page.getByRole('button', { name: 'Create administrator' }).click();
 	await expect(page).toHaveURL('/');
-	await page.getByRole('button', { name: 'Account menu' }).click();
+	await page.getByRole('button', { name: 'Account Menu' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Profile' })).toBeVisible();
 
 	await page.getByRole('menuitem', { name: 'Profile' }).click();
 	await page.getByLabel('Service').selectOption('kosync');
-	await page.getByLabel('Device label').fill('E-reader');
+	await page.getByLabel('Device Label').fill('E-reader');
 	await page.getByRole('button', { name: 'Create password' }).click();
 	await expect(page.getByText('ABCD-EFGH-JKLM-NPQR')).toBeVisible();
 	await page.getByRole('button', { name: 'Revoke' }).click();
 	await expect(page.getByText('E-reader')).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Account menu' }).click();
+	await page.getByRole('button', { name: 'Account Menu' }).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 	await expect(page).toHaveURL('/login');
 	await page.getByLabel('Username').fill('admin');
 	await page.getByLabel('Password').fill('correct horse battery');
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByRole('button', { name: 'Sign In' }).click();
 	await expect(page).toHaveURL('/');
-	await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Account Menu' })).toBeVisible();
 });

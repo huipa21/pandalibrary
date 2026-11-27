@@ -1,5 +1,7 @@
 import { getLocale } from '#lib/paraglide/runtime.js';
 import {
+	DATE_PRESETS,
+	TIME_PRESET_OPTIONS,
 	formatDateOnly,
 	formatDateTime,
 	formatTimeOnly,
@@ -17,7 +19,6 @@ import {
 	normalizeDisplaySettings,
 	parseDisplayOverrides,
 	resolveDisplay,
-	uiFallbackFormatLocale,
 	type DisplayOverrides,
 	type DisplaySettings,
 	type ResolvedDisplay
@@ -59,12 +60,7 @@ let loadError = $state('');
 let loadPromise: Promise<void> | null = null;
 
 function effective(): ResolvedDisplay {
-	return resolveDisplay(
-		settings,
-		overrides,
-		uiFallbackFormatLocale(uiLocale),
-		browserZone
-	);
+	return resolveDisplay(settings, overrides, browserZone);
 }
 
 /** Re-resolves browser time zone and the active UI language after navigation or a locale change. */
@@ -142,7 +138,7 @@ export function formatDisplayDateTime(
 	return safe(value, () => {
 		const current = effective();
 		return formatDateTime(value as Date | string | number, {
-			locale: current.formatLocale,
+			locale: uiLocale,
 			timeZone: current.timeZone,
 			date: current.dateFormat,
 			time: current.timeFormat,
@@ -159,7 +155,7 @@ export function formatDisplayDate(
 	return safe(value, () => {
 		const current = effective();
 		return formatDateOnly(value as Date | string | number, {
-			locale: current.formatLocale,
+			locale: uiLocale,
 			timeZone: current.timeZone,
 			date: current.dateFormat,
 			...options
@@ -175,7 +171,7 @@ export function formatDisplayTime(
 	return safe(value, () => {
 		const current = effective();
 		return formatTimeOnly(value as Date | string | number, {
-			locale: current.formatLocale,
+			locale: uiLocale,
 			timeZone: current.timeZone,
 			time: current.timeFormat,
 			...options
@@ -201,7 +197,7 @@ export function previewDisplay(options: Partial<DisplayPreview> = {}): {
 	time: string;
 } {
 	const current = effective();
-	const locale = options.locale ?? current.formatLocale;
+	const locale = options.locale ?? uiLocale;
 	const timeZone = options.timeZone ?? current.timeZone;
 	const date = options.date ?? current.dateFormat;
 	const time = options.time ?? current.timeFormat;
@@ -214,23 +210,11 @@ export function previewDisplay(options: Partial<DisplayPreview> = {}): {
 }
 
 export function displayDatePresets(): readonly DateFormatSpec[] {
-	return [
-		{ kind: 'preset', id: 'iso' },
-		{ kind: 'preset', id: 'short' },
-		{ kind: 'preset', id: 'medium' },
-		{ kind: 'preset', id: 'long' },
-		{ kind: 'preset', id: 'full' }
-	];
+	return DATE_PRESETS.map((id) => ({ kind: 'preset' as const, id }));
 }
 
 export function displayTimePresets(): readonly TimeFormatSpec[] {
-	return [
-		{ kind: 'preset', id: 'short' },
-		{ kind: 'preset', id: '12h' },
-		{ kind: 'preset', id: '12h_seconds' },
-		{ kind: 'preset', id: '24h' },
-		{ kind: 'preset', id: '24h_seconds' }
-	];
+	return TIME_PRESET_OPTIONS.map((id) => ({ kind: 'preset' as const, id }));
 }
 
 export const displayPreferences = {
@@ -252,9 +236,6 @@ export const displayPreferences = {
 	get timeZone(): string {
 		return effective().timeZone;
 	},
-	get formatLocale(): string {
-		return effective().formatLocale;
-	},
 	get dateFormat(): DateFormatSpec {
 		return effective().dateFormat;
 	},
@@ -263,8 +244,5 @@ export const displayPreferences = {
 	},
 	get usingBrowserTimeZone(): boolean {
 		return (overrides.time_zone ?? settings.time_zone) === AUTO;
-	},
-	get usingBrowserFormatLocale(): boolean {
-		return (overrides.format_locale ?? settings.format_locale) === AUTO;
 	}
 };

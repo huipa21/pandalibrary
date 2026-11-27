@@ -81,7 +81,7 @@ function tab(page: Page) {
 }
 
 function form(page: Page) {
-	return page.getByRole('form', { name: 'Book metadata' });
+	return page.getByRole('form', { name: 'Book Metadata' });
 }
 
 function field(page: Page, name: string) {
@@ -110,7 +110,7 @@ function metadata(page: Page) {
 }
 
 function searchMetadata(page: Page) {
-	return page.getByRole('button', { name: 'Search metadata', exact: true });
+	return page.getByRole('button', { name: 'Search Metadata', exact: true });
 }
 
 async function expectClean(page: Page) {
@@ -164,13 +164,13 @@ test('the metadata tab sits between Details and Files and the old edit route red
 	const tabs = page.getByRole('navigation', { name: 'Book sections' }).getByRole('link')
 		.filter({ hasText: /^\s*(Details|Metadata|Files|Activities|Annotations)\b/ });
 	await expect(tabs).toHaveText([/Details/, /Metadata/, /Files/, /Activities/, /Annotations/]);
-	await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit metadata' }).click();
+	await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' }).click();
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
 	await expect(textInput(page, 'Title')).toHaveValue('Old Title');
 	await expectClean(page);
 	await page.goto('/books/21/edit?view=search');
 	await expect(page).toHaveURL(/\/books\/21\/metadata\?view=search$/);
-	await expect(page.getByRole('form', { name: 'Search metadata' })).toBeVisible();
+	await expect(page.getByRole('form', { name: 'Search Metadata' })).toBeVisible();
 	await expect(metadata(page)).toBeEnabled();
 });
 
@@ -195,27 +195,27 @@ test('metadata is immediately editable and the icon row saves changed fields wit
 
 	await page.goto('/books/21/metadata');
 	await expectClean(page);
-	await expect(page.getByRole('navigation', { name: 'Metadata view' })).toHaveCount(0);
+	await expect(page.getByRole('navigation', { name: 'Metadata View' })).toHaveCount(0);
 	await expect(searchMetadata(page)).toBeEnabled();
 	const icons = form(page).locator('.cover-actions').getByRole('button');
 	await expect(icons).toHaveCount(3);
 	await expect(icons.nth(0)).toHaveAccessibleName('Edit');
 	await expect(icons.nth(1)).toHaveAccessibleName('Restore all existing values');
-	await expect(icons.nth(2)).toHaveAccessibleName('Search metadata');
+	await expect(icons.nth(2)).toHaveAccessibleName('Search Metadata');
 	await expect(textInput(page, 'Title')).toHaveValue('Old Title');
 	await expect(field(page, 'Title').getByText('Manual', { exact: true })).toBeVisible();
 	await expect(textInput(page, 'Subtitle')).toHaveValue('Old subtitle');
 	await expect(textInput(page, 'Description')).toHaveValue('Existing description');
 	await expect(textInput(page, 'Language')).toHaveValue('en');
 	await expect(textInput(page, 'Publisher')).toHaveValue('Existing Press');
-	await expect(textInput(page, 'Publication date')).toHaveValue('1999-05');
+	await expect(textInput(page, 'Publication Date')).toHaveValue('1999-05');
 	await expect(textInput(page, 'Pages')).toHaveValue('200');
 	await expect(textInput(page, 'ISBN-13')).toHaveValue('9780000000001');
 	await expect(textInput(page, 'ISBN-10')).toHaveValue('');
 	await expect(field(page, 'Contributors').getByRole('textbox').first()).toHaveValue('A Writer');
-	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series name' })).toHaveValue('Existing Saga');
-	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series index' })).toHaveValue('1.5');
-	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series total' })).toHaveValue('4');
+	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series Name' })).toHaveValue('Existing Saga');
+	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series Index' })).toHaveValue('1.5');
+	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series Total' })).toHaveValue('4');
 	await expect(field(page, 'Tags').getByText('Original', { exact: true })).toBeVisible();
 	await expect(field(page, 'Genres').getByText('Fiction', { exact: true })).toBeVisible();
 	await expect(field(page, 'Moods').getByText('No moods')).toBeVisible();
@@ -238,9 +238,9 @@ test('metadata is immediately editable and the icon row saves changed fields wit
 	await field(page, 'Genres').getByRole('button', { name: 'Remove genre: Fiction', exact: true }).click();
 	await field(page, 'Moods').getByRole('textbox', { name: 'New mood', exact: true }).fill('Hopeful');
 	await field(page, 'Moods').getByRole('button', { name: 'Add mood', exact: true }).click();
-	await field(page, 'Age rating').getByRole('combobox').selectOption({ label: '13+' });
-	await field(page, 'Content rating').getByRole('combobox').selectOption({ label: 'Teen' });
-	await field(page, 'Series').getByRole('textbox', { name: 'Series total' }).fill('5');
+	await field(page, 'Age Rating').getByRole('combobox').selectOption({ label: '13+' });
+	await field(page, 'Content Rating').getByRole('combobox').selectOption({ label: 'Teen' });
+	await field(page, 'Series').getByRole('textbox', { name: 'Series Total' }).fill('5');
 	await expect(restore(page)).toBeEnabled();
 	await save.click();
 	await expect(page.getByText('Metadata saved.', { exact: true })).toBeVisible();
@@ -252,7 +252,7 @@ test('metadata is immediately editable and the icon row saves changed fields wit
 	await page.reload();
 	await expect(textInput(page, 'Title')).toHaveValue('Edited Title');
 	await expect(field(page, 'Tags').getByText('Space', { exact: true })).toBeVisible();
-	await expect(field(page, 'Age rating').getByRole('combobox')).toHaveValue('13');
+	await expect(field(page, 'Age Rating').getByRole('combobox')).toHaveValue('13');
 	expect(current.description).toBe('Existing description');
 	expect(lookups).toBe(0);
 });
@@ -278,8 +278,8 @@ test('reverted and semantically unchanged inputs keep the edit icon and do not w
 	await textInput(page, 'Title').fill(' Old Title ');
 	await textInput(page, 'Publisher').fill(' Existing Press ');
 	await textInput(page, 'Pages').fill('0200');
-	await field(page, 'Series').getByRole('textbox', { name: 'Series index' }).fill('1.50');
-	await field(page, 'Series').getByRole('textbox', { name: 'Series total' }).fill('04');
+	await field(page, 'Series').getByRole('textbox', { name: 'Series Index' }).fill('1.50');
+	await field(page, 'Series').getByRole('textbox', { name: 'Series Total' }).fill('04');
 	await textInput(page, 'ISBN-13').fill(' 9780000000001 ');
 	await field(page, 'Contributors').getByRole('textbox', { name: 'Name 1', exact: true }).fill(' A Writer ');
 	await expectClean(page);
@@ -289,9 +289,9 @@ test('reverted and semantically unchanged inputs keep the edit icon and do not w
 	await expect(page.getByRole('button', { name: 'Save metadata', exact: true })).toBeEnabled();
 	await pending.fill(' ');
 	await expectClean(page);
-	await field(page, 'Age rating').getByRole('combobox').selectOption('13');
+	await field(page, 'Age Rating').getByRole('combobox').selectOption('13');
 	await expect(page.getByRole('button', { name: 'Save metadata', exact: true })).toBeEnabled();
-	await field(page, 'Age rating').getByRole('combobox').selectOption('');
+	await field(page, 'Age Rating').getByRole('combobox').selectOption('');
 	await expectClean(page);
 	await field(page, 'Contributors').getByRole('button', { name: 'Add contributor', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Save metadata', exact: true })).toBeEnabled();
@@ -324,7 +324,7 @@ test('restore leaves fields editable and restores pending chips and the latest s
 	await textInput(page, 'Title').fill('Unsaved title');
 	await textInput(page, 'Publisher').fill('');
 	await field(page, 'Contributors').getByRole('textbox', { name: 'Name 1', exact: true }).fill('Unsaved writer');
-	await field(page, 'Series').getByRole('textbox', { name: 'Series index' }).fill('9');
+	await field(page, 'Series').getByRole('textbox', { name: 'Series Index' }).fill('9');
 	await field(page, 'Tags').getByRole('button', { name: 'Remove tag: Original', exact: true }).click();
 	const terms = [
 		['Tags', 'New tag', 'Pending tag'],
@@ -348,7 +348,7 @@ test('restore leaves fields editable and restores pending chips and the latest s
 	await expect(textInput(page, 'Title')).toBeEnabled();
 	await expect(textInput(page, 'Publisher')).toHaveValue('Existing Press');
 	await expect(field(page, 'Contributors').getByRole('textbox', { name: 'Name 1', exact: true })).toHaveValue('A Writer');
-	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series index' })).toHaveValue('1.5');
+	await expect(field(page, 'Series').getByRole('textbox', { name: 'Series Index' })).toHaveValue('1.5');
 	await expect(field(page, 'Tags').getByText('Original', { exact: true })).toBeVisible();
 	await expect(field(page, 'Genres').getByText('Fiction', { exact: true })).toBeVisible();
 	await expect(field(page, 'Moods').getByText('No moods', { exact: true })).toBeVisible();
@@ -449,7 +449,7 @@ test('search sends the prefilled query and compares providers per field until on
 	await textInput(page, 'Description').fill('My description');
 	await searchMetadata(page).click();
 	await expect(page).toHaveURL(/view=search/);
-	const query = page.getByRole('form', { name: 'Search metadata' });
+	const query = page.getByRole('form', { name: 'Search Metadata' });
 	await expect(query.getByRole('textbox', { name: 'ISBN' })).toHaveValue('9780000000001');
 	await expect(query.getByRole('textbox', { name: 'Title' })).toHaveValue('Old Title');
 	await expect(query.getByRole('textbox', { name: 'Author' })).toHaveValue('A Writer');
@@ -469,7 +469,7 @@ test('search sends the prefilled query and compares providers per field until on
 	await expect(page.getByText('googlebooks could not be searched (code: provider_unavailable).')).toBeVisible();
 	await expect(draft(page, 'Description')).toHaveText('My description');
 	await expect(field(page, 'Title').getByText('New Title', { exact: true })).toBeVisible();
-	await expect(field(page, 'Content rating').getByText('Mature', { exact: true })).toBeVisible();
+	await expect(field(page, 'Content Rating').getByText('Mature', { exact: true })).toBeVisible();
 	await expect(field(page, 'Ratings').locator('.found-value')).toHaveText('openlibrary: ★ 3.9 # 120');
 	await page.getByRole('combobox', { name: 'Alternative', exact: true }).selectOption({ label: 'Alternative Title' });
 	await field(page, 'Title').getByRole('button', { name: 'Use found Title', exact: true }).click();
@@ -514,15 +514,15 @@ test('use all copies new fields, manual edits clear references, and restore retu
 		return route.fulfill({ json: { book: baseBook({ title: 'Handwritten Title', publisher: 'Provider Press' }) } });
 	});
 	await page.goto('/books/21/metadata?view=search');
-	await page.getByRole('form', { name: 'Search metadata' }).getByRole('textbox', { name: 'ISBN' }).fill('');
-	await page.getByRole('form', { name: 'Search metadata' }).getByRole('textbox', { name: 'Title' }).fill('');
+	await page.getByRole('form', { name: 'Search Metadata' }).getByRole('textbox', { name: 'ISBN' }).fill('');
+	await page.getByRole('form', { name: 'Search Metadata' }).getByRole('textbox', { name: 'Title' }).fill('');
 	await search(page);
 	expect(bodies).toEqual([null]);
 	await page.getByRole('button', { name: 'Use all found values', exact: true }).click();
 	await expect(draft(page, 'Title')).toHaveText('New Title');
 	await expect(draft(page, 'Subtitle')).toHaveText('Old subtitle');
 	await expect(draft(page, 'Genres')).toHaveText('Epic Fantasy');
-	await expect(draft(page, 'Age rating')).toHaveText('16+');
+	await expect(draft(page, 'Age Rating')).toHaveText('16+');
 	await expect(draft(page, 'Ratings')).toContainText('openlibrary: ★ 3.9 # 120');
 	await expect(draft(page, 'Ratings')).toContainText('goodreads: ★ 4.25 # 12');
 	await page.getByRole('button', { name: 'Restore all existing values', exact: true }).click();
@@ -564,7 +564,7 @@ test('provider save failure retains the search draft and success returns to clea
 	await page.goto('/books/21/metadata');
 	await expectClean(page);
 	await searchMetadata(page).click();
-	const query = page.getByRole('form', { name: 'Search metadata' });
+	const query = page.getByRole('form', { name: 'Search Metadata' });
 	await query.getByRole('textbox', { name: 'Title' }).fill('Keep this query');
 	await search(page);
 	await page.getByRole('combobox', { name: 'Alternative', exact: true }).selectOption({ label: 'Alternative Title' });

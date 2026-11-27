@@ -363,7 +363,7 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	const annotations = page.getByRole('tabpanel', { name: 'Annotations', exact: true });
 	await expect(annotations.getByRole('button', { name: 'Add book note', exact: true })).toHaveCount(0);
 	await expect(annotations.getByRole('button', { name: 'Highlight selection', exact: true })).toHaveCount(0);
-	await expect(annotations.getByText('Selected text', { exact: true })).toHaveCount(0);
+	await expect(annotations.getByText('Selected Text', { exact: true })).toHaveCount(0);
 	await expect(annotations.getByRole('combobox')).toHaveCount(0);
 	const highlight = page.locator('.rp7-entry').filter({ hasText: 'A passage worth highlighting.' });
 	await highlight.locator('.rp7-edit').click();
@@ -378,7 +378,7 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await expect.poll(() => state.highlights[0]?.color).toBe('blue');
 	await page.getByRole('button', { name: 'Close annotation details' }).click();
 
-	await page.getByRole('button', { name: 'More view options' }).click();
+	await page.getByRole('button', { name: 'More View Options' }).click();
 	await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
 	await page.getByRole('radio', { name: 'Sans', exact: true }).click();
 	await page.getByRole('radio', { name: 'Night', exact: true }).click();
@@ -395,7 +395,7 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 		requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
 	}));
 
-	const readingPosition = page.getByRole('slider', { name: 'Reading position' });
+	const readingPosition = page.getByRole('slider', { name: 'Reading Position' });
 	await readingPosition.evaluate((element: HTMLInputElement) => {
 		element.value = '1000';
 		element.dispatchEvent(new Event('change', { bubbles: true }));
@@ -615,7 +615,7 @@ test('RP9 PDF Format applies all backgrounds, persists, and folds into mobile ov
 	await expect(surface).toHaveAttribute('data-background', 'night');
 	await expect(surface).toHaveAttribute('data-tone', 'dark');
 	const format = page.getByRole('button', { name: 'Format', exact: true });
-	const display = page.getByRole('button', { name: 'Page display', exact: true });
+	const display = page.getByRole('button', { name: 'Page Display', exact: true });
 	const displayBox = await display.boundingBox();
 	const formatBox = await format.boundingBox();
 	expect(formatBox!.x).toBeGreaterThanOrEqual(displayBox!.x + displayBox!.width);
@@ -662,7 +662,7 @@ test('RP9 PDF Format applies all backgrounds, persists, and folds into mobile ov
 	await expect(page.locator('.reader-pdf-text').first()).toContainText('First PDF page text');
 	await page.setViewportSize({ width: 375, height: 812 });
 	await expect(format).not.toBeVisible();
-	await page.getByRole('button', { name: 'More view options' }).click();
+	await page.getByRole('button', { name: 'More View Options' }).click();
 	await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
 	await page.getByRole('radio', { name: 'Night', exact: true }).click();
 	await expect(surface).toHaveAttribute('data-background', 'night');
@@ -717,10 +717,10 @@ test('EPUB and CBZ toolbars stay inside a 360px viewport with their actions in t
 	const closeBounds = await close.boundingBox();
 	expect(closeBounds && closeBounds.x + closeBounds.width).toBeLessThanOrEqual(360);
 	// The wide insert and highlight actions move into the overflow list on phones.
-	await expect(page.getByRole('button', { name: 'Insert text, drawing or image', exact: true })).toBeHidden();
-	const overflow = page.getByRole('button', { name: 'More view options', exact: true });
+	await expect(page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true })).toBeHidden();
+	const overflow = page.getByRole('button', { name: 'More View Options', exact: true });
 	await overflow.press('ArrowDown');
-	await expect(page.getByRole('menuitem', { name: 'Insert text, drawing or image', exact: true })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: 'Insert Text, Drawing or Image', exact: true })).toBeVisible();
 	await expect(page.getByRole('menuitem', { name: 'Reading mode', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(overflow).toHaveAttribute('aria-expanded', 'false');
@@ -731,7 +731,7 @@ test('EPUB and CBZ toolbars stay inside a 360px viewport with their actions in t
 	await expectReaderToolbarFits(page);
 	const cbzClose = await page.getByRole('button', { name: 'Close reader', exact: true }).boundingBox();
 	expect(cbzClose && cbzClose.x + cbzClose.width).toBeLessThanOrEqual(360);
-	await page.getByRole('button', { name: 'More view options', exact: true }).press('ArrowDown');
+	await page.getByRole('button', { name: 'More View Options', exact: true }).press('ArrowDown');
 	await expect(page.getByRole('menuitem', { name: 'Highlight current page', exact: true })).toBeVisible();
 });
 
@@ -743,9 +743,9 @@ test('EPUB shares PDF zoom, display and insertion menus on desktop and mobile', 
 	await expectReaderToolbarFits(page);
 	await expect(page.getByRole('button', { name: 'Select tool', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Hand tool', exact: true })).toHaveCount(0);
-	const insert = page.getByRole('button', { name: 'Insert text, drawing or image', exact: true });
+	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true });
 	await insert.click();
-	const menu = page.getByRole('menu', { name: 'Insert text, drawing or image', exact: true });
+	const menu = page.getByRole('menu', { name: 'Insert Text, Drawing or Image', exact: true });
 	await expect(menu.getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
 	const triggerBox = (await insert.boundingBox())!;
 	const menuBox = (await menu.boundingBox())!;
@@ -764,43 +764,43 @@ test('EPUB shares PDF zoom, display and insertion menus on desktop and mobile', 
 
 	const zoom = page.getByRole('button', { name: /^Zoom(?: |$)/ });
 	await zoom.press('ArrowDown');
-	await expect(page.getByRole('menuitemradio')).toHaveText(['Automatic', 'Actual size', 'Fit page', 'Page width']);
-	await page.getByRole('menuitemradio', { name: 'Actual size', exact: true }).click();
+	await expect(page.getByRole('menuitemradio')).toHaveText(['Automatic', 'Actual Size', 'Fit Page', 'Page Width']);
+	await page.getByRole('menuitemradio', { name: 'Actual Size', exact: true }).click();
 	await zoom.click();
-	await expect(page.getByRole('menuitem', { name: 'Zoom in', exact: true })).toBeEnabled();
-	await expect(page.getByRole('menuitem', { name: 'Zoom out', exact: true })).toBeEnabled();
-	await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
+	await expect(page.getByRole('menuitem', { name: 'Zoom In', exact: true })).toBeEnabled();
+	await expect(page.getByRole('menuitem', { name: 'Zoom Out', exact: true })).toBeEnabled();
+	await page.getByRole('menuitem', { name: 'Zoom In', exact: true }).click();
 	await expect(zoom).toHaveText('110%');
 	await expect(zoom).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByRole('menuitemradio', { name: 'Automatic', exact: true })).toHaveAttribute('aria-checked', 'true');
-	await page.getByRole('menuitemradio', { name: 'Actual size', exact: true }).click();
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
-	await expect(page.getByRole('menuitemradio')).toHaveText(['Single page', 'Single page continuous', 'Split', 'Split continuous']);
-	await page.getByRole('menuitemradio', { name: 'Single page continuous', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'Actual Size', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
+	await expect(page.getByRole('menuitemradio')).toHaveText(['Single Page', 'Single Page Continuous', 'Split', 'Split Continuous']);
+	await page.getByRole('menuitemradio', { name: 'Single Page Continuous', exact: true }).click();
 	await expect.poll(() => displayState(page)).toMatchObject({ continuous: true, columns: '1' });
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
-	await expect(page.getByRole('menuitemradio', { name: 'Single page continuous', exact: true })).toHaveAttribute('aria-checked', 'true');
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
+	await expect(page.getByRole('menuitemradio', { name: 'Single Page Continuous', exact: true })).toHaveAttribute('aria-checked', 'true');
 	await expect(page.getByRole('menuitemcheckbox')).toHaveCount(0);
 	await page.getByRole('menuitemradio', { name: 'Split', exact: true }).click();
 	await expect.poll(() => displayState(page)).toMatchObject({ continuous: false });
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	await expect(page.getByRole('menuitemradio', { name: 'Split', exact: true })).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('Escape');
 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expectReaderToolbarFits(page);
 	await expect(insert).not.toBeVisible();
-	await page.getByRole('button', { name: 'More view options', exact: true }).press('ArrowDown');
-	await expect(page.getByRole('menuitem', { name: 'Insert text, drawing or image', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'More View Options', exact: true }).press('ArrowDown');
+	await expect(page.getByRole('menuitem', { name: 'Insert Text, Drawing or Image', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
-	for (const label of ['Zoom', 'Page display', 'Format', 'Rotate']) {
+	for (const label of ['Zoom', 'Page Display', 'Format', 'Rotate']) {
 		await expect(page.getByRole('button', { name: label === 'Zoom' ? /^Zoom(?: |$)/ : label, exact: true })).not.toBeVisible();
-		await page.getByRole('button', { name: 'More view options', exact: true }).press('ArrowDown');
+		await page.getByRole('button', { name: 'More View Options', exact: true }).press('ArrowDown');
 		await page.getByRole('menuitem', { name: label === 'Zoom' ? /^Zoom(?: |$)/ : label, exact: true }).click();
 		if (label === 'Zoom') {
-			await page.getByRole('menuitemradio', { name: 'Actual size', exact: true }).click();
-		} else if (label === 'Page display') {
-			await page.getByRole('menuitemradio', { name: 'Split continuous', exact: true }).click();
+			await page.getByRole('menuitemradio', { name: 'Actual Size', exact: true }).click();
+		} else if (label === 'Page Display') {
+			await page.getByRole('menuitemradio', { name: 'Split Continuous', exact: true }).click();
 			await expect.poll(() => displayState(page)).toMatchObject({ continuous: true, columns: '2' });
 		} else if (label === 'Format') {
 			const dialog = page.getByRole('dialog', { name: 'Format', exact: true });
@@ -811,7 +811,7 @@ test('EPUB shares PDF zoom, display and insertion menus on desktop and mobile', 
 			await dialog.press('Escape');
 			await expect(dialog).not.toBeVisible();
 		} else {
-			await page.getByRole('menuitem', { name: 'Rotate right', exact: true }).click();
+			await page.getByRole('menuitem', { name: 'Rotate Right', exact: true }).click();
 			await expect(page.locator('foliate-view')).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)');
 		}
 		await page.keyboard.press('Escape');
@@ -832,18 +832,18 @@ test('CBZ shares zoom, page display and insertion without exposing typography or
 		await expect(page.getByRole('button', { name: label, exact: true })).toHaveCount(0);
 	}
 	await page.getByRole('button', { name: /^Zoom(?: |$)/ }).click();
-	await expect(page.getByRole('menuitem', { name: 'Zoom in', exact: true })).toBeVisible();
-	await expect(page.getByRole('menuitemradio')).toHaveText(['Automatic', 'Actual size', 'Fit page', 'Page width']);
-	await page.getByRole('menuitemradio', { name: 'Actual size', exact: true }).click();
+	await expect(page.getByRole('menuitem', { name: 'Zoom In', exact: true })).toBeVisible();
+	await expect(page.getByRole('menuitemradio')).toHaveText(['Automatic', 'Actual Size', 'Fit Page', 'Page Width']);
+	await page.getByRole('menuitemradio', { name: 'Actual Size', exact: true }).click();
 	await page.getByRole('button', { name: /^Zoom(?: |$)/ }).click();
-	await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Zoom In', exact: true }).click();
 	await expect(page.getByRole('button', { name: /^Zoom(?: |$)/ })).toHaveText('110%');
 	await expect(page.getByRole('button', { name: /^Zoom(?: |$)/ })).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByRole('menuitemradio', { name: 'Automatic', exact: true })).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('Escape');
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
-	await expect(page.getByRole('menuitemradio')).toHaveText(['Single page', 'Single page continuous', 'Split', 'Split continuous']);
-	await page.getByRole('menuitemradio', { name: 'Single page', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
+	await expect(page.getByRole('menuitemradio')).toHaveText(['Single Page', 'Single Page Continuous', 'Split', 'Split Continuous']);
+	await page.getByRole('menuitemradio', { name: 'Single Page', exact: true }).click();
 	await page.getByRole('button', { name: 'Format', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Format', exact: true });
 	await expect(dialog.getByRole('radio', { name: 'Serif', exact: true })).toHaveCount(0);
@@ -857,16 +857,16 @@ test('CBZ shares zoom, page display and insertion without exposing typography or
 	await page.keyboard.press('Escape');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expectReaderToolbarFits(page);
-	await page.getByRole('button', { name: 'More view options', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Insert text, drawing or image', exact: true }).click();
-	await expect(page.getByRole('menu', { name: 'Insert text, drawing or image' }).getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
+	await page.getByRole('button', { name: 'More View Options', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Insert Text, Drawing or Image', exact: true }).click();
+	await expect(page.getByRole('menu', { name: 'Insert Text, Drawing or Image' }).getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
 	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
-	await page.getByRole('button', { name: 'More view options', exact: true }).click();
+	await page.getByRole('button', { name: 'More View Options', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Highlight current page', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(1);
-	await page.getByRole('button', { name: 'More view options', exact: true }).click();
+	await page.getByRole('button', { name: 'More View Options', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: 'Size', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('menuitem', { name: 'Format', exact: true })).toBeVisible();
 	await expect(page.getByRole('menuitem', { name: /^Zoom(?: |$)/ })).toBeVisible();
@@ -874,9 +874,9 @@ test('CBZ shares zoom, page display and insertion without exposing typography or
 	await expect(dialog.getByRole('radio', { name: 'Sepia', exact: true })).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
-	await page.getByRole('button', { name: 'More view options', exact: true }).click();
+	await page.getByRole('button', { name: 'More View Options', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Rotate', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Rotate left', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Rotate Left', exact: true }).click();
 	await expect(page.locator('foliate-view')).toHaveCSS('transform', 'matrix(0, -1, 1, 0, 0, 0)');
 	await page.keyboard.press('Escape');
 	await page.reload();

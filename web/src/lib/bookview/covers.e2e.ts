@@ -109,7 +109,7 @@ async function mockApi(page: Page, state: MockState) {
 		const url = new URL(request.url());
 		const path = url.pathname.slice('/api/v1'.length);
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -240,11 +240,11 @@ for (const [surface, path] of [
 		await expect(badge).not.toHaveAttribute('tabindex');
 		await expect(badge).not.toHaveAttribute('aria-haspopup');
 		await expect(generated.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
-		await generated.getByRole('link', { name: 'Open book details' }).focus();
+		await generated.getByRole('link', { name: 'Open Book Details' }).focus();
 		await page.keyboard.press('Tab');
 		await expect(generated.getByRole('button', { name: 'Quick view: Generated Book' })).toBeFocused();
 		expect(state.pushes).toHaveLength(0);
-		await generated.getByRole('link', { name: 'Open book details' }).click();
+		await generated.getByRole('link', { name: 'Open Book Details' }).click();
 		await expect(page).toHaveURL(/\/books\/2$/);
 		await page.getByRole('button', { name: 'Reading status: Reading', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: 'On hold', exact: true }).click();
@@ -545,7 +545,7 @@ test('batches state loading without shifting the cover and renders cover-only ca
 	expect(after?.height).toBe(before?.height);
 	await expect(generated.getByRole('heading', { name: 'Generated Book' })).toHaveCount(0);
 	await expect(generated.locator(':scope > *')).toHaveCount(1);
-	await expect(generated.getByRole('link', { name: 'Open book details' })).toHaveAttribute('title', 'Generated Book');
+	await expect(generated.getByRole('link', { name: 'Open Book Details' })).toHaveAttribute('title', 'Generated Book');
 	await expect.poll(() => state.stateRequests.length).toBe(1);
 	expect([...state.stateRequests[0]].sort((a, b) => a - b)).toEqual(books.map(({ id }) => id).sort((a, b) => a - b));
 });
@@ -640,7 +640,7 @@ test('preserves queued reading metadata when changing status in Details', async 
 		});
 		database.close();
 	});
-	await page.getByRole('link', { name: 'Open book details' }).filter({ hasText: 'Generated Book' }).click();
+	await page.getByRole('link', { name: 'Open Book Details' }).filter({ hasText: 'Generated Book' }).click();
 	const trigger = page.getByRole('button', { name: 'Reading status: Reading', exact: true });
 	await expect(trigger).toBeVisible();
 	await trigger.click();
@@ -711,8 +711,8 @@ test('reveals keyboard and hover actions, dispatches info, and resumes the saved
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 
-	await generated.getByRole('link', { name: 'Open book details' }).focus();
-	await expect(generated.getByRole('link', { name: 'Open book details' })).toHaveAccessibleDescription('Generated Book');
+	await generated.getByRole('link', { name: 'Open Book Details' }).focus();
+	await expect(generated.getByRole('link', { name: 'Open Book Details' })).toHaveAccessibleDescription('Generated Book');
 	await expect(generated.locator('.cover-progress-visibility')).toHaveCSS('opacity', '1');
 	await page.keyboard.press('Tab');
 	await expect(info).toBeFocused();
@@ -727,7 +727,7 @@ test('reveals the unread badge and lift on keyboard focus', async ({ page }) => 
 	await page.goto('/books');
 	const unread = card(page, 'PDF Book');
 	await expect(unread.locator('.cover-status')).toHaveCSS('opacity', '0');
-	await unread.getByRole('link', { name: 'Open book details' }).focus();
+	await unread.getByRole('link', { name: 'Open Book Details' }).focus();
 	await expect(unread.locator('.cover-status')).toHaveCSS('opacity', '1');
 	await expect.poll(() => unread.locator('.cover-frame').evaluate((node) =>
 		getComputedStyle(node).transform)).toBe('matrix(1, 0, 0, 1, 0, -4)');
@@ -887,7 +887,7 @@ test('exercises interactive kit primitives, safe links, and optimistic status ro
 
 	state.pushStatus = 'applied';
 	const newStatus = page.locator('[data-test="new-reading-status"]');
-	const iconTrigger = newStatus.getByRole('button', { name: 'Reading status', exact: true });
+	const iconTrigger = newStatus.getByRole('button', { name: 'Reading Status', exact: true });
 	await expect(iconTrigger.locator('svg[data-status-icon="unread"]')).toHaveClass(/text-slate-500/);
 	await iconTrigger.click();
 	await newStatus.getByRole('menuitemradio', { name: 'Reading', exact: true }).click();
@@ -914,7 +914,7 @@ test('positions the status badge menu at viewport edges and supports keyboard se
 	expect(badgeBox?.width).toBe(28);
 	expect(badgeBox?.height).toBe(28);
 	await badge.click();
-	const menu = section.getByRole('menu', { name: 'Reading status' });
+	const menu = section.getByRole('menu', { name: 'Reading Status' });
 	const box = await menu.boundingBox();
 	expect(box).not.toBeNull();
 	expect(box!.x).toBeGreaterThanOrEqual(8);
@@ -1021,7 +1021,7 @@ test.describe('touch devices', () => {
 		expect(listWidths.content).toBeLessThanOrEqual(listWidths.viewport);
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog')).toHaveCount(0);
-		await generated.getByRole('link', { name: 'Open book details' }).tap();
+		await generated.getByRole('link', { name: 'Open Book Details' }).tap();
 		await expect(page).toHaveURL(/\/books\/2$/);
 		const widths = await page.evaluate(() => ({
 			viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth

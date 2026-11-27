@@ -12,11 +12,11 @@ test('real server persists configured shelves and an empty layout across devices
 	await expect(page.locator('[data-dashboard-section]')).toHaveCount(3);
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection actions' }).click();
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
-	const creator = page.getByRole('dialog', { name: 'Create collection' });
-	await creator.getByLabel('Collection name').fill('Real server shelf');
-	await creator.getByRole('button', { name: 'Create collection', exact: true }).click();
+	const creator = page.getByRole('dialog', { name: 'Create Collection' });
+	await creator.getByLabel('Collection Name').fill('Real server shelf');
+	await creator.getByRole('button', { name: 'Create Collection', exact: true }).click();
 	await expect(creator).toBeHidden();
 	// The collection picker is gone, so seed a saved layout that already contains the new shelf.
 	await page.evaluate(async () => {
@@ -50,8 +50,8 @@ test('real server persists configured shelves and an empty layout across devices
 	});
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Real server shelf' })).toBeVisible();
-	await page.getByRole('button', { name: 'Configure dashboard' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Configure dashboard' });
+	await page.getByRole('button', { name: 'Configure Dashboard' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Configure Dashboard' });
 	const shelfRow = dialog.locator('li[data-config-section^="shelf:"]');
 	await expect(shelfRow).toContainText('Real server shelf');
 	await shelfRow.focus();
@@ -73,7 +73,7 @@ test('real server persists configured shelves and an empty layout across devices
 		await otherPage.goto('/login');
 		await otherPage.getByLabel('Username').fill(realAdmin.username);
 		await otherPage.getByLabel('Password').fill(realAdmin.password);
-		await otherPage.getByRole('button', { name: 'Sign in' }).click();
+		await otherPage.getByRole('button', { name: 'Sign In' }).click();
 		await expect(otherPage).toHaveURL('/');
 		await expect(otherPage.getByRole('heading', { name: 'Real server shelf' })).toBeVisible();
 		await otherPage.evaluate(async () => {
@@ -84,8 +84,8 @@ test('real server persists configured shelves and an empty layout across devices
 				);
 			}
 		});
-		await otherPage.getByRole('button', { name: 'Configure dashboard' }).click();
-		const otherDialog = otherPage.getByRole('dialog', { name: 'Configure dashboard' });
+		await otherPage.getByRole('button', { name: 'Configure Dashboard' }).click();
+		const otherDialog = otherPage.getByRole('dialog', { name: 'Configure Dashboard' });
 		for (const name of ['Continue Reading', 'Recently Added', 'Real server shelf']) {
 			await otherDialog.getByRole('button', { name: `Remove ${name}`, exact: true }).click();
 		}

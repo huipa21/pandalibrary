@@ -121,7 +121,7 @@ test('selection bookmarks do not activate the page toggle; rename validates, tri
 	const rename = () => row.getByRole('button', { name: /^Rename bookmark:/ }).click();
 	await rename();
 	await expect(pageBox(page)).toHaveValue('2');
-	const input = panel(page).getByRole('textbox', { name: 'Bookmark label', exact: true });
+	const input = panel(page).getByRole('textbox', { name: 'Bookmark Label', exact: true });
 	await input.fill('  New label  ');
 	await input.press('Enter');
 	await expect(row.locator('[data-bookmark-jump]')).toContainText('New label');
@@ -174,7 +174,7 @@ test('current file rows are ordered and other files are read-only in a trailing 
 	]);
 	await expect(panel(page)).toContainText('2 bookmarks');
 	expect(await panel(page).locator('[data-bookmark-id]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-bookmark-id')))).toEqual([id(1), id(2)]);
-	const other = panel(page).getByRole('list', { name: 'Other files', exact: true });
+	const other = panel(page).getByRole('list', { name: 'Other Files', exact: true });
 	await expect(other.getByRole('button')).toHaveCount(2);
 	for (const button of await other.getByRole('button').all()) await expect(button).toBeDisabled();
 	await expect(panel(page)).not.toContainText('Saved 5');
@@ -186,7 +186,7 @@ test('offline page bookmarks and label edits are queued and survive reconnect an
 	await pageToggle(page).click();
 	await expect(panel(page).locator('[data-bookmark-id]')).toHaveCount(1);
 	await panel(page).getByRole('button', { name: 'Rename bookmark: First PDF page text', exact: true }).click();
-	const input = panel(page).getByRole('textbox', { name: 'Bookmark label', exact: true });
+	const input = panel(page).getByRole('textbox', { name: 'Bookmark Label', exact: true });
 	await input.fill('Offline label');
 	await input.press('Enter');
 	await expect(panel(page).locator('[data-bookmark-jump]')).toContainText('Offline label');
@@ -237,7 +237,7 @@ for (const width of [1280, 375]) {
 		await pageBox(page).press('Enter');
 		await edit.click();
 		await expect(pageBox(page)).toHaveValue('2');
-		await row.getByRole('textbox', { name: 'Bookmark label', exact: true }).press('Escape');
+		await row.getByRole('textbox', { name: 'Bookmark Label', exact: true }).press('Escape');
 		await row.locator('[data-bookmark-jump]').click();
 		await expect(pageBox(page)).toHaveValue('1');
 		if (width < 1024) await page.getByRole('tab', { name: 'Bookmarks', exact: true }).click();
@@ -349,7 +349,7 @@ for (const theme of ['light', 'dark']) {
 		expect(await scan()).toEqual([]);
 		await entry(page, 1).getByRole('button', { name: /^Rename bookmark:/ }).click();
 		expect(await scan()).toEqual([]);
-		await panel(page).getByRole('textbox', { name: 'Bookmark label', exact: true }).press('Escape');
+		await panel(page).getByRole('textbox', { name: 'Bookmark Label', exact: true }).press('Escape');
 		await entry(page, 1).getByRole('button', { name: 'Delete bookmark: Saved 1', exact: true }).click();
 		expect(await scan()).toEqual([]);
 	});

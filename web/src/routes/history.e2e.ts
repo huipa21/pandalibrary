@@ -99,8 +99,8 @@ test('all-history years use horizontal rows and omit empty years', async ({ page
 	await expect(panel.locator('.year-chart-label')).toHaveText([String(year - 1), String(year)]);
 	await expect(panel.locator('.year-chart-value')).toHaveText(['1h', '10.3h']);
 	await expect(panel.locator('.chart-column')).toHaveCount(0);
-	const chartSection = panel.locator('section').filter({ hasText: 'By year' });
-	const headingBox = await chartSection.getByRole('heading', { name: 'By year', exact: true }).boundingBox();
+	const chartSection = panel.locator('section').filter({ hasText: 'By Year' });
+	const headingBox = await chartSection.getByRole('heading', { name: 'By Year', exact: true }).boundingBox();
 	const labelBox = await chartSection.locator('.year-chart-label').first().boundingBox();
 	const trackBox = await chartSection.locator('.year-chart-track').first().boundingBox();
 	expect(headingBox).not.toBeNull();
@@ -164,7 +164,7 @@ test('history card contains its heading, search, and year selector without old c
 		has: page.getByRole('heading', { name: 'History', exact: true })
 	});
 	await expect(header.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
-	const search = header.getByRole('searchbox', { name: 'Search history', exact: true });
+	const search = header.getByRole('searchbox', { name: 'Search History', exact: true });
 	await expect(search).toHaveAttribute('type', 'search');
 	await expect(search).toBeVisible();
 	const yearSelect = header.getByRole('combobox', { name: 'Year', exact: true });
@@ -227,7 +227,7 @@ test('history search loads later pages and matches titles and authors without fi
 	const state = await setup(page);
 	await page.goto('/stats/history');
 	const history = page.getByRole('region', { name: 'History', exact: true });
-	const search = history.getByRole('searchbox', { name: 'Search history', exact: true });
+	const search = history.getByRole('searchbox', { name: 'Search History', exact: true });
 	const rows = history.getByTestId('history-row');
 	const panel = page.getByRole('complementary', { name: `${year} Summary` });
 	await expect(rows).toHaveCount(50);
@@ -274,7 +274,7 @@ test('history fits mobile and exposes accessible content', async ({ page }) => {
 	await page.goto('/stats/history');
 	await expect(page.getByTestId('history-row')).toHaveCount(50);
 	const history = page.getByRole('region', { name: 'History', exact: true });
-	const search = history.getByRole('searchbox', { name: 'Search history', exact: true });
+	const search = history.getByRole('searchbox', { name: 'Search History', exact: true });
 	const yearSelect = history.getByRole('combobox', { name: 'Year', exact: true });
 	await expect(search).toBeVisible();
 	await expect(yearSelect).toBeVisible();

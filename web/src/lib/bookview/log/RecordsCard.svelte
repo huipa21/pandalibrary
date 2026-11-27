@@ -1,11 +1,12 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatDuration } from '../format.js';
 	import type { ReadingSummary, DayRecord } from '../log-api.js';
-	import { displayPreferences, formatDisplayDate } from '#lib/display/preferences.svelte.js';
+	import { formatDisplayDate } from '#lib/display/preferences.svelte.js';
 
 	let { summary }: { summary: ReadingSummary } = $props();
-	const locale = $derived(displayPreferences.formatLocale);
+	const locale = $derived(getLocale());
 
 	function record(value: DayRecord | null): string {
 		return value

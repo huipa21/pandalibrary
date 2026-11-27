@@ -131,7 +131,7 @@ test('header and sidebar float as matching panels, content cards sit on an invis
 	await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
 
 	for (const theme of ['light', 'dark']) {
-		if (theme === 'dark') await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+		if (theme === 'dark') await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
 		for (const width of [1024, 1280, 1600]) {
 			await page.setViewportSize({ width, height: 900 });
 			const metrics = await page.evaluate(() => {
@@ -295,7 +295,7 @@ test('desktop sidebar lists HOME links, Library, and All Books across every libr
 	await expect(collections.getByRole('link', { name: /Weekend reads/ })).toHaveCount(1);
 	await expect(collections.getByRole('link', { name: /^Fiction/ })).toHaveCount(0);
 	await expect(libraries.getByRole('link', { name: /^Fiction/ })).toHaveCount(1);
-	const shelfActions = libraries.getByRole('button', { name: 'Library actions' });
+	const shelfActions = libraries.getByRole('button', { name: 'Library Actions' });
 	await expect(shelfActions).toBeVisible();
 	await shelfActions.click();
 	await expect(libraries.getByRole('menuitem', { name: 'New Library' })).toHaveCount(0);
@@ -312,7 +312,7 @@ test('desktop sidebar lists HOME links, Library, and All Books across every libr
 	expect(bookQueries[0].get('author_id')).toBe('4');
 	expect(bookQueries[0].get('sort')).toBe('added');
 	await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
-	const account = page.getByRole('button', { name: 'Account menu' });
+	const account = page.getByRole('button', { name: 'Account Menu' });
 	await expect(account).toBeVisible();
 	await account.click();
 	await expect(page.getByRole('menuitem', { name: 'Profile' })).toBeVisible();
@@ -359,7 +359,7 @@ test('keeps the mobile search and upload controls separate and usable', async ({
 	await page.setViewportSize({ width: 360, height: 844 });
 	await page.goto('/books');
 	const header = page.getByRole('banner');
-	const search = header.getByRole('searchbox', { name: 'Search books' });
+	const search = header.getByRole('searchbox', { name: 'Search Books' });
 	const submit = header.getByRole('button', { name: 'Search', exact: true });
 	const upload = header.getByRole('button', { name: 'Upload', exact: true });
 	for (const width of [320, 360, 768]) {
@@ -408,11 +408,11 @@ test('mobile drawer toggles by keyboard, traps focus, closes on Escape and navig
 	await expect(drawer).toHaveCSS('border-radius', '16px');
 	await expect(drawer.getByRole('link', { name: 'Dashboard' })).toBeFocused();
 	await expect(drawer.getByRole('button', { name: 'Language' })).toBeVisible();
-	await expect(drawer.getByRole('button', { name: 'Switch to dark mode' })).toBeVisible();
+	await expect(drawer.getByRole('button', { name: 'Switch to Dark Mode' })).toBeVisible();
 	const drawerLanguage = drawer.getByRole('button', { name: 'Language' });
 	await drawerLanguage.click();
 	const languageDialog = page.getByRole('dialog', { name: 'Language' });
-	await expect(languageDialog.getByRole('searchbox', { name: 'Search languages' })).toBeFocused();
+	await expect(languageDialog.getByRole('searchbox', { name: 'Search Languages' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(drawerLanguage).toBeFocused();
 	await expect(drawer).toBeVisible();
@@ -443,9 +443,9 @@ test('public pages keep language and theme controls without the sidebar', async 
 	}));
 	await page.goto('/books');
 	await expect(page).toHaveURL('/login');
-	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Language' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Switch to dark mode' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Switch to Dark Mode' })).toBeVisible();
 	await expect(page.locator('#app-sidebar')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Open navigation menu' })).toHaveCount(0);
 });
@@ -456,12 +456,12 @@ test('header controls keep their order and responsive visibility', async ({ page
 	await page.goto('/books');
 	const header = page.getByRole('banner');
 	const orderedControls = [
-		header.getByRole('searchbox', { name: 'Search books' }),
+		header.getByRole('searchbox', { name: 'Search Books' }),
 		header.getByRole('button', { name: 'Search', exact: true }),
 		header.getByRole('button', { name: 'Upload' }),
 		header.getByRole('button', { name: 'Language' }),
-		header.getByRole('button', { name: 'Switch to dark mode' }),
-		header.getByRole('button', { name: 'Account menu' })
+		header.getByRole('button', { name: 'Switch to Dark Mode' }),
+		header.getByRole('button', { name: 'Account Menu' })
 	];
 	await Promise.all(orderedControls.map((control) => expect(control).toBeVisible()));
 	const positions = await Promise.all(orderedControls.map(async (control) => (await control.boundingBox())?.x));
@@ -470,14 +470,14 @@ test('header controls keep their order and responsive visibility', async ({ page
 
 	for (const width of [768, 360, 320]) {
 		await page.setViewportSize({ width, height: 844 });
-		await expect(header.getByRole('button', { name: 'Account menu' })).toBeVisible();
+		await expect(header.getByRole('button', { name: 'Account Menu' })).toBeVisible();
 		await expect(header.getByRole('button', { name: 'Upload' })).toBeVisible();
 		if (width < 640) {
 			await expect(header.getByRole('button', { name: 'Language' })).toBeHidden();
-			await expect(header.getByRole('button', { name: 'Switch to dark mode' })).toBeHidden();
+			await expect(header.getByRole('button', { name: 'Switch to Dark Mode' })).toBeHidden();
 		} else {
 			await expect(header.getByRole('button', { name: 'Language' })).toBeVisible();
-			await expect(header.getByRole('button', { name: 'Switch to dark mode' })).toBeVisible();
+			await expect(header.getByRole('button', { name: 'Switch to Dark Mode' })).toBeVisible();
 		}
 		await expectNoHorizontalOverflow(page);
 	}
@@ -496,10 +496,10 @@ test('language selection persists through the profile API and shows local-only f
 		await route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale: selectedLocale } } });
 	});
 	await page.goto('/');
-	await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Account Menu' })).toBeVisible();
 	await page.getByRole('button', { name: 'Language' }).click();
 	await expect(page.getByRole('dialog', { name: 'Language' })).toBeVisible();
-	const search = page.getByRole('searchbox', { name: 'Search languages' });
+	const search = page.getByRole('searchbox', { name: 'Search Languages' });
 	await expect(search).toBeFocused();
 	await search.fill('简体中文');
 	const chinese = page.getByRole('option', { name: /简体中文/ });
@@ -530,7 +530,7 @@ test('signed-out language selection updates the login page', async ({ page }) =>
 	}));
 	await page.goto('/login');
 	await page.getByRole('button', { name: 'Language' }).click();
-	await page.getByRole('searchbox', { name: 'Search languages' }).fill('简体中文');
+	await page.getByRole('searchbox', { name: 'Search Languages' }).fill('简体中文');
 	await page.getByRole('option', { name: /简体中文/ }).click();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
 	await expect(page.getByRole('heading', { name: '登录' })).toBeVisible();
@@ -540,8 +540,8 @@ test('theme choice persists and avatar menu supports keyboard navigation', async
 	await authenticate(page);
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.goto('/');
-	await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
-	const theme = page.getByRole('button', { name: 'Switch to dark mode' });
+	await expect(page.getByRole('button', { name: 'Account Menu' })).toBeVisible();
+	const theme = page.getByRole('button', { name: 'Switch to Dark Mode' });
 	const panel = page.locator('.app-panel');
 	const surfaces = () => panel.evaluate((element) => {
 		const card = document.createElement('div');
@@ -579,7 +579,7 @@ test('theme choice persists and avatar menu supports keyboard navigation', async
 	await page.reload();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-	const account = page.getByRole('button', { name: 'Account menu' });
+	const account = page.getByRole('button', { name: 'Account Menu' });
 	await account.focus();
 	await page.keyboard.press('Enter');
 	const profile = page.getByRole('menuitem', { name: 'Profile' });
@@ -617,7 +617,7 @@ test('appearance controls the shared book grid size and spacing', async ({ page 
 	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*160px/);
 	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*12px/);
 
-	await page.getByRole('button', { name: 'Account menu' }).click();
+	await page.getByRole('button', { name: 'Account Menu' }).click();
 	await page.getByRole('menuitem', { name: 'Appearance' }).click();
 	await expect(page).toHaveURL('/appearance');
 	await expect(page.locator('#appearance-cover-size')).toHaveValue('160');
@@ -650,7 +650,7 @@ test('header brand uses the favicon and weight feedback without shifting', async
 	} }));
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/books');
-	await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Account Menu' })).toBeVisible();
 
 	const brand = page.getByRole('banner').getByRole('link', { name: 'PandaLibrary', exact: true });
 	const logo = brand.locator('img');
@@ -689,7 +689,7 @@ test('header brand uses the favicon and weight feedback without shifting', async
 		{ name: 'dark', active: 'rgb(167, 243, 208)' }
 	] as const;
 	for (const theme of themes) {
-		if (theme.name === 'dark') await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+		if (theme.name === 'dark') await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
 		await expect(page.locator('html')).toHaveAttribute('data-theme', theme.name);
 		await page.mouse.move(0, 0);
 		await expect(text).toHaveCSS('font-weight', '600');
@@ -718,7 +718,7 @@ test('header brand uses the favicon and weight feedback without shifting', async
 	await expect(logo).toHaveCSS('transition-duration', '0s');
 	await expect(logo).toHaveCSS('transform', 'none');
 	await expectActive(themes[1].active);
-	await page.getByRole('searchbox', { name: 'Search books' }).focus();
+	await page.getByRole('searchbox', { name: 'Search Books' }).focus();
 	await brand.hover();
 	await expect(logo).toHaveCSS('transform', 'none');
 
@@ -735,8 +735,8 @@ test('header brand uses the favicon and weight feedback without shifting', async
 		status: 401, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Unauthorized', status: 401 })
 	}));
 	for (const publicPage of [
-		{ path: '/login', required: false, heading: 'Sign in' },
-		{ path: '/setup', required: true, heading: 'Set up PandaLibrary' }
+		{ path: '/login', required: false, heading: 'Sign In' },
+		{ path: '/setup', required: true, heading: 'Set Up PandaLibrary' }
 	]) {
 		await page.route('**/api/v1/setup', (route) => route.fulfill({ json: { required: publicPage.required } }));
 		await page.goto(publicPage.path);

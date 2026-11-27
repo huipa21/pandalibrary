@@ -125,25 +125,25 @@ test('zoom keyboard, radio checks, step buttons and pointer dismissal', async ({
 	await zoom.press('ArrowDown');
 	await expect(page.getByRole('menuitemradio', { name: 'Automatic', exact: true })).toBeFocused();
 	await page.keyboard.press('ArrowDown');
-	await expect(page.getByRole('menuitemradio', { name: 'Actual size' })).toBeFocused();
+	await expect(page.getByRole('menuitemradio', { name: 'Actual Size' })).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expectLog(page, 'zoom', 'page-actual');
 	await expect(zoom).toBeFocused();
 	await zoom.press('Space');
-	await expect(page.getByRole('menuitemradio', { name: 'Actual size' })).toBeChecked();
+	await expect(page.getByRole('menuitemradio', { name: 'Actual Size' })).toBeChecked();
 	await page.keyboard.press('End');
-	await expect(page.getByRole('menuitem', { name: 'Zoom in' })).toBeFocused();
+	await expect(page.getByRole('menuitem', { name: 'Zoom In' })).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expectLog(page, 'step', 1);
 	await expect(zoom).toHaveText('135%');
 	await expect(page.locator('[role="menuitemradio"][aria-checked="true"]')).toHaveCount(0);
-	await page.getByRole('menuitem', { name: 'Zoom out' }).click();
+	await page.getByRole('menuitem', { name: 'Zoom Out' }).click();
 	await expectLog(page, 'step', -1);
 	await expect(page.getByText('Ctrl + scroll to zoom')).toBeVisible();
 	await page.keyboard.press('Home');
 	await expect(page.getByRole('menuitemradio', { name: 'Automatic', exact: true })).toBeFocused();
 	await page.keyboard.press('ArrowUp');
-	await expect(page.getByRole('menuitem', { name: 'Zoom in' })).toBeFocused();
+	await expect(page.getByRole('menuitem', { name: 'Zoom In' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(zoom).toBeFocused();
 	await zoom.click();
@@ -152,8 +152,8 @@ test('zoom keyboard, radio checks, step buttons and pointer dismissal', async ({
 	await zoom.click();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('menu')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Page display', exact: true })).toBeFocused();
-	for (const [label, value] of [['Automatic', 'auto'], ['Fit page', 'page-fit'], ['Page width', 'page-width']]) {
+	await expect(page.getByRole('button', { name: 'Page Display', exact: true })).toBeFocused();
+	for (const [label, value] of [['Automatic', 'auto'], ['Fit Page', 'page-fit'], ['Page Width', 'page-width']]) {
 		await zoom.click();
 		await page.getByRole('menuitemradio', { name: label, exact: true }).click();
 		await expectLog(page, 'zoom', value);
@@ -175,14 +175,14 @@ test('outside pointer dismissal leaves a small touch margin and exits nested men
 	await expect(zoomMenu).toHaveCount(0);
 
 	await page.setViewportSize({ width: 390, height: 844 });
-	const more = page.getByRole('button', { name: 'More view options', exact: true });
+	const more = page.getByRole('button', { name: 'More View Options', exact: true });
 	await more.click();
-	await page.getByRole('menuitem', { name: 'Page display', exact: true }).click();
-	const displayMenu = page.getByRole('menu', { name: 'Page display', exact: true });
+	await page.getByRole('menuitem', { name: 'Page Display', exact: true }).click();
+	const displayMenu = page.getByRole('menu', { name: 'Page Display', exact: true });
 	await expect(page.getByRole('menu')).toHaveCount(2);
 	await page.mouse.click(360, 780);
 	await expect(displayMenu).toHaveCount(0);
-	await expect(page.getByRole('menu', { name: 'More view options', exact: true })).toBeVisible();
+	await expect(page.getByRole('menu', { name: 'More View Options', exact: true })).toBeVisible();
 	await page.mouse.click(360, 780);
 	await expect(page.getByRole('menu')).toHaveCount(0);
 });
@@ -190,19 +190,19 @@ test('outside pointer dismissal leaves a small touch margin and exits nested men
 test('a tap inside the book frame dismisses only the deepest menu', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await mount(page);
-	await page.getByRole('button', { name: 'More view options', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Page display', exact: true }).click();
+	await page.getByRole('button', { name: 'More View Options', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Page Display', exact: true }).click();
 	await expect(page.getByRole('menu')).toHaveCount(2);
 	await page.evaluate(() => window.dispatchEvent(new Event('reader-content-pointerdown')));
-	await expect(page.getByRole('menu', { name: 'Page display', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('menu', { name: 'More view options', exact: true })).toBeVisible();
+	await expect(page.getByRole('menu', { name: 'Page Display', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('menu', { name: 'More View Options', exact: true })).toBeVisible();
 	await page.evaluate(() => window.dispatchEvent(new Event('reader-content-pointerdown')));
 	await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
 test('four layouts, optional OCR, rotate and toggles follow props', async ({ page }) => {
 	await mount(page);
-	const display = page.getByRole('button', { name: 'Page display', exact: true });
+	const display = page.getByRole('button', { name: 'Page Display', exact: true });
 	await display.click();
 	await expect(page.getByRole('menuitemradio')).toHaveCount(4);
 	await expect(page.getByRole('menuitemcheckbox')).toHaveCount(1);
@@ -210,8 +210,8 @@ test('four layouts, optional OCR, rotate and toggles follow props', async ({ pag
 	await page.keyboard.press('Escape');
 	await expect(display).toBeFocused();
 	for (const [label, value] of [
-		['Split', 'split'], ['Split continuous', 'split-continuous'],
-		['Single page', 'single'], ['Single page continuous', 'single-continuous']
+		['Split', 'split'], ['Split Continuous', 'split-continuous'],
+		['Single Page', 'single'], ['Single Page Continuous', 'single-continuous']
 	]) {
 		await display.press('Enter');
 		await page.getByRole('menuitemradio', { name: label, exact: true }).click();
@@ -233,12 +233,12 @@ test('four layouts, optional OCR, rotate and toggles follow props', async ({ pag
 	const rotate = page.getByRole('button', { name: 'Rotate', exact: true });
 	await rotate.focus();
 	await rotate.press('ArrowUp');
-	await expect(page.getByRole('menuitem', { name: 'Rotate right' })).toBeFocused();
+	await expect(page.getByRole('menuitem', { name: 'Rotate Right' })).toBeFocused();
 	await page.keyboard.press('Home');
 	await page.keyboard.press('Enter');
 	await expectLog(page, 'rotate', -90);
 	await rotate.click();
-	await page.getByRole('menuitem', { name: 'Rotate right' }).click();
+	await page.getByRole('menuitem', { name: 'Rotate Right' }).click();
 	await expectLog(page, 'rotate', 90);
 	const select = page.getByRole('button', { name: 'Select tool' });
 	const originalIcon = await select.locator('svg').innerHTML();
@@ -248,7 +248,7 @@ test('four layouts, optional OCR, rotate and toggles follow props', async ({ pag
 	expect(await hand.locator('svg').innerHTML()).not.toBe(originalIcon);
 	await hand.click();
 	await expect(select).toHaveAttribute('aria-pressed', 'false');
-	const insert = page.getByRole('button', { name: 'Insert text, drawing or image' });
+	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image' });
 	await insert.click();
 	await expect(insert).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
@@ -282,13 +282,13 @@ test('all toolbar menu entries have leading decorative icons, including numeric 
 		}
 	}
 
-	for (const name of ['Zoom', 'Page display', 'Rotate', 'Insert text, drawing or image']) {
+	for (const name of ['Zoom', 'Page Display', 'Rotate', 'Insert Text, Drawing or Image']) {
 		await page.getByRole('button', { name, exact: true }).click();
 		await expectLeadingIcons();
 		await page.keyboard.press('Escape');
 	}
 	await update(page, { offline: true });
-	await page.getByRole('button', { name: 'Insert text, drawing or image' }).click();
+	await page.getByRole('button', { name: 'Insert Text, Drawing or Image' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Image', exact: true })).toBeDisabled();
 	await expectLeadingIcons();
 	await page.keyboard.press('Escape');
@@ -307,7 +307,7 @@ test('all toolbar menu entries have leading decorative icons, including numeric 
 	for (const reflowSize of [false, true]) {
 		for (const typography of [true, false]) {
 			await update(page, { reflowSize, typography });
-			await page.getByRole('button', { name: 'More view options', exact: true }).click();
+			await page.getByRole('button', { name: 'More View Options', exact: true }).click();
 			await expectLeadingIcons();
 			await page.keyboard.press('Escape');
 		}
@@ -317,7 +317,7 @@ test('all toolbar menu entries have leading decorative icons, including numeric 
 test('insert menu skips offline images, selects with the keyboard, and dismisses without a selection', async ({ page }) => {
 	await mount(page);
 	await update(page, { offline: true });
-	const insert = page.getByRole('button', { name: 'Insert text, drawing or image', exact: true });
+	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true });
 	await insert.focus();
 	await insert.press('ArrowUp');
 	await expect(page.getByRole('menuitem', { name: 'Draw', exact: true })).toBeFocused();
@@ -336,10 +336,10 @@ test('insert menu skips offline images, selects with the keyboard, and dismisses
 test('menus skip disabled items and remain usable in short viewports', async ({ page }) => {
 	await page.setViewportSize({ width: 768, height: 240 });
 	await mount(page);
-	const display = page.getByRole('button', { name: 'Page display', exact: true });
+	const display = page.getByRole('button', { name: 'Page Display', exact: true });
 	await display.focus();
 	await display.press('ArrowDown');
-	await expect(page.getByRole('menuitemradio', { name: 'Single page', exact: true })).toBeFocused();
+	await expect(page.getByRole('menuitemradio', { name: 'Single Page', exact: true })).toBeFocused();
 	for (let index = 0; index < 4; index++) await page.keyboard.press('ArrowDown');
 	await expect(page.getByRole('menuitemcheckbox', { name: 'Auto OCR' })).toBeFocused();
 	await page.keyboard.press('End');
@@ -353,12 +353,12 @@ test('menus skip disabled items and remain usable in short viewports', async ({ 
 test('360px overflow contains working nested menus with independent keyboard focus', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 640 });
 	await mount(page);
-	const more = page.getByRole('button', { name: 'More view options' });
+	const more = page.getByRole('button', { name: 'More View Options' });
 	await more.focus();
 	await more.press('Enter');
 	const zoom = page.getByRole('menuitem', { name: 'Zoom', exact: true });
 	await expect(zoom).toBeFocused();
-	await expect(page.getByRole('menuitem')).toHaveText(['Zoom (125%)', 'Page display', 'Format', 'Rotate']);
+	await expect(page.getByRole('menuitem')).toHaveText(['Zoom (125%)', 'Page Display', 'Format', 'Rotate']);
 	await zoom.press('ArrowRight');
 	await expect(page.getByRole('menuitemradio', { name: 'Automatic', exact: true })).toBeFocused();
 	await page.keyboard.press('ArrowDown');
@@ -366,17 +366,17 @@ test('360px overflow contains working nested menus with independent keyboard foc
 	await expect(zoom).toBeFocused();
 	await expect(more).toHaveAttribute('aria-expanded', 'true');
 	await zoom.press('ArrowRight');
-	await page.getByRole('menuitemradio', { name: 'Fit page' }).click();
+	await page.getByRole('menuitemradio', { name: 'Fit Page' }).click();
 	await expectLog(page, 'zoom', 'page-fit');
 	await expect(more).toBeFocused();
 	await expect(page.getByRole('menu')).toHaveCount(0);
 	await more.click();
-	await page.getByRole('menuitem', { name: 'Page display', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Page Display', exact: true }).click();
 	await page.getByRole('menuitemradio', { name: 'Split', exact: true }).click();
 	await expectLog(page, 'layout', 'split');
 	await more.click();
 	await page.getByRole('menuitem', { name: 'Rotate', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Rotate right' }).click();
+	await page.getByRole('menuitem', { name: 'Rotate Right' }).click();
 	await expectLog(page, 'rotate', 90);
 	await more.click();
 	await zoom.press('ArrowRight');
@@ -409,9 +409,9 @@ for (const width of [360, 768, 1440, 2560]) {
 				expect(box?.y).toBe(4);
 			}
 			if (width < 640) {
-				await page.getByRole('button', { name: 'More view options' }).click();
-				await page.getByRole('menuitem', { name: 'Page display', exact: true }).click();
-			} else await page.getByRole('button', { name: 'Page display', exact: true }).click();
+				await page.getByRole('button', { name: 'More View Options' }).click();
+				await page.getByRole('menuitem', { name: 'Page Display', exact: true }).click();
+			} else await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 			for (const menu of await page.getByRole('menu').all()) {
 				const box = await menu.boundingBox();
 				expect(box!.x).toBeGreaterThanOrEqual(8);
@@ -582,7 +582,7 @@ test('RP2 PDF mode hides typography, focuses its selected swatch, and localizes 
 test('RP2 Format remains usable inside the compact overflow menu', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 640 });
 	await mount(page);
-	const more = page.getByRole('button', { name: 'More view options' });
+	const more = page.getByRole('button', { name: 'More View Options' });
 	await more.focus();
 	await page.keyboard.press('Enter');
 	const trigger = page.getByRole('menuitem', { name: 'Format', exact: true });
@@ -632,7 +632,7 @@ test('RP2 Format remains usable inside the compact overflow menu', async ({ page
 test('RP2 clamps a scrollable dialog in a short viewport and closes it at the overflow breakpoint', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 160 });
 	await mount(page);
-	const more = page.getByRole('button', { name: 'More view options' });
+	const more = page.getByRole('button', { name: 'More View Options' });
 	await more.click();
 	await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Format' });
@@ -886,7 +886,7 @@ test('RP1 fits the mobile toolbar with a full-width status control', async ({ pa
 	expect(metrics.rightEdge).toBeLessThanOrEqual(360);
 	expect(metrics.scrollWidth).toBe(360);
 	await expect(page.locator('.pv-title')).not.toBeVisible();
-	await page.getByRole('button', { name: 'More view options' }).click();
+	await page.getByRole('button', { name: 'More View Options' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Zoom', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 

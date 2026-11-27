@@ -1,6 +1,5 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { addDays, dayNumber, durationParts, formatCalendar, totals } from './api.js';
 	import { yearCalendar } from './heatmap-geometry.js';
@@ -9,7 +8,7 @@
 	let { data }: { data: ReadingStats } = $props();
 
 	const locale = $derived(getLocale());
-	const dateLocale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(getLocale());
 	const calendar = $derived(yearCalendar(data.year));
 	const byDate = $derived(new Map(data.daily.map((day) => [day.date, day])));
 	const daily = $derived(calendar.days.map((cell) => ({

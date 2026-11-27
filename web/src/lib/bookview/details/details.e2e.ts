@@ -355,7 +355,7 @@ for (const label of ['Read', 'Resume']) {
 			const read = await readButton.boundingBox();
 			expect(Math.abs(read!.width - cover!.width)).toBeLessThanOrEqual(1);
 			expect(Math.abs(read!.x - cover!.x)).toBeLessThanOrEqual(1);
-			const actions = ['Add to Favorites', 'Add to collection', 'Make private'].map((name) =>
+			const actions = ['Add to Favorites', 'Add to Collection', 'Make private'].map((name) =>
 				page.getByRole('button', { name, exact: true }));
 			let previousX = -1;
 			let rowY = -1;
@@ -397,11 +397,11 @@ test('downloads are file-specific and only available in Files', async ({ page })
 	await page.goto('/books/21');
 	await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0);
 	await expect(page.getByLabel('Choose a download format')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Add file', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Add File', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Library', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('list', { name: 'Collections', exact: true })).toHaveCount(0);
 	await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Files', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Add file', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add File', exact: true })).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link', { name: 'Fiction', exact: true })).toHaveAttribute('href', '/library/1');
 	await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link')).toHaveText(['Owned shelf', 'Shared shelf']);
 	await page.getByRole('button', { name: 'Select library.epub', exact: true }).click();
@@ -422,9 +422,9 @@ test('attachment review validates selections and waits for explicit upload confi
 		if (request.method() === 'POST' && request.url().endsWith('/books/21/files')) uploads.push(request.url());
 	});
 	await page.goto('/books/21/files');
-	const trigger = page.getByRole('button', { name: 'Add file', exact: true });
+	const trigger = page.getByRole('button', { name: 'Add File', exact: true });
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'Add file', exact: true });
+	const dialog = page.getByRole('dialog', { name: 'Add File', exact: true });
 	const upload = dialog.getByRole('button', { name: 'Upload', exact: true });
 	const select = dialog.getByRole('button', { name: 'Select files', exact: true });
 	await expect(select).toBeFocused();
@@ -560,8 +560,8 @@ test('cover action icons are borderless squares with the header hover and focus 
 	await page.goto('/books/21');
 	await expect(page.getByRole('button', { name: 'Add to Favorites', exact: true })).toBeEnabled();
 	for (const theme of ['light', 'dark']) {
-		if (theme === 'dark') await page.getByRole('button', { name: 'Switch to dark mode' }).click();
-		const header = page.getByRole('button', { name: theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode' });
+		if (theme === 'dark') await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
+		const header = page.getByRole('button', { name: theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode' });
 		await header.hover();
 		const hover = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
 		const radius = await header.evaluate((element) => getComputedStyle(element).borderRadius);
@@ -571,7 +571,7 @@ test('cover action icons are borderless squares with the header hover and focus 
 		expect(outline).not.toBe('0px');
 		for (const action of [
 			page.getByRole('button', { name: 'Add to Favorites', exact: true }),
-			page.getByRole('button', { name: 'Add to collection', exact: true })
+			page.getByRole('button', { name: 'Add to Collection', exact: true })
 		]) {
 			await header.hover();
 			await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -611,7 +611,7 @@ test('renders details, reading statistics, editions and related books responsive
 	await expect(page.getByRole('heading', { name: 'Synopsis' })).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Your reading' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Back to library' })).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Personal review' })).toHaveCount(0);
 	await expect(page.getByText('Metadata sources', { exact: true })).toHaveCount(0);
 	await expect(page.getByText(/^Cover source: /)).toHaveCount(0);
@@ -626,7 +626,7 @@ test('renders details, reading statistics, editions and related books responsive
 	await expect(page.getByText('Panda Press')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Fiction', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0);
-	const relatedRegion = page.getByRole('region', { name: 'Related books' });
+	const relatedRegion = page.getByRole('region', { name: 'Related Books' });
 	await expect(relatedRegion.getByTitle('Another by the Author', { exact: true })).toHaveAttribute('href', '/books/22');
 	const related = relatedRegion.getByRole('list');
 	const relatedCover = related.locator(':scope > li .book-cover').first();
@@ -681,9 +681,9 @@ test('renders details, reading statistics, editions and related books responsive
 	await page.goto('/books/21/files');
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
 	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Shared shelf']);
-	const trigger = page.getByRole('button', { name: 'Add to collection', exact: true });
+	const trigger = page.getByRole('button', { name: 'Add to Collection', exact: true });
 	await trigger.click();
-	const picker = page.getByRole('dialog', { name: 'Add to collection' });
+	const picker = page.getByRole('dialog', { name: 'Add to Collection' });
 	const option = picker.getByRole('button', { name: /My shelf/ });
 	await expect(option).toBeVisible();
 	await expect(picker.getByRole('button', { name: /Owned shelf/ })).toHaveAttribute('aria-disabled', 'true');
@@ -711,25 +711,25 @@ test('keeps metadata in Details and library and collection tags in Files', async
 	await page.goto('/books/21');
 	const card = page.getByRole('region', { name: 'Details', exact: true });
 	await expect(card.locator('dt')).toHaveText([
-		'Publisher', 'Publication date', 'Language', 'Pages', 'ISBN', 'Series', 'Genres', 'Moods',
-		'Age rating', 'Content rating', 'Metadata source', 'Cover source'
+		'Publisher', 'Publication Date', 'Language', 'Pages', 'ISBN', 'Series', 'Genres', 'Moods',
+		'Age Rating', 'Content Rating', 'Metadata source', 'Cover source'
 	]);
 	const fact = (label: string) => card.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
 	await expect(fact('Series')).toHaveText('The Reading Series · #2 of 5');
 	await expect(fact('Series').getByRole('link')).toHaveAttribute('href', '/series/8');
 	await expect(fact('Genres').getByRole('listitem')).toHaveText(['Fantasy', 'Adventure']);
 	await expect(fact('Moods').getByRole('listitem')).toHaveText(['Hopeful']);
-	await expect(fact('Age rating')).toHaveText('13+');
-	await expect(fact('Content rating')).toHaveText('Teen');
+	await expect(fact('Age Rating')).toHaveText('13+');
+	await expect(fact('Content Rating')).toHaveText('Teen');
 	const publication = card.locator('dl > div').filter({
-		has: page.getByText('Publication date', { exact: true })
+		has: page.getByText('Publication Date', { exact: true })
 	}).locator('dd');
 	await expect(publication).toHaveText('Nov 15, 1946');
 	await expect(card.getByRole('button', { name: /^Edit Date/ })).toHaveCount(0);
 	await expect(card.getByRole('link', { name: 'Fantasy', exact: true })).toHaveCount(0);
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: book.title, exact: true }) });
 	await expect(hero.getByRole('link', { name: 'Fantasy', exact: true })).toHaveAttribute('href', '/tags/9');
-	const ratings = hero.getByRole('list', { name: 'Provider ratings', exact: true });
+	const ratings = hero.getByRole('list', { name: 'Provider Ratings', exact: true });
 	await expect(ratings.getByRole('listitem')).toHaveCount(1);
 	await expect(ratings.getByRole('listitem')).toContainText('4.2');
 	await expect(ratings.getByRole('listitem')).toContainText('Google Books (1,234)');
@@ -850,7 +850,7 @@ test('opens the inline status with the keyboard and updates it optimistically', 
 	await page.setViewportSize({ width: 360, height: 600 });
 	await trigger.evaluate((element) => element.scrollIntoView({ block: 'end' }));
 	await trigger.press('ArrowDown');
-	const menu = await page.getByRole('menu', { name: 'Reading status', exact: true }).boundingBox();
+	const menu = await page.getByRole('menu', { name: 'Reading Status', exact: true }).boundingBox();
 	const button = await trigger.boundingBox();
 	if (!menu || !button) throw new Error('Missing status menu or trigger.');
 	expect(menu.x).toBeGreaterThanOrEqual(8);
@@ -928,9 +928,9 @@ test('opens the metadata editor from the administrator details card', async ({ p
 	await setup(page, 'admin');
 	await page.goto('/books/21');
 	const card = page.getByRole('region', { name: 'Details', exact: true });
-	const edit = card.getByRole('link', { name: 'Edit metadata', exact: true });
+	const edit = card.getByRole('link', { name: 'Edit Metadata', exact: true });
 	await expect(edit).toHaveAttribute('href', '/books/21/metadata');
-	await expect(edit).toHaveAttribute('title', 'Edit metadata');
+	await expect(edit).toHaveAttribute('title', 'Edit Metadata');
 	await expect(edit.locator('svg')).toHaveCSS('width', '16px');
 	await edit.focus();
 	await expect(edit).toHaveCSS('outline-width', '2px');
@@ -942,23 +942,23 @@ test('opens the metadata editor from the administrator details card', async ({ p
 	expect(editBox.x).toBeGreaterThan(headingBox.x + headingBox.width);
 	await edit.click();
 	await expect(page).toHaveURL('/books/21/metadata');
-	await expect(page.getByRole('form', { name: 'Book metadata' })).toBeVisible();
+	await expect(page.getByRole('form', { name: 'Book Metadata' })).toBeVisible();
 });
 
 test('hides edit metadata and shows the write-review button to non-admins', async ({ page }) => {
 	await setup(page);
 	await page.goto('/books/21');
-	await expect(page.getByRole('button', { name: 'Write a review', exact: true })).toBeVisible();
-	await expect(page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Write a Review', exact: true })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 });
 
 test('shows only the details-card edit link to administrators', async ({ page }) => {
 	await setup(page, 'admin');
 	await page.goto('/books/21');
 	const card = page.getByRole('region', { name: 'Details', exact: true });
-	await expect(card.getByRole('link', { name: 'Edit metadata' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Edit metadata' })).toHaveCount(1);
+	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(1);
 	await expect(page.getByText('Metadata sources', { exact: true })).toHaveCount(0);
 });
 
@@ -1064,7 +1064,7 @@ test('keeps metadata sources but hides the admin edit control when offline', asy
 	const state = await setup(page, 'admin');
 	await page.goto('/books/21');
 	const card = page.getByRole('region', { name: 'Details', exact: true });
-	await expect(card.getByRole('link', { name: 'Edit metadata' })).toBeVisible();
+	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
 	await page.goto('/books/21/files');
 	const filePanel = page.getByRole('region', { name: 'Files', exact: true });
 	await filePanel.getByRole('button', { name: 'Actions for library.epub' }).click();
@@ -1078,22 +1078,22 @@ test('keeps metadata sources but hides the admin edit control when offline', asy
 	});
 
 	await page.goto('/books/21');
-	await expect(card.getByRole('link', { name: 'Edit metadata' })).toBeVisible();
+	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
 	state.online = false;
 	await context.setOffline(true);
-	await expect(card.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
+	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Library', exact: true })).toHaveCount(0);
 	state.online = true;
 	await context.setOffline(false);
-	await expect(card.getByRole('link', { name: 'Edit metadata' })).toBeVisible();
+	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
 
 	state.online = false;
 	await context.setOffline(true);
 	await page.goto('/books/21');
 	await expect(page.getByText('Reading details are read-only while offline.')).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Reviews', exact: true })).toContainText('Reviews are available when you\'re online.');
-	await expect(page.getByRole('button', { name: 'Write a review' })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Add to collection' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Write a Review' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Add to Collection' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /^Remove from / })).toHaveCount(0);
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: book.title, exact: true }) });
 	const status = hero.getByLabel('Unread', { exact: true });
@@ -1105,8 +1105,8 @@ test('keeps metadata sources but hides the admin edit control when offline', asy
 	await expect(status.getByRole('button')).toHaveCount(0);
 	await expect(hero.getByRole('button')).toHaveCount(0);
 	await expect(hero.getByRole('link', { name: 'Personal review', exact: true })).toHaveCount(0);
-	await expect(card.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
-	await expect(card.getByRole('button', { name: 'Edit Date started' })).toHaveCount(0);
+	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
+	await expect(card.getByRole('button', { name: 'Edit Date Started' })).toHaveCount(0);
 	await expect(card.getByText('import', { exact: true })).toBeVisible();
 	await expect(card.getByText('Imported', { exact: true })).toBeVisible();
 	await card.getByText('Show fields', { exact: true }).click();
@@ -1142,7 +1142,7 @@ test.describe('details card permission overrides', () => {
 		});
 		await page.addScriptTag({ content: script.code, type: 'module' });
 		const root = page.locator('#bd6-test-root');
-		const edit = root.getByRole('link', { name: 'Edit metadata', exact: true });
+		const edit = root.getByRole('link', { name: 'Edit Metadata', exact: true });
 		await expect(root.getByRole('heading', { name: 'Details', exact: true })).toBeVisible();
 		await expect(edit).toHaveCount(0);
 		await root.getByLabel('Context permission').check();

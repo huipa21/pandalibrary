@@ -91,13 +91,13 @@ test('toolbar drives the engine and view changes autosave to the book', async ({
 	await expect(page.getByLabel(/^Progress /)).toBeVisible();
 
 	await page.getByRole('button', { name: 'Zoom', exact: true }).click();
-	await page.getByRole('menuitemradio', { name: 'Actual size' }).click();
+	await page.getByRole('menuitemradio', { name: 'Actual Size' }).click();
 	await expect.poll(state.lastSaved).toMatchObject({ pdfZoom: 'page-actual' });
 
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	await page.getByRole('menuitemradio', { name: 'Split', exact: true }).click();
 	await page.getByRole('button', { name: 'Rotate', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Rotate right' }).click();
+	await page.getByRole('menuitem', { name: 'Rotate Right' }).click();
 	await expect.poll(state.lastSaved).toMatchObject({ pdfZoom: 'page-actual', pdfLayout: 'split', pdfRotation: 90 });
 	await expect(page.getByRole('status').filter({ hasText: /^Saved/ })).toHaveCount(0);
 
@@ -123,8 +123,8 @@ test('saved view settings restore and Hand/Insert tools follow shortcuts', async
 	await setup(page, { pdfZoom: 1.375, pdfLayout: 'single-continuous' });
 	await open(page);
 	await expect(page.getByRole('button', { name: 'Zoom', exact: true })).toHaveText('138%');
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
-	await expect(page.getByRole('menuitemradio', { name: 'Single page continuous' })).toHaveAttribute('aria-checked', 'true');
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
+	await expect(page.getByRole('menuitemradio', { name: 'Single Page Continuous' })).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('Escape');
 
 	const surface = page.locator('#reader-surface');
@@ -143,9 +143,9 @@ test('saved view settings restore and Hand/Insert tools follow shortcuts', async
 	await page.mouse.up();
 	expect(await surface.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 
-	const insert = page.getByRole('button', { name: 'Insert text, drawing or image' });
+	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image' });
 	await insert.click();
-	await expect(page.getByRole('menu', { name: 'Insert text, drawing or image' })).toBeVisible();
+	await expect(page.getByRole('menu', { name: 'Insert Text, Drawing or Image' })).toBeVisible();
 	await expect(surface).toHaveAttribute('data-tool', 'hand');
 	await page.getByRole('menuitem', { name: 'Draw', exact: true }).click();
 	await expect(surface).toHaveAttribute('data-tool', 'insert');
@@ -166,10 +166,10 @@ test('narrow viewport routes view menus through overflow', async ({ page }) => {
 	const state = await setup(page);
 	await open(page);
 	await expect(page.getByTestId('ocr-manual')).toBeHidden();
-	await page.getByRole('button', { name: 'More view options' }).click();
+	await page.getByRole('button', { name: 'More View Options' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Recognize text on this page' })).toBeVisible();
 	await page.getByRole('menuitem', { name: 'Zoom', exact: true }).press('ArrowRight');
-	await page.getByRole('menuitemradio', { name: 'Fit page' }).click();
+	await page.getByRole('menuitemradio', { name: 'Fit Page' }).click();
 	await expect.poll(state.lastSaved).toMatchObject({ pdfZoom: 'page-fit' });
 	const bounds = await page.getByRole('button', { name: 'Close reader', exact: true }).boundingBox();
 	expect(bounds && bounds.x + bounds.width).toBeLessThanOrEqual(360);

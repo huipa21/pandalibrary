@@ -7,7 +7,7 @@ describe('BookDisplayPresets', () => {
 		const { body } = render(BookDisplayPresets);
 
 		expect(body.match(/<button\b/g)).toHaveLength(1);
-		expect(body).toContain('aria-label="Cover size"');
+		expect(body).toContain('aria-label="Cover Size"');
 		expect(body).toContain('data-book-display-presets');
 		expect(body).not.toContain('role="group"');
 	});

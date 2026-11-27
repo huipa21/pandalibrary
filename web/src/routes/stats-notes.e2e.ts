@@ -69,7 +69,7 @@ test('stats use local inclusive dates and the browser timezone, with accessible 
 	await page.goto('/');
 	await page.goto('/stats');
 	await expect(page).toHaveURL(/\/stats$/);
-	await expect(page.getByRole('heading', { name: 'Reading stats' })).toHaveClass('sr-only');
+	await expect(page.getByRole('heading', { name: 'Reading Stats' })).toHaveClass('sr-only');
 
 	await expect.poll(() => requests.length).toBe(1);
 	const initial = requests[0];
@@ -92,7 +92,7 @@ test('stats use local inclusive dates and the browser timezone, with accessible 
 
 	await expect(page.getByTestId('current-streak')).toHaveText('1');
 	await expect(page.getByTestId('longest-streak')).toHaveText('4');
-	const daily = page.getByRole('region', { name: 'Reading time and sessions for each day' });
+	const daily = page.getByRole('region', { name: 'Reading Time and Sessions for Each Day' });
 	await expect(daily.getByRole('row')).toHaveCount(5);
 	await expect(daily.getByRole('row', { name: /Jan 30, 2026/ })).toContainText('1 h 2 min');
 	await expect(daily.getByRole('row', { name: /Jan 31, 2026/ })).toContainText('0 min');
@@ -101,7 +101,7 @@ test('stats use local inclusive dates and the browser timezone, with accessible 
 	const readingCard = page.locator('section').filter({ has: page.getByRole('img', { name: /Bar chart of daily reading time/ }) }).last();
 	await expect(readingCard).toHaveClass(/card/);
 	await expect(readingCard.getByRole('heading', { level: 2 })).toBeVisible();
-	const months = page.getByRole('table', { name: 'Reading cycles ended in each month of the range' });
+	const months = page.getByRole('table', { name: 'Reading Cycles Ended in Each Month of the Range' });
 	await expect(months.getByRole('row', { name: /Jan 2026/ })).toContainText('2');
 	await expect(months.getByRole('row', { name: /Feb 2026/ })).toContainText('0');
 	await expect(page.getByRole('link', { name: 'Dune' })).toHaveAttribute('href', '/books/42');
@@ -131,7 +131,7 @@ test('stats use local inclusive dates and the browser timezone, with accessible 
 	await expect(page.getByText('No reading recorded in this range.')).toBeVisible();
 	await expect(page.getByText('No reading cycles ended in this range.')).toBeVisible();
 	await expect(page.getByText('No reading time recorded for any book in this range.')).toBeVisible();
-	await expect(page.getByRole('region', { name: 'Reading time and sessions for each day' }).getByRole('row')).toHaveCount(4);
+	await expect(page.getByRole('region', { name: 'Reading Time and Sessions for Each Day' }).getByRole('row')).toHaveCount(4);
 });
 
 test('stats recover from connection failures and expired sessions', async ({ page }) => {
@@ -149,9 +149,9 @@ test('stats recover from connection failures and expired sessions', async ({ pag
 	await expect(page.getByRole('alert')).toContainText('Stats could not be reached');
 	await page.getByRole('button', { name: 'Try again' }).click();
 	await expect(page.getByRole('alert')).toContainText('Your session has ended');
-	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+	await expect(page.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/login');
 	await page.getByRole('button', { name: 'Last 7 days' }).click();
-	await expect(page.getByRole('region', { name: 'Reading time and sessions for each day' }).getByRole('row')).toHaveCount(8);
+	await expect(page.getByRole('region', { name: 'Reading Time and Sessions for Each Day' }).getByRole('row')).toHaveCount(8);
 });
 
 const annotation = (id: string, bookId: number, kind: 'highlight' | 'note' | 'review' | 'text', content: string, position = 0) => ({
@@ -184,15 +184,15 @@ test('searches annotations with unified entries and no export panel', async ({ p
 	await expect(page.getByTestId('annotations-count')).toHaveAttribute('title', 'Total annotations: 0');
 	expect(searches).toHaveLength(0);
 
-	const box = page.getByRole('searchbox', { name: 'Search annotations', exact: true });
+	const box = page.getByRole('searchbox', { name: 'Search Annotations', exact: true });
 	await expect(page.getByRole('heading', { name: 'Annotations', exact: true })).toHaveClass('sr-only');
 	await expect(box).toHaveAttribute('placeholder', 'Search reviews, comments, highlights, and inserted text');
 	await expect(page.locator('#notes-query-hint')).toHaveCount(0);
-	await expect(page.getByText('Search annotations', { exact: true })).toHaveCount(0);
+	await expect(page.getByText('Search Annotations', { exact: true })).toHaveCount(0);
 	await box.fill('  spice ');
 	await box.press('Enter');
 	await expect(page).toHaveURL(/\/notes\?q=spice$/);
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 3');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 3');
 	const results = page.getByRole('list', { name: 'Matching annotations, newest first' }).getByRole('listitem');
 	await expect(results).toHaveCount(3);
 	await expect(results.nth(0)).toContainText('The spice must flow.');
@@ -206,10 +206,10 @@ test('searches annotations with unified entries and no export panel', async ({ p
 	await expect(results.nth(1).getByText('Comment', { exact: true })).toHaveClass(/bg-emerald-100/);
 	expect(searches).toHaveLength(1);
 
-	await page.getByRole('search', { name: 'Annotations search' }).getByRole('searchbox').press('Enter');
+	await page.getByRole('search', { name: 'Annotations Search' }).getByRole('searchbox').press('Enter');
 	expect(searches).toHaveLength(1);
 
-	await expect(page.getByText('Export notes', { exact: true })).toHaveCount(0);
+	await expect(page.getByText('Export Notes', { exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0);
 	await expect(page.getByRole('checkbox')).toHaveCount(0);
 
@@ -217,7 +217,7 @@ test('searches annotations with unified entries and no export panel', async ({ p
 	await box.press('Enter');
 	await expect(page.getByText('Searches of one or two characters match those characters anywhere.')).toBeVisible();
 	await expect(page.getByText('None of your annotations match “zz”.')).toBeVisible();
-	await expect(page.getByText('Export notes', { exact: true })).toHaveCount(0);
+	await expect(page.getByText('Export Notes', { exact: true })).toHaveCount(0);
 
 	await box.fill('x'.repeat(201));
 	await box.press('Enter');
@@ -238,8 +238,8 @@ test('notes search reports expired sessions and connection failures with recover
 
 	await page.goto('/notes?q=dune');
 	await expect(page.getByRole('alert')).toContainText('Your session has ended');
-	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-	await page.getByRole('searchbox', { name: 'Search annotations', exact: true }).press('Enter');
+	await expect(page.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/login');
+	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).press('Enter');
 	await expect(page.getByRole('alert')).toContainText('Annotations search could not be reached');
 	await page.getByRole('button', { name: 'Try again' }).click();
 	await expect(page.getByText('Recovered')).toBeVisible();
@@ -274,7 +274,7 @@ test('shows reviews and comments newest first with book covers and pagination', 
 	await page.goto('/notes');
 	const list = page.getByRole('list', { name: 'Your annotations, newest first' });
 	await expect(list.getByRole('listitem')).toHaveCount(2);
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 2');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 2');
 	await expect(page.getByTestId('annotations-count')).toHaveAttribute('title', 'Total annotations: 3');
 	await expect(list.getByRole('listitem').nth(0)).toContainText('Dune');
 	await expect(list.getByRole('listitem').nth(0)).toContainText('My review');
@@ -284,7 +284,7 @@ test('shows reviews and comments newest first with book covers and pagination', 
 	await expect(list.getByRole('listitem').nth(1).locator('.reader-markdown img')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Show more' }).click();
 	await expect(list.getByRole('listitem')).toHaveCount(3);
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 3');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 3');
 	await expect(list.getByRole('listitem').nth(2)).toContainText('An older highlight');
 	expect(requests).toEqual(['first', 'older']);
 });
@@ -316,7 +316,7 @@ test('Notes shows inserted text and drawing previews and searches reviews using 
 	await expect(feed.getByRole('listitem').nth(1).getByRole('link')).toHaveAttribute('href', '/read/21/31?annotation=text');
 	await expect(feed.getByRole('listitem').nth(2).getByRole('link')).toHaveAttribute('href', '/read/21/31?annotation=ink');
 	const feedText = await feed.getByRole('listitem').nth(1).innerHTML();
-	const form = page.getByRole('search', { name: 'Annotations search' });
+	const form = page.getByRole('search', { name: 'Annotations Search' });
 	const submit = form.getByRole('button', { name: 'Search', exact: true });
 	const clear = form.getByRole('button', { name: 'Clear search' });
 	await expect(submit).toHaveClass(/control-button-primary/);
@@ -383,45 +383,45 @@ test('annotation type dropdown combines with search, preserves URLs, and keeps t
 		return route.fulfill({ json: { items: filtered.map((item) => ({ ...item, position: 0 })) } });
 	});
 	await page.goto('/notes');
-	await expect(page.getByRole('search', { name: 'Annotations search' })).toBeVisible();
-	const type = page.getByRole('combobox', { name: 'Annotation type' });
+	await expect(page.getByRole('search', { name: 'Annotations Search' })).toBeVisible();
+	const type = page.getByRole('combobox', { name: 'Annotation Type' });
 	await expect(type).toHaveValue('');
 	await expect(type.getByRole('option')).toHaveCount(9);
 	await expect(type.getByRole('option', { name: 'Private note' })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 3');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 3');
 	const total = page.getByTestId('annotations-count');
 	await expect(total).toHaveAttribute('title', 'Total annotations: 83');
 	await expect(page.getByText(/^Shown:/)).toHaveCount(0);
 
 	await type.selectOption('review');
 	await expect(page).toHaveURL(/\/notes\?kind=review$/);
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 1');
-	await page.getByRole('searchbox', { name: 'Search annotations', exact: true }).fill('spice');
-	await page.getByRole('searchbox', { name: 'Search annotations', exact: true }).press('Enter');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 1');
+	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('spice');
+	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).press('Enter');
 	await expect(page).toHaveURL(/\/notes\?q=spice&kind=review$/);
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 1');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 1');
 	expect(searches.at(-1)?.get('kind')).toBe('review');
 	await expect(total).toHaveAttribute('title', 'Total annotations: 83');
 
 	await type.selectOption('underline');
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 0');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 0');
 	await expect(page.getByText('None of your annotations match “spice”.')).toBeVisible();
 	await page.goBack();
 	await expect(type).toHaveValue('review');
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 1');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 1');
 	await page.reload();
-	await expect(page.getByRole('search', { name: 'Annotations search' })).toBeVisible();
+	await expect(page.getByRole('search', { name: 'Annotations Search' })).toBeVisible();
 	await expect(type).toHaveValue('review');
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 1');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 1');
 
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 	await expect(page).toHaveURL(/\/notes\?kind=review$/);
 	await expect(page.getByRole('list', { name: 'Your annotations, newest first' }).getByRole('listitem')).toHaveCount(1);
 	await type.selectOption('ink');
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 0');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 0');
 	await expect(page.getByText('No annotations of this type.')).toBeVisible();
 	await type.selectOption('');
-	await expect(page.getByRole('heading', { name: 'Your annotations', exact: true })).toHaveText('Your annotations 3');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your annotations 3');
 	await expect(total).toHaveAttribute('title', 'Total annotations: 83');
 
 	await page.setViewportSize({ width: 375, height: 812 });

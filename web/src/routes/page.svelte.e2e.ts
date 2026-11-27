@@ -10,5 +10,5 @@ test('has expected h1', async ({ page }) => {
 		})
 	);
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
 });

@@ -121,7 +121,7 @@ test('overview offers five global sort orders and persistent All, Active and Arc
 	const statusBounds = await status.boundingBox();
 	expect(statusBounds!.x).toBeGreaterThanOrEqual(sortBounds!.x + sortBounds!.width);
 	expect(statusBounds!.y).toBeCloseTo(sortBounds!.y, 0);
-	await expect(page.getByRole('checkbox', { name: 'Show archived wordbooks' })).toHaveCount(0);
+	await expect(page.getByRole('checkbox', { name: 'Show Archived Wordbooks' })).toHaveCount(0);
 	await expectOrder([2, 1]);
 	await status.selectOption('all');
 	for (const [value, ids] of [
@@ -166,7 +166,7 @@ for (const operation of ['edit', 'delete', 'import'] as const) {
 		if (operation === 'edit') {
 			await apple.getByRole('button', { name: 'apple', exact: true }).click();
 			await apple.getByRole('button', { name: 'Edit', exact: true }).click();
-			await apple.getByLabel('Definition (editable)', { exact: true }).fill('Updated definition');
+			await apple.getByLabel('Definition (Editable)', { exact: true }).fill('Updated definition');
 			await apple.getByRole('button', { name: 'Save', exact: true }).click();
 			await expect(apple).toContainText('Updated definition');
 		} else if (operation === 'delete') {
@@ -208,7 +208,7 @@ test('wordbooks default to lists; cards, sorting, edit, archive, import/export a
 	const url = new URL(await apple.getByRole('link', { name: 'Read in context' }).getAttribute('href') ?? '', 'https://reader.invalid');
 	expect(JSON.parse(url.searchParams.get('locator')!)).toMatchObject({ type: 'pdf', page: 3 });
 	await apple.getByRole('button', { name: 'Edit', exact: true }).click();
-	await apple.getByLabel('Definition (editable)', { exact: true }).fill('My definition');
+	await apple.getByLabel('Definition (Editable)', { exact: true }).fill('My definition');
 	await apple.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(apple).toContainText('My definition');
 	await page.keyboard.press('Escape');
@@ -217,8 +217,8 @@ test('wordbooks default to lists; cards, sorting, edit, archive, import/export a
 	await expect(sentence).toContainText('Original source is unavailable');
 	await expect(sentence).toContainText('Stored book title · Chapter 2');
 	await sentence.getByRole('button', { name: 'Edit', exact: true }).click();
-	await expect(sentence.getByLabel('Personal note', { exact: true })).toHaveValue('');
-	await sentence.getByLabel('Personal note', { exact: true }).fill('Manual note');
+	await expect(sentence.getByLabel('Personal Note', { exact: true })).toHaveValue('');
+	await sentence.getByLabel('Personal Note', { exact: true }).fill('Manual note');
 	await sentence.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sentence).toContainText('Manual note');
 	await page.keyboard.press('Escape');
@@ -255,13 +255,13 @@ test('wordbooks default to lists; cards, sorting, edit, archive, import/export a
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	const rename = page.getByRole('form', { name: 'Settings', exact: true });
-	await rename.getByLabel('Wordbook name', { exact: true }).fill('Renamed study');
+	await rename.getByLabel('Wordbook Name', { exact: true }).fill('Renamed study');
 	await rename.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Renamed study', exact: true })).toBeVisible();
 	await page.goto('/wordbooks');
-	await page.getByRole('button', { name: 'New wordbook', exact: true }).click();
-	const create = page.getByRole('form', { name: 'New wordbook', exact: true });
-	await create.getByLabel('Wordbook name', { exact: true }).fill('New study');
+	await page.getByRole('button', { name: 'New Wordbook', exact: true }).click();
+	const create = page.getByRole('form', { name: 'New Wordbook', exact: true });
+	await create.getByLabel('Wordbook Name', { exact: true }).fill('New study');
 	await create.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'New study', exact: true })).toBeVisible();
 	await expect(page.locator('button[data-view]')).toHaveAttribute('data-view', 'list');
@@ -291,8 +291,8 @@ test('collection searches notebook descriptions and entry categories, preserving
 	await page.keyboard.press('Escape');
 	await page.reload();
 	await expect(page.getByText('Travel phrase', { exact: true })).toBeVisible();
-	await expect(page.getByRole('main').getByRole('button', { name: 'Display settings', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'New wordbook', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button', { name: 'Display Settings', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'New Wordbook', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Back to wordbooks' })).toHaveCount(0);
 	await expect(page.getByText('Stored book title · Chapter 2', { exact: false })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Travel phrase', exact: true }).click();
@@ -314,14 +314,14 @@ test('collection searches notebook descriptions and entry categories, preserving
 test('new notebooks use a modal and persist their name, description and cover preset', async ({ page }) => {
 	await mockAPI(page);
 	await page.goto('/wordbooks');
-	await page.getByRole('button', { name: 'New wordbook', exact: true }).click();
-	const form = page.getByRole('form', { name: 'New wordbook', exact: true });
-	const dialog = page.getByRole('dialog', { name: 'New wordbook', exact: true });
+	await page.getByRole('button', { name: 'New Wordbook', exact: true }).click();
+	const form = page.getByRole('form', { name: 'New Wordbook', exact: true });
+	const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
 	await expect(dialog).toBeVisible();
-	await expect(form.getByLabel('Wordbook name', { exact: true })).toBeFocused();
-	await expect(form.getByRole('group', { name: 'Meaning language', exact: true }).getByRole('checkbox')).toHaveCount(3);
-	await form.getByLabel('Wordbook name', { exact: true }).fill('New study');
-	await form.getByLabel('Description (optional)', { exact: true }).fill('Optional description');
+	await expect(form.getByLabel('Wordbook Name', { exact: true })).toBeFocused();
+	await expect(form.getByRole('group', { name: 'Meaning Language', exact: true }).getByRole('checkbox')).toHaveCount(3);
+	await form.getByLabel('Wordbook Name', { exact: true }).fill('New study');
+	await form.getByLabel('Description (Optional)', { exact: true }).fill('Optional description');
 	await form.getByRole('combobox', { name: 'Language', exact: true }).selectOption('ja');
 	await expect(form.getByRole('radio', { checked: true })).toHaveCount(1);
 	await form.getByRole('radio', { name: 'Forest', exact: true }).check();
@@ -335,7 +335,7 @@ test('new notebooks use a modal and persist their name, description and cover pr
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	const rename = page.getByRole('form', { name: 'Settings', exact: true });
 	await expect(rename.getByRole('radio', { name: 'Forest', exact: true })).toBeChecked();
-	await rename.getByLabel('Description (optional)', { exact: true }).fill('Edited description');
+	await rename.getByLabel('Description (Optional)', { exact: true }).fill('Edited description');
 	await rename.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText('Edited description', { exact: true })).toBeVisible();
 });
@@ -375,8 +375,8 @@ test('wordbook covers use book proportions, numeric badges and persistent displa
 test('wordbook modal traps focus, cancels without saving, restores focus and shows save failures in place', async ({ page }) => {
 	await mockAPI(page);
 	await page.goto('/wordbooks');
-	const trigger = page.getByRole('button', { name: 'New wordbook', exact: true });
-	const dialog = page.getByRole('dialog', { name: 'New wordbook', exact: true });
+	const trigger = page.getByRole('button', { name: 'New Wordbook', exact: true });
+	const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
 	let creates = 0;
 	await page.route('**/api/v1/wordbooks', async (route) => {
 		if (route.request().method() !== 'POST') return route.fallback();
@@ -384,7 +384,7 @@ test('wordbook modal traps focus, cancels without saving, restores focus and sho
 		return route.fulfill({ status: 503, contentType: 'application/problem+json', json: { title: 'Unavailable', detail: 'Please try again later.' } });
 	});
 	await trigger.click();
-	const name = dialog.getByLabel('Wordbook name', { exact: true });
+	const name = dialog.getByLabel('Wordbook Name', { exact: true });
 	await expect(name).toBeFocused();
 	await page.keyboard.press('Shift+Tab');
 	await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
@@ -422,17 +422,17 @@ test('wordbook upload crops an image into a persistent 600 by 900 JPEG', async (
 		context.fillRect(0, 0, canvas.width, canvas.height);
 		return canvas.toDataURL('image/png').split(',')[1];
 	});
-	await page.getByRole('button', { name: 'New wordbook', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'New wordbook', exact: true });
-	await dialog.getByLabel('Wordbook name', { exact: true }).fill('Cropped cover');
-	await dialog.getByLabel('Upload image', { exact: true }).setInputFiles({
+	await page.getByRole('button', { name: 'New Wordbook', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
+	await dialog.getByLabel('Wordbook Name', { exact: true }).fill('Cropped cover');
+	await dialog.getByLabel('Upload Image', { exact: true }).setInputFiles({
 		name: 'landscape.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64')
 	});
 	const preview = dialog.locator('.preview .book-cover img');
 	await expect(preview).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
 	const originalCrop = await preview.getAttribute('src');
 	await dialog.getByRole('slider', { name: 'Zoom', exact: true }).fill('2');
-	await dialog.getByRole('slider', { name: 'Horizontal position', exact: true }).fill('100');
+	await dialog.getByRole('slider', { name: 'Horizontal Position', exact: true }).fill('100');
 	await expect(preview).not.toHaveAttribute('src', originalCrop!);
 	const create = dialog.getByRole('button', { name: 'Create', exact: true });
 	await expect(create).toBeEnabled();
@@ -473,11 +473,11 @@ test('failed crop encoding blocks saving but permits reverting and cancelling th
 		HTMLCanvasElement.prototype.toBlob = function (callback) { callback(null); };
 		return image;
 	});
-	const trigger = page.getByRole('button', { name: 'New wordbook', exact: true });
+	const trigger = page.getByRole('button', { name: 'New Wordbook', exact: true });
 	await trigger.click();
-	const dialog = page.getByRole('dialog', { name: 'New wordbook', exact: true });
-	await dialog.getByLabel('Wordbook name', { exact: true }).fill('Encoding failure');
-	const upload = () => dialog.getByLabel('Upload image', { exact: true }).setInputFiles({
+	const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
+	await dialog.getByLabel('Wordbook Name', { exact: true }).fill('Encoding failure');
+	const upload = () => dialog.getByLabel('Upload Image', { exact: true }).setInputFiles({
 		name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64')
 	});
 	await upload();
@@ -511,11 +511,11 @@ test('failed edits/imports are visible, unsaved input survives, deletion require
 	const apple = page.locator('[data-entry-id="1"]');
 	await apple.getByRole('button', { name: 'apple', exact: true }).click();
 	await apple.getByRole('button', { name: 'Edit', exact: true }).click();
-	await apple.getByLabel('Definition (editable)', { exact: true }).fill('Unsaved draft');
+	await apple.getByLabel('Definition (Editable)', { exact: true }).fill('Unsaved draft');
 	api.failEdits(true);
 	await apple.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText('Please try again later.');
-	await expect(apple.getByLabel('Definition (editable)', { exact: true })).toHaveValue('Unsaved draft');
+	await expect(apple.getByLabel('Definition (Editable)', { exact: true })).toHaveValue('Unsaved draft');
 	api.failEdits(false);
 	await apple.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(apple).toContainText('Unsaved draft');
@@ -535,7 +535,7 @@ test('wordbook toolbar keeps compact actions in order and supports keyboard menu
 	await page.goto('/wordbooks?id=1');
 	const settings = page.getByRole('button', { name: 'Settings', exact: true });
 	const transfer = page.getByRole('button', { name: transferName, exact: true });
-	const remove = page.getByRole('button', { name: 'Delete wordbook', exact: true });
+	const remove = page.getByRole('button', { name: 'Delete Wordbook', exact: true });
 	await expect(remove).toBeEnabled();
 	const boxes = await Promise.all([settings, transfer, remove].map((button) => button.boundingBox()));
 	for (const box of boxes) {
@@ -554,7 +554,7 @@ test('wordbook toolbar keeps compact actions in order and supports keyboard menu
 	await page.keyboard.press('Escape');
 	await expect(transfer).toBeFocused();
 	await remove.click();
-	const dialog = page.getByRole('dialog', { name: 'Delete wordbook', exact: true });
+	const dialog = page.getByRole('dialog', { name: 'Delete Wordbook', exact: true });
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(dialog).toHaveCount(0);
@@ -567,14 +567,14 @@ test('specific wordbook has compact controls, metadata and four persistent entry
 	const main = page.getByRole('main');
 	const sort = main.getByRole('combobox', { name: 'Sort', exact: true });
 	const summary = page.locator('[data-wordbook-summary]');
-	const remove = main.getByRole('button', { name: 'Delete wordbook', exact: true });
+	const remove = main.getByRole('button', { name: 'Delete Wordbook', exact: true });
 	const back = main.getByRole('button', { name: 'Back to wordbooks', exact: true });
 	await expect(remove).toBeDisabled();
 	await expect(main.getByText('Your last wordbook cannot be deleted. Create another wordbook first.', { exact: true })).toHaveCount(0);
 	await expect(remove).not.toHaveAttribute('aria-describedby');
 	await expect(back).toBeVisible();
-	await expect(main.getByRole('button', { name: 'New wordbook', exact: true })).toHaveCount(0);
-	await expect(main.getByRole('button', { name: 'Display settings', exact: true })).toHaveCount(0);
+	await expect(main.getByRole('button', { name: 'New Wordbook', exact: true })).toHaveCount(0);
+	await expect(main.getByRole('button', { name: 'Display Settings', exact: true })).toHaveCount(0);
 	await expect(sort.locator('option')).toHaveText(['New - Old', 'Old - New', 'A - Z', 'Z - A']);
 	await expect(summary).toContainText('English');
 	await expect(summary.getByRole('heading', { name: 'English notebook' })).toBeVisible();
@@ -604,5 +604,5 @@ test('specific wordbook has compact controls, metadata and four persistent entry
 	await expect(page.locator('ol[data-view]')).toHaveAttribute('data-view', 'cards');
 	await back.click();
 	await expect(page).toHaveURL('/wordbooks');
-	await expect(main.getByRole('button', { name: 'New wordbook', exact: true })).toBeVisible();
+	await expect(main.getByRole('button', { name: 'New Wordbook', exact: true })).toBeVisible();
 });

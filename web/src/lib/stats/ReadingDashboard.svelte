@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { api, ApiError } from '#lib/api/client.js';
@@ -28,7 +29,7 @@
 	let results = $state<Record<number, LoadState>>({});
 	const controller = new AbortController();
 	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
-	const locale = $derived(displayPreferences.formatLocale);
+	const locale = $derived(getLocale());
 	const months = $derived(Array.from({ length: 12 }, (_, index) =>
 		new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, index, 1)))));
 

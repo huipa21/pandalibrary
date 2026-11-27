@@ -79,7 +79,7 @@ async function setup(page: Page, initial: PageAnnotationInput[] = [], theme = 'l
 
 async function choose(page: Page, name: string) {
 	await page.keyboard.press('Escape');
-	await page.getByRole('button', { name: 'Insert text, drawing or image', exact: true }).click();
+	await page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true }).click();
 	await page.getByRole('menuitem', { name, exact: true }).click();
 	await expect(page.getByRole('menu')).toHaveCount(0);
 	await expect(page.locator('#reader-surface')).toHaveAttribute('data-tool', 'insert');
@@ -91,9 +91,9 @@ async function choose(page: Page, name: string) {
 
 test('toolbar insert menu is anchored, keyboard accessible, and placement can be cancelled', async ({ page }) => {
 	const state = await setup(page);
-	const insert = page.getByRole('button', { name: 'Insert text, drawing or image', exact: true });
+	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true });
 	await insert.click();
-	const menu = page.getByRole('menu', { name: 'Insert text, drawing or image', exact: true });
+	const menu = page.getByRole('menu', { name: 'Insert Text, Drawing or Image', exact: true });
 	await expect(menu.getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
 	const triggerBox = await insert.boundingBox(), menuBox = await menu.boundingBox();
 	if (!triggerBox || !menuBox) throw new Error('Insert menu missing');
@@ -133,9 +133,9 @@ test('text insert, zoom/rotation, edit, move, keyboard, delete and same-ID undo'
 	expect(first.data).toMatchObject({ kind: 'text', locator: { type: 'pdf', page: 1 }, data: { text: 'Private text\nSecond line', color: '#111827', size: 0.018 } });
 	const style = await item.getAttribute('style');
 	await page.getByRole('button', { name: 'Zoom', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Zoom In', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Zoom In', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Zoom In', exact: true }).click();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('button', { name: 'Zoom', exact: true })).toHaveText('200%');
 	await page.locator('#reader-surface').focus();

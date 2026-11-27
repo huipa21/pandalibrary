@@ -73,14 +73,14 @@ test('thumbnails lazily render, jump to a page, track the current spread, rotate
 	await expect(pageCounter(page)).toHaveValue('3');
 	await expect(thumbnail(page, 3)).toHaveAttribute('aria-current', 'page');
 
-	await page.getByRole('button', { name: 'Page display' }).click();
+	await page.getByRole('button', { name: 'Page Display' }).click();
 	await page.getByRole('menuitemradio', { name: 'Split', exact: true }).click();
 	await expect(thumbnail(page, 3)).toHaveAttribute('aria-current', 'page');
 	await expect(thumbnail(page, 4)).toHaveAttribute('aria-current', 'page');
 
 	const dimensions = await thumbnail(page, 3).locator('canvas').evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]);
 	await page.getByRole('button', { name: 'Rotate' }).click();
-	await page.getByRole('menuitem', { name: 'Rotate right', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Rotate Right', exact: true }).click();
 	await expect.poll(() =>
 		thumbnail(page, 3).locator('canvas').evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height])
 	).not.toEqual(dimensions);

@@ -177,7 +177,7 @@ test('a genuine rejection links to its reason and can be discarded explicitly', 
 	await expect(page.getByText('Some changes were rejected or conflicted. Review them in offline storage settings.')).toBeVisible();
 	await page.getByRole('link', { name: 'Review changes' }).click();
 	await expect(page).toHaveURL('/settings#offline-storage-heading');
-	const storage = page.getByRole('region', { name: 'Offline storage' });
+	const storage = page.getByRole('region', { name: 'Offline Storage' });
 	await expect(storage.getByText('Rejected by the server')).toBeVisible();
 	await expect(storage.getByText('Server reason: book is unavailable')).toBeVisible();
 	await expect(storage.getByRole('link', { name: 'Book #21' })).toHaveAttribute('href', '/books/21');
@@ -189,7 +189,7 @@ test('a genuine rejection links to its reason and can be discarded explicitly', 
 test('storage settings refresh when an explicit sync reconciles an existing conflict', async ({ page }) => {
 	const state = await setup(page);
 	await page.goto('/settings');
-	const storage = page.getByRole('region', { name: 'Offline storage' });
+	const storage = page.getByRole('region', { name: 'Offline Storage' });
 	await expect(storage.getByText('No queued changes.')).toBeVisible();
 	// The session is confirmed once per page load and cached afterwards; listeners exist by then.
 	await expect.poll(() => state.calls.filter((call) => call === 'me').length).toBeGreaterThanOrEqual(1);
@@ -261,7 +261,7 @@ test('book details use synced state and the cached cover while offline', async (
 	await expect(page.getByRole('img', { name: 'Offline Fixture' })).toHaveAttribute('src', /^blob:/);
 	await expect(page.getByRole('region', { name: 'Your reading' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Download', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 	await expect(page.getByText('Reading details are read-only while offline.')).toBeVisible();
 });
 
@@ -348,7 +348,7 @@ test('account changes and logout cannot expose a previous account download offli
 	await download(page);
 	state.account = 2;
 	await page.goto('/read');
-	await expect(page.getByRole('heading', { name: 'Choose a book to read' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Choose a Book to Read' })).toBeVisible();
 	state.online = false;
 	await context.setOffline(true);
 	await page.reload();
@@ -356,7 +356,7 @@ test('account changes and logout cannot expose a previous account download offli
 	await expect(page.getByRole('link', { name: 'Offline Fixture' })).toHaveCount(0);
 	state.online = true;
 	await context.setOffline(false);
-	await page.getByRole('button', { name: 'Account menu' }).click();
+	await page.getByRole('button', { name: 'Account Menu' }).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 	await expect(page).toHaveURL('/login');
 	state.online = false;

@@ -263,8 +263,8 @@ test('book view works end to end against the real server', async ({ page, browse
 		const drawer = page.getByRole('dialog', { name: data.covered.title });
 		await expect(drawer).toBeVisible();
 		await expect(drawer.getByRole('region', { name: 'Collections' }).getByRole('link', { name: data.shelf })).toBeVisible();
-		await expect(drawer.getByRole('region', { name: 'Primary file' })).toContainText(data.covered.epub.original_filename);
-		await expect(drawer.getByRole('link', { name: 'Edit metadata' })).toBeVisible();
+		await expect(drawer.getByRole('region', { name: 'Primary File' })).toContainText(data.covered.epub.original_filename);
+		await expect(drawer.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
 		await drawer.getByRole('link', { name: 'Details' }).click();
 		await expect(page).toHaveURL(`/books/${data.covered.id}`);
 		await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -302,7 +302,7 @@ test('book view works end to end against the real server', async ({ page, browse
 		const before = await bookSessionCount(page.request, data.covered.id);
 		expect(before.session_count).toBe(4);
 		await page.goto(`/books/${data.covered.id}/activities?range=all`);
-		await expect(page.getByRole('heading', { name: 'Reading summary' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
 		await expect(page.getByText('Attempts 2', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Attempt 2 began/)).toBeVisible();
 		await expect(page.getByText('Showing 4 of 4')).toBeVisible();
@@ -311,15 +311,15 @@ test('book view works end to end against the real server', async ({ page, browse
 		await expect.poll(async () => (await bookSessionCount(page.request, data.covered.id)).session_count).toBe(3);
 		expect((await bookSessionCount(page.request, data.covered.id)).active_seconds).toBeLessThan(before.active_seconds);
 
-		await page.getByRole('button', { name: 'Add session' }).click();
-		const dialog = page.getByRole('dialog', { name: 'Add session' });
+		await page.getByRole('button', { name: 'Add Session' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Add Session' });
 		const yesterday = await page.evaluate(() => {
 			const date = new Date(Date.now() - 86_400_000);
 			return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 		});
 		await dialog.getByLabel('Date', { exact: true }).fill(yesterday);
-		await dialog.getByLabel('Start time').fill('09:00');
-		await dialog.getByLabel('Duration (minutes)').fill('15');
+		await dialog.getByLabel('Start Time').fill('09:00');
+		await dialog.getByLabel('Duration (Minutes)').fill('15');
 		await dialog.getByRole('button', { name: 'Save session' }).click();
 		await expect(dialog).toHaveCount(0);
 		await expect(page.getByText('Showing 4 of 4')).toBeVisible();
@@ -342,11 +342,11 @@ test('book view works end to end against the real server', async ({ page, browse
 	await test.step('previous and next walk the All Books list', async () => {
 		await page.goto('/books');
 		await expect(card(page, data.covered.title)).toBeVisible();
-		const ids = await page.getByRole('link', { name: 'Open book details' }).evaluateAll((links) =>
+		const ids = await page.getByRole('link', { name: 'Open Book Details' }).evaluateAll((links) =>
 			links.map((link) => Number(new URL((link as HTMLAnchorElement).href).pathname.split('/')[2])));
 		const index = ids.indexOf(data.covered.id);
 		expect(index).toBeGreaterThan(-1);
-		await card(page, data.covered.title).getByRole('link', { name: 'Open book details' }).click({
+		await card(page, data.covered.title).getByRole('link', { name: 'Open Book Details' }).click({
 			position: { x: 10, y: 40 }
 		});
 		await expect(page).toHaveURL(`/books/${data.covered.id}`);
@@ -363,9 +363,9 @@ test('book view works end to end against the real server', async ({ page, browse
 
 	await test.step('admins can still open the metadata editor', async () => {
 		await page.goto(`/books/${data.covered.id}`);
-		await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit metadata' }).click();
+		await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' }).click();
 		await expect(page).toHaveURL(`/books/${data.covered.id}/metadata`);
-		await expect(page.getByRole('form', { name: 'Book metadata' })).toBeVisible();
+		await expect(page.getByRole('form', { name: 'Book Metadata' })).toBeVisible();
 	});
 
 	await test.step('non-admins see no edit controls and cannot probe hidden books', async () => {
@@ -381,11 +381,11 @@ test('book view works end to end against the real server', async ({ page, browse
 			await reader.goto('/login');
 			await reader.getByLabel('Username', { exact: true }).fill(username);
 			await reader.getByLabel('Password', { exact: true }).fill('bv-reader-password');
-			await reader.getByRole('button', { name: 'Sign in', exact: true }).click();
+			await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
 			await expect(reader).toHaveURL('/');
 			await reader.goto(`/books/${data.covered.id}`);
 			await expect(reader.getByRole('heading', { name: data.covered.title, level: 1 })).toBeVisible();
-			await expect(reader.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
+			await expect(reader.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 			expect((await reader.request.get(`/api/v1/books/${data.covered.id}/shelves`)).status()).toBe(200);
 			expect((await reader.request.get(`/api/v1/books/${data.cjk.id}/shelves`)).status()).toBe(404);
 			await reader.goto('/books');
@@ -398,8 +398,8 @@ test('book view works end to end against the real server', async ({ page, browse
 			await covered.locator('.cover-frame').hover();
 			await covered.getByRole('button', { name: `Quick view: ${data.covered.title}` }).click();
 			const drawer = reader.getByRole('dialog', { name: data.covered.title });
-			await expect(drawer.getByRole('region', { name: 'Primary file' })).toBeVisible();
-			await expect(drawer.getByRole('link', { name: 'Edit metadata' })).toHaveCount(0);
+			await expect(drawer.getByRole('region', { name: 'Primary File' })).toBeVisible();
+			await expect(drawer.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 		} finally {
 			await context.close();
 		}
@@ -417,7 +417,7 @@ test('book view works end to end against the real server', async ({ page, browse
 		await expect(covered.getByRole('progressbar', { name: '100% read' })).toBeVisible();
 		await expect(covered.getByRole('img', { name: 'Reading status: Read', exact: true })).toBeVisible();
 		await expect(covered.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
-		await covered.getByRole('link', { name: 'Open book details' }).click();
+		await covered.getByRole('link', { name: 'Open Book Details' }).click();
 		await page.getByRole('button', { name: 'Reading status: Read', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: 'On hold' }).click();
 		await expect(page.getByRole('button', { name: 'Reading status: On hold', exact: true })).toBeVisible();

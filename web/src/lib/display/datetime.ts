@@ -6,8 +6,29 @@
  * here so every screen uses the same date, time, and time-zone semantics.
  */
 
-export const DATE_PRESETS = ['iso', 'short', 'medium', 'long', 'full'] as const;
-export const TIME_PRESETS = ['short', '12h', '12h_seconds', '24h', '24h_seconds'] as const;
+export const DATE_PRESETS = ['iso', 'short', 'medium', 'long', 'full', 'zh'] as const;
+export const TIME_PRESETS = [
+	'short',
+	'12h',
+	'12h_seconds',
+	'24h',
+	'24h_seconds',
+	'zh_24h',
+	'zh_24h_seconds',
+	'zh_12h',
+	'zh_12h_seconds'
+] as const;
+/** Presets shown in settings. `short` is retained only for older saved preferences. */
+export const TIME_PRESET_OPTIONS = [
+	'24h',
+	'12h',
+	'24h_seconds',
+	'12h_seconds',
+	'zh_24h',
+	'zh_24h_seconds',
+	'zh_12h',
+	'zh_12h_seconds'
+] as const;
 
 export type DatePreset = (typeof DATE_PRESETS)[number];
 export type TimePreset = (typeof TIME_PRESETS)[number];
@@ -28,7 +49,33 @@ export interface DateTimeFormatOptions {
 }
 
 export const DEFAULT_DATE_FORMAT: DateFormatSpec = { kind: 'preset', id: 'medium' };
-export const DEFAULT_TIME_FORMAT: TimeFormatSpec = { kind: 'preset', id: 'short' };
+export const DEFAULT_TIME_FORMAT: TimeFormatSpec = { kind: 'preset', id: '24h' };
+
+interface PresetDefinition {
+	readonly pattern: string;
+	readonly locale: string;
+}
+
+const DATE_PRESET_DEFINITIONS: Record<DatePreset, PresetDefinition> = {
+	iso: { pattern: 'yyyy-mm-dd', locale: 'en-US' },
+	short: { pattern: 'yyyy/mm/dd', locale: 'en-US' },
+	medium: { pattern: 'mm/dd/yyyy', locale: 'en-US' },
+	long: { pattern: 'yyyy-mmm-dd', locale: 'en-US' },
+	full: { pattern: 'mmm-dd-yyyy', locale: 'en-US' },
+	zh: { pattern: 'yyyy年mm月dd日', locale: 'zh-CN' }
+};
+
+const TIME_PRESET_DEFINITIONS: Record<TimePreset, PresetDefinition> = {
+	short: { pattern: 'HH:mm', locale: 'en-US' },
+	'12h': { pattern: 'h:mm AM/PM', locale: 'en-US' },
+	'12h_seconds': { pattern: 'h:mm:ss AM/PM', locale: 'en-US' },
+	'24h': { pattern: 'HH:mm', locale: 'en-US' },
+	'24h_seconds': { pattern: 'HH:mm:ss', locale: 'en-US' },
+	zh_24h: { pattern: 'HH时mm分', locale: 'zh-CN' },
+	zh_24h_seconds: { pattern: 'HH时mm分ss秒', locale: 'zh-CN' },
+	zh_12h: { pattern: 'AM/PMh时mm分', locale: 'zh-CN' },
+	zh_12h_seconds: { pattern: 'AM/PMh时mm分ss秒', locale: 'zh-CN' }
+};
 
 const MAX_CUSTOM_PATTERN_LENGTH = 64;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
@@ -212,11 +259,9 @@ function datePart(
 	if (format.kind === 'custom') {
 		return { text: customPattern(format.pattern, date, locale, zone, 'date'), dateOnly: parsed.dateOnly };
 	}
-	if (format.id === 'iso') {
-		return { text: customPattern('yyyy-mm-dd', date, locale, zone, 'date'), dateOnly: parsed.dateOnly };
-	}
+	const preset = DATE_PRESET_DEFINITIONS[format.id];
 	return {
-		text: new Intl.DateTimeFormat(localeTag(locale), { dateStyle: format.id, timeZone: zone }).format(date),
+		text: customPattern(preset.pattern, date, preset.locale, zone, 'date'),
 		dateOnly: parsed.dateOnly
 	};
 }
@@ -231,26 +276,8 @@ function timePart(
 	const date = requireDate(parsed.date);
 	const zone = parsed.dateOnly ? 'UTC' : timeZone;
 	if (format.kind === 'custom') return customPattern(format.pattern, date, locale, zone, 'time');
-	switch (format.id) {
-		case 'short':
-			return new Intl.DateTimeFormat(localeTag(locale), { timeStyle: 'short', timeZone: zone }).format(date);
-		case '12h':
-			return customPattern('h:mm AM/PM', date, locale, zone, 'time');
-		case '12h_seconds':
-			return customPattern('h:mm:ss AM/PM', date, locale, zone, 'time');
-		case '24h':
-			return customPattern('HH:mm', date, locale, zone, 'time');
-		case '24h_seconds':
-			return customPattern('HH:mm:ss', date, locale, zone, 'time');
-	}
-}
-
-function separator(locale: string, format: DateFormatSpec): string {
-	if (format.kind === 'custom') return ' ';
-	if (format.id === 'medium' || format.id === 'long' || format.id === 'full') {
-		return localeTag(locale).startsWith('en') ? ', ' : ' ';
-	}
-	return ' ';
+	const preset = TIME_PRESET_DEFINITIONS[format.id];
+	return customPattern(preset.pattern, date, preset.locale, zone, 'time');
 }
 
 /** Formats a full timestamp with the selected date and time presets/patterns. */
@@ -262,7 +289,7 @@ export function formatDateTime(
 	const dateFormat = options.date ?? DEFAULT_DATE_FORMAT;
 	const timeFormat = options.time ?? DEFAULT_TIME_FORMAT;
 	const date = datePart(value, dateFormat, locale, options.timeZone);
-	return `${date.text}${separator(locale, dateFormat)}${timePart(value, timeFormat, locale, options.timeZone)}`;
+	return `${date.text} ${timePart(value, timeFormat, locale, options.timeZone)}`;
 }
 
 /** Formats a calendar date without a time. Date-only ISO values are pinned to UTC. */
@@ -281,14 +308,24 @@ export function formatTimeOnly(
 	return timePart(value, options.time ?? DEFAULT_TIME_FORMAT, options.locale ?? 'en-US', options.timeZone);
 }
 
+/** A deterministic example for a date preset, used as its setting label. */
+export function datePresetExample(id: DatePreset): string {
+	return datePart('2026-11-27', { kind: 'preset', id }, 'en-US', 'UTC').text;
+}
+
+/** A deterministic example for a time preset, used as its setting label. */
+export function timePresetExample(id: TimePreset): string {
+	return timePart('2026-11-27T16:20:15Z', { kind: 'preset', id }, 'en-US', 'UTC');
+}
+
 /** A deterministic preview for settings screens. */
 export function previewDateTime(
-	locale = 'en-US',
 	timeZone = 'UTC',
 	date: DateFormatSpec = DEFAULT_DATE_FORMAT,
-	time: TimeFormatSpec = DEFAULT_TIME_FORMAT
+	time: TimeFormatSpec = DEFAULT_TIME_FORMAT,
+	locale = 'en-US'
 ): string {
-	return formatDateTime('2026-11-21T11:06:45Z', { locale, timeZone, date, time });
+	return formatDateTime('2026-11-27T16:20:15Z', { locale, timeZone, date, time });
 }
 
 export function isDateFormat(value: unknown): value is DateFormatSpec {

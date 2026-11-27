@@ -44,11 +44,11 @@ async function setup(page: Page, format: 'epub' | 'cbz', longContent = false) {
 
 async function choose(page: Page, menu: string, value: string) {
 	if (menu === 'Zoom' && /^\d+%$/.test(value)) {
-		await choose(page, menu, 'Actual size');
+		await choose(page, menu, 'Actual Size');
 		const steps = (Number.parseInt(value) - 100) / 10;
 		await page.getByRole('button', { name: /^Zoom(?:\s|$)/ }).click();
 		for (let step = 0; step < Math.abs(steps); step++) {
-			await page.getByRole('menuitem', { name: steps > 0 ? 'Zoom in' : 'Zoom out', exact: true }).click();
+			await page.getByRole('menuitem', { name: steps > 0 ? 'Zoom In' : 'Zoom Out', exact: true }).click();
 			await expect(page.getByRole('button', { name: /^Zoom(?:\s|$)/ }))
 				.toContainText(`${100 + (step + 1) * Math.sign(steps) * 10}%`);
 		}
@@ -56,7 +56,7 @@ async function choose(page: Page, menu: string, value: string) {
 		return;
 	}
 	await page.getByRole('button', {
-		name: menu === 'Zoom' ? /^Zoom(?:\s|$)/ : menu === 'Display' ? 'Page display' : menu, exact: true
+		name: menu === 'Zoom' ? /^Zoom(?:\s|$)/ : menu === 'Display' ? 'Page Display' : menu, exact: true
 	}).click();
 	await page.getByRole('menuitemradio', { name: value, exact: true }).click();
 }
@@ -80,7 +80,7 @@ test('EPUB zoom magnifies the viewport separately from typography and all displa
 	await setup(page, 'epub');
 	let frame = await visibleFrame(page);
 	const font = await frame.locator('body').evaluate((body) => getComputedStyle(body).fontSize);
-	await choose(page, 'Zoom', 'Actual size');
+	await choose(page, 'Zoom', 'Actual Size');
 	await expect(page.getByRole('button', { name: /^Zoom(?:\s|$)/ })).toContainText('100%');
 	await expect.poll(() => frame.locator('body').evaluate((body) => {
 		const iframe = body.ownerDocument.defaultView!.frameElement as HTMLElement;
@@ -98,13 +98,13 @@ test('EPUB zoom magnifies the viewport separately from typography and all displa
 		const renderer = body.ownerDocument.defaultView!.frameElement!.getRootNode() as ShadowRoot;
 		return (renderer.host as HTMLElement).getAttribute('max-column-count');
 	})).toBe('2');
-	await choose(page, 'Display', 'Single page continuous');
+	await choose(page, 'Display', 'Single Page Continuous');
 	frame = await visibleFrame(page);
 	await expect.poll(() => frame.locator('body').evaluate((body) => getComputedStyle(body).columnCount)).toBe('1');
-	await choose(page, 'Display', 'Split continuous');
+	await choose(page, 'Display', 'Split Continuous');
 	frame = await visibleFrame(page);
 	await expect.poll(() => frame.locator('body').evaluate((body) => getComputedStyle(body).columnCount)).toBe('2');
-	await choose(page, 'Display', 'Single page');
+	await choose(page, 'Display', 'Single Page');
 	frame = await visibleFrame(page);
 	await expect.poll(() => frame.locator('body').evaluate((body) => {
 		const root = body.ownerDocument.defaultView!.frameElement!.getRootNode() as ShadowRoot;
@@ -115,9 +115,9 @@ test('EPUB zoom magnifies the viewport separately from typography and all displa
 test('EPUB zoom reflows a narrow screen instead of overflowing sideways', async ({ page }) => {
 	await setup(page, 'epub', true);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.getByRole('button', { name: 'More view options', exact: true }).press('ArrowDown');
+	await page.getByRole('button', { name: 'More View Options', exact: true }).press('ArrowDown');
 	await page.getByRole('menuitem', { name: /^Zoom(?: |$)/, exact: true }).click();
-	await page.getByRole('menuitemradio', { name: 'Actual size', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'Actual Size', exact: true }).click();
 	const metrics = await (await visibleFrame(page)).locator('body').evaluate((body) => {
 		const iframe = body.ownerDocument.defaultView!.frameElement as HTMLIFrameElement;
 		const viewport = (iframe.getRootNode() as ShadowRoot).host.parentElement!;
@@ -146,7 +146,7 @@ test('EPUB font-size changes keep the reading anchor instead of walking backward
 	const before = Number(await position.inputValue());
 	const fraction = async () => Number((await label.textContent())?.match(/(\d+)%/)?.[1] ?? '0');
 	const fractionBefore = await fraction();
-	await page.getByRole('button', { name: 'More view options', exact: true }).press('ArrowDown');
+	await page.getByRole('button', { name: 'More View Options', exact: true }).press('ArrowDown');
 	await page.getByRole('menuitem', { name: /^Format$/i, exact: true }).click();
 	const format = page.getByRole('dialog', { name: 'Format', exact: true });
 	const increase = format.getByRole('button', { name: 'Increase font size', exact: true });
@@ -167,7 +167,7 @@ test('EPUB font-size changes keep the reading anchor instead of walking backward
 test('EPUB zoom and resize keep complete lines and consecutive page text visible', async ({ page }) => {
 	test.setTimeout(90_000);
 	await setup(page, 'epub', true);
-	await choose(page, 'Display', 'Single page');
+	await choose(page, 'Display', 'Single Page');
 
 	const geometry = async () => (await visibleFrame(page)).locator('body').evaluate((body) => {
 		const iframe = body.ownerDocument.defaultView!.frameElement as HTMLIFrameElement;
@@ -252,7 +252,7 @@ test('EPUB zoom and resize keep complete lines and consecutive page text visible
 
 test('CBZ layouts show one page, a spread, a scrolling stack, and a scrolling spread', async ({ page }) => {
 	await setup(page, 'cbz');
-	await choose(page, 'Zoom', 'Actual size');
+	await choose(page, 'Zoom', 'Actual Size');
 	let frame = await visibleFrame(page);
 	const nativeFrames = () => frame.locator('body').evaluate((body) => {
 		const root = body.ownerDocument.defaultView!.frameElement!.getRootNode() as ShadowRoot;
@@ -264,7 +264,7 @@ test('CBZ layouts show one page, a spread, a scrolling stack, and a scrolling sp
 	await page.getByRole('button', { name: 'Next page', exact: true }).click();
 	frame = await visibleFrame(page);
 	await expect.poll(nativeFrames).toBe(2);
-	await choose(page, 'Display', 'Single page continuous');
+	await choose(page, 'Display', 'Single Page Continuous');
 	frame = await visibleFrame(page);
 	await expect.poll(() => frame.locator('body').evaluate((body) => {
 		const own = body.ownerDocument.defaultView!.frameElement as HTMLElement;
@@ -272,7 +272,7 @@ test('CBZ layouts show one page, a spread, a scrolling stack, and a scrolling sp
 		const frames = [...pane.querySelectorAll('iframe')];
 		return frames[1].getBoundingClientRect().top > frames[0].getBoundingClientRect().bottom;
 	})).toBe(true);
-	await choose(page, 'Display', 'Split continuous');
+	await choose(page, 'Display', 'Split Continuous');
 	await expect.poll(() => frame.locator('body').evaluate((body) => {
 		const own = body.ownerDocument.defaultView!.frameElement as HTMLElement;
 		const frames = [...own.closest('[data-reader-continuous]')!.querySelectorAll('iframe')];
@@ -280,7 +280,7 @@ test('CBZ layouts show one page, a spread, a scrolling stack, and a scrolling sp
 	})).toBe(true);
 });
 
-for (const zoom of ['Automatic', 'Actual size']) test(`native page turns retain section navigation at ${zoom}`, async ({ page }) => {
+for (const zoom of ['Automatic', 'Actual Size']) test(`native page turns retain section navigation at ${zoom}`, async ({ page }) => {
 	await setup(page, 'epub');
 	await choose(page, 'Zoom', zoom);
 	await page.getByRole('button', { name: 'Next page', exact: true }).click();

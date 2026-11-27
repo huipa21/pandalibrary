@@ -119,7 +119,7 @@ test('shows compact rows for every annotation kind, without categories or bookma
 	await setup(page);
 	const drawer = panel(page);
 	await expect(drawer.getByText('6 annotations')).toBeVisible();
-	await expect(drawer.getByRole('group', { name: 'Annotation type' })).toHaveCount(0);
+	await expect(drawer.getByRole('group', { name: 'Annotation Type' })).toHaveCount(0);
 	await expect(drawer.locator('.rp7-content > .rp7-list > [data-panel-entry]')).toHaveCount(6);
 	await expect(entry(page, 4).locator('.rp7-swatch')).toHaveClass(/rp7-fill/);
 	await expect(entry(page, 4).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
@@ -134,7 +134,7 @@ test('shows compact rows for every annotation kind, without categories or bookma
 	await expect(entry(page, 1).locator('time')).toHaveAttribute('title', base.created_at);
 	expect((await entry(page, 1).boundingBox())?.height).toBe(56);
 	await expect(drawer.locator(`[data-panel-entry="${id(21)}"]`)).toHaveCount(0);
-	await drawer.getByText('Other files (2)').click();
+	await drawer.getByText('Other Files (2)').click();
 	await expect(entry(page, 3).locator('[data-panel-jump]')).toBeDisabled();
 	await expect(expand(page, 3)).toBeEnabled();
 	await expect(entry(page, 34).locator('[data-panel-jump]')).toBeDisabled();
@@ -483,7 +483,7 @@ test('both current-file and other-file lists stay bounded when there are 600 res
 	await expect(panel(page).getByText('300 annotations')).toBeVisible();
 	const rows = panel(page).locator('[data-panel-entry]');
 	expect(await rows.count()).toBeLessThanOrEqual(80);
-	await panel(page).getByText('Other files (300)').click();
+	await panel(page).getByText('Other Files (300)').click();
 	const scroller = panel(page).locator('.rp7-content');
 	await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
 	await expect(entry(page, 1599)).toBeVisible();

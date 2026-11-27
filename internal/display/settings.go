@@ -31,13 +31,11 @@ var (
 	ErrCorrupt = errors.New("stored display settings are invalid")
 
 	datePresets = map[string]struct{}{
-		"iso": {}, "short": {}, "medium": {}, "long": {}, "full": {},
+		"iso": {}, "short": {}, "medium": {}, "long": {}, "full": {}, "zh": {},
 	}
 	timePresets = map[string]struct{}{
 		"short": {}, "12h": {}, "12h_seconds": {}, "24h": {}, "24h_seconds": {},
-	}
-	formatLocales = map[string]struct{}{
-		"en-US": {}, "en-GB": {}, "zh-CN": {}, "zh-TW": {},
+		"zh_24h": {}, "zh_24h_seconds": {}, "zh_12h": {}, "zh_12h_seconds": {},
 	}
 )
 
@@ -50,20 +48,18 @@ type Format struct {
 
 // Settings are the global defaults consumed by the public web application.
 type Settings struct {
-	Version      int    `json:"version"`
-	TimeZone     string `json:"time_zone"`
-	FormatLocale string `json:"format_locale"`
-	DateFormat   Format `json:"date_format"`
-	TimeFormat   Format `json:"time_format"`
+	Version    int    `json:"version"`
+	TimeZone   string `json:"time_zone"`
+	DateFormat Format `json:"date_format"`
+	TimeFormat Format `json:"time_format"`
 }
 
 // DefaultSettings is the site default before an administrator changes it.
 var DefaultSettings = Settings{
-	Version:      CurrentVersion,
-	TimeZone:     Auto,
-	FormatLocale: Auto,
-	DateFormat:   Format{Kind: "preset", ID: "medium"},
-	TimeFormat:   Format{Kind: "preset", ID: "short"},
+	Version:    CurrentVersion,
+	TimeZone:   Auto,
+	DateFormat: Format{Kind: "preset", ID: "medium"},
+	TimeFormat: Format{Kind: "preset", ID: "24h"},
 }
 
 // Service reads and writes global display defaults.
@@ -131,9 +127,6 @@ func (s Settings) withDefaults() Settings {
 	if s.TimeZone == "" {
 		s.TimeZone = DefaultSettings.TimeZone
 	}
-	if s.FormatLocale == "" {
-		s.FormatLocale = DefaultSettings.FormatLocale
-	}
 	if s.DateFormat == (Format{}) {
 		s.DateFormat = DefaultSettings.DateFormat
 	}
@@ -150,11 +143,6 @@ func (s Settings) Validate() error {
 	}
 	if err := validateTimeZone(s.TimeZone); err != nil {
 		return err
-	}
-	if s.FormatLocale != Auto {
-		if _, ok := formatLocales[s.FormatLocale]; !ok {
-			return invalid("format_locale must be auto or a supported locale")
-		}
 	}
 	if err := validateFormat("date_format", s.DateFormat, datePresets, true); err != nil {
 		return err

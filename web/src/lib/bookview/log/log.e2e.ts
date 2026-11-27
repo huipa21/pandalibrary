@@ -180,7 +180,7 @@ async function mockApi(page: Page, count = 31, locale: 'en' | 'zh' = 'en'): Prom
 
 async function openLog(page: Page, query = '') {
 	await page.goto(`/books/21/activities${query}`);
-	await expect(page.getByRole('heading', { name: 'Reading summary' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
 }
 
 test('shows only the latest cycle in the reading cycles card', async ({ page }) => {
@@ -188,7 +188,7 @@ test('shows only the latest cycle in the reading cycles card', async ({ page }) 
 	await openLog(page);
 	await expect(page.getByText('Cycle 2 · In progress', { exact: true })).toBeVisible();
 	await expect(page.getByText('Read once · Read', { exact: true })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Reading cycles 2', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Reading Cycles 2', exact: true })).toBeVisible();
 });
 
 test('renders summary, timezone-aware sessions, filters and cursor pagination', async ({ page }) => {
@@ -198,9 +198,9 @@ test('renders summary, timezone-aware sessions, filters and cursor pagination', 
 	await expect(page.getByLabel('Reading status: Reading', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
 	await expect(page.getByText('~5m to finish')).toBeVisible();
-	const summaryCard = page.getByRole('region', { name: 'Reading summary' });
+	const summaryCard = page.getByRole('region', { name: 'Reading Summary' });
 	const summaryValue = (label: string) => summaryCard.locator('div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
-	await expect(summaryValue('Active days')).toHaveText('3');
+	await expect(summaryValue('Active Days')).toHaveText('3');
 	await expect(summaryValue('Pace')).toHaveText('11.3 hours');
 	await expect(page.getByText('Showing 25 of 31')).toBeVisible();
 	await expect(page.getByText(/Attempt 2 began/)).toBeVisible();
@@ -208,14 +208,14 @@ test('renders summary, timezone-aware sessions, filters and cursor pagination', 
 	await expect(page.getByRole('cell', { name: '+10%' }).first()).toHaveClass(/text-emerald-700/);
 	expect(state.requests.find((item) => item.path.endsWith('/reading-summary'))?.query).toContain('timezone=');
 
-	await page.getByRole('button', { name: 'Last 30 days' }).click();
+	await page.getByRole('button', { name: 'Last 30 Days' }).click();
 	await expect(page).toHaveURL(/range=30d/);
 	await expect(page.getByText('Showing 25 of 27')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Last 30 Days' })).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'Load more' }).click();
 	await expect(page.getByText('Showing 27 of 27')).toBeVisible();
 	expect(state.requests.some((item) => item.path.endsWith('/sessions') && item.query.includes('cursor=25'))).toBe(true);
-	await page.getByRole('button', { name: 'All time' }).click();
+	await page.getByRole('button', { name: 'All Time' }).click();
 	await expect(page).toHaveURL(/range=all/);
 	await expect(page.getByText('Showing 25 of 31')).toBeVisible();
 });
@@ -250,7 +250,7 @@ test('does not insert an old optimistic row into a newly selected range', async 
 	const label = await first.getAttribute('aria-label');
 	expect(label).toBeTruthy();
 	await confirmInApp(page, () => first.click());
-	await page.getByRole('button', { name: 'Last 30 days' }).click();
+	await page.getByRole('button', { name: 'Last 30 Days' }).click();
 	await expect(page.getByText('Showing 25 of 27')).toBeVisible();
 	await expect(page.getByRole('alert').filter({ hasText: 'Please retry in its original range.' })).toBeVisible();
 	await expect(page.getByRole('button', { name: label! })).toHaveCount(1);
@@ -259,9 +259,9 @@ test('does not insert an old optimistic row into a newly selected range', async 
 test('validates manual sessions, traps and restores focus, and pushes one backward session', async ({ page }) => {
 	const state = await mockApi(page);
 	await openLog(page);
-	const add = page.getByRole('button', { name: 'Add session' });
+	const add = page.getByRole('button', { name: 'Add Session' });
 	await add.click();
-	let dialog = page.getByRole('dialog', { name: 'Add session' });
+	let dialog = page.getByRole('dialog', { name: 'Add Session' });
 	await expect(dialog.getByLabel('Date', { exact: true })).toBeFocused();
 	const today = await page.evaluate(() => {
 		const now = new Date();
@@ -277,19 +277,19 @@ test('validates manual sessions, traps and restores focus, and pushes one backwa
 	await expect(add).toBeFocused();
 
 	await add.click();
-	dialog = page.getByRole('dialog', { name: 'Add session' });
-	await dialog.getByLabel('Duration (minutes)').fill('0');
+	dialog = page.getByRole('dialog', { name: 'Add Session' });
+	await dialog.getByLabel('Duration (Minutes)').fill('0');
 	await dialog.getByRole('button', { name: 'Save session' }).click();
 	await expect(dialog.getByRole('alert')).toContainText('Duration must be a whole number');
 	expect(state.mutations).toHaveLength(0);
 	await dialog.getByLabel('Date', { exact: true }).fill('2020-06-01');
-	await dialog.getByLabel('Start time').fill('09:00');
-	await dialog.getByLabel('Duration (minutes)').fill('30');
-	await dialog.getByLabel('Start % (optional)').fill('101');
+	await dialog.getByLabel('Start Time').fill('09:00');
+	await dialog.getByLabel('Duration (Minutes)').fill('30');
+	await dialog.getByLabel('Start % (Optional)').fill('101');
 	await dialog.getByRole('button', { name: 'Save session' }).click();
 	await expect(dialog.getByRole('alert')).toContainText('Percentages must be between 0 and 100.');
-	await dialog.getByLabel('Start % (optional)').fill('80');
-	await dialog.getByLabel('End % (optional)').fill('20');
+	await dialog.getByLabel('Start % (Optional)').fill('80');
+	await dialog.getByLabel('End % (Optional)').fill('20');
 	await dialog.getByLabel('Date', { exact: true }).fill('2999-01-01');
 	await dialog.getByRole('button', { name: 'Save session' }).click();
 	await expect(dialog.getByRole('alert')).toContainText('A session cannot end in the future.');
@@ -315,10 +315,10 @@ test('shows rejected sync mutations inline without closing the dialog', async ({
 	const state = await mockApi(page);
 	state.rejectManual = true;
 	await openLog(page);
-	await page.getByRole('button', { name: 'Add session' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Add session' });
+	await page.getByRole('button', { name: 'Add Session' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Add Session' });
 	await dialog.getByLabel('Date', { exact: true }).fill('2020-06-01');
-	await dialog.getByLabel('Start time').fill('09:00');
+	await dialog.getByLabel('Start Time').fill('09:00');
 	await dialog.getByRole('button', { name: 'Save session' }).click();
 	await expect(dialog.getByRole('alert')).toContainText('session fields are invalid');
 	await expect(dialog).toBeVisible();
@@ -376,7 +376,7 @@ test('changes chart paths, labels daily minutes and handles an empty book', asyn
 	await expect(chart.getByTestId('bv8-bar-minutes')).toHaveText(['2', '10', '5']);
 	await expect(chart.locator('text').filter({ hasText: /^\d+%$/ })).toHaveText(['0%', '20%', '40%', '60%', '80%', '100%']);
 	await expect(page.getByText('Show daily chart data')).toHaveCount(0);
-	const chartRegion = page.getByRole('region', { name: 'Progress over time' });
+	const chartRegion = page.getByRole('region', { name: 'Progress over Time' });
 	await expect(chartRegion.getByText('Progress', { exact: true })).toBeVisible();
 	await expect(chartRegion.getByText('Minutes', { exact: true })).toBeVisible();
 });
@@ -393,7 +393,7 @@ test('renders explicit empty and offline states and recovers after reconnecting'
 	await expect(page.getByText('Still offline. Reconnect and try again.')).toBeVisible();
 	await expect(page.getByText('Reading log needs a connection.')).toBeVisible();
 	await context.setOffline(false);
-	await expect(page.getByRole('heading', { name: 'Reading summary' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
 });
 
 test('localizes the log and validation messages in Chinese', async ({ page }) => {
@@ -448,7 +448,7 @@ test('normalizes an unknown range in the URL', async ({ page }) => {
 	await mockApi(page);
 	await openLog(page, '?range=unknown');
 	await expect(page).toHaveURL(/range=all/);
-	await expect(page.getByRole('button', { name: 'All time' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'All Time' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByText('Showing 25 of 31')).toBeVisible();
 });
 
@@ -460,10 +460,10 @@ test.describe('daylight-saving time', () => {
 		await openLog(page);
 		expect(state.requests.find((item) => item.path.endsWith('/reading-summary'))?.query)
 			.toContain('timezone=America%2FNew_York');
-		await page.getByRole('button', { name: 'Add session' }).click();
-		const dialog = page.getByRole('dialog', { name: 'Add session' });
+		await page.getByRole('button', { name: 'Add Session' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Add Session' });
 		await dialog.getByLabel('Date', { exact: true }).fill('2026-03-08');
-		await dialog.getByLabel('Start time').fill('02:30');
+		await dialog.getByLabel('Start Time').fill('02:30');
 		await dialog.getByRole('button', { name: 'Save session' }).click();
 		await expect(dialog.getByRole('alert')).toContainText('Enter a valid date and start time.');
 		expect(state.mutations).toHaveLength(0);

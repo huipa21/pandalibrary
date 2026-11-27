@@ -56,7 +56,7 @@ for (const width of [375, 800, 1280]) {
 	test(`the rail replaces the Annotations toolbar icon at ${width}px`, async ({ page }) => {
 		await setup(page, width);
 		await expect(page.getByRole('button', { name: 'Annotations', exact: true })).toHaveCount(0);
-		const rail = page.getByRole('tablist', { name: 'Reader sidebar', exact: true });
+		const rail = page.getByRole('tablist', { name: 'Reader Sidebar', exact: true });
 		await expect(rail).toBeVisible();
 		for (const name of ['Contents', 'Pages', 'Annotations', 'Bookmarks']) await expect(rail.getByRole('tab', { name, exact: true })).toBeInViewport({ ratio: 1 });
 		await expect(rail.getByRole('tab', { selected: true })).toHaveCount(0);

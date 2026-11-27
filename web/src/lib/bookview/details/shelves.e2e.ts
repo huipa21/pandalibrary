@@ -131,9 +131,9 @@ test('tags respect permissions; Cancel keeps a tag, OK sends one DELETE and move
 
 test('button picker opens downward, disables members, and adds a tag via the change event', async ({ page }) => {
 	const { state, section } = await mount(page);
-	const trigger = section.getByRole('button', { name: 'Add to collection', exact: true });
+	const trigger = section.getByRole('button', { name: 'Add to Collection', exact: true });
 	await trigger.click();
-	const dialog = section.getByRole('dialog', { name: 'Add to collection' });
+	const dialog = section.getByRole('dialog', { name: 'Add to Collection' });
 	const option = dialog.getByRole('button', { name: /New shelf/ });
 	await expect(option).toBeVisible();
 	await expect(dialog.getByText('Private', { exact: true })).toHaveCount(0);
@@ -210,7 +210,7 @@ test('downward picker is clamped near the viewport edge, including after resize'
 		element.style.display = 'flex';
 		element.style.justifyContent = 'flex-end';
 	});
-	await section.getByRole('button', { name: 'Add to collection', exact: true }).click();
+	await section.getByRole('button', { name: 'Add to Collection', exact: true }).click();
 	const dialog = section.getByRole('dialog');
 	await expect(dialog.getByRole('button', { name: /New shelf/ })).toBeVisible();
 	for (const width of [620, 400, 800]) {

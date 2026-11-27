@@ -68,7 +68,7 @@ test('upload visibility persists and confirmed owner toggles control authenticat
 		await reader.goto('/login');
 		await reader.getByLabel('Username', { exact: true }).fill(username);
 		await reader.getByLabel('Password', { exact: true }).fill(password);
-		await reader.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
 		await expect(reader).toHaveURL('/');
 		expect((await reader.request.get(`/api/v1/books/${book.id}`)).status()).toBe(404);
 		expect((await anonymous.get(`/api/v1/books/${book.id}`)).status()).toBe(401);
@@ -180,7 +180,7 @@ test('administrators can claim scanned PDF and EPUB books and control their visi
 		await reader.goto('/login');
 		await reader.getByLabel('Username', { exact: true }).fill(username);
 		await reader.getByLabel('Password', { exact: true }).fill(password);
-		await reader.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
 		await expect(reader).toHaveURL('/');
 
 		for (const id of ids) {

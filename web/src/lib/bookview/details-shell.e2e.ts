@@ -127,10 +127,10 @@ test('tabs navigate, mark the current tab, and share one book request', async ({
 		await expect(tabs.getByRole('link', { name: 'Details' })).not.toHaveAttribute('aria-current', 'page');
 		if (name === 'Files') {
 			await expect(page.getByRole('heading', { name, level: 1 })).toHaveCount(1);
-			await expect(page.getByRole('region', { name: 'This file' })).toBeVisible();
+			await expect(page.getByRole('region', { name: 'This File' })).toBeVisible();
 		} else if (name === 'Activities') {
 			await expect(page.getByRole('heading', { name, level: 1 })).toHaveCount(1);
-			await expect(page.getByRole('heading', { name: 'Reading summary' })).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
 		} else {
 			await expect(page.getByRole('heading', { name: 'Annotations in Shell Book 2', level: 1 })).toBeAttached();
 			await expect(page.getByText('No annotations yet – your annotations for this book appear here')).toBeVisible();
@@ -287,10 +287,10 @@ test('book → Metadata tab → back icon returns to the list', async ({ page })
 	await page.goto('/books');
 	await openTile(page, 2);
 	await expect(page).toHaveURL('/books/2');
-	await page.getByRole('link', { name: 'Edit metadata' }).first().click();
+	await page.getByRole('link', { name: 'Edit Metadata' }).first().click();
 	await expect(page).toHaveURL('/books/2/metadata');
 	await expect(tabBar(page).getByRole('link', { name: 'Metadata' })).toHaveAttribute('aria-current', 'page');
-	await expect(page.getByRole('form', { name: 'Book metadata' })).toBeVisible();
+	await expect(page.getByRole('form', { name: 'Book Metadata' })).toBeVisible();
 	await expect(backIcon(page)).toHaveAttribute('href', '/books');
 	await backIcon(page).click();
 	await expect(page).toHaveURL('/books');

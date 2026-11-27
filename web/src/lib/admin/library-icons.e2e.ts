@@ -14,7 +14,7 @@ async function mockLibraries(page: Page) {
 		const request = route.request();
 		const path = new URL(request.url()).pathname.slice('/api/v1'.length);
 		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto', format_locale: 'auto',
+			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
@@ -66,7 +66,7 @@ test('library creation saves the chosen icon and resets the picker', async ({ pa
 	if (!nameBox || !slugBox) throw new Error('Library form fields are missing');
 	expect(slugBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
 	await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
-	await expect(dialog.getByRole('heading', { name: 'Automatic rules', exact: true })).toHaveCount(0);
+	await expect(dialog.getByRole('heading', { name: 'Automatic Rules', exact: true })).toHaveCount(0);
 	const form = name.locator('xpath=ancestor::form');
 	for (const width of [320, 1280]) {
 		await page.setViewportSize({ width, height: 900 });

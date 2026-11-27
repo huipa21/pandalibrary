@@ -91,7 +91,7 @@ test('reader collection persists without dictionaries and wordbook context reope
 		.filter({ hasText: /\S/ }).first().innerText();
 	expect(selected.trim()).not.toBe('');
 	await selectPdfText(page, selected);
-	await selectionToolbar(page).getByRole('combobox', { name: 'Entry type', exact: true })
+	await selectionToolbar(page).getByRole('combobox', { name: 'Entry Type', exact: true })
 		.selectOption('phrase');
 	await selectionToolbar(page).getByRole('button', { name: 'Add to wordbook', exact: true }).click();
 	await expect(page.getByText('Added to wordbook', { exact: true })).toBeVisible();
@@ -154,6 +154,6 @@ test('reader collection persists without dictionaries and wordbook context reope
 	await page.reload();
 	await expect(page.getByText('My own interpretation', { exact: true })).toBeVisible();
 	await page.locator(`[data-entry-id="${entries[0].id}"]`).getByRole('button', { name: selected, exact: true }).click();
-	await page.getByRole('dialog', { name: 'Word details', exact: true }).getByRole('link', { name: 'Read in context', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Word Details', exact: true }).getByRole('link', { name: 'Read in context', exact: true }).click();
 	await expect(pdfPageBox(page)).toHaveValue('3', { timeout: 30_000 });
 });

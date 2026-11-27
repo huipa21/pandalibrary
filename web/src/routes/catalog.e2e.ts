@@ -133,7 +133,7 @@ test('filters and sorts with server cursors, then opens a hash-versioned downloa
 		content: document.documentElement.scrollWidth
 	}));
 	expect(mobileWidths.content).toBeLessThanOrEqual(mobileWidths.viewport);
-	await page.getByRole('button', { name: 'Load more books' }).click();
+	await page.getByRole('button', { name: 'Load More Books' }).click();
 	await expect(page.getByText('You have reached the end of the list.')).toBeVisible();
 	expect(bookQueries[1].get('cursor')).toBe('opaque/+cursor=');
 

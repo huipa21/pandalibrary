@@ -96,11 +96,11 @@ test('page 120, all layouts, scoped debounced saves and reopening', async ({ pag
 	await counter.press('Enter');
 	await expect(page.getByLabel('Progress 74.84%')).toBeVisible();
 	for (const [label, layout, columns] of [
-		['Single page', 'single', 1], ['Split', 'split', 2],
-		['Split continuous', 'split-continuous', 2], ['Single page continuous', 'single-continuous', 1]
+		['Single Page', 'single', 1], ['Split', 'split', 2],
+		['Split Continuous', 'split-continuous', 2], ['Single Page Continuous', 'single-continuous', 1]
 	] as const) {
 		const before = state.pushes.filter((row) => row.entity === 'user_settings').length;
-		await page.getByRole('button', { name: 'Page display', exact: true }).click();
+		await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: label, exact: true }).click();
 		await expect(surface).toHaveAttribute('data-layout', layout);
 		// pdf.js wraps split layouts in `.spread` rows; single layouts place pages directly in the viewer.
@@ -111,7 +111,7 @@ test('page 120, all layouts, scoped debounced saves and reopening', async ({ pag
 		expect(state.formatSettings()).toMatchObject({ futureFormat: true, pdfLayout: layout });
 	}
 	await page.getByRole('button', { name: 'Zoom', exact: true }).click();
-	await page.getByRole('menuitemradio', { name: 'Actual size' }).click();
+	await page.getByRole('menuitemradio', { name: 'Actual Size' }).click();
 	await surface.focus();
 	await page.keyboard.press('r');
 	await expect.poll(state.bookSettings).toMatchObject({ pdfRotation: 90, pdfZoom: 'page-actual', futureBook: { keep: true } });
@@ -121,7 +121,7 @@ test('page 120, all layouts, scoped debounced saves and reopening', async ({ pag
 	await expect(surface).toHaveAttribute('data-layout', 'single-continuous');
 	await expect(page.getByRole('button', { name: 'Zoom', exact: true })).toHaveText('100%');
 	await expect(counter).toHaveValue('120');
-	// Actual size is pdf.js scale 1 (4/3 CSS px per point); the 612×792 pt page is rotated.
+	// Actual Size is pdf.js scale 1 (4/3 CSS px per point); the 612×792 pt page is rotated.
 	await expect(page.locator('.reader-pdf-page[data-page="120"]')).toHaveCSS('width', '1056px');
 });
 
@@ -166,7 +166,7 @@ test('keys, edge paging lockout, tools, OCR preference and editable/menu guards'
 	await surface.focus();
 	await page.keyboard.press('h');
 	await expect(surface).toHaveAttribute('data-tool', 'hand');
-	const insertMenu = page.getByRole('menu', { name: 'Insert text, drawing or image' });
+	const insertMenu = page.getByRole('menu', { name: 'Insert Text, Drawing or Image' });
 	await page.keyboard.press('i');
 	await expect(insertMenu).toBeVisible();
 	await expect(surface).toHaveAttribute('data-tool', 'hand');
@@ -180,7 +180,7 @@ test('keys, edge paging lockout, tools, OCR preference and editable/menu guards'
 	await page.keyboard.press('h');
 	await expect(surface).toHaveAttribute('data-tool', 'select');
 	await counter.press('Escape');
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	await page.keyboard.press('i');
 	await expect(surface).toHaveAttribute('data-tool', 'select');
 	const ocr = page.getByRole('menuitemcheckbox', { name: 'Auto OCR' });
@@ -188,7 +188,7 @@ test('keys, edge paging lockout, tools, OCR preference and editable/menu guards'
 	await ocr.click();
 	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.pdf-ocr'))).toBe('true');
 	await page.reload();
-	await page.getByRole('button', { name: 'Page display', exact: true }).click();
+	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	await expect(ocr).toHaveAttribute('aria-checked', 'true');
 });
 

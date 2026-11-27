@@ -51,7 +51,7 @@ test('Trash uses shared header controls, filters each type and clears hidden sel
 	await expect(page.getByTestId('trash-row')).toHaveCount(3);
 	const search = page.getByRole('searchbox', { name: 'Search Trash' });
 	await expect(search).toHaveClass(/\bcontrol-field\b/);
-	const filter = page.getByRole('combobox', { name: 'Item type' });
+	const filter = page.getByRole('combobox', { name: 'Item Type' });
 	await expect(filter).toHaveClass(/\bcontrol-field\b/);
 	await page.getByRole('button', { name: 'Toggle multi-select' }).click();
 	await page.getByRole('checkbox', { name: 'Select Deleted book', exact: true }).check();

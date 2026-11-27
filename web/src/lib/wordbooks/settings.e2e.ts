@@ -78,19 +78,19 @@ test('settings gear follows view toggle only inside a book; edits persist and un
 	))).toBe(true);
 	await gear.click();
 	const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-	await expect(dialog.getByLabel('Wordbook name', { exact: true })).toBeFocused();
+	await expect(dialog.getByLabel('Wordbook Name', { exact: true })).toBeFocused();
 	await expect(dialog.getByLabel('Language', { exact: true })).toHaveValue('en');
-	const meanings = dialog.getByRole('group', { name: 'Meaning language', exact: true });
+	const meanings = dialog.getByRole('group', { name: 'Meaning Language', exact: true });
 	await expect(meanings.getByRole('checkbox')).toHaveCount(3);
 	await expect(meanings.getByRole('checkbox', { checked: true })).toHaveCount(0);
-	await expect(meanings).toContainText('Not specified');
-	await expect(dialog.getByRole('button', { name: 'Delete wordbook', exact: true })).toHaveCount(0);
-	await dialog.getByLabel('Wordbook name', { exact: true }).fill('My words');
-	await dialog.getByLabel('Description (optional)', { exact: true }).fill('Personal notes');
+	await expect(meanings).toContainText('Not Specified');
+	await expect(dialog.getByRole('button', { name: 'Delete Wordbook', exact: true })).toHaveCount(0);
+	await dialog.getByLabel('Wordbook Name', { exact: true }).fill('My words');
+	await dialog.getByLabel('Description (Optional)', { exact: true }).fill('Personal Notes');
 	await dialog.getByRole('radio', { name: 'Forest', exact: true }).check();
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(dialog).not.toBeVisible();
-	expect(api.patches.at(-1)).toMatchObject({ name: 'My words', description: 'Personal notes', language: 'en', meaning_languages: [], cover_color: 'forest' });
+	expect(api.patches.at(-1)).toMatchObject({ name: 'My words', description: 'Personal Notes', language: 'en', meaning_languages: [], cover_color: 'forest' });
 	expect(api.patches.at(-1)).not.toHaveProperty('meaning_language');
 	await gear.click();
 	await dialog.getByLabel('Language', { exact: true }).selectOption('ja');
@@ -135,7 +135,7 @@ test('new meaning language array takes precedence over legacy preference and pre
 	await page.goto('/wordbooks?id=1');
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-	const meanings = dialog.getByRole('group', { name: 'Meaning language', exact: true });
+	const meanings = dialog.getByRole('group', { name: 'Meaning Language', exact: true });
 	await expect(meanings.getByRole('checkbox', { name: 'English–fr' })).toBeChecked();
 	await expect(meanings.getByRole('checkbox', { name: 'English–zh-Hant' })).toBeChecked();
 	await expect(meanings.getByRole('checkbox', { name: 'English–Japanese' })).not.toBeChecked();
@@ -155,9 +155,9 @@ test('empty meaning language array overrides a legacy value', async ({ page }) =
 	await mockAPI(page, [makeBook(1, 'Unspecified', { meaning_language: 'ja', meaning_languages: [] })]);
 	await page.goto('/wordbooks?id=1');
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
-	const meanings = page.getByRole('group', { name: 'Meaning language', exact: true });
+	const meanings = page.getByRole('group', { name: 'Meaning Language', exact: true });
 	await expect(meanings.getByRole('checkbox', { checked: true })).toHaveCount(0);
-	await expect(meanings).toContainText('Not specified');
+	await expect(meanings).toContainText('Not Specified');
 });
 
 for (const choice of ['trash', 'merge'] as const) {
@@ -171,16 +171,16 @@ for (const choice of ['trash', 'merge'] as const) {
 				document.documentElement.dataset.wordbookChanges = String(count + 1);
 			});
 		});
-		await page.getByRole('button', { name: 'Delete wordbook', exact: true }).click();
-		const dialog = page.getByRole('dialog', { name: 'Delete wordbook', exact: true });
+		await page.getByRole('button', { name: 'Delete Wordbook', exact: true }).click();
+		const dialog = page.getByRole('dialog', { name: 'Delete Wordbook', exact: true });
 		await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
 		await expect(dialog).toContainText('Trash');
 		await expect(dialog).toContainText('default wordbook');
-		const remove = dialog.getByRole('button', { name: 'Delete wordbook', exact: true });
+		const remove = dialog.getByRole('button', { name: 'Delete Wordbook', exact: true });
 		await expect(remove).toBeDisabled();
 		if (choice === 'merge') {
-			await dialog.getByRole('radio', { name: 'Merge entries into another wordbook', exact: true }).check();
-			await expect(dialog.getByLabel('Merge into', { exact: true }).locator('option')).toHaveText(['Study']);
+			await dialog.getByRole('radio', { name: 'Merge Entries into Another Wordbook', exact: true }).check();
+			await expect(dialog.getByLabel('Merge Into', { exact: true }).locator('option')).toHaveText(['Study']);
 		}
 		await dialog.getByRole('checkbox').check();
 		api.failDelete(true);
@@ -207,15 +207,15 @@ for (const choice of ['trash', 'merge'] as const) {
 test('last book deletion is disabled and deletion cancellation returns focus to the toolbar', async ({ page }) => {
 	await mockAPI(page, [makeBook(1, 'Only book')]);
 	await page.goto('/wordbooks?id=1');
-	const remove = page.getByRole('button', { name: 'Delete wordbook', exact: true });
+	const remove = page.getByRole('button', { name: 'Delete Wordbook', exact: true });
 	await expect(remove).toBeDisabled();
 	await expect(page.getByText('Your last wordbook cannot be deleted.')).toHaveCount(0);
 	await page.unroute('**/api/v1/**');
 	const api = await mockAPI(page, [makeBook(1, 'Only active'), makeBook(2, 'Archived', { archived: true })]);
 	await page.reload();
 	await remove.click();
-	const deletion = page.getByRole('dialog', { name: 'Delete wordbook', exact: true });
-	await expect(deletion.getByRole('radio', { name: 'Merge entries into another wordbook', exact: true })).toBeDisabled();
+	const deletion = page.getByRole('dialog', { name: 'Delete Wordbook', exact: true });
+	await expect(deletion.getByRole('radio', { name: 'Merge Entries into Another Wordbook', exact: true })).toBeDisabled();
 	await expect(deletion).toContainText('No other active wordbook is available.');
 	await page.keyboard.press('Escape');
 	await expect(deletion).not.toBeVisible();

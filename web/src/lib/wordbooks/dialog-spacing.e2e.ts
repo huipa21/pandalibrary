@@ -65,21 +65,21 @@ for (const width of [1280, 360]) {
 			await page.setViewportSize({ width, height: 900 });
 			await mockAPI(page);
 			await page.goto(mode === 'new' ? '/wordbooks' : '/wordbooks?id=1');
-			const trigger = page.getByRole('button', { name: mode === 'new' ? 'New wordbook' : 'Settings', exact: true });
+			const trigger = page.getByRole('button', { name: mode === 'new' ? 'New Wordbook' : 'Settings', exact: true });
 			await trigger.click();
-			const dialog = page.getByRole('dialog', { name: mode === 'new' ? 'New wordbook' : 'Settings', exact: true });
-			await expect(dialog.getByLabel('Wordbook name', { exact: true })).toBeFocused();
+			const dialog = page.getByRole('dialog', { name: mode === 'new' ? 'New Wordbook' : 'Settings', exact: true });
+			await expect(dialog.getByLabel('Wordbook Name', { exact: true })).toBeFocused();
 			await page.keyboard.press('Tab');
-			for (const name of ['Wordbook name', 'Description (optional)']) {
+			for (const name of ['Wordbook Name', 'Description (Optional)']) {
 				await expectFocusedGap(dialog.getByLabel(name, { exact: true }));
 			}
 			for (const theme of ['light', 'dark']) {
 				await page.evaluate((theme) => document.documentElement.dataset.theme = theme, theme);
-				for (const name of ['Wordbook name', 'Description (optional)']) {
+				for (const name of ['Wordbook Name', 'Description (Optional)']) {
 					await expectActiveFocus(dialog.getByLabel(name, { exact: true }));
 				}
 			}
-			const swatches = dialog.getByRole('group', { name: 'Cover color', exact: true });
+			const swatches = dialog.getByRole('group', { name: 'Cover Color', exact: true });
 			await expect(swatches.getByRole('radio')).toHaveCount(20);
 			await expect(swatches.getByRole('radio', { checked: true })).toHaveCount(1);
 			const language = dialog.getByRole('combobox', { name: 'Language', exact: true });
@@ -129,7 +129,7 @@ for (const width of [1280, 360]) {
 			await navy.focus();
 			await page.keyboard.press('ArrowRight');
 			await expect(swatches.getByRole('radio', { name: 'Forest', exact: true })).toBeChecked();
-			await expect(dialog.getByRole('button', { name: 'Upload image', exact: true })).toBeVisible();
+			await expect(dialog.getByRole('button', { name: 'Upload Image', exact: true })).toBeVisible();
 			await expect(dialog.getByTestId('cover-drop-zone')).toHaveClass(/upload-dropzone/);
 			const image = await page.evaluate(() => {
 				const canvas = document.createElement('canvas');
@@ -154,9 +154,9 @@ for (const width of [1280, 360]) {
 		await page.setViewportSize({ width, height: 900 });
 		await mockAPI(page);
 		await page.goto('/wordbooks');
-		await page.getByRole('button', { name: 'New wordbook', exact: true }).click();
-		const dialog = page.getByRole('dialog', { name: 'New wordbook', exact: true });
-		await dialog.getByLabel('Wordbook name', { exact: true }).fill('Dropped cover');
+		await page.getByRole('button', { name: 'New Wordbook', exact: true }).click();
+		const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
+		await dialog.getByLabel('Wordbook Name', { exact: true }).fill('Dropped cover');
 		const dropzone = dialog.getByTestId('cover-drop-zone');
 		const invalid = await page.evaluateHandle(() => {
 			const transfer = new DataTransfer();

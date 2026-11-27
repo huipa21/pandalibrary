@@ -37,7 +37,7 @@
 	let comparisonTrigger: HTMLButtonElement | null = null;
 	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
 	const locale = $derived(getLocale());
-	const dateLocale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(getLocale());
 	const books = $derived(result.status === 'ready' ? sortRecentBooks(result.data.books, sort) : []);
 	const maximumSeconds = $derived(Math.max(0, ...books.map((book) => book.active_seconds)));
 	const delta = $derived(result.status === 'ready'
