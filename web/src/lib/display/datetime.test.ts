@@ -32,17 +32,17 @@ describe('display datetime presets', () => {
 
 	it('uses the default date and time presets', () => {
 		expect(formatDateTime('2026-11-21T11:06:00Z', { locale: 'en-US', timeZone: 'UTC' }))
-			.toBe('11/21/2026 11:06');
-		expect(DEFAULT_DATE_FORMAT).toEqual({ kind: 'preset', id: 'medium' });
-		expect(DEFAULT_TIME_FORMAT).toEqual({ kind: 'preset', id: '24h' });
+			.toBe('2026-11-21 11:06:00');
+		expect(DEFAULT_DATE_FORMAT).toEqual({ kind: 'preset', id: 'iso' });
+		expect(DEFAULT_TIME_FORMAT).toEqual({ kind: 'preset', id: '24h_seconds' });
 	});
 
 	it('renders the exact option examples', () => {
 		expect(['iso', 'short', 'medium', 'long', 'full', 'zh'].map((id) => datePresetExample(id as DatePreset)))
-			.toEqual(['2026-11-27', '2026/11/27', '11/27/2026', '2026-Nov-27', 'Nov-27-2026', '2026年11月27日']);
+			.toEqual(['2016-11-27', '2016/11/27', '11/27/2016', '2016-Nov-27', 'Nov-27-2016', '2016年11月27日']);
 		expect(['24h', '12h', '24h_seconds', '12h_seconds', 'zh_24h', 'zh_24h_seconds', 'zh_12h', 'zh_12h_seconds']
 			.map((id) => timePresetExample(id as TimePreset)))
-			.toEqual(['16:20', '4:20 PM', '16:20:15', '4:20:15 PM', '16时20分', '16时20分15秒', '下午4时20分', '下午4时20分15秒']);
+			.toEqual(['16:40', '4:40 PM', '16:40:25', '4:40:25 PM', '16时40分', '16时40分25秒', '下午4时40分', '下午4时40分25秒']);
 	});
 
 	it('formats ISO dates without time', () => {
@@ -179,8 +179,8 @@ describe('Excel-style custom patterns', () => {
 describe('previewDateTime', () => {
 	it('renders a stable settings preview', () => {
 		expect(previewDateTime('UTC', presetDate('medium'), presetTime('24h')))
-			.toBe('11/27/2026 16:20');
+			.toBe('11/27/2016 16:40');
 		expect(previewDateTime('UTC', customDate('dd-mmm-yyyy'), customTime('HH:mm')))
-			.toBe('27-Nov-2026 16:20');
+			.toBe('27-Nov-2016 16:40');
 	});
 });

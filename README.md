@@ -125,6 +125,7 @@ variables.
 | `PANDA_DATA_DIR` | `/data` | Database, books, covers, annotation images, drop folder, temporary files, backups |
 | `PANDA_LISTEN` | `:8080` | HTTP listen address |
 | `PANDA_BASE_URL` | unset | Public origin; enables secure cookies on HTTPS and validates origins |
+| `PANDA_TRUSTED_ORIGINS` | unset | Comma-separated extra browser origins allowed to send cookie-authenticated unsafe requests |
 | `PANDA_DROP_DIR` | `<data-dir>/drop` | Watched import folder |
 | `PANDA_BOOKHEAP_DIR` | `<data-dir>/bookheap` | Admin staging folder for unsorted books; must not overlap the drop folder or `files/`, `covers/`, `assets/`, `tmp/`, `backups/` |
 | `PANDA_DROP_POLL` | `0` | Optional polling fallback for network mounts; use a duration of at least `1s` |
@@ -136,9 +137,11 @@ variables.
 
 Place the service behind a reverse proxy that terminates TLS and forwards the original
 host/protocol safely. Set `PANDA_BASE_URL` to the externally visible HTTPS origin and set
-`PANDA_TRUSTED_PROXIES` only to proxy CIDRs that sanitize forwarded headers. Do not expose
+`PANDA_TRUSTED_PROXIES` only to proxy CIDRs that sanitize forwarded headers. Leave
+`PANDA_TRUSTED_ORIGINS` unset in production unless a trusted alternate frontend must call
+the API with cookies; each added origin weakens cross-site request protection. Do not expose
 the application or its first-run setup to the public internet without TLS and an
-administrator setup plan.
+administrator setup plan. `PANDA_DEV_FRONTEND_PORT` is for local development only.
 
 Persist `/data` across container replacement. The application stores the SQLite database,
 content-addressed book files, covers and annotation images, import drop folder, Bookheap folder, and backups
@@ -251,6 +254,13 @@ go run .\cmd\pandalibrary serve --data-dir .\data --listen 127.0.0.1:8080 --base
 
 Open `http://127.0.0.1:8080`. Frontend edits require rebuilding and restarting
 the server in this mode.
+
+The preferred hot-reload workflow is `./deploy/dev.sh start`. It runs the backend
+and Vite together, restarts services when their sources or configuration changed,
+and redirects browser navigations on port 8080 to the Vite port. Use
+`http://localhost:5173` for UI work. `./deploy/dev.sh build-embedded` refreshes
+the UI embedded in the Go binary; `./deploy/dev.sh status` warns when that build
+is stale.
 
 Also install Task and staticcheck for the checks below:
 

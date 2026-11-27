@@ -12,10 +12,12 @@
 		onclose: () => void;
 		/** CSS selector of the element focused on open; defaults to the first focusable element. */
 		initialFocus?: string;
+		/** Wider layout for multi-column settings forms. */
+		wide?: boolean;
 		children: Snippet;
 	}
 
-	let { open, id, title, busy = false, onclose, initialFocus, children }: Props = $props();
+	let { open, id, title, busy = false, onclose, initialFocus, wide = false, children }: Props = $props();
 	let dialogElement = $state<HTMLDialogElement | null>(null);
 
 	$effect(() => {
@@ -31,12 +33,17 @@
 		};
 	});
 
+	function nestedDialogOpen(): boolean {
+		return dialogElement?.querySelector('dialog[open]') !== null;
+	}
+
 	function cancel(event: Event) {
 		event.preventDefault();
-		if (!busy) onclose();
+		if (!busy && !nestedDialogOpen()) onclose();
 	}
 
 	function onkeydown(event: KeyboardEvent) {
+		if (nestedDialogOpen()) return;
 		if (event.key !== 'Tab') return;
 		const target = nextTrappedFocus(focusableWithin(dialogElement), document.activeElement, event.shiftKey);
 		if (target) {
@@ -50,7 +57,7 @@
 	<dialog
 		{id}
 		bind:this={dialogElement}
-		class="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg bg-white p-6 text-slate-950 shadow-lg"
+		class="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] {wide ? 'max-w-4xl' : 'max-w-lg'} overflow-y-auto rounded-lg bg-white p-6 text-slate-950 shadow-lg relative"
 		aria-labelledby={`${id}-title`}
 		oncancel={cancel}
 		{onkeydown}

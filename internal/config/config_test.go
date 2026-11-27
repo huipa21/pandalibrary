@@ -13,8 +13,9 @@ func clearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
 		"PANDA_DATA_DIR", "PANDA_LISTEN", "PANDA_DROP_DIR", "PANDA_BASE_URL",
-		"PANDA_TRUSTED_PROXIES", "PANDA_MAX_UPLOAD_MB", "PANDA_LOG_LEVEL",
-		"PANDA_DROP_POLL", "PANDA_BOOKHEAP_DIR",
+		"PANDA_TRUSTED_ORIGINS", "PANDA_TRUSTED_PROXIES", "PANDA_MAX_UPLOAD_MB",
+		"PANDA_LOG_LEVEL", "PANDA_DROP_POLL", "PANDA_BOOKHEAP_DIR",
+		"PANDA_DEV_FRONTEND_PORT",
 	} {
 		t.Setenv(key, "")
 	}
@@ -29,13 +30,16 @@ func TestParseDefaultsAndOverrides(t *testing.T) {
 	if cfg.DataDir != "/data" || cfg.Listen != ":8080" ||
 		cfg.DropDir != filepath.Join("/data", "drop") ||
 		cfg.MaxUploadBytes != 1024*bytesPerMiB || cfg.LogLevel != slog.LevelInfo ||
-		cfg.BaseURL != nil || len(cfg.TrustedProxies) != 0 {
+		cfg.BaseURL != nil || len(cfg.TrustedOrigins) != 0 || len(cfg.TrustedProxies) != 0 ||
+		cfg.DevFrontendPort != "" {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 
 	t.Setenv("PANDA_DATA_DIR", "environment-data")
 	t.Setenv("PANDA_LISTEN", ":9000")
 	t.Setenv("PANDA_TRUSTED_PROXIES", "10.1.2.3/8, 2001:db8::1/32")
+	t.Setenv("PANDA_TRUSTED_ORIGINS", "http://127.0.0.1:5173,https://dev.example")
+	t.Setenv("PANDA_DEV_FRONTEND_PORT", "5173")
 	cfg, err = Parse([]string{
 		"--data-dir", "flag-data", "--listen", "127.0.0.1:1234",
 		"--base-url", "https://books.example/path", "--max-upload-mb", "2",
@@ -52,6 +56,10 @@ func TestParseDefaultsAndOverrides(t *testing.T) {
 	if len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0].String() != "10.0.0.0/8" ||
 		cfg.TrustedProxies[1].String() != "2001:db8::/32" {
 		t.Fatalf("unexpected proxy CIDRs: %v", cfg.TrustedProxies)
+	}
+	if len(cfg.TrustedOrigins) != 2 || cfg.TrustedOrigins[0].String() != "http://127.0.0.1:5173" ||
+		cfg.TrustedOrigins[1].String() != "https://dev.example" || cfg.DevFrontendPort != "5173" {
+		t.Fatalf("unexpected trusted origins or dev port: %+v", cfg)
 	}
 }
 
@@ -72,6 +80,10 @@ func TestParseRejectsInvalidSettings(t *testing.T) {
 		{[]string{"--max-upload-mb", "0"}, "upload size"},
 		{[]string{"--max-upload-mb", "8796093022208"}, "upload size"},
 		{[]string{"--log-level", "quiet"}, "log level"},
+		{[]string{"--trusted-origins", "https://example.com/path"}, "trusted origin"},
+		{[]string{"--trusted-origins", "ftp://example.com"}, "trusted origin"},
+		{[]string{"--dev-frontend-port", "0"}, "frontend port"},
+		{[]string{"--dev-frontend-port", "70000"}, "frontend port"},
 		{[]string{"extra"}, "unexpected serve arguments"},
 	}
 	for _, test := range tests {

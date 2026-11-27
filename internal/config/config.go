@@ -21,15 +21,17 @@ const bytesPerMiB = 1024 * 1024
 
 // Config contains the settings used by the server.
 type Config struct {
-	DataDir        string
-	Listen         string
-	DropDir        string
-	BookheapDir    string
-	DropPoll       time.Duration
-	BaseURL        *url.URL
-	TrustedProxies []netip.Prefix
-	MaxUploadBytes int64
-	LogLevel       slog.Level
+	DataDir         string
+	Listen          string
+	DropDir         string
+	BookheapDir     string
+	DropPoll        time.Duration
+	BaseURL         *url.URL
+	TrustedOrigins  []*url.URL
+	TrustedProxies  []netip.Prefix
+	MaxUploadBytes  int64
+	LogLevel        slog.Level
+	DevFrontendPort string
 }
 
 // Parse loads environment defaults and applies serve flags.
@@ -42,7 +44,9 @@ func Parse(args []string, output io.Writer) (Config, error) {
 	bookheapDir := flags.String("bookheap-dir", os.Getenv("PANDA_BOOKHEAP_DIR"), "bookheap staging directory (default <data-dir>/bookheap)")
 	dropPoll := flags.String("drop-poll", envOr("PANDA_DROP_POLL", "0"), "drop polling fallback interval (0 disables; otherwise at least 1s)")
 	baseURL := flags.String("base-url", os.Getenv("PANDA_BASE_URL"), "public base URL")
+	trustedOrigins := flags.String("trusted-origins", os.Getenv("PANDA_TRUSTED_ORIGINS"), "comma-separated extra trusted browser origins")
 	proxies := flags.String("trusted-proxies", os.Getenv("PANDA_TRUSTED_PROXIES"), "comma-separated trusted proxy CIDRs")
+	devFrontendPort := flags.String("dev-frontend-port", os.Getenv("PANDA_DEV_FRONTEND_PORT"), "development-only frontend port for browser redirects (empty disables)")
 	maxUpload := flags.String("max-upload-mb", envOr("PANDA_MAX_UPLOAD_MB", "1024"), "maximum request body in MiB")
 	logLevel := flags.String("log-level", envOr("PANDA_LOG_LEVEL", "info"), "log level: debug, info, warn, or error")
 	if err := flags.Parse(args); err != nil {
@@ -78,6 +82,16 @@ func Parse(args []string, output io.Writer) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	origins, err := parseTrustedOrigins(*trustedOrigins)
+	if err != nil {
+		return Config{}, err
+	}
+	if *devFrontendPort != "" {
+		port, err := strconv.ParseUint(*devFrontendPort, 10, 16)
+		if err != nil || port == 0 {
+			return Config{}, fmt.Errorf("invalid development frontend port %q: expected 1-65535", *devFrontendPort)
+		}
+	}
 	trustedProxies, err := parseProxies(*proxies)
 	if err != nil {
 		return Config{}, err
@@ -91,15 +105,17 @@ func Parse(args []string, output io.Writer) (Config, error) {
 		return Config{}, err
 	}
 	return Config{
-		DataDir:        *dataDir,
-		Listen:         *listen,
-		DropDir:        *dropDir,
-		BookheapDir:    heapDir,
-		DropPoll:       pollInterval,
-		BaseURL:        publicURL,
-		TrustedProxies: trustedProxies,
-		MaxUploadBytes: uploadMiB * bytesPerMiB,
-		LogLevel:       level,
+		DataDir:         *dataDir,
+		Listen:          *listen,
+		DropDir:         *dropDir,
+		BookheapDir:     heapDir,
+		DropPoll:        pollInterval,
+		BaseURL:         publicURL,
+		TrustedOrigins:  origins,
+		TrustedProxies:  trustedProxies,
+		MaxUploadBytes:  uploadMiB * bytesPerMiB,
+		LogLevel:        level,
+		DevFrontendPort: *devFrontendPort,
 	}, nil
 }
 
@@ -196,6 +212,22 @@ func parseBaseURL(value string) (*url.URL, error) {
 		return nil, errors.New("invalid base URL: expected an absolute HTTP(S) URL without credentials, query, or fragment")
 	}
 	return parsed, nil
+}
+
+func parseTrustedOrigins(value string) ([]*url.URL, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, nil
+	}
+	var origins []*url.URL
+	for _, entry := range strings.Split(value, ",") {
+		entry = strings.TrimSpace(entry)
+		parsed, err := parseBaseURL(entry)
+		if err != nil || parsed == nil || (parsed.Path != "" && parsed.Path != "/") {
+			return nil, fmt.Errorf("invalid trusted origin %q: expected an absolute HTTP(S) origin without path, credentials, query, or fragment", entry)
+		}
+		origins = append(origins, &url.URL{Scheme: parsed.Scheme, Host: parsed.Host})
+	}
+	return origins, nil
 }
 
 func parseProxies(value string) ([]netip.Prefix, error) {

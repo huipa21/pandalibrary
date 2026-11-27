@@ -250,6 +250,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	app.handler, err = httpapi.NewRouter(httpapi.RouterOptions{
 		Database: databases.Reader, Ready: app.ready.Load, Assets: assets, Logger: logger,
 		TrustedProxies: cfg.TrustedProxies, MaxBodyBytes: cfg.MaxUploadBytes, BaseURL: cfg.BaseURL,
+		TrustedOrigins: cfg.TrustedOrigins, DevFrontendPort: cfg.DevFrontendPort,
 		Mounts: []httpapi.Mount{
 			httpapi.BackupMount(backups, authentication, logger),
 			httpapi.AuthMount(authentication, logger),

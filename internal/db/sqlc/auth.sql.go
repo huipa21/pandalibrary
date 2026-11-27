@@ -224,7 +224,7 @@ func (q *Queries) AuthGetAppPasswordByID(ctx context.Context, arg AuthGetAppPass
 }
 
 const authGetSession = `-- name: AuthGetSession :one
-SELECT users.id, users.username, users.display_name, users.role, users.locale, users.disabled,
+SELECT users.id, users.username, users.display_name, users.email, users.role, users.locale, users.disabled,
        sessions.expires_at, sessions.last_seen_at
 FROM sessions
 JOIN users ON users.id = sessions.user_id
@@ -235,6 +235,7 @@ type AuthGetSessionRow struct {
 	ID          int64
 	Username    string
 	DisplayName string
+	Email       string
 	Role        string
 	Locale      string
 	Disabled    int64
@@ -249,6 +250,7 @@ func (q *Queries) AuthGetSession(ctx context.Context, tokenHash []byte) (AuthGet
 		&i.ID,
 		&i.Username,
 		&i.DisplayName,
+		&i.Email,
 		&i.Role,
 		&i.Locale,
 		&i.Disabled,
@@ -429,11 +431,12 @@ func (q *Queries) AuthUpdatePassword(ctx context.Context, arg AuthUpdatePassword
 }
 
 const authUpdateProfile = `-- name: AuthUpdateProfile :exec
-UPDATE users SET display_name = ?, locale = ?, updated_at = ? WHERE id = ?
+UPDATE users SET display_name = ?, email = ?, locale = ?, updated_at = ? WHERE id = ?
 `
 
 type AuthUpdateProfileParams struct {
 	DisplayName string
+	Email       string
 	Locale      string
 	UpdatedAt   int64
 	ID          int64
@@ -442,6 +445,7 @@ type AuthUpdateProfileParams struct {
 func (q *Queries) AuthUpdateProfile(ctx context.Context, arg AuthUpdateProfileParams) error {
 	_, err := q.db.ExecContext(ctx, authUpdateProfile,
 		arg.DisplayName,
+		arg.Email,
 		arg.Locale,
 		arg.UpdatedAt,
 		arg.ID,

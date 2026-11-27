@@ -78,7 +78,7 @@
 				{#if $offlineStatus.errorDetail}<p role="alert">{$offlineStatus.errorDetail}</p>{/if}
 				{#if retryError}<p role="alert">{m['offline.status.failed']()}</p>{/if}
 				{#if $offlineStatus.issues}
-					<a class="block underline focus-visible:outline-2 focus-visible:outline-emerald-500" href="/settings#offline-storage-heading">{m['offline.outbox.review']()}</a>
+					<a class="block underline focus-visible:outline-2 focus-visible:outline-emerald-500" href="/settings/conflicts">{m['offline.outbox.review']()}</a>
 				{/if}
 				{#if $offlineStatus.available && $offlineStatus.online}
 					<button class="underline focus-visible:outline-2 focus-visible:outline-emerald-500" disabled={$offlineStatus.syncing} onclick={retry}>{m['offline.retry_sync']()}</button>

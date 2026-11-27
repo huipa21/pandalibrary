@@ -22,7 +22,7 @@ func TestDisplayDefaultsAreMountedPublicly(t *testing.T) {
 	response := httptest.NewRecorder()
 	application.handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/display", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"time_zone":"auto"`) ||
-		!strings.Contains(response.Body.String(), `"date_format":{"kind":"preset","id":"medium"}`) {
+		!strings.Contains(response.Body.String(), `"date_format":{"kind":"preset","id":"iso"}`) {
 		t.Fatalf("public display defaults = %d %s", response.Code, response.Body)
 	}
 

@@ -176,21 +176,21 @@ test('a genuine rejection links to its reason and can be discarded explicitly', 
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));
 	await expect(page.getByText('Some changes were rejected or conflicted. Review them in offline storage settings.')).toBeVisible();
 	await page.getByRole('link', { name: 'Review changes' }).click();
-	await expect(page).toHaveURL('/settings#offline-storage-heading');
-	const storage = page.getByRole('region', { name: 'Offline Storage' });
+	await expect(page).toHaveURL('/settings/conflicts');
+	const storage = page.getByRole('region', { name: 'Conflicts' });
 	await expect(storage.getByText('Rejected by the server')).toBeVisible();
 	await expect(storage.getByText('Server reason: book is unavailable')).toBeVisible();
 	await expect(storage.getByRole('link', { name: 'Book #21' })).toHaveAttribute('href', '/books/21');
 	await confirmInApp(page, () => storage.getByRole('button', { name: 'Discard change' }).click());
-	await expect(storage.getByText('No queued changes.')).toBeVisible();
+	await expect(storage.getByText('No conflicts.')).toBeVisible();
 	await expect(page.getByText('Some changes were rejected or conflicted. Review them in offline storage settings.')).toHaveCount(0);
 });
 
-test('storage settings refresh when an explicit sync reconciles an existing conflict', async ({ page }) => {
+test('conflicts settings refresh when an explicit sync reconciles an existing conflict', async ({ page }) => {
 	const state = await setup(page);
-	await page.goto('/settings');
-	const storage = page.getByRole('region', { name: 'Offline Storage' });
-	await expect(storage.getByText('No queued changes.')).toBeVisible();
+	await page.goto('/settings/conflicts');
+	const storage = page.getByRole('region', { name: 'Conflicts' });
+	await expect(storage.getByText('No conflicts.')).toBeVisible();
 	// The session is confirmed once per page load and cached afterwards; listeners exist by then.
 	await expect.poll(() => state.calls.filter((call) => call === 'me').length).toBeGreaterThanOrEqual(1);
 	await page.evaluate(() => navigator.locks.request('pandalibrary-session-and-sync', () => undefined));
@@ -222,7 +222,7 @@ test('storage settings refresh when an explicit sync reconciles an existing conf
 	} finally {
 		releasePull();
 	}
-	await expect(storage.getByText('No queued changes.')).toBeVisible();
+	await expect(storage.getByText('No conflicts.')).toBeVisible();
 	await expect(page.getByText('Some changes were rejected or conflicted. Review them in offline storage settings.')).toHaveCount(0);
 });
 

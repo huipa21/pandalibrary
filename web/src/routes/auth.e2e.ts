@@ -91,9 +91,11 @@ test('setup, manage an app password, sign out, and sign in', async ({ page }) =>
 	await page.getByRole('button', { name: 'Create administrator' }).click();
 	await expect(page).toHaveURL('/');
 	await page.getByRole('button', { name: 'Account Menu' }).click();
-	await expect(page.getByRole('menuitem', { name: 'Profile' })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
 
-	await page.getByRole('menuitem', { name: 'Profile' }).click();
+	await page.getByRole('menuitem', { name: 'Settings' }).click();
+	const settings = page.getByRole('dialog', { name: 'Settings' });
+	await settings.getByRole('tab', { name: 'App Passwords' }).click();
 	await page.getByLabel('Service').selectOption('kosync');
 	await page.getByLabel('Device Label').fill('E-reader');
 	await page.getByRole('button', { name: 'Create password' }).click();

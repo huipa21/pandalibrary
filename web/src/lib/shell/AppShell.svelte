@@ -20,6 +20,7 @@
 		onlogout: () => void;
 		onlocale: (locale: Locale) => void | Promise<void>;
 		onreset?: () => void | Promise<void>;
+		onsettings?: (tab?: 'profile' | 'datetime' | 'appearance' | 'storage' | 'conflicts' | 'app-passwords') => void;
 		children: Snippet;
 		/** Sidebar SHELVES slot; see `Sidebar.svelte`. */
 		shelves?: Snippet;
@@ -27,7 +28,7 @@
 		footer?: Snippet;
 	}
 
-	let { pathname, viewer, onlogout, onlocale, onreset, children, shelves, footer }: Props = $props();
+	let { pathname, viewer, onlogout, onlocale, onreset, onsettings, children, shelves, footer }: Props = $props();
 
 	const SIDEBAR_ID = 'app-sidebar';
 	let open = $state(false);
@@ -131,7 +132,7 @@
 				{#if viewer}
 					<div class="hidden sm:block"><LanguageMenu {onlocale} {onreset} /></div>
 					<div class="hidden sm:block"><ThemeToggle /></div>
-					<AvatarMenu {pathname} {viewer} {onlogout} />
+					<AvatarMenu {pathname} {viewer} {onlogout} {onsettings} />
 				{:else}
 					<LanguageMenu {onlocale} {onreset} />
 					<ThemeToggle />

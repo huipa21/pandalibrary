@@ -201,7 +201,7 @@ export function previewDisplay(options: Partial<DisplayPreview> = {}): {
 	const timeZone = options.timeZone ?? current.timeZone;
 	const date = options.date ?? current.dateFormat;
 	const time = options.time ?? current.timeFormat;
-	const sample = '2026-11-21T11:06:45Z';
+	const sample = '2016-11-27T16:40:25Z';
 	return {
 		dateTime: formatDateTime(sample, { locale, timeZone, date, time }),
 		date: formatDateOnly(sample, { locale, timeZone, date }),

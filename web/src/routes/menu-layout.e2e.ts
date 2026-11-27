@@ -94,8 +94,6 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/stats', heading: 'Reading Stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
 		{ path: '/admin/general', heading: 'General', description: 'Site-wide defaults for visitors. Signed-in users can override these in their own settings.' },
-		{ path: '/appearance', heading: 'Appearance', description: 'Choose the cover size and spacing used by book, library, collection, and wordbook grids on this device.' },
-		{ path: '/settings', heading: 'Account Settings', description: 'Manage your profile and device passwords.' }
 	];
 	for (const destination of destinations) {
 		await page.goto(destination.path);
@@ -104,11 +102,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		if (destination.path === '/libraries' || destination.path === '/shelves') await expect(heading).toBeVisible();
 		else await expect(heading).toHaveClass('sr-only');
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);
-		if (destination.path === '/settings') {
-			await page.getByRole('button', { name: 'Account Menu', exact: true }).click();
-			await expect(page.getByRole('menuitem', { name: 'Profile', exact: true }))
-				.toHaveAttribute('aria-current', 'page');
-		} else if (destination.path === '/shelves') {
+		if (destination.path === '/shelves') {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' })
 				.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
 		} else if (destination.path === '/admin/general') {
@@ -246,3 +240,25 @@ for (const locale of ['en', 'zh'] as const) {
 		expect(unexpected).toEqual([]);
 	});
 }
+
+test('account settings opens a tabbed dialog without replacing the current page', async ({ page }) => {
+	const unexpected = await mockApi(page, { locale: 'en' });
+	await page.goto('/books');
+	const main = page.getByRole('main');
+	await expect(main.getByRole('heading', { name: 'All Books', level: 1, exact: true })).toBeAttached();
+	await page.getByRole('button', { name: 'Account Menu', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+	await expect(dialog).toBeVisible();
+	await expect(page).toHaveURL('/settings/profile');
+	await expect(dialog.getByRole('tab', { name: 'Profile', exact: true })).toHaveAttribute('aria-selected', 'true');
+	await expect(main.getByRole('heading', { name: 'All Books', level: 1, exact: true })).toBeAttached();
+	await dialog.getByRole('tab', { name: 'Datetime', exact: true }).click();
+	await expect(page).toHaveURL('/settings/datetime');
+	await expect(dialog.getByRole('combobox', { name: 'Timezone', exact: true })).toBeVisible();
+	await expect(dialog.getByRole('combobox', { name: 'Language', exact: true })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await expect(page).toHaveURL('/books');
+	expect(unexpected).toEqual([]);
+});

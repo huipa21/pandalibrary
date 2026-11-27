@@ -59,10 +59,25 @@ func TestAuthHTTPFlowAndCookieAttributes(t *testing.T) {
 		t.Fatalf("authenticated me response = %d %s", me.Code, me.Body.String())
 	}
 	profile := authRequest(t, router, http.MethodPatch, "/api/v1/me/profile", map[string]string{
-		"display_name": "New Name", "locale": "zh",
+		"display_name": "New Name", "email": "reader@example.com", "locale": "zh",
 	}, cookie)
-	if profile.Code != http.StatusOK || !strings.Contains(profile.Body.String(), "New Name") {
+	if profile.Code != http.StatusOK || !strings.Contains(profile.Body.String(), "New Name") ||
+		!strings.Contains(profile.Body.String(), "reader@example.com") {
 		t.Fatalf("profile update response = %d %s", profile.Code, profile.Body.String())
+	}
+	ownProfile := authRequest(t, router, http.MethodGet, "/api/v1/me/profile?id=1", nil, cookie)
+	if ownProfile.Code != http.StatusOK || !strings.Contains(ownProfile.Body.String(), "reader@example.com") {
+		t.Fatalf("own profile response = %d %s", ownProfile.Code, ownProfile.Body.String())
+	}
+	otherProfile := authRequest(t, router, http.MethodGet, "/api/v1/me/profile?id=2", nil, cookie)
+	if otherProfile.Code != http.StatusForbidden {
+		t.Fatalf("other profile response = %d %s", otherProfile.Code, otherProfile.Body.String())
+	}
+	invalidEmail := authRequest(t, router, http.MethodPatch, "/api/v1/me/profile", map[string]string{
+		"email": "not-an-email",
+	}, cookie)
+	if invalidEmail.Code != http.StatusBadRequest {
+		t.Fatalf("invalid email response = %d %s", invalidEmail.Code, invalidEmail.Body.String())
 	}
 	created := authRequest(t, router, http.MethodPost, "/api/v1/me/app-passwords", map[string]string{
 		"kind": "opds", "label": "Device",

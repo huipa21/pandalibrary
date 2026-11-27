@@ -208,10 +208,23 @@ func bodyLimitMiddleware(logger *slog.Logger, limit int64) Middleware {
 }
 
 // CookieProtection protects unsafe requests to cookie-authenticated route groups.
-func CookieProtection(baseURL *url.URL, logger *slog.Logger) (Middleware, error) {
+func CookieProtection(baseURL *url.URL, logger *slog.Logger, extraOrigins ...*url.URL) (Middleware, error) {
 	protection := http.NewCrossOriginProtection()
+	origins := make([]*url.URL, 0, len(extraOrigins)+1)
 	if baseURL != nil {
-		origin := (&url.URL{Scheme: baseURL.Scheme, Host: baseURL.Host}).String()
+		origins = append(origins, baseURL)
+	}
+	origins = append(origins, extraOrigins...)
+	seen := make(map[string]struct{}, len(origins))
+	for _, originURL := range origins {
+		if originURL == nil {
+			continue
+		}
+		origin := (&url.URL{Scheme: originURL.Scheme, Host: originURL.Host}).String()
+		if _, ok := seen[origin]; ok {
+			continue
+		}
+		seen[origin] = struct{}{}
 		if err := protection.AddTrustedOrigin(origin); err != nil {
 			return nil, err
 		}

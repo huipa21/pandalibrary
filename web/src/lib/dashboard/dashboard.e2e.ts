@@ -683,7 +683,7 @@ test('reports an offline layout rejected after reconnection', async ({ page, con
 	server.nextPush = 'rejected';
 	await context.setOffline(false);
 	await expect(page.getByText(/A dashboard change was rejected or conflicted/)).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Review offline changes' })).toHaveAttribute('href', '/settings');
+	await expect(page.getByRole('link', { name: 'Review offline changes' })).toHaveAttribute('href', '/settings/conflicts');
 	await expect(page.locator('[data-dashboard-section="read"]')).toBeVisible();
 });
 

@@ -4,18 +4,31 @@ Run the backend and the Vite dev server together with `deploy/dev.sh`. State
 (pids, logs, compiled binary) lives in `deploy/.dev/`, which is git-ignored:
 
 ```sh
-./deploy/dev.sh start      # build + start backend (127.0.0.1:8080) and Vite (0.0.0.0:5173)
-./deploy/dev.sh status
-./deploy/dev.sh logs       # follow both logs, or: logs backend | logs frontend
+./deploy/dev.sh start             # build + start; restarts services when source changed
+./deploy/dev.sh status            # URLs, process state, embedded UI freshness
+./deploy/dev.sh logs              # follow both logs, or: logs backend | logs frontend
 ./deploy/dev.sh restart-backend   # after Go edits
+./deploy/dev.sh build-embedded    # rebuild UI embedded in the Go binary, restart backend
 ./deploy/dev.sh stop
 ```
 
 Frontend edits hot-reload through Vite, which proxies `/api`, `/opds`, and
-`/kosync` to the backend. Open `http://localhost:5173` from the Windows browser.
+`/kosync` to the backend. Open `http://<host>:5173` from the Windows browser.
+Browser navigations to port 8080 redirect to the Vite port, so the backend
+cannot show stale UI. `start` also restarts a running backend when Go sources
+are newer than the process, instead of silently leaving the old binary running.
+
+The Go binary embeds `web/build`. Run `build-embedded` when you need port 8080
+to serve the current UI without Vite. `status` warns when that build is stale.
+
 Override defaults with environment variables: `PANDA_DEV_LISTEN`,
 `PANDA_DEV_BASE_URL`, `PANDA_DATA_DIR`, `PANDA_DEV_VITE_HOST`,
-`PANDA_DEV_VITE_PORT`, `PANDA_DEV_READY_TIMEOUT`.
+`PANDA_DEV_VITE_PORT`, `PANDA_DEV_FRONTEND_PORT`, `PANDA_DEV_TRUSTED_ORIGINS`,
+`PANDA_DEV_READY_TIMEOUT`. Set `PANDA_DEV_FRONTEND_PORT=` empty to disable the
+port-8080 redirect. Extra trusted origins are normally auto-detected for
+loopback and the first LAN IPv4 address; set `PANDA_DEV_TRUSTED_ORIGINS` when
+the browser uses another hostname or proxy, or set it empty to trust only the
+backend base URL.
 
 # Container deployment
 

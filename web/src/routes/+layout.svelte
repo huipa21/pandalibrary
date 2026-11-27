@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onMount } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { cancelConfirmation } from '#lib/shell/confirmation.js';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
@@ -20,6 +20,9 @@
 	import { browserLocale } from '#lib/shell/languages.js';
 	import { withSessionLock } from '#lib/sync/engine.js';
 	import { applyTheme, readTheme } from '#lib/shell/theme.js';
+	import SettingsDialog from '#lib/settings/SettingsDialog.svelte';
+	import type { ProfileUser } from '#lib/settings/types.js';
+	import { settingsPath, settingsTabFromPath, type SettingsTab } from '#lib/settings/tabs.js';
 	import './layout.css';
 	import type { LayoutProps } from './$types';
 
@@ -42,6 +45,7 @@
 		id: number;
 		username: string;
 		display_name: string;
+		email: string;
 		role: string;
 		locale: Locale;
 	}
@@ -53,6 +57,11 @@
 	let offlineNotice = $state('');
 	let languageNotice = $state('');
 	let preserveDeviceLocale = $state(false);
+	let settingsOpen = $state(false);
+	let settingsTab = $state<SettingsTab>('profile');
+	let settingsPushed = $state(false);
+	let lastSettingsPath = $state('');
+	let shellPathname = $state(page.url.pathname);
 	const publicRoute = $derived(page.url.pathname === '/login' || page.url.pathname === '/setup');
 
 	onMount(() => {
@@ -116,7 +125,7 @@
 					const remembered = await rememberedViewer();
 					if (remembered) {
 						await activateOffline(remembered, true);
-						viewer = remembered;
+						viewer = { ...remembered, email: '' };
 						void loadUserDisplayOverrides(remembered.id);
 						if (!preserveDeviceLocale) await setLocale(remembered.locale, { reload: false });
 						updateDocumentLocale();
@@ -145,17 +154,18 @@
 		}
 	}
 
-	async function changeLocale(locale: Locale, resetToBrowser = false) {
+	async function changeLocale(locale: Locale, resetToBrowser = false, reload = true) {
 		if (!locales.includes(locale)) {
 			console.error('Rejected unsupported locale', locale);
 			return;
 		}
 		if (viewer) {
 			try {
-				await api.request<{ user: Viewer }, { display_name: string; locale: Locale }>(
+				await api.request<{ user: Viewer }, { locale: Locale }>(
 					'/me/profile',
-					{ method: 'PATCH', body: { display_name: viewer.display_name, locale } }
+					{ method: 'PATCH', body: { locale } }
 				);
+				viewer = { ...viewer, locale };
 				clearLocalLanguageOverride();
 			} catch (error) {
 				console.error('Could not save the selected language to the account', error);
@@ -173,8 +183,82 @@
 			window.location.reload();
 			return;
 		}
+		if (!reload) {
+			await setLocale(locale, { reload: false });
+			updateDocumentLocale();
+			return;
+		}
 		await setLocale(locale);
 	}
+
+	function openSettings(tab: SettingsTab = 'profile') {
+		if (!viewer) return;
+		const target = settingsPath(tab);
+		if (settingsOpen) {
+			settingsTab = tab;
+			replaceState(target, history.state);
+			return;
+		}
+		settingsPushed = true;
+		settingsTab = tab;
+		settingsOpen = true;
+		pushState(target, { ...(history.state ?? {}), settingsDialog: true });
+	}
+
+	function changeSettingsTab(tab: SettingsTab) {
+		if (!settingsOpen) {
+			openSettings(tab);
+			return;
+		}
+		settingsTab = tab;
+		replaceState(settingsPath(tab), history.state);
+	}
+
+	function closeSettings() {
+		settingsOpen = false;
+		if (settingsPushed) {
+			settingsPushed = false;
+			history.back();
+			return;
+		}
+		void goto('/');
+	}
+
+	function updateSettingsViewer(user: ProfileUser) {
+		if (!viewer) return;
+		viewer = {
+			...viewer,
+			username: user.username,
+			display_name: user.display_name,
+			email: user.email,
+			locale: user.locale
+		};
+	}
+
+	$effect(() => {
+		if (!settingsOpen) shellPathname = page.url.pathname;
+	});
+
+	$effect(() => {
+		const path = page.url.pathname;
+		if (path === lastSettingsPath) return;
+		lastSettingsPath = path;
+		const tab = settingsTabFromPath(path);
+		if (tab) {
+			settingsTab = tab;
+			settingsOpen = true;
+			if (path === '/settings' || path === '/settings/') {
+				replaceState(settingsPath(tab), history.state);
+			}
+			return;
+		}
+		if (path.startsWith('/settings/')) {
+			replaceState(settingsPath('profile'), history.state);
+			return;
+		}
+		settingsOpen = false;
+		settingsPushed = false;
+	});
 
 	function clearLocalLanguageOverride() {
 		preserveDeviceLocale = false;
@@ -219,7 +303,8 @@
 </svelte:head>
 
 <ConfirmationDialog />
-<AppShell pathname={page.url.pathname} {viewer} onlogout={logout} onlocale={changeLocale} onreset={resetLocale}>
+<AppShell pathname={shellPathname} {viewer} onlogout={logout} onlocale={changeLocale} onreset={resetLocale}
+	onsettings={openSettings}>
 	{#snippet shelves()}
 		<ShelfNavigation pathname={page.url.pathname} role={viewer?.role ?? ''} />
 	{/snippet}
@@ -248,7 +333,7 @@
 					{/if}
 				</p>
 				{#if $offlineStatus.issues}
-					<a class="font-medium underline focus-visible:outline-2" href="/settings#offline-storage-heading">
+					<a class="font-medium underline focus-visible:outline-2" href="/settings/conflicts">
 						{m['offline.outbox.review']()}
 					</a>
 				{/if}
@@ -264,3 +349,14 @@
 		{@render children()}
 	{/if}
 </AppShell>
+{#if viewer}
+	<SettingsDialog
+		open={settingsOpen}
+		tab={settingsTab}
+		viewer={viewer}
+		onclose={closeSettings}
+		ontab={changeSettingsTab}
+		onlocale={(locale) => changeLocale(locale, false, false)}
+		onviewer={updateSettingsViewer}
+	/>
+{/if}

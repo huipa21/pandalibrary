@@ -13,14 +13,13 @@
 		type CachedBookSummary,
 		type ReaderCacheSettings
 	} from '#lib/reader/range-cache.js';
-	import { currentAccount, offlineAvailable, offlineStatus, refreshStatus, syncNow } from './client.js';
-	import { discardMutation, downloadedBooks, outbox, removeAllBooks, removeBook } from './db.js';
-	import type { DownloadedBook, OutboxEntry, SyncMutation } from './types.js';
+	import { currentAccount, offlineAvailable, offlineStatus, refreshStatus } from './client.js';
+	import { downloadedBooks, removeAllBooks, removeBook } from './db.js';
+	import type { DownloadedBook } from './types.js';
 
 	let books = $state<DownloadedBook[]>([]);
 	let cachedBooks = $state<CachedBookSummary[]>([]);
 	let cacheSettings = $state<ReaderCacheSettings>(getReaderCacheSettings());
-	let entries = $state<OutboxEntry[]>([]);
 	let usage = $state<number | null>(null);
 	let quota = $state<number | null>(null);
 	let persistent = $state<boolean | null>(null);
@@ -48,14 +47,12 @@
 		const version = ++refreshVersion;
 		try {
 			const account = currentAccount();
-			const [savedBooks, savedEntries, savedCachedBooks] = await Promise.all([
+			const [savedBooks, savedCachedBooks] = await Promise.all([
 				downloadedBooks(account),
-				outbox(account),
 				listCachedBooks(account)
 			]);
 			if (version !== refreshVersion) return;
 			books = savedBooks;
-			entries = savedEntries;
 			cachedBooks = savedCachedBooks;
 			cacheSettings = getReaderCacheSettings();
 			if (navigator.storage?.estimate) {
@@ -152,61 +149,6 @@
 		}
 	}
 
-	async function discard(sequence: number) {
-		if (!await confirmAction(m['offline.outbox.discard_confirm']())) return;
-		busy = true;
-		error = '';
-		try {
-			await discardMutation(currentAccount(), sequence);
-			await refresh();
-		} catch (cause) {
-			console.error('Could not discard the queued change', cause);
-			error = m['offline.storage.failure']();
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function retry() {
-		busy = true;
-		error = '';
-		try {
-			await syncNow(true);
-			await refresh();
-		} catch (cause) {
-			console.error('Could not retry queued changes', cause);
-			error = m['offline.status.failed']();
-		} finally {
-			busy = false;
-		}
-	}
-
-	function entityLabel(entity: SyncMutation['entity']): string {
-		switch (entity) {
-			case 'reading_progress': return m['offline.outbox.progress']();
-			case 'highlights': return m['offline.outbox.highlight']();
-			case 'bookmarks': return m['offline.outbox.bookmark']();
-			case 'page_annotations': return m['pv3.outbox.page_annotation']();
-			case 'notes': return m['offline.outbox.note']();
-			case 'user_settings': return m['offline.outbox.setting']();
-			case 'reading_sessions': return m['offline.outbox.session']();
-			case 'user_books': return m['offline.outbox.book']();
-		}
-	}
-
-	function statusLabel(status: OutboxEntry['status']): string {
-		switch (status) {
-			case 'pending': return m['offline.outbox.pending']();
-			case 'applied': return m['offline.outbox.applied']();
-			case 'stale': return m['offline.outbox.stale']();
-			case 'rejected': return m['offline.outbox.rejected']();
-		}
-	}
-
-	function queuedBookId(mutation: SyncMutation): number | null {
-		const id = mutation.data.book_id;
-		return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
-	}
 </script>
 
 <section aria-labelledby="offline-storage-heading" class="max-w-3xl space-y-5">
@@ -317,32 +259,5 @@
 			{/if}
 		</div>
 
-		<div class="space-y-3">
-			<h3 class="font-semibold">{m['offline.outbox.title']()}</h3>
-			<p class="text-sm text-slate-600">{m['offline.outbox.description']()}</p>
-			{#if entries.length}
-				<ul class="divide-y divide-slate-200 rounded-md border border-slate-200">
-					{#each entries as entry (entry.sequence)}
-						{@const bookId = queuedBookId(entry.mutation)}
-						<li class="flex flex-wrap items-center justify-between gap-3 p-4">
-							<div>
-								<p class="font-medium">{entityLabel(entry.mutation.entity)}</p>
-								<p class="text-sm text-slate-600">{statusLabel(entry.status)}</p>
-								{#if entry.reason}<p class="text-sm text-slate-600">{m['offline.outbox.reason']({ reason: entry.reason })}</p>{/if}
-								{#if bookId !== null}<a class="text-sm underline focus-visible:outline-2" href={`/books/${bookId}`}>{m['offline.outbox.book_reference']({ id: bookId })}</a>{/if}
-							</div>
-							<button class="text-sm font-medium text-red-700 underline focus-visible:outline-2" disabled={busy} onclick={() => discard(entry.sequence)}>
-								{m['offline.outbox.discard']()}
-							</button>
-						</li>
-					{/each}
-				</ul>
-				<button class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium focus-visible:outline-2" disabled={busy || !$offlineStatus.online} onclick={retry}>
-					{m['offline.retry_sync']()}
-				</button>
-			{:else}
-				<p class="text-sm text-slate-600">{m['offline.outbox.empty']()}</p>
-			{/if}
-		</div>
 	{/if}
 </section>

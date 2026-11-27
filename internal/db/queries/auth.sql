@@ -20,7 +20,7 @@ RETURNING id, username, display_name, password_hash, role, locale, disabled, cre
 UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?;
 
 -- name: AuthUpdateProfile :exec
-UPDATE users SET display_name = ?, locale = ?, updated_at = ? WHERE id = ?;
+UPDATE users SET display_name = ?, email = ?, locale = ?, updated_at = ? WHERE id = ?;
 
 -- name: AuthSetUserDisabled :exec
 UPDATE users SET disabled = ?, updated_at = ? WHERE id = ?;
@@ -30,7 +30,7 @@ INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen_at,
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- name: AuthGetSession :one
-SELECT users.id, users.username, users.display_name, users.role, users.locale, users.disabled,
+SELECT users.id, users.username, users.display_name, users.email, users.role, users.locale, users.disabled,
        sessions.expires_at, sessions.last_seen_at
 FROM sessions
 JOIN users ON users.id = sessions.user_id

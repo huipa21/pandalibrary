@@ -354,7 +354,7 @@ test('shared display controls change cover width and spacing and persist across 
 	const { unexpected } = await mockLibraries(page);
 	await page.route('**/api/v1/books?*', (route) => route.fulfill({ json: { items: [displayBook], next_cursor: null } }));
 	await page.route('**/api/v1/shelves/11/books?*', (route) => route.fulfill({ json: { items: [displayBook], next_cursor: null } }));
-	await page.goto('/appearance');
+	await page.goto('/settings/appearance');
 	await setRange(page.locator('#appearance-cover-size'), 200);
 	await setRange(page.locator('#appearance-spacing'), 30);
 	await page.goto('/library/1');
@@ -436,7 +436,7 @@ test('library and collection controls are left-aligned without repeated headings
 				const saved = sessionStorage.getItem('pandalibrary.browse-context');
 				return saved ? JSON.parse(saved).label : null;
 			})).toBe(destination.title);
-			// The cover-size preset only exists on library pages; collections share /appearance.
+			// The cover-size preset only exists on library pages; collections share /settings/appearance.
 			const settings = main.getByRole('button', { name: 'Cover Size', exact: true });
 			const viewSwitch = main.getByRole('button', { name: 'Switch to list view', exact: true });
 			const controls = [

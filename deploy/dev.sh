@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
 # Dev supervisor for PandaLibrary: native Go backend + Vite hot-reload frontend.
 #
-#   ./deploy/dev.sh start          build + start backend and frontend
-#   ./deploy/dev.sh stop           stop both
-#   ./deploy/dev.sh restart        stop then start
-#   ./deploy/dev.sh status         show state + URLs
-#   ./deploy/dev.sh logs [name]    follow logs (backend|frontend); default both
-#   ./deploy/dev.sh restart-backend
-#   ./deploy/dev.sh restart-frontend
-#   ./deploy/dev.sh clean          stop and delete build artifacts/logs
+#   ./deploy/dev.sh start             build + start; restarts services when source changed
+#   ./deploy/dev.sh stop              stop both
+#   ./deploy/dev.sh restart           stop then start
+#   ./deploy/dev.sh status            show state, URLs, and stale embedded UI warning
+#   ./deploy/dev.sh logs [name]       follow logs (backend|frontend); default both
+#   ./deploy/dev.sh restart-backend   rebuild Go and restart backend
+#   ./deploy/dev.sh restart-frontend  restart Vite
+#   ./deploy/dev.sh build-embedded    rebuild the UI embedded in the Go binary, then restart backend
+#   ./deploy/dev.sh clean             stop and delete build artifacts/logs
 #
 # State (pids, logs, compiled binary) lives in deploy/.dev/.
 #
+# Browser UI: use http://<host>:5173 (Vite, hot reload).
+# Port 8080 redirects browser navigations to Vite so it cannot show stale embedded UI.
+#
 # Overrides (env):
-#   PANDA_DEV_LISTEN=127.0.0.1:8080   backend listen address
-#   PANDA_DEV_BASE_URL=http://...     backend public base URL
-#   PANDA_DATA_DIR=./deploy/data      backend data directory
-#   PANDA_DEV_VITE_HOST=0.0.0.0       Vite bind address
-#   PANDA_DEV_VITE_PORT=5173          Vite port
-#   PANDA_DEV_READY_TIMEOUT=60        seconds to wait for readiness
+#   PANDA_DEV_LISTEN=127.0.0.1:8080         backend listen address
+#   PANDA_DEV_BASE_URL=http://...           backend public base URL / Vite proxy target
+#   PANDA_DATA_DIR=./deploy/data            backend data directory
+#   PANDA_DEV_VITE_HOST=0.0.0.0             Vite bind address
+#   PANDA_DEV_VITE_PORT=5173                Vite port
+#   PANDA_DEV_FRONTEND_PORT=5173            port used for 8080 browser redirects; empty disables
+#   PANDA_DEV_TRUSTED_ORIGINS=http://...    extra cookie-protection origins; empty disables (default: localhost + LAN)
+#   PANDA_DEV_READY_TIMEOUT=60              seconds to wait for readiness
 
 set -euo pipefail
 
@@ -33,6 +39,7 @@ BASE_URL=${PANDA_DEV_BASE_URL:-http://$LISTEN}
 DATA_DIR=${PANDA_DATA_DIR:-$ROOT_DIR/deploy/data}
 VITE_HOST=${PANDA_DEV_VITE_HOST:-0.0.0.0}
 VITE_PORT=${PANDA_DEV_VITE_PORT:-5173}
+DEV_FRONTEND_PORT=${PANDA_DEV_FRONTEND_PORT-$VITE_PORT}
 READY_TIMEOUT=${PANDA_DEV_READY_TIMEOUT:-60}
 
 log() { printf '%s\n' "$*"; }
@@ -54,9 +61,128 @@ probe_host() {
 	printf '%s:%s' "$host" "$port"
 }
 PROBE=$(probe_host)
+BACKEND_PORT=${LISTEN##*:}
+
+valid_port() { [[ $1 =~ ^[0-9]+$ ]] && ((10#$1 >= 1 && 10#$1 <= 65535)); }
+
+valid_port "$VITE_PORT" || die "invalid PANDA_DEV_VITE_PORT '$VITE_PORT': expected 1-65535"
+if [[ "$VITE_PORT" == "$BACKEND_PORT" ]]; then
+	die "PANDA_DEV_VITE_PORT must differ from the backend port $BACKEND_PORT"
+fi
+if [[ -n $DEV_FRONTEND_PORT ]]; then
+	valid_port "$DEV_FRONTEND_PORT" || die "invalid PANDA_DEV_FRONTEND_PORT '$DEV_FRONTEND_PORT': expected 1-65535"
+	if [[ "$DEV_FRONTEND_PORT" == "$BACKEND_PORT" ]]; then
+		die "PANDA_DEV_FRONTEND_PORT must differ from the backend port $BACKEND_PORT"
+	fi
+fi
 
 pid_file() { printf '%s/%s.pid' "$RUN_DIR" "$1"; }
 log_file() { printf '%s/%s.log' "$LOG_DIR" "$1"; }
+meta_file() { printf '%s/%s.meta' "$RUN_DIR" "$1"; }
+
+backend_signature() {
+	printf '%s\n%s\n%s\n%s\n%s' "$LISTEN" "$BASE_URL" "$DATA_DIR" "$DEV_FRONTEND_PORT" "$TRUSTED_ORIGINS"
+}
+
+frontend_signature() {
+	printf '%s\n%s\n%s\n%s' "$VITE_HOST" "$VITE_PORT" "$BASE_URL" "$WEB_DIR"
+}
+
+config_changed() {
+	local name=$1 signature=$2 file
+	file=$(meta_file "$name")
+	[[ -f $file ]] || return 0
+	[[ "$(<"$file")" != "$signature" ]]
+}
+
+write_meta() {
+	local name=$1 signature=$2
+	printf '%s' "$signature" >"$(meta_file "$name")"
+}
+
+detect_lan_ip() {
+	local ip
+	ip=$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+	if [[ -z $ip ]]; then
+		ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}' || true)
+	fi
+	printf '%s' "$ip"
+}
+
+default_trusted_origins() {
+	local origins ip
+	origins="http://127.0.0.1:$VITE_PORT,http://localhost:$VITE_PORT,http://[::1]:$VITE_PORT"
+	ip=$(detect_lan_ip)
+	if [[ -n $ip && $ip != 127.0.0.1 ]]; then
+		origins+=",http://$ip:$VITE_PORT"
+	fi
+	printf '%s' "$origins"
+}
+
+if [[ -n ${PANDA_DEV_TRUSTED_ORIGINS+x} ]]; then
+	TRUSTED_ORIGINS=$PANDA_DEV_TRUSTED_ORIGINS
+elif [[ -n ${PANDA_TRUSTED_ORIGINS+x} ]]; then
+	TRUSTED_ORIGINS=$PANDA_TRUSTED_ORIGINS
+else
+	TRUSTED_ORIGINS=$(default_trusted_origins)
+fi
+
+newer_file() {
+	local reference=$1
+	shift
+	find "$@" -type f -newer "$reference" -print -quit 2>/dev/null | head -n 1
+}
+
+process_stale() {
+	local name=$1
+	shift
+	local file
+	file=$(pid_file "$name")
+	[[ -f $file ]] || return 1
+	[[ -n $(newer_file "$file" "$@") ]]
+}
+
+backend_stale() {
+	process_stale backend "$ROOT_DIR/cmd" "$ROOT_DIR/internal" "$ROOT_DIR/go.mod" \
+		"$ROOT_DIR/go.sum" "$ROOT_DIR/web/embed.go" "$WEB_DIR/build"
+}
+
+web_sources_newer_than() {
+	local reference=$1
+	[[ -n $(find "$WEB_DIR/src" "$WEB_DIR/messages" "$WEB_DIR/static" "$WEB_DIR/project.inlang" \
+		"$WEB_DIR/package.json" "$WEB_DIR/pnpm-lock.yaml" "$WEB_DIR/vite.config.ts" \
+		-type f ! -path '*/paraglide/*' ! -path '*/paraglide-dev/*' \
+		-newer "$reference" -print -quit 2>/dev/null) ]]
+}
+
+frontend_stale() {
+	process_stale frontend "$WEB_DIR/package.json" "$WEB_DIR/pnpm-lock.yaml" \
+		"$WEB_DIR/vite.config.ts" "$WEB_DIR/tsconfig.json" \
+		"$WEB_DIR/project.inlang/settings.json" || web_sources_newer_than "$(pid_file frontend)"
+}
+
+embedded_web_stale() {
+	local build="$WEB_DIR/build/index.html"
+	[[ -f $build ]] || return 0
+	web_sources_newer_than "$build"
+}
+
+format_mtime() {
+	local file=$1
+	[[ -f $file ]] && date -r "$file" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || printf 'missing'
+}
+
+print_embedded_status() {
+	local build="$WEB_DIR/build/index.html"
+	if [[ ! -f $build ]]; then
+		log "embedded UI   missing (run ./deploy/dev.sh build-embedded)"
+	elif embedded_web_stale; then
+		log "embedded UI   STALE (built $(format_mtime "$build"))"
+		log "              port 8080 redirects to Vite; run ./deploy/dev.sh build-embedded to refresh the binary"
+	else
+		log "embedded UI   current (built $(format_mtime "$build"))"
+	fi
+}
 
 # pgid of a process, empty when gone
 pgid_of() {
@@ -128,40 +254,82 @@ wait_http() { # url label [name]
 	die "$label: not ready after ${READY_TIMEOUT}s, see $(log_file "${name:-$label}")"
 }
 
+build_web() {
+	command -v pnpm >/dev/null || die "pnpm not found in PATH"
+	log "web: building embedded UI"
+	pnpm --dir "$WEB_DIR" build
+}
+
 start_backend() {
+	local signature
+	signature=$(backend_signature)
 	if is_running backend; then
-		log "backend: already running (pid $(pid_of backend))"
-		return 0
+		if backend_stale; then
+			log "backend: source newer than running process; restarting"
+			stop_one backend
+		elif config_changed backend "$signature"; then
+			log "backend: configuration changed; restarting"
+			stop_one backend
+		else
+			log "backend: already running (pid $(pid_of backend))"
+			return 0
+		fi
 	fi
 	command -v go >/dev/null || die "go not found in PATH"
 	mkdir -p "$DATA_DIR"
 	log "backend: building $BIN"
 	(cd "$ROOT_DIR" && go build -o "$BIN" ./cmd/pandalibrary)
 	log "backend: starting on $LISTEN"
-	launch backend "$BIN" serve \
-		--data-dir "$DATA_DIR" \
-		--listen "$LISTEN" \
-		--base-url "$BASE_URL"
+	local args=(serve --data-dir "$DATA_DIR" --listen "$LISTEN" --base-url "$BASE_URL")
+	if [[ -n $DEV_FRONTEND_PORT ]]; then
+		args+=(--dev-frontend-port "$DEV_FRONTEND_PORT")
+	fi
+	launch backend env PANDA_TRUSTED_ORIGINS="$TRUSTED_ORIGINS" "$BIN" "${args[@]}"
 	wait_http "http://$PROBE/healthz" backend backend
+	write_meta backend "$signature"
 	log "backend: ready  pid $(pid_of backend)  http://$PROBE"
 }
 
 start_frontend() {
+	local signature
+	signature=$(frontend_signature)
 	if is_running frontend; then
-		log "frontend: already running (pid $(pid_of frontend))"
-		return 0
+		if frontend_stale; then
+			log "frontend: source or config newer than running process; restarting"
+			stop_one frontend
+		elif config_changed frontend "$signature"; then
+			log "frontend: configuration changed; restarting"
+			stop_one frontend
+		else
+			log "frontend: already running (pid $(pid_of frontend))"
+			return 0
+		fi
 	fi
 	command -v pnpm >/dev/null || die "pnpm not found in PATH"
 	log "frontend: starting vite on $VITE_HOST:$VITE_PORT"
 	launch frontend env VITE_API_PROXY_TARGET="$BASE_URL" \
 		pnpm --dir "$WEB_DIR" dev --host "$VITE_HOST" --port "$VITE_PORT"
 	wait_http "http://127.0.0.1:$VITE_PORT/" frontend frontend
+	write_meta frontend "$signature"
 	log "frontend: ready  pid $(pid_of frontend)  http://127.0.0.1:$VITE_PORT"
 }
 
 cmd_start() {
+	if [[ ! -f "$WEB_DIR/build/index.html" ]]; then
+		log "web: embedded build missing; building it before the Go build"
+		build_web
+	elif [[ -z $DEV_FRONTEND_PORT ]] && embedded_web_stale; then
+		log "web: redirect disabled and embedded UI stale; rebuilding before the Go build"
+		build_web
+	fi
 	start_backend
 	start_frontend
+	cmd_status
+}
+
+cmd_build_embedded() {
+	build_web
+	start_backend
 	cmd_status
 }
 
@@ -171,19 +339,44 @@ cmd_stop() {
 }
 
 cmd_status() {
-	local name state
+	local name state stale signature lan
 	for name in backend frontend; do
 		if is_running "$name"; then
 			state="running pid $(pid_of "$name")"
+			stale=false
+			case "$name" in
+			backend)
+				signature=$(backend_signature)
+				backend_stale && stale=true
+				;;
+			frontend)
+				signature=$(frontend_signature)
+				frontend_stale && stale=true
+				;;
+			esac
+			config_changed "$name" "$signature" && stale=true
+			if [[ $stale == true ]]; then
+				state+="  STALE (run ./deploy/dev.sh start)"
+			fi
 		else
 			state=stopped
 		fi
 		printf '%-9s %s\n' "$name:" "$state"
 	done
 	log ""
-	log "backend  http://$PROBE   (data: $DATA_DIR)"
-	log "frontend http://127.0.0.1:$VITE_PORT   (proxy /api,/opds,/kosync -> $BASE_URL)"
-	log "logs     $(log_file backend) , $(log_file frontend)"
+	log "UI (hot reload)  http://127.0.0.1:$VITE_PORT"
+	lan=$(detect_lan_ip)
+	if [[ -n $lan && $lan != 127.0.0.1 ]]; then
+		log "LAN UI           http://$lan:$VITE_PORT"
+	fi
+	log "API              http://$PROBE   (data: $DATA_DIR)"
+	log "proxy            /api,/opds,/kosync -> $BASE_URL"
+	if [[ -n $DEV_FRONTEND_PORT ]]; then
+		log "8080 UI          redirects browser navigations to http://<same-host>:$DEV_FRONTEND_PORT"
+	fi
+	log "trusted origins  $TRUSTED_ORIGINS"
+	print_embedded_status
+	log "logs             $(log_file backend) , $(log_file frontend)"
 }
 
 cmd_logs() {
@@ -228,6 +421,7 @@ case "${1:-start}" in
 		stop_one frontend
 		start_frontend
 		;;
+	build-embedded) cmd_build_embedded ;;
 	clean) cmd_clean ;;
 	help | -h | --help) usage ;;
 	*)

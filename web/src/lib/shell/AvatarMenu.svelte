@@ -8,9 +8,11 @@
 		pathname: string;
 		viewer: { username: string; display_name: string; role?: string };
 		onlogout: () => void;
+		onsettings?: (tab?: 'profile' | 'datetime' | 'appearance' | 'storage' | 'conflicts' | 'app-passwords') => void;
 	}
 
-	let { pathname, viewer, onlogout }: Props = $props();
+	let { pathname, viewer, onlogout, onsettings }: Props = $props();
+	const settingsCurrent = $derived(pathname === '/settings' || pathname.startsWith('/settings/'));
 	const displayName = $derived(viewer.display_name || viewer.username);
 </script>
 
@@ -39,29 +41,17 @@
 			</div>
 		</div>
 		<div class="header-menu-separator" role="separator"></div>
-		<a
+		<button
+			type="button"
 			role="menuitem"
 			class="header-menu-item"
-			href="/settings"
-			aria-current={pathname === '/settings' ? 'page' : undefined}
-			data-menu-activate
-		>
-			<svg aria-hidden="true" viewBox="0 0 20 20" class="size-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-				<circle cx="10" cy="6" r="3" />
-				<path d="M4.2 17v-1.5a5.8 5.8 0 0 1 11.6 0V17Z" />
-			</svg>
-			<span>{m['hm1.account.profile']()}</span>
-		</a>
-		<a
-			role="menuitem"
-			class="header-menu-item"
-			href="/appearance"
-			aria-current={pathname === '/appearance' ? 'page' : undefined}
-			data-menu-activate
+			aria-current={settingsCurrent ? 'page' : undefined}
+			data-menu-activate="no-return"
+			onclick={() => onsettings?.('profile')}
 		>
 			<Icon name="sliders" class="size-4.5 shrink-0" />
-			<span>{m['hm1.account.appearance']()}</span>
-		</a>
+			<span>{m['hm1.account.settings']()}</span>
+		</button>
 		<button type="button" role="menuitem" class="header-menu-item" onclick={onlogout} data-menu-activate>
 			<svg aria-hidden="true" viewBox="0 0 20 20" class="size-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
 				<path d="M8 3H4.5A1.5 1.5 0 0 0 3 4.5v11A1.5 1.5 0 0 0 4.5 17H8" />

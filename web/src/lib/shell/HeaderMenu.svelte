@@ -98,7 +98,8 @@
 	}
 
 	function onPanelClick(event: MouseEvent) {
-		if ((event.target as Element).closest('[data-menu-activate]')) close(true);
+		const activating = (event.target as Element).closest<HTMLElement>('[data-menu-activate]');
+		if (activating) close(activating.dataset.menuActivate !== 'no-return');
 	}
 
 	$effect(() => {

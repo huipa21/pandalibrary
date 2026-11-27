@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"pandalibrary/internal/auth"
@@ -146,6 +145,22 @@ func AuthMount(service *auth.Service, logger *slog.Logger) Mount {
 				})
 				secured.Get("/me/profile", func(w http.ResponseWriter, r *http.Request) {
 					viewer, _ := ViewerFromRequest(r)
+					values, present := r.URL.Query()["id"]
+					if present {
+						if len(values) != 1 {
+							WriteProblem(w, logger, http.StatusBadRequest, "The profile id must be specified once.")
+							return
+						}
+						id, err := strconv.ParseInt(values[0], 10, 64)
+						if err != nil || id <= 0 {
+							WriteProblem(w, logger, http.StatusBadRequest, "The profile id is invalid.")
+							return
+						}
+						if id != viewer.ID {
+							WriteProblem(w, logger, http.StatusForbidden, "You can only view your own profile.")
+							return
+						}
+					}
 					writeAuthJSON(w, logger, http.StatusOK, map[string]auth.User{"user": viewer})
 				})
 				secured.With(cookieProtection).Patch("/me/profile", func(w http.ResponseWriter, r *http.Request) {
@@ -153,14 +168,19 @@ func AuthMount(service *auth.Service, logger *slog.Logger) Mount {
 					if !decodeAuthJSON(w, r, logger, &request) {
 						return
 					}
+					if request.DisplayName == nil && request.Email == nil && request.Locale == nil {
+						WriteProblem(w, logger, http.StatusBadRequest, "No profile fields were provided.")
+						return
+					}
 					viewer, _ := ViewerFromRequest(r)
-					if err := service.UpdateProfile(r.Context(), viewer.ID, request.DisplayName, request.Locale); err != nil {
+					updated, err := service.UpdateProfile(r.Context(), viewer.ID, auth.ProfilePatch{
+						DisplayName: request.DisplayName, Email: request.Email, Locale: request.Locale,
+					})
+					if err != nil {
 						writeAuthError(w, r, logger, err, false)
 						return
 					}
-					viewer.DisplayName = strings.TrimSpace(request.DisplayName)
-					viewer.Locale = request.Locale
-					writeAuthJSON(w, logger, http.StatusOK, map[string]auth.User{"user": viewer})
+					writeAuthJSON(w, logger, http.StatusOK, map[string]auth.User{"user": updated})
 				})
 				secured.With(cookieProtection).Post("/me/password", func(w http.ResponseWriter, r *http.Request) {
 					var request passwordChangeRequest
@@ -234,8 +254,9 @@ type setupRequest struct {
 }
 
 type profileRequest struct {
-	DisplayName string `json:"display_name"`
-	Locale      string `json:"locale"`
+	DisplayName *string `json:"display_name"`
+	Email       *string `json:"email"`
+	Locale      *string `json:"locale"`
 }
 
 type passwordChangeRequest struct {

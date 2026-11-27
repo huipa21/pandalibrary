@@ -22,14 +22,16 @@ type Mount func(router chi.Router, cookieProtection Middleware)
 
 // RouterOptions provides the shared infrastructure needed by HTTP routes.
 type RouterOptions struct {
-	Database       *sql.DB
-	Ready          func() bool
-	Assets         fs.FS
-	Logger         *slog.Logger
-	TrustedProxies []netip.Prefix
-	MaxBodyBytes   int64
-	BaseURL        *url.URL
-	Mounts         []Mount
+	Database        *sql.DB
+	Ready           func() bool
+	Assets          fs.FS
+	Logger          *slog.Logger
+	TrustedProxies  []netip.Prefix
+	MaxBodyBytes    int64
+	BaseURL         *url.URL
+	TrustedOrigins  []*url.URL
+	DevFrontendPort string
+	Mounts          []Mount
 }
 
 // NewRouter creates the health, extension, and embedded SPA routes.
@@ -42,7 +44,7 @@ func NewRouter(options RouterOptions) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	cookieProtection, err := CookieProtection(options.BaseURL, options.Logger)
+	cookieProtection, err := CookieProtection(options.BaseURL, options.Logger, options.TrustedOrigins...)
 	if err != nil {
 		return nil, fmt.Errorf("configure cookie origin protection: %w", err)
 	}
@@ -72,7 +74,7 @@ func NewRouter(options RouterOptions) (http.Handler, error) {
 		methods = append(methods, method)
 	}
 	sort.Strings(methods)
-	router.NotFound(spa.ServeHTTP)
+	router.NotFound(devFrontendHandler(options.DevFrontendPort, spa).ServeHTTP)
 	router.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if r.URL.RawPath != "" {

@@ -33,8 +33,8 @@ export interface ResolvedDisplay {
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
 	version: 1,
 	time_zone: AUTO,
-	date_format: { kind: 'preset', id: 'medium' },
-	time_format: { kind: 'preset', id: '24h' }
+	date_format: { kind: 'preset', id: 'iso' },
+	time_format: { kind: 'preset', id: '24h_seconds' }
 };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,10 +99,11 @@ export function parseDisplayOverrides(value: unknown): DisplayOverrides | null {
 export function browserTimeZone(): string {
 	try {
 		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		return isTimeZone(zone) && zone !== AUTO ? zone : 'UTC';
+		if (isTimeZone(zone) && zone !== AUTO) return zone;
 	} catch {
-		return 'UTC';
+		// Fall through to the stable regional default.
 	}
+	return isTimeZone('Asia/Shanghai') ? 'Asia/Shanghai' : 'UTC';
 }
 
 /** Converts an inherited/legacy `auto` zone into the browser's concrete IANA zone. */

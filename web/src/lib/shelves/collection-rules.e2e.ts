@@ -270,7 +270,7 @@ test('creates a collection with optional automatic rules instead of exclusive me
 
 test('cover display preferences come from the shared appearance settings', async ({ page }) => {
 	await mockCollection(page);
-	await page.goto('/appearance');
+	await page.goto('/settings/appearance');
 	const size = page.locator('#appearance-cover-size');
 	await size.focus();
 	await page.keyboard.press('End');

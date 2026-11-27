@@ -43,9 +43,17 @@ type User struct {
 	ID          int64  `json:"id"`
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
 	Role        string `json:"role"`
 	Locale      string `json:"locale"`
 	Disabled    bool   `json:"-"`
+}
+
+// ProfilePatch contains optional profile fields. Nil fields are left unchanged.
+type ProfilePatch struct {
+	DisplayName *string
+	Email       *string
+	Locale      *string
 }
 
 // CreateUserInput contains validated fields for a new account.
@@ -374,7 +382,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 		}
 	}
 	return User{
-		ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Role: row.Role, Locale: row.Locale,
+		ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Email: row.Email,
+		Role: row.Role, Locale: row.Locale,
 	}, nil
 }
 
@@ -423,21 +432,42 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, currentPassw
 	return nil
 }
 
-// UpdateProfile updates only the current user's display name and locale.
-func (s *Service) UpdateProfile(ctx context.Context, userID int64, displayName, locale string) error {
-	displayName = strings.TrimSpace(displayName)
-	if !utf8.ValidString(displayName) || len(displayName) > 128 {
-		return fmt.Errorf("%w: display name must be valid UTF-8 and at most 128 bytes", ErrInvalidUser)
+// UpdateProfile updates only the current user's display name, email, and locale.
+func (s *Service) UpdateProfile(ctx context.Context, userID int64, patch ProfilePatch) (User, error) {
+	row, err := sqlc.New(s.reader).AuthGetUserByID(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrUserNotFound
 	}
-	if locale != "en" && locale != "zh" {
-		return fmt.Errorf("%w: locale must be en or zh", ErrInvalidUser)
+	if err != nil {
+		return User{}, fmt.Errorf("load profile: %w", err)
+	}
+	input := CreateUserInput{
+		Username: row.Username, DisplayName: row.DisplayName, Email: row.Email,
+		Role: row.Role, Locale: row.Locale,
+	}
+	if patch.DisplayName != nil {
+		input.DisplayName = *patch.DisplayName
+	}
+	if patch.Email != nil {
+		input.Email = *patch.Email
+	}
+	if patch.Locale != nil {
+		input.Locale = *patch.Locale
+	}
+	input, err = normalizeAccountFields(input)
+	if err != nil {
+		return User{}, err
 	}
 	if err := sqlc.New(s.writer).AuthUpdateProfile(ctx, sqlc.AuthUpdateProfileParams{
-		DisplayName: displayName, Locale: locale, UpdatedAt: s.now().UnixMilli(), ID: userID,
+		DisplayName: input.DisplayName, Email: input.Email, Locale: input.Locale,
+		UpdatedAt: s.now().UnixMilli(), ID: userID,
 	}); err != nil {
-		return fmt.Errorf("update profile: %w", err)
+		return User{}, fmt.Errorf("update profile: %w", err)
 	}
-	return nil
+	return User{
+		ID: row.ID, Username: input.Username, DisplayName: input.DisplayName, Email: input.Email,
+		Role: input.Role, Locale: input.Locale,
+	}, nil
 }
 
 // CreateAppPassword generates and stores an app password, returning its secret only once.
@@ -592,7 +622,7 @@ func normalizeAccountFields(input CreateUserInput) (CreateUserInput, error) {
 
 func safeUser(user sqlc.User) User {
 	return User{
-		ID: user.ID, Username: user.Username, DisplayName: user.DisplayName,
+		ID: user.ID, Username: user.Username, DisplayName: user.DisplayName, Email: user.Email,
 		Role: user.Role, Locale: user.Locale, Disabled: user.Disabled != 0,
 	}
 }

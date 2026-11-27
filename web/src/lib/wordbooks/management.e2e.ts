@@ -359,15 +359,15 @@ test('wordbook covers use book proportions, numeric badges and persistent displa
 	let bounds = await cover.boundingBox();
 	expect(bounds?.width).toBeCloseTo(208, 0);
 	expect(bounds!.height / bounds!.width).toBeCloseTo(1.5, 2);
-	// Cover width and spacing are shared device preferences, edited on /appearance.
-	await page.goto('/appearance');
+	// Cover width and spacing are shared device preferences, edited on /settings/appearance.
+	await page.goto('/settings/appearance');
 	await page.locator('#appearance-cover-size').fill('180');
 	await page.locator('#appearance-spacing').fill('32');
 	await page.goto('/wordbooks');
 	await expect(collection).toHaveCSS('gap', '32px');
 	bounds = await cover.boundingBox();
 	expect(bounds?.width).toBeCloseTo(180, 0);
-	await page.goto('/appearance');
+	await page.goto('/settings/appearance');
 	await expect(page.locator('#appearance-cover-size')).toHaveValue('180');
 	await expect(page.locator('#appearance-spacing')).toHaveValue('32');
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { timeZoneLabel, timeZoneOffset, timeZoneOptions } from './timezone.js';
+import { timeZoneLabel, timeZoneOffset, timeZoneOffsetMinutes, timeZoneOptions } from './timezone.js';
 
 describe('time zone labels', () => {
 	it('shows signed whole and fractional offsets', () => {
@@ -11,11 +11,12 @@ describe('time zone labels', () => {
 		expect(timeZoneLabel('Asia/Shanghai', winter)).toBe('Asia/Shanghai +8');
 	});
 
-	it('keeps the browser zone first and de-duplicates it', () => {
+	it('orders zones by current UTC offset and de-duplicates them', () => {
 		const options = timeZoneOptions('Europe/Berlin', 'Asia/Shanghai');
-		expect(options[0]).toBe('Asia/Shanghai');
 		expect(options.filter((zone) => zone === 'Asia/Shanghai')).toHaveLength(1);
 		expect(options).toContain('Europe/Berlin');
 		expect(options).toContain('UTC');
+		const offsets = options.map((zone) => timeZoneOffsetMinutes(zone));
+		expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
 	});
 });

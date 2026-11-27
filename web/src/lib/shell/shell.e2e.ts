@@ -315,8 +315,7 @@ test('desktop sidebar lists HOME links, Library, and All Books across every libr
 	const account = page.getByRole('button', { name: 'Account Menu' });
 	await expect(account).toBeVisible();
 	await account.click();
-	await expect(page.getByRole('menuitem', { name: 'Profile' })).toBeVisible();
-	await expect(page.getByRole('menuitem', { name: 'Appearance' })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
 	await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(account).toBeFocused();
@@ -582,16 +581,13 @@ test('theme choice persists and avatar menu supports keyboard navigation', async
 	const account = page.getByRole('button', { name: 'Account Menu' });
 	await account.focus();
 	await page.keyboard.press('Enter');
-	const profile = page.getByRole('menuitem', { name: 'Profile' });
-	const appearance = page.getByRole('menuitem', { name: 'Appearance' });
+	const settings = page.getByRole('menuitem', { name: 'Settings' });
 	const signOut = page.getByRole('menuitem', { name: 'Sign out' });
-	await expect(profile).toBeFocused();
-	await page.keyboard.press('ArrowDown');
-	await expect(appearance).toBeFocused();
+	await expect(settings).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await expect(signOut).toBeFocused();
 	await page.keyboard.press('Home');
-	await expect(profile).toBeFocused();
+	await expect(settings).toBeFocused();
 	await page.keyboard.press('End');
 	await expect(signOut).toBeFocused();
 	await page.keyboard.press('Escape');
@@ -618,8 +614,10 @@ test('appearance controls the shared book grid size and spacing', async ({ page 
 	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*12px/);
 
 	await page.getByRole('button', { name: 'Account Menu' }).click();
-	await page.getByRole('menuitem', { name: 'Appearance' }).click();
-	await expect(page).toHaveURL('/appearance');
+	await page.getByRole('menuitem', { name: 'Settings' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Settings' });
+	await dialog.getByRole('tab', { name: 'Appearance' }).click();
+	await expect(page).toHaveURL('/settings/appearance');
 	await expect(page.locator('#appearance-cover-size')).toHaveValue('160');
 	await expect(page.locator('#appearance-spacing')).toHaveValue('12');
 	await page.locator('#appearance-cover-size').evaluate((input: HTMLInputElement) => {

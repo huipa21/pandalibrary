@@ -243,7 +243,7 @@
 		<!-- A rejected change can also surface while syncing in the background, not only on save. -->
 		<div class="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="alert">
 			<p>{m['ux5.conflict']()}</p>
-			<a class="font-medium underline focus-visible:outline-2" href="/settings">{m['ux5.review_conflicts']()}</a>
+			<a class="font-medium underline focus-visible:outline-2" href="/settings/conflicts">{m['ux5.review_conflicts']()}</a>
 		</div>
 	{/if}
 	{#if actionError && !configOpen}

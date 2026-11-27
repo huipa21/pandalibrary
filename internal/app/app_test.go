@@ -27,6 +27,8 @@ func testConfig(t *testing.T) config.Config {
 	t.Setenv("PANDA_DROP_DIR", "")
 	t.Setenv("PANDA_BOOKHEAP_DIR", "")
 	t.Setenv("PANDA_BASE_URL", "")
+	t.Setenv("PANDA_TRUSTED_ORIGINS", "")
+	t.Setenv("PANDA_DEV_FRONTEND_PORT", "")
 	t.Setenv("PANDA_TRUSTED_PROXIES", "")
 	t.Setenv("PANDA_MAX_UPLOAD_MB", "")
 	t.Setenv("PANDA_LOG_LEVEL", "")
@@ -56,7 +58,7 @@ func TestStartupMigratesAndCreatesRuntimeDirectories(t *testing.T) {
 	err = app.databases.Reader.QueryRow(
 		"SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1",
 	).Scan(&version)
-	if err != nil || version != 29 || !app.ready.Load() {
+	if err != nil || version != 31 || !app.ready.Load() {
 		t.Fatalf("migration version = %d, readiness = %v, error = %v", version, app.ready.Load(), err)
 	}
 	setupResponse := httptest.NewRecorder()

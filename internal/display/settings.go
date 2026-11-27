@@ -58,8 +58,8 @@ type Settings struct {
 var DefaultSettings = Settings{
 	Version:    CurrentVersion,
 	TimeZone:   Auto,
-	DateFormat: Format{Kind: "preset", ID: "medium"},
-	TimeFormat: Format{Kind: "preset", ID: "24h"},
+	DateFormat: Format{Kind: "preset", ID: "iso"},
+	TimeFormat: Format{Kind: "preset", ID: "24h_seconds"},
 }
 
 // Service reads and writes global display defaults.

@@ -48,8 +48,8 @@ export interface DateTimeFormatOptions {
 	readonly time?: TimeFormatSpec;
 }
 
-export const DEFAULT_DATE_FORMAT: DateFormatSpec = { kind: 'preset', id: 'medium' };
-export const DEFAULT_TIME_FORMAT: TimeFormatSpec = { kind: 'preset', id: '24h' };
+export const DEFAULT_DATE_FORMAT: DateFormatSpec = { kind: 'preset', id: 'iso' };
+export const DEFAULT_TIME_FORMAT: TimeFormatSpec = { kind: 'preset', id: '24h_seconds' };
 
 interface PresetDefinition {
 	readonly pattern: string;
@@ -310,12 +310,12 @@ export function formatTimeOnly(
 
 /** A deterministic example for a date preset, used as its setting label. */
 export function datePresetExample(id: DatePreset): string {
-	return datePart('2026-11-27', { kind: 'preset', id }, 'en-US', 'UTC').text;
+	return datePart('2016-11-27', { kind: 'preset', id }, 'en-US', 'UTC').text;
 }
 
 /** A deterministic example for a time preset, used as its setting label. */
 export function timePresetExample(id: TimePreset): string {
-	return timePart('2026-11-27T16:20:15Z', { kind: 'preset', id }, 'en-US', 'UTC');
+	return timePart('2016-11-27T16:40:25Z', { kind: 'preset', id }, 'en-US', 'UTC');
 }
 
 /** A deterministic preview for settings screens. */
@@ -325,7 +325,7 @@ export function previewDateTime(
 	time: TimeFormatSpec = DEFAULT_TIME_FORMAT,
 	locale = 'en-US'
 ): string {
-	return formatDateTime('2026-11-27T16:20:15Z', { locale, timeZone, date, time });
+	return formatDateTime('2016-11-27T16:40:25Z', { locale, timeZone, date, time });
 }
 
 export function isDateFormat(value: unknown): value is DateFormatSpec {
