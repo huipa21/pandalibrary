@@ -38,6 +38,12 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 		const url = new URL(route.request().url());
 		requests.push(url);
 		const path = url.pathname.replace('/api/v1', '');
+		if (path === '/display') return route.fulfill({ json: {
+			version: 1, time_zone: 'auto', format_locale: 'auto',
+			date_format: { kind: 'preset', id: 'medium' },
+			time_format: { kind: 'preset', id: 'short' }
+		} });
+
 		const scope = Number(url.searchParams.get('library_id'));
 		const shelf = (id: number, name: string, system_key: string | null = null) => ({
 			id, name, icon: id === 11 ? 'pen' : '', kind: 'private', mode: system_key ? 'system' : 'manual', system_key,

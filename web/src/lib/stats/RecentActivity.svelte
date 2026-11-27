@@ -2,6 +2,7 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { api } from '#lib/api/client.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import { translate } from '#lib/paging/translate.js';
@@ -35,7 +36,8 @@
 	let comparisonBook = $state<RecentBook | null>(null);
 	let comparisonTrigger: HTMLButtonElement | null = null;
 	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
-	const locale = $derived(displayPreferences.formatLocale);
+	const locale = $derived(getLocale());
+	const dateLocale = $derived(displayPreferences.formatLocale);
 	const books = $derived(result.status === 'ready' ? sortRecentBooks(result.data.books, sort) : []);
 	const maximumSeconds = $derived(Math.max(0, ...books.map((book) => book.active_seconds)));
 	const delta = $derived(result.status === 'ready'
@@ -109,7 +111,7 @@
 	}
 
 	function formatDate(value: string): string {
-		return formatCalendar(value, locale);
+		return formatCalendar(value, dateLocale);
 	}
 
 	function openComparison(book: RecentBook, trigger: HTMLButtonElement) {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { formatCalendar, formatDuration } from './api.js';
 	import { colors } from './palette.js';
 	import { rhythmWeeks, stackSegments } from './recent-activity.js';
@@ -14,7 +14,7 @@
 	}
 	let { rhythm, books, from, to }: Props = $props();
 	let open = $state(false);
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 	const weeks = $derived(rhythmWeeks(rhythm.weekly, from, to));
 	const maximum = $derived(Math.max(1, ...weeks.map((week) =>
 		week.entries.reduce((sum, entry) => sum + entry.active_seconds, 0))));

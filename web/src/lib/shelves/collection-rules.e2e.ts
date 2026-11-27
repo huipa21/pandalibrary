@@ -26,6 +26,12 @@ async function mockCollection(page: Page, locale = 'en', kind: Shelf['kind'] = '
 		const request = route.request();
 		const url = new URL(request.url());
 		const path = url.pathname.slice('/api/v1'.length);
+		if (path === '/display') return route.fulfill({ json: {
+			version: 1, time_zone: 'auto', format_locale: 'auto',
+			date_format: { kind: 'preset', id: 'medium' },
+			time_format: { kind: 'preset', id: 'short' }
+		} });
+
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale } } });
 		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: [] } });

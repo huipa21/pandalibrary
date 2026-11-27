@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { durationParts, formatCalendar, formatDuration } from './api.js';
 	import { colors } from './palette.js';
 	import { stackSegments, weeklyBuckets, type TimelineBucket } from './recent-activity.js';
@@ -14,7 +14,7 @@
 	let { daily, books, days }: Props = $props();
 	let selected = $state<number | null>(null);
 	let active = $state<number | null>(null);
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 	const buckets = $derived(weeklyBuckets(daily, days));
 	const positive = $derived(buckets.some((bucket) => bucket.active_seconds > 0));
 	const maximum = $derived(Math.max(0, ...buckets.map((bucket) => bucket.active_seconds)));

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { addDays, dayNumber, durationParts, formatCalendar, totals } from './api.js';
 	import { yearCalendar } from './heatmap-geometry.js';
@@ -8,6 +9,7 @@
 	let { data }: { data: ReadingStats } = $props();
 
 	const locale = $derived(getLocale());
+	const dateLocale = $derived(displayPreferences.formatLocale);
 	const calendar = $derived(yearCalendar(data.year));
 	const byDate = $derived(new Map(data.daily.map((day) => [day.date, day])));
 	const daily = $derived(calendar.days.map((cell) => ({
@@ -20,8 +22,8 @@
 	const peak = $derived(Math.max(0, ...daily.map((day) => day.active_seconds)));
 	const numbers = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }));
 	const counts = $derived(new Intl.NumberFormat(locale));
-	const monthFormat = $derived(new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }));
-	const weekdayFormat = $derived(new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }));
+	const monthFormat = $derived(new Intl.DateTimeFormat(dateLocale, { month: 'short', timeZone: 'UTC' }));
+	const weekdayFormat = $derived(new Intl.DateTimeFormat(dateLocale, { weekday: 'short', timeZone: 'UTC' }));
 	const months = $derived(daily.filter((day) => day.date.endsWith('-01')));
 	const weekdays = $derived(Array.from({ length: 7 }, (_, index) =>
 		weekdayFormat.format(calendarDate(addDays('2024-01-01', index)))
@@ -79,7 +81,7 @@
 						data-date={day.date}
 						data-seconds={day.active_seconds}
 					>
-						<title>{formatCalendar(day.date, locale)} ({day.date}): {exactDuration(day.active_seconds)}</title>
+						<title>{formatCalendar(day.date, dateLocale)} ({day.date}): {exactDuration(day.active_seconds)}</title>
 					</rect>
 				{/each}
 			</svg>

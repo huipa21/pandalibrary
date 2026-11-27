@@ -2679,7 +2679,7 @@
 	"admin.general.time.timezone_auto_zone": "浏览器时区（{zone}）",
 	"admin.general.time.locale": "格式区域",
 	"admin.general.time.locale_hint": "月份和星期名称使用此区域设置。界面语言仍由页眉的语言菜单控制。",
-	"admin.general.time.locale_auto": "使用浏览器或界面语言",
+	"admin.general.time.locale_auto": "使用页眉语言",
 	"admin.general.time.date_format": "日期格式",
 	"admin.general.time.time_format": "时间格式",
 	"admin.general.format.custom": "自定义 Excel 格式",
@@ -2722,7 +2722,7 @@
 	"settings.display.description": "此账号的个人显示偏好，会在各设备之间同步。",
 	"settings.display.hint": "在这里选择可覆盖站点默认值。留空则继承站点设置。",
 	"settings.display.inherit": "使用站点默认值",
-	"settings.display.browser": "浏览器或界面默认值",
+	"settings.display.browser": "跟随界面语言",
 	"settings.display.browser_zone": "浏览器时区",
 	"settings.display.timezone": "时区",
 	"settings.display.locale": "格式区域",
@@ -2736,5 +2736,6 @@
 	"settings.display.error": "无法保存显示偏好。",
 	"settings.display.unsaved": "有未保存的更改",
 	"settings.display.discard": "放弃更改",
-	"settings.display.loading": "正在加载显示偏好…"
+	"settings.display.loading": "正在加载显示偏好…",
+	"hm1.language.browser": "使用浏览器语言"
 }

@@ -171,10 +171,12 @@ export function uiFallbackFormatLocale(uiLocale: string): FormatLocale {
 export function resolveFormatLocale(
 	preference: FormatLocalePreference,
 	fallback: FormatLocale,
-	languages: readonly string[] = browserLanguages()
+	_languages: readonly string[] = browserLanguages()
 ): FormatLocale {
 	if (preference !== AUTO && isFormatLocale(preference)) return preference;
-	return browserFormatLocale(languages, fallback);
+	// The header language is the explicit UI override. `auto` follows it, so a
+	// Chinese header does not silently render English month and weekday names.
+	return fallback;
 }
 
 export function resolveTimeZone(preference: string, fallback: string): string {

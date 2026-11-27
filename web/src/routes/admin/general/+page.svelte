@@ -20,8 +20,6 @@
 		AUTO,
 		DEFAULT_DISPLAY_SETTINGS,
 		FORMAT_LOCALES,
-		browserFormatLocale,
-		browserLanguages,
 		browserTimeZone,
 		uiFallbackFormatLocale,
 		type DisplaySettings,
@@ -86,7 +84,7 @@
 	const dirty = $derived(JSON.stringify(current) !== JSON.stringify(loadedSettings));
 	const preview = $derived.by(() => {
 		const locale = formatLocale === AUTO
-			? browserFormatLocale(browserLanguages(), uiFallbackFormatLocale(getLocale()))
+			? uiFallbackFormatLocale(getLocale())
 			: formatLocale;
 		const zone = timeZone === AUTO ? browserTimeZone() : timeZone;
 		try {

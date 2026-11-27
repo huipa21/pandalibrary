@@ -22,7 +22,7 @@
 	}
 	let { book, days, onclose }: Props = $props();
 	const timeZone = $derived(displayPreferences.timeZone);
-	const locale = $derived(displayPreferences.formatLocale);
+	const dateLocale = $derived(displayPreferences.formatLocale);
 	let data = $state<RecentBookResponse | null>(null);
 	let error = $state<unknown>(null);
 	let loading = $state(true);
@@ -95,12 +95,12 @@
 			case 'today': return m['stats.recent.today']();
 			case 'yesterday': return m['stats.recent.yesterday']();
 			case 'days': return m['stats.recent.days_ago']({ days: value.days });
-			default: return formatCalendar(value.date, locale);
+			default: return formatCalendar(value.date, dateLocale);
 		}
 	}
 
 	function dateLabel(value: string): string {
-		return formatCalendar(value, locale);
+		return formatCalendar(value, dateLocale);
 	}
 
 	function averageSeconds(): number {

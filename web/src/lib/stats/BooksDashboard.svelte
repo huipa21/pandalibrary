@@ -2,6 +2,7 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { ApiError } from '#lib/api/client.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { translate } from '#lib/paging/translate.js';
@@ -14,7 +15,8 @@
 	import DistributionChart from './DistributionChart.svelte';
 
 	const timeZone = $derived(displayPreferences.timeZone);
-	const locale = $derived(displayPreferences.formatLocale);
+	const locale = $derived(getLocale());
+	const dateLocale = $derived(displayPreferences.formatLocale);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let data = $state<BookStatsResponse | null>(null);
 	let error = $state<unknown>(null);
@@ -23,7 +25,7 @@
 	const serverDetail = $derived(
 		error instanceof ApiError && errorKind === 'invalid' && typeof error.problem?.detail === 'string' ? error.problem.detail : ''
 	);
-	const added = $derived(bucketData(addedTimeline(data?.added_over_time ?? []), (key) => key === 'unknown' ? m['stats.catalog.unknown']() : addedLabel(key, locale), locale));
+	const added = $derived(bucketData(addedTimeline(data?.added_over_time ?? []), (key) => key === 'unknown' ? m['stats.catalog.unknown']() : addedLabel(key, dateLocale), locale));
 	const years = $derived(bucketData(publicationTimeline(data?.publication_years ?? []), (key) => key, locale));
 	const unknownYears = $derived((data?.publication_years ?? []).find(({ key }) => key === 'unknown')?.count ?? 0);
 	const genres = $derived(bucketData(data?.genres ?? [], metadataLabel, locale, data?.total_books ?? 0));

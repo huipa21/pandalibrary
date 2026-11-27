@@ -13,6 +13,12 @@ async function mockLibraries(page: Page) {
 	await page.route((url) => url.pathname.startsWith('/api/v1/'), async (route) => {
 		const request = route.request();
 		const path = new URL(request.url()).pathname.slice('/api/v1'.length);
+		if (path === '/display') return route.fulfill({ json: {
+			version: 1, time_zone: 'auto', format_locale: 'auto',
+			date_format: { kind: 'preset', id: 'medium' },
+			time_format: { kind: 'preset', id: 'short' }
+		} });
+
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: {
 			id: 1, username: 'admin', display_name: 'Admin', role: 'admin', locale: 'en'

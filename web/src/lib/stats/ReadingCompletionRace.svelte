@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatCalendar } from './api.js';
 	import { completionMaximum, completionPoints, completionSummary, orderedCompletions, recordedProgress, steppedPath } from './reading-completion.js';
@@ -11,6 +12,7 @@
 
 	let { data }: Props = $props();
 	const locale = $derived(getLocale());
+	const dateLocale = $derived(displayPreferences.formatLocale);
 	const numbers = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }));
 	const completions = $derived(orderedCompletions(data.completions));
 	const summary = $derived(completionSummary(completions));
@@ -29,7 +31,7 @@
 	}
 
 	function tooltip(completion: ReadingCompletion, progress: ReadingProgressPoint) {
-		return `${completion.title} · ${formatCalendar(progress.recorded_on, locale)} · ${m['stats.reading.days_since_first_session']()}: ${numbers.format(progress.days)} · ${m['stats.reading.progress_percent']()}: ${numbers.format(progress.percentage * 100)}%`;
+		return `${completion.title} · ${formatCalendar(progress.recorded_on, dateLocale)} · ${m['stats.reading.days_since_first_session']()}: ${numbers.format(progress.days)} · ${m['stats.reading.progress_percent']()}: ${numbers.format(progress.percentage * 100)}%`;
 	}
 </script>
 
@@ -123,13 +125,13 @@
 							<tr>
 								<td class="numeric">{numbers.format(index + 1)}</td>
 								<th scope="row"><a href={`/books/${completion.book_id}`}>{completion.title}</a></th>
-								<td><time datetime={completion.started_on}>{formatCalendar(completion.started_on, locale)}</time></td>
-								<td><time datetime={completion.finished_on}>{formatCalendar(completion.finished_on, locale)}</time></td>
+								<td><time datetime={completion.started_on}>{formatCalendar(completion.started_on, dateLocale)}</time></td>
+								<td><time datetime={completion.finished_on}>{formatCalendar(completion.finished_on, dateLocale)}</time></td>
 								<td class="numeric">{days(completion.days)}</td>
 								<td>
 									<ul class="progress-values">
 										{#each recordedProgress(completion) as point}
-											<li><time datetime={point.recorded_on}>{formatCalendar(point.recorded_on, locale)}</time> · {days(point.days)} · {numbers.format(point.percentage * 100)}%</li>
+											<li><time datetime={point.recorded_on}>{formatCalendar(point.recorded_on, dateLocale)}</time> · {days(point.days)} · {numbers.format(point.percentage * 100)}%</li>
 										{/each}
 									</ul>
 								</td>

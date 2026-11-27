@@ -457,15 +457,15 @@ test('edits metadata providers, orders enabled first and masks stored API keys',
 	await openlibraryRow.click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('heading', { name: 'Open Library' })).toBeVisible();
-	await expect(dialog.getByLabel('API key')).toBeDisabled();
-	await expect(dialog.getByLabel('API key')).toHaveAttribute('placeholder', 'No API key required');
+	await expect(dialog.getByRole('textbox', { name: 'API key' })).toBeDisabled();
+	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveAttribute('placeholder', 'No API key required');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 
 	const neodbRow = page.getByRole('button', { name: 'NeoDB' });
 	await neodbRow.click();
 	await expect(dialog.getByRole('heading', { name: 'NeoDB' })).toBeVisible();
 	await expect(dialog.getByRole('switch', { name: 'Disable NeoDB' })).toHaveAttribute('aria-checked', 'true');
-	await expect(dialog.getByLabel('API key')).toHaveValue('************');
+	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveValue('************');
 	await expect(dialog.getByRole('button', { name: 'Clear API key' })).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Remove provider' })).toHaveCount(0);
 
@@ -489,13 +489,13 @@ test('edits metadata providers, orders enabled first and masks stored API keys',
 	await expect.poll(rowNames).toEqual(['Open Library', 'Douban', 'NeoDB']);
 
 	await neodbRow.click();
-	await expect(dialog.getByLabel('API key')).toHaveValue('');
-	await expect(dialog.getByLabel('API key')).toHaveAttribute('placeholder', 'API key required to enable this provider');
+	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveValue('');
+	await expect(dialog.getByRole('textbox', { name: 'API key' })).toHaveAttribute('placeholder', 'API key required to enable this provider');
 	await expect(dialog.getByRole('button', { name: 'Clear API key' })).toHaveCount(0);
 	await dialog.getByRole('switch', { name: 'Enable NeoDB' }).click();
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog.getByText('Set an API key before enabling this provider.')).toBeVisible();
-	await dialog.getByLabel('API key').fill('secret');
+	await dialog.getByRole('textbox', { name: 'API key' }).fill('secret');
 	await dialog.getByLabel('Server address').fill('https://bad.example');
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog.getByText('The server rejected these provider settings.')).toBeVisible();

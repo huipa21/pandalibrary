@@ -5,7 +5,7 @@
 	import { cancelConfirmation } from '#lib/shell/confirmation.js';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale, getTextDirection, locales, setLocale, type Locale } from '#lib/paraglide/runtime.js';
+	import { cookieName, getLocale, getTextDirection, locales, setLocale, type Locale } from '#lib/paraglide/runtime.js';
 	import { ApiError, api } from '#lib/api/client.js';
 	import BuildVersion from '#lib/buildinfo/BuildVersion.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
@@ -17,6 +17,7 @@
 	import { loadDisplaySettings, refreshDisplayContext } from '#lib/display/preferences.svelte.js';
 	import ShelfNavigation from '#lib/shelves/ShelfNavigation.svelte';
 	import { activateOffline, deactivateOffline, offlineStatus, rememberedViewer, syncNow } from '#lib/sync/client.js';
+	import { browserLocale } from '#lib/shell/languages.js';
 	import { withSessionLock } from '#lib/sync/engine.js';
 	import { applyTheme, readTheme } from '#lib/shell/theme.js';
 	import './layout.css';
@@ -132,7 +133,19 @@
 		}
 	}
 
-	async function changeLocale(locale: Locale) {
+	async function resetLocale() {
+		await changeLocale(browserLocale(navigator.languages), true);
+	}
+
+	function clearLocaleCookie() {
+		try {
+			document.cookie = `${cookieName}=; path=/; max-age=0`;
+		} catch (error) {
+			console.error('Could not clear the language cookie', error);
+		}
+	}
+
+	async function changeLocale(locale: Locale, resetToBrowser = false) {
 		if (!locales.includes(locale)) {
 			console.error('Rejected unsupported locale', locale);
 			return;
@@ -153,6 +166,12 @@
 					console.error('Could not save the language-change notice', storageError);
 				}
 			}
+		}
+		if (resetToBrowser) {
+			await setLocale(locale, { reload: false });
+			clearLocaleCookie();
+			window.location.reload();
+			return;
 		}
 		await setLocale(locale);
 	}
@@ -200,7 +219,7 @@
 </svelte:head>
 
 <ConfirmationDialog />
-<AppShell pathname={page.url.pathname} {viewer} onlogout={logout} onlocale={changeLocale}>
+<AppShell pathname={page.url.pathname} {viewer} onlogout={logout} onlocale={changeLocale} onreset={resetLocale}>
 	{#snippet shelves()}
 		<ShelfNavigation pathname={page.url.pathname} role={viewer?.role ?? ''} />
 	{/snippet}

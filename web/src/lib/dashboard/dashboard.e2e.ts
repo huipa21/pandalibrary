@@ -76,6 +76,12 @@ async function mockApi(page: Page, server: ServerState) {
 		const request = route.request();
 		const url = new URL(request.url());
 		const path = url.pathname.replace('/api/v1', '');
+		if (path === '/display') return route.fulfill({ json: {
+			version: 1, time_zone: 'auto', format_locale: 'auto',
+			date_format: { kind: 'preset', id: 'medium' },
+			time_format: { kind: 'preset', id: 'short' }
+		} });
+
 		const method = request.method();
 		const current = server.settings.get(server.account);
 		const setting = current && {

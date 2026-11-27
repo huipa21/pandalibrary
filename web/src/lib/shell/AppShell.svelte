@@ -19,6 +19,7 @@
 		viewer: { username: string; display_name: string; role: string } | null;
 		onlogout: () => void;
 		onlocale: (locale: Locale) => void | Promise<void>;
+		onreset?: () => void | Promise<void>;
 		children: Snippet;
 		/** Sidebar SHELVES slot; see `Sidebar.svelte`. */
 		shelves?: Snippet;
@@ -26,7 +27,7 @@
 		footer?: Snippet;
 	}
 
-	let { pathname, viewer, onlogout, onlocale, children, shelves, footer }: Props = $props();
+	let { pathname, viewer, onlogout, onlocale, onreset, children, shelves, footer }: Props = $props();
 
 	const SIDEBAR_ID = 'app-sidebar';
 	let open = $state(false);
@@ -128,11 +129,11 @@
 					<UploadButton />
 				{/if}
 				{#if viewer}
-					<div class="hidden sm:block"><LanguageMenu {onlocale} /></div>
+					<div class="hidden sm:block"><LanguageMenu {onlocale} {onreset} /></div>
 					<div class="hidden sm:block"><ThemeToggle /></div>
 					<AvatarMenu {pathname} {viewer} {onlogout} />
 				{:else}
-					<LanguageMenu {onlocale} />
+					<LanguageMenu {onlocale} {onreset} />
 					<ThemeToggle />
 				{/if}
 			</div>
@@ -168,7 +169,7 @@
 					{#snippet account()}
 						<div class="shell-account-rows shrink-0 border-t py-3 sm:hidden">
 							<div class="flex flex-col gap-1 px-3">
-								<LanguageMenu {onlocale} compact />
+								<LanguageMenu {onlocale} {onreset} compact />
 								<ThemeToggle compact />
 							</div>
 						</div>

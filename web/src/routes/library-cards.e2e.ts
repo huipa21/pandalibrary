@@ -10,6 +10,12 @@ const library = (id: number, name: string, count = 0) => ({
 async function authenticate(page: Page, role = 'admin') {
 	await page.route((url) => url.pathname.startsWith('/api/v1/'), (route) => {
 		const path = new URL(route.request().url()).pathname.slice('/api/v1'.length);
+		if (path === '/display') return route.fulfill({ json: {
+			version: 1, time_zone: 'auto', format_locale: 'auto',
+			date_format: { kind: 'preset', id: 'medium' },
+			time_format: { kind: 'preset', id: 'short' }
+		} });
+
 		if (path === '/shelves') return route.fulfill({ json: { items: [], next_cursor: null } });
 		if (path === '/shelves/system/favorites') return route.fulfill({ json: { shelf: { key: 'favorites', name: 'Favorites', mode: 'manual', shelf_id: null, visible_book_count: 0 } } });
 		if (path === '/me/notes' || path === '/admin/bookheap/items') return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });

@@ -2679,7 +2679,7 @@
 	"admin.general.time.timezone_auto_zone": "Browser time zone ({zone})",
 	"admin.general.time.locale": "Format locale",
 	"admin.general.time.locale_hint": "Month and weekday names follow this locale. The UI language stays controlled by the header language menu.",
-	"admin.general.time.locale_auto": "Use browser or UI locale",
+	"admin.general.time.locale_auto": "Use the header language",
 	"admin.general.time.date_format": "Date format",
 	"admin.general.time.time_format": "Time format",
 	"admin.general.format.custom": "Custom Excel pattern",
@@ -2722,7 +2722,7 @@
 	"settings.display.description": "Personal display preferences for this account. They sync across devices.",
 	"settings.display.hint": "Choose values here to override the site defaults. Unset values inherit the site settings.",
 	"settings.display.inherit": "Use site default",
-	"settings.display.browser": "Browser or UI default",
+	"settings.display.browser": "Follow UI language",
 	"settings.display.browser_zone": "Browser time zone",
 	"settings.display.timezone": "Time zone",
 	"settings.display.locale": "Format locale",
@@ -2736,5 +2736,6 @@
 	"settings.display.error": "Could not save display preferences.",
 	"settings.display.unsaved": "Unsaved changes",
 	"settings.display.discard": "Discard changes",
-	"settings.display.loading": "Loading display preferences…"
+	"settings.display.loading": "Loading display preferences…",
+	"hm1.language.browser": "Use browser language"
 }

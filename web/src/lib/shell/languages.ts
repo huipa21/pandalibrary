@@ -22,6 +22,14 @@ export const languageTable: readonly Language[] = [
 	}
 ];
 
+export function browserLocale(navigatorLanguages: readonly string[]): Locale {
+	for (const language of navigatorLanguages) {
+		const primary = language.trim().split(/[-_]/, 1)[0].toLowerCase();
+		if (locales.includes(primary as Locale)) return primary as Locale;
+	}
+	return 'en';
+}
+
 export function suggestedLocales(current: string, navigatorLanguages: readonly string[]): Locale[] {
 	const matches: Locale[] = [];
 	const add = (locale: string) => {

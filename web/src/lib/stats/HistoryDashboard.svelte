@@ -4,6 +4,7 @@
 	import { api } from '#lib/api/client.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { formatCalendar, statsErrorKey } from './api.js';
@@ -29,7 +30,8 @@
 	let generation = 0;
 	let destroyed = false;
 	const cursors = new Set<string>();
-	const locale = $derived(displayPreferences.formatLocale);
+	const locale = $derived(getLocale());
+	const dateLocale = $derived(displayPreferences.formatLocale);
 	const query = $derived(search.trim().toLocaleLowerCase(locale));
 	const months = $derived.by(() => {
 		const groups: { month: string; rows: HistoryRow[] }[] = [];
@@ -171,7 +173,7 @@
 	}
 
 	function monthLabel(month: string): string {
-		return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
+		return new Intl.DateTimeFormat(dateLocale, { month: 'short', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 	}
 </script>
 
@@ -194,7 +196,7 @@
 				{@const monthSummary = (summary?.months ?? []).find((month) => month.month === group.month)}
 				<section aria-labelledby={`month-${group.month}`} class="history-month">
 					<header class="month-heading">
-						<h2 id={`month-${group.month}`}>{formatCalendar(group.month, locale, true)}</h2>
+						<h2 id={`month-${group.month}`}>{formatCalendar(group.month, dateLocale, true)}</h2>
 						{#if monthSummary}
 							<p>{m['history.month_summary']({ books: number(monthSummary.books), sessions: number(monthSummary.session_count), duration: formatHistoryDuration(monthSummary.active_seconds) })}</p>
 						{/if}
@@ -203,7 +205,7 @@
 						{#each group.rows as row, index (`${row.date}-${row.book_id}-${row.cycle}`)}
 							{@const lastOfDay = group.rows[index + 1]?.date !== row.date && (index < group.rows.length - 1 || group !== months[months.length - 1] || nextCursor === null)}
 							<li class="history-row" data-testid="history-row">
-								<time datetime={row.date}>{formatCalendar(row.date, locale)}</time>
+								<time datetime={row.date}>{formatCalendar(row.date, dateLocale)}</time>
 								<a class="cover-link" href={`/books/${row.book_id}`} tabindex="-1" aria-hidden="true">
 									<BookCover id={row.book_id} title={row.title} coverUrl={row.cover_url} size="xs" />
 								</a>
@@ -309,7 +311,7 @@
 					<dl class="records">
 						<div>
 							<dt>{m['history.busiest_day']()}</dt>
-							<dd>{#if summary.records.busiest_day}{formatCalendar(summary.records.busiest_day.date, locale)}<strong>{formatHistoryDuration(summary.records.busiest_day.active_seconds)}</strong>{:else}{m['history.no_record']()}{/if}</dd>
+							<dd>{#if summary.records.busiest_day}{formatCalendar(summary.records.busiest_day.date, dateLocale)}<strong>{formatHistoryDuration(summary.records.busiest_day.active_seconds)}</strong>{:else}{m['history.no_record']()}{/if}</dd>
 						</div>
 						<div>
 							<dt>{m['history.longest_session']()}</dt>

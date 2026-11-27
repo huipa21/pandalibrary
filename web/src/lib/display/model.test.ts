@@ -103,7 +103,7 @@ describe('browser locale and time zone resolution', () => {
 	it('uses the first supported browser language and falls back to the UI locale', () => {
 		expect(browserFormatLocale(['fr-FR', 'en-GB', 'zh-CN'], 'zh-TW')).toBe('en-GB');
 		expect(browserFormatLocale(['fr-FR'], 'zh-TW')).toBe('zh-TW');
-		expect(resolveFormatLocale(AUTO, 'zh-CN', ['en-GB'])).toBe('en-GB');
+		expect(resolveFormatLocale(AUTO, 'zh-CN', ['en-GB'])).toBe('zh-CN');
 		expect(resolveFormatLocale('en-US', 'zh-CN', ['en-GB'])).toBe('en-US');
 	});
 
