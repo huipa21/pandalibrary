@@ -2,7 +2,6 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { filterControlClass, controlButtonClass, iconControlClass, controlIconClass } from '#lib/catalog/filter-styles.js';
@@ -12,6 +11,7 @@
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import { notifyWordbooksChanged } from '#lib/wordbooks/api.js';
 	import { TrashState } from './TrashState.svelte.js';
+	import { formatDisplayDate } from '#lib/display/preferences.svelte.js';
 	import { trashKey, type TrashAction, type TrashFilter, type TrashItem, type TrashReference, type TrashType } from './api.js';
 
 	const trash = new TrashState();
@@ -19,7 +19,6 @@
 	let notice = $state('');
 	let selecting = $state(false);
 	let lastAction = $state<{ action: TrashAction; items: TrashReference[] } | null>(null);
-	const locale = $derived(getLocale());
 	const disabled = $derived(trash.loading || trash.busy);
 	const reviewRestoreConflict = $derived(lastAction?.action === 'restore' && trash.actionError instanceof ApiError
 		&& trash.actionError.status === 409 && trash.actionError.problem?.detail === 'a review already exists for this book and user');
@@ -84,11 +83,11 @@
 	}
 
 	function dateLabel(value: string, month = false): string {
-		const date = new Date(month ? `${value}-01T00:00:00Z` : value);
-		if (Number.isNaN(date.getTime())) return value;
-		return new Intl.DateTimeFormat(locale, month
-			? { month: 'long', year: 'numeric', timeZone: 'UTC' }
-			: { dateStyle: 'medium' }).format(date);
+		if (month) {
+			if (!/^\d{4}-\d{2}$/.test(value)) return value;
+			return formatDisplayDate(`${value}-01`, { date: { kind: 'custom', pattern: 'mmmm yyyy' } });
+		}
+		return formatDisplayDate(value);
 	}
 </script>
 

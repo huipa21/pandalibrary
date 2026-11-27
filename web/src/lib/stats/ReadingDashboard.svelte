@@ -2,11 +2,11 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { api, ApiError } from '#lib/api/client.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
-	import { browserTimeZone, statsErrorKey } from './api.js';
+	import { statsErrorKey } from './api.js';
+	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
 	import type { ReadingStats } from './reading-types.js';
 	import { defaultReadingMonth } from './reading-habits.js';
 	import YearSelect from './YearSelect.svelte';
@@ -21,14 +21,14 @@
 		| { status: 'loading' }
 		| { status: 'ready'; data: ReadingStats }
 		| { status: 'error'; error: unknown };
-	const timeZone = browserTimeZone();
+	const timeZone = $derived(displayPreferences.timeZone);
 	const currentYear = new Date().getFullYear();
 	let years = $state<Record<Track, number>>({ heatmap: currentYear, weekdays: currentYear, hours: currentYear, race: currentYear });
 	let monthSelections = $state<Partial<Record<HabitTrack, { year: number; month: number }>>>({});
 	let results = $state<Record<number, LoadState>>({});
 	const controller = new AbortController();
 	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 	const months = $derived(Array.from({ length: 12 }, (_, index) =>
 		new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, index, 1)))));
 
@@ -36,6 +36,7 @@
 	onDestroy(() => controller.abort());
 
 	async function load(year: number) {
+		await loadDisplaySettings();
 		if (results[year]?.status === 'loading' || results[year]?.status === 'ready') return;
 		results[year] = { status: 'loading' };
 		try {

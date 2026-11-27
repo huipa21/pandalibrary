@@ -7,6 +7,7 @@
 	import { heapStatusClasses, heapStatusLabels } from './status.js';
 	import { formatBytes } from './upload-queue.svelte.js';
 	import type { HeapItem } from './types.js';
+	import { formatDisplayDate } from '#lib/display/preferences.svelte.js';
 
 	interface Props {
 		item: HeapItem;
@@ -15,10 +16,7 @@
 	}
 
 	let { item, selected, ontoggle }: Props = $props();
-	const added = $derived.by(() => {
-		const date = new Date(item.created_at);
-		return Number.isNaN(date.getTime()) ? item.created_at : new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }).format(date);
-	});
+	const added = $derived(formatDisplayDate(item.created_at));
 	const showPath = $derived(item.rel_path !== item.file_name);
 </script>
 

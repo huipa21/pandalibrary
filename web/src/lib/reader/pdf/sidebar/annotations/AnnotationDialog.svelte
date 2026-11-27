@@ -3,10 +3,10 @@
 	import { onMount, tick } from 'svelte';
 	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { annotationAssetUrl, releaseAnnotationAssetUrl } from '../../../assets/asset-cache.js';
+	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 	import type { HighlightStyle, Note, TextData } from '../../../types.js';
 	import type { NoteDraft, ReaderController } from '../../../session/reader-controller.svelte.js';
 	import StickyNote from '../../../StickyNote.svelte';
@@ -71,10 +71,7 @@
 	const imageHash = $derived(entry.kind === 'image' && entry.row.kind === 'image' ? entry.row.data.asset : null);
 
 	function fullStamp(value: string) {
-		const date = new Date(value);
-		return Number.isFinite(date.getTime())
-			? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'full', timeStyle: 'short' }).format(date)
-			: value;
+		return formatDisplayDateTime(value, { date: { kind: 'preset', id: 'full' } });
 	}
 
 	onMount(() => {

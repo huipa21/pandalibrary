@@ -1,16 +1,16 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatPercent } from '../format.js';
 	import type { ReadingSummary } from '../log-api.js';
 	import { CHART, chartSeries, formatCalendarDay, type ChartMode, type ChartPoint } from './log-model.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 
 	let { summary }: { summary: ReadingSummary } = $props();
 	let mode = $state<ChartMode>('curve');
 	let hovered = $state<number | null>(null);
 	let focused = $state<number | null>(null);
 	let containerWidth = $state(0);
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 	const width = $derived(containerWidth === 0
 		? CHART.width
 		: Math.max(containerWidth, CHART.left + CHART.right + 1));

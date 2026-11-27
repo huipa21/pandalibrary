@@ -1,16 +1,15 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatDuration } from '../format.js';
 	import type { ReadingSummary, DayRecord } from '../log-api.js';
-	import { formatCalendarDay } from './log-model.js';
+	import { displayPreferences, formatDisplayDate } from '#lib/display/preferences.svelte.js';
 
 	let { summary }: { summary: ReadingSummary } = $props();
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 
 	function record(value: DayRecord | null): string {
 		return value
-			? m['bv8.record_date']({ duration: formatDuration(value.seconds), date: formatCalendarDay(value.date, locale) })
+			? m['bv8.record_date']({ duration: formatDuration(value.seconds), date: formatDisplayDate(value.date) })
 			: m['bv8.no_data']();
 	}
 

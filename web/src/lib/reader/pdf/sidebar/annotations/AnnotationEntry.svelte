@@ -1,11 +1,10 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Icon, { type IconName } from '#lib/bookview/Icon.svelte';
 	import type { AnnotationEntry } from './annotations-list.js';
-	import { formatStamp } from './annotations-list.js';
 	import { entryLabel } from './labels.js';
 	import DeleteButton from './DeleteButton.svelte';
+	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 
 	let { entry, index, size, busy, readonly = false, flashed = false, onjump, onedit, ondelete, onexpand, onkey }: {
 		entry: AnnotationEntry;
@@ -21,7 +20,7 @@
 		onkey?: (event: KeyboardEvent, index: number, part: 'body' | 'edit' | 'delete' | 'expand') => void;
 	} = $props();
 	const label = $derived(entry.excerpt || entryLabel(entry));
-	const stamp = $derived(formatStamp(entry.createdAt, new Date(), getLocale()));
+	const stamp = $derived(formatDisplayDateTime(entry.createdAt));
 	const icon = $derived<IconName>(entry.kind === 'mark'
 		? entry.swatch.style === 'underline' ? 'underline' : entry.swatch.style === 'strikeout' ? 'strikethrough' : 'highlighter'
 		: entry.kind === 'text' ? 'type' : entry.kind === 'ink' ? 'pen' : 'image');

@@ -19,6 +19,7 @@
 	import ZoomMenu from '#lib/reader/toolbar/ZoomMenu.svelte';
 	import LayoutMenu from '#lib/reader/toolbar/LayoutMenu.svelte';
 	import { reflowLayout, reflowZoom, stepReflowZoom } from '#lib/reader/reflow-display.js';
+	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 	import RotateMenu from '#lib/reader/toolbar/RotateMenu.svelte';
 	import InsertMenu, { type InsertType } from '#lib/reader/toolbar/InsertMenu.svelte';
 	import ReflowInsertLayer from './ReflowInsertLayer.svelte';
@@ -448,7 +449,7 @@
 								disabled={controller.busy || !controller.ready || !bookmarkForPosition(bookmark, controller.file.id, controller.format)}
 								onclick={() => void jumpBookmark(bookmark)}>
 								<span class="reflow-bookmark-meta">
-									<time datetime={bookmark.created_at}>{new Date(bookmark.created_at).toLocaleString()}</time>
+									<time datetime={bookmark.created_at}>{formatDisplayDateTime(bookmark.created_at)}</time>
 									<span class="reflow-bookmark-progress">{(Math.round(bookmark.position * 1000) / 10).toFixed(1)}%</span>
 								</span>
 								<span class="reflow-bookmark-label" data-bookmark-label title={bookmark.label}>{bookmark.label || m['ux6.unnamed']()}</span>

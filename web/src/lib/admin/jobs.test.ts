@@ -48,9 +48,9 @@ describe('job helpers', () => {
 	});
 
 	it('formats timestamps and falls back to the raw value', () => {
-		expect(formatTimestamp('2026-11-03T08:00:00Z', 'en')).toMatch(/2026/);
-		expect(formatTimestamp('nonsense', 'en')).toBe('nonsense');
-		expect(formatTimestamp(null, 'zh')).toBe('');
+		expect(formatTimestamp('2026-11-03T08:00:00Z')).toMatch(/2026/);
+		expect(formatTimestamp('nonsense')).toBe('nonsense');
+		expect(formatTimestamp(null)).toBe('');
 	});
 });
 

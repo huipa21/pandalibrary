@@ -2,12 +2,12 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { api } from '#lib/api/client.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
-	import { browserTimeZone, formatCalendar, formatDuration, statsErrorKey } from './api.js';
+	import { formatCalendar, formatDuration, statsErrorKey } from './api.js';
+	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
 	import {
 		deltaPercent, formatDeltaPercent, formatPercent, formatProgress, formatProgressGain,
 		groupCurrentBooks, relativeLastRead, sharePercent, sortRecentBooks,
@@ -24,7 +24,7 @@
 		| { status: 'ready'; data: RecentResponse }
 		| { status: 'error'; error: unknown };
 
-	const timeZone = browserTimeZone();
+	const timeZone = $derived(displayPreferences.timeZone);
 	const ranges = [7, 30, 90] as const;
 	let days = $state<(typeof ranges)[number]>(30);
 	let sort = $state<RecentSort>('recent');
@@ -35,7 +35,7 @@
 	let comparisonBook = $state<RecentBook | null>(null);
 	let comparisonTrigger: HTMLButtonElement | null = null;
 	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 	const books = $derived(result.status === 'ready' ? sortRecentBooks(result.data.books, sort) : []);
 	const maximumSeconds = $derived(Math.max(0, ...books.map((book) => book.active_seconds)));
 	const delta = $derived(result.status === 'ready'
@@ -60,6 +60,7 @@
 	});
 
 	async function load(range: number) {
+		await loadDisplaySettings();
 		controller?.abort();
 		const current = new AbortController();
 		controller = current;

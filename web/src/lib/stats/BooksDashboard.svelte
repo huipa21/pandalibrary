@@ -2,19 +2,19 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { ApiError } from '#lib/api/client.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { formatSize } from '#lib/bookview/format.js';
-	import { browserTimeZone, statsErrorKey } from './api.js';
+	import { statsErrorKey } from './api.js';
+	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
 	import { addedLabel, addedTimeline, bucketData, fetchBookStats, formatBookShare, formatCount, languageLabel, publicationTimeline, topTwenty } from './book-api.js';
 	import type { BookStatsResponse, RankedBook } from './book-types.js';
 	import StatsCard from './StatsCard.svelte';
 	import DistributionChart from './DistributionChart.svelte';
 
-	const timeZone = browserTimeZone();
-	const locale = $derived(getLocale());
+	const timeZone = $derived(displayPreferences.timeZone);
+	const locale = $derived(displayPreferences.formatLocale);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let data = $state<BookStatsResponse | null>(null);
 	let error = $state<unknown>(null);
@@ -43,6 +43,7 @@
 	onDestroy(() => controller?.abort());
 
 	async function load() {
+		await loadDisplaySettings();
 		controller?.abort();
 		const current = new AbortController();
 		controller = current;

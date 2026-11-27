@@ -53,6 +53,14 @@ describe('stats date ranges', () => {
 		expect(inclusiveDayCount('2026-02-07', '2026-03-08')).toBe(30);
 	});
 
+	it('uses the effective timezone for today and range boundaries', () => {
+		const instant = new Date('2026-11-21T00:30:00Z');
+		expect(localDateString(instant, 'America/New_York')).toBe('2026-11-20');
+		expect(localDateString(instant, 'Asia/Tokyo')).toBe('2026-11-21');
+		expect(rangeEndingToday(2, instant, 'America/New_York')).toEqual({ from: '2026-11-19', to: '2026-11-20' });
+		expect(rangeEndingToday(2, instant, 'Asia/Tokyo')).toEqual({ from: '2026-11-20', to: '2026-11-21' });
+	});
+
 	it('does calendar arithmetic across DST changes, month ends, and leap days', () => {
 		expect(addDays('2026-03-07', 2)).toBe('2026-03-09');
 		expect(addDays('2026-11-01', -1)).toBe('2026-10-31');

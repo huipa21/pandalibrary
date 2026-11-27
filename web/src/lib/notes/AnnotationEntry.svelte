@@ -1,17 +1,15 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import { renderMarkdown } from '#lib/reader/markdown.js';
 	import { strokePath } from '#lib/reader/pdf/insert/ink.js';
 	import type { AnnotationEntry } from './types.js';
 	import { annotationHref, annotationKind, annotationTagClass } from './entry.js';
+	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 
 	let { item }: { item: AnnotationEntry } = $props();
 	const href = $derived(annotationHref(item));
 	const kind = $derived(annotationKind(item));
-	const formatter = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }));
-	const date = $derived(new Date(item.created_at));
 	const label = $derived(kind === 'review' ? m['notes.activity.review']()
 		: kind === 'comment' ? m['notes.activity.comment']()
 		: kind === 'highlight' ? m['notes.kind.highlight']()
@@ -30,7 +28,7 @@
 	<div class="min-w-0 flex-1 space-y-1">
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 			<span class="rounded-full px-2 py-0.5 text-xs font-semibold {annotationTagClass(kind)}">{label}</span>
-			<time class="text-xs text-slate-500" datetime={item.created_at}>{Number.isNaN(date.getTime()) ? item.created_at : formatter.format(date)}</time>
+			<time class="text-xs text-slate-500" datetime={item.created_at}>{formatDisplayDateTime(item.created_at)}</time>
 			{#if item.locator?.type === 'pdf'}<span class="text-xs text-slate-500">{m['notes.page']({ page: item.locator.page })}</span>{/if}
 		</div>
 		<p class="break-words font-medium text-slate-900">{item.book_title}</p>

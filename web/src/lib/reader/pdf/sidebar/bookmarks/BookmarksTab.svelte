@@ -8,6 +8,7 @@
 	import { formatPercent } from '../../progress.js';
 	import { tabId } from '../SidebarRail.svelte';
 	import { bookmarkPage, buildBookmarks, validateBookmarkLabel } from './bookmarks-model.js';
+	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 
 	const ctx = getPdfReaderContext();
 	const controller = ctx.controller;
@@ -97,10 +98,7 @@
 	}
 
 	function stamp(iso: string) {
-		const date = new Date(iso);
-		return Number.isFinite(date.getTime())
-			? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'short', timeStyle: 'short' }).format(date)
-			: iso;
+		return formatDisplayDateTime(iso, { date: { kind: 'preset', id: 'short' } });
 	}
 
 	$effect(() => {

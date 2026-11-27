@@ -75,6 +75,7 @@ export function refreshDisplayContext(): void {
 
 /** Loads global defaults once. Cached defaults render immediately and survive an offline request. */
 export function loadDisplaySettings(force = false): Promise<void> {
+	if (loaded && !force) return Promise.resolve();
 	if (loadPromise && !force) return loadPromise;
 	loadPromise = (async () => {
 		loadError = '';

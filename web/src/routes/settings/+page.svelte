@@ -5,6 +5,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import StorageSettings from '#lib/sync/StorageSettings.svelte';
 	import UserDisplaySettings from '#lib/display/UserDisplaySettings.svelte';
+	import { formatDisplayDate } from '#lib/display/preferences.svelte.js';
 
 	interface UserProfile {
 		id: number;
@@ -255,7 +256,7 @@
 					<li class="flex items-center justify-between gap-4 p-4">
 						<div>
 							<p class="font-medium">{password.label}</p>
-							<p class="text-sm text-slate-600">{password.kind} · {new Date(password.created_at).toLocaleDateString()}</p>
+							<p class="text-sm text-slate-600">{password.kind} · {formatDisplayDate(password.created_at)}</p>
 						</div>
 						<button
 							class="text-sm font-medium text-red-700 underline-offset-4 hover:underline"

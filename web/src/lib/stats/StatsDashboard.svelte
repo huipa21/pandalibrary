@@ -2,7 +2,6 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { ApiError } from '#lib/api/client.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { translate } from '#lib/paging/translate.js';
@@ -10,7 +9,6 @@
 	import BarChart from '#lib/stats/BarChart.svelte';
 	import StatsCard from '#lib/stats/StatsCard.svelte';
 	import {
-		browserTimeZone,
 		DEFAULT_RANGE_DAYS,
 		fetchStats,
 		formatCalendar,
@@ -24,10 +22,11 @@
 		type RangeIssue
 	} from '#lib/stats/api.js';
 	import type { Bar, DateRange, StatsResponse } from '#lib/stats/types.js';
+	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
 
 	let { view = 'all' }: { view?: 'all' | 'books' | 'reading' | 'history' } = $props();
 	const title = $derived(view === 'books' ? m['organize.books']() : view === 'history' ? m['organize.history']() : m['stats.title']());
-	const timeZone = browserTimeZone();
+	const timeZone = $derived(displayPreferences.timeZone);
 	const initial = rangeEndingToday(DEFAULT_RANGE_DAYS);
 	let from = $state(initial.from);
 	let to = $state(initial.to);
@@ -38,7 +37,7 @@
 	let controller: AbortController | null = null;
 	let pendingKey = '';
 
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 	const summary = $derived(data ? totals(data.daily) : null);
 	const errorKind = $derived(requestErrorKind(error));
 	const serverDetail = $derived(
@@ -62,8 +61,16 @@
 	);
 	const longestBook = $derived(Math.max(0, ...(data?.time_per_book ?? []).map((book) => book.active_seconds)));
 
-	onMount(() => void load({ from, to }));
+	onMount(() => void initialize());
 	onDestroy(() => controller?.abort());
+
+	async function initialize() {
+		await loadDisplaySettings();
+		const range = rangeEndingToday(DEFAULT_RANGE_DAYS, new Date(), displayPreferences.timeZone);
+		from = range.from;
+		to = range.to;
+		await load(range);
+	}
 
 	async function load(range: DateRange) {
 		issue = validateRange(range);
@@ -98,7 +105,7 @@
 	}
 
 	function preset(days: number) {
-		({ from, to } = rangeEndingToday(days));
+		({ from, to } = rangeEndingToday(days, new Date(), displayPreferences.timeZone));
 		void load({ from, to });
 	}
 

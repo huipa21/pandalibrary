@@ -24,8 +24,22 @@ function pad(value: number, length = 2): string {
 	return String(value).padStart(length, '0');
 }
 
-/** Today's (or the given instant's) calendar date in the browser's local time. */
-export function localDateString(now: Date = new Date()): string {
+/** Today's (or the given instant's) calendar date in the requested zone, or browser local time. */
+export function localDateString(now: Date = new Date(), timeZone?: string): string {
+	if (timeZone) {
+		try {
+			const parts = new Intl.DateTimeFormat('en-CA', {
+				timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+			}).formatToParts(now);
+			const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+			const year = get('year');
+			const month = get('month');
+			const day = get('day');
+			if (year && month && day) return `${year}-${month}-${day}`;
+		} catch {
+			// Fall back to the browser's local calendar fields.
+		}
+	}
 	return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
@@ -65,9 +79,9 @@ export function inclusiveDayCount(from: string, to: string): number | null {
 	return start === null || end === null ? null : end - start + 1;
 }
 
-/** An inclusive range of `days` local dates ending today. */
-export function rangeEndingToday(days: number, now: Date = new Date()): DateRange {
-	const to = localDateString(now);
+/** An inclusive range of `days` local dates ending today in the requested zone. */
+export function rangeEndingToday(days: number, now: Date = new Date(), timeZone?: string): DateRange {
+	const to = localDateString(now, timeZone);
 	return { from: addDays(to, -(Math.max(1, Math.min(days, MAX_RANGE_DAYS)) - 1)), to };
 }
 

@@ -2,13 +2,13 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { X } from '@lucide/svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { api } from '#lib/api/client.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { translate } from '#lib/paging/translate.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import RecentTimeline from './RecentTimeline.svelte';
-	import { browserTimeZone, formatCalendar, formatDuration, statsErrorKey } from './api.js';
+	import { formatCalendar, formatDuration, statsErrorKey } from './api.js';
+	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
 	import {
 		formatDeltaPercent, formatPercent, formatProgressPerHour, progressPoints,
 		relativeLastRead, weekDeltaPercent
@@ -21,8 +21,8 @@
 		onclose: () => void;
 	}
 	let { book, days, onclose }: Props = $props();
-	const timeZone = browserTimeZone();
-	const locale = $derived(getLocale());
+	const timeZone = $derived(displayPreferences.timeZone);
+	const locale = $derived(displayPreferences.formatLocale);
 	let data = $state<RecentBookResponse | null>(null);
 	let error = $state<unknown>(null);
 	let loading = $state(true);
@@ -60,6 +60,7 @@
 	});
 
 	async function load() {
+		await loadDisplaySettings();
 		controller?.abort();
 		const current = new AbortController();
 		controller = current;

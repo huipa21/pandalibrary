@@ -6,7 +6,8 @@
 	import { offlineStatus } from '#lib/sync/client.js';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
-	import { getReadingSummary, viewerTimezone, type ReadingSummary } from '../log-api.js';
+	import { getReadingSummary, type ReadingSummary } from '../log-api.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { isUserBook, type UserBook } from '../user-book.js';
 	import AttemptsCard from '../log/AttemptsCard.svelte';
 	import LogSummary from '../log/LogSummary.svelte';
@@ -15,7 +16,7 @@
 	import SessionsTable from '../log/SessionsTable.svelte';
 
 	const context = getBookContext();
-	const timezone = viewerTimezone();
+	const timezone = $derived(displayPreferences.timeZone);
 	let summary = $state<ReadingSummary | null>(null);
 	let userBook = $state<UserBook | null>(null);
 	let loadedBookId = $state<number | null>(null);

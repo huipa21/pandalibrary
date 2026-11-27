@@ -8,13 +8,15 @@
 	import { getBookContext } from '../book-context.svelte.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
 	import { formatDate, formatDuration, formatPercent } from '../format.js';
-	import { getReadingSummary, listBookSessions, viewerTimezone, type BookSession } from '../log-api.js';
+	import { getReadingSummary, listBookSessions, type BookSession } from '../log-api.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
+	import { formatDisplayDate, formatDisplayTime } from '#lib/display/preferences.svelte.js';
 	import { attemptMarkerClass, attemptTitle } from './cycle-labels.js';
 	import { buildCycleDetails, collectAllSessions, cyclesOverview, type CycleDetail } from './cycles-model.js';
 	import { changeTone } from './log-model.js';
 
 	const context = getBookContext();
-	const timezone = viewerTimezone();
+	const timezone = $derived(displayPreferences.timeZone);
 	const locale = $derived(getLocale());
 	let cycles = $state<CycleDetail[] | null>(null);
 	let loadedBookId = $state<number | null>(null);
@@ -24,8 +26,6 @@
 	let refreshVersion = $state(0);
 	const offline = $derived(context.offline || !$offlineStatus.online);
 	const overview = $derived(cycles ? cyclesOverview(cycles, timezone) : null);
-	const dateFormatter = $derived(new Intl.DateTimeFormat(locale, { timeZone: timezone, dateStyle: 'medium' }));
-	const timeFormatter = $derived(new Intl.DateTimeFormat(locale, { timeZone: timezone, timeStyle: 'short' }));
 	const signedPercent = $derived(new Intl.NumberFormat(locale, { style: 'percent', signDisplay: 'always', maximumFractionDigits: 1 }));
 
 	$effect(() => {
@@ -192,8 +192,8 @@
 												{#each cycle.sessions as session (session.id)}
 													{@const tone = changeTone(session.change)}
 													<tr class="border-t border-slate-100 text-slate-700">
-														<td class="whitespace-nowrap px-4 py-3 font-medium">{dateFormatter.format(new Date(session.started_at))}</td>
-														<td class="whitespace-nowrap px-3 py-3">{timeFormatter.format(new Date(session.started_at))}</td>
+														<td class="whitespace-nowrap px-4 py-3 font-medium">{formatDisplayDate(session.started_at)}</td>
+														<td class="whitespace-nowrap px-3 py-3">{formatDisplayTime(session.started_at)}</td>
 														<td class="whitespace-nowrap px-3 py-3">{formatDuration(session.active_seconds)}</td>
 														<td class={`whitespace-nowrap px-3 py-3 font-medium ${tone === 'positive' ? 'text-emerald-700' : tone === 'negative' ? 'text-amber-700' : 'text-slate-500'}`}>{formatChange(session.change)}</td>
 														<td class="whitespace-nowrap px-3 py-3">{position(session)}</td>

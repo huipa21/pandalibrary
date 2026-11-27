@@ -4,17 +4,17 @@
 	import { api } from '#lib/api/client.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
-	import { browserTimeZone, formatCalendar, statsErrorKey } from './api.js';
+	import { formatCalendar, statsErrorKey } from './api.js';
+	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
 	import {
 		createHistoryCache, formatHistoryDuration,
 		type HistoryRow, type HistorySummary, type HistoryYearSelection
 	} from './history.js';
 	import YearSelect from './YearSelect.svelte';
 
-	const timeZone = browserTimeZone();
+	const timeZone = $derived(displayPreferences.timeZone);
 	const initialYear = new Date().getFullYear();
 	let year = $state<HistoryYearSelection>(initialYear);
 	let requestedYear = $state<HistoryYearSelection>(initialYear);
@@ -29,7 +29,7 @@
 	let generation = 0;
 	let destroyed = false;
 	const cursors = new Set<string>();
-	const locale = $derived(getLocale());
+	const locale = $derived(displayPreferences.formatLocale);
 	const query = $derived(search.trim().toLocaleLowerCase(locale));
 	const months = $derived.by(() => {
 		const groups: { month: string; rows: HistoryRow[] }[] = [];
@@ -73,6 +73,7 @@
 	});
 
 	async function initialize() {
+		await loadDisplaySettings();
 		loading = true;
 		error = null;
 		const current = new AbortController();

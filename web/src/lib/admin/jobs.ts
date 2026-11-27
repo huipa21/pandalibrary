@@ -1,4 +1,4 @@
-import { getLocale } from '#lib/paraglide/runtime.js';
+import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 import type { ImportJob, MaintenanceJob } from './types.js';
 
 export const IMPORT_STATUSES = ['pending', 'processing', 'imported', 'duplicate', 'failed'] as const;
@@ -48,10 +48,7 @@ export function scheduleParts(schedule: string): ScheduleParts {
 	return { unit: 'seconds', count: seconds };
 }
 
-/** Formats a UTC RFC3339 timestamp in the active locale, falling back to the raw value. */
-export function formatTimestamp(value: string | null | undefined, locale: string = getLocale()): string {
-	if (!value) return '';
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return value;
-	return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+/** Formats a UTC RFC3339 timestamp with the effective display policy. */
+export function formatTimestamp(value: string | null | undefined): string {
+	return formatDisplayDateTime(value);
 }
