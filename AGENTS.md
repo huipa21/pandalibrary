@@ -11,6 +11,10 @@
 - **Ignore generated files:** Never read or edit `web/src/lib/paraglide/**` directly—those files are generated from `web/project.inlang`.
 - **Syntax validation:** Rely on `pi-tree-sitter` pre-write validation for Go/TS edits and fix reported errors in the same turn.
 
+## UI Conventions
+- **Page framing:** Top-level menu destinations render `.card` / `panelClass` surfaces directly on the shell background. Keep the page `<h1>` accessible but `sr-only`; do not add a visible page-title or description block above the first card. Put section headings and descriptions inside the card. Exceptions are the explicitly designed catalog pages (`/libraries`, `/shelves`) and auth pages.
+- **Regression contract:** Extend `web/src/routes/menu-layout.e2e.ts` when adding a menu destination so repeated visible introductions cannot return.
+
 ## Build, Typecheck & Test Commands
 - **Go tests:** Run targeted package tests first (`go test ./internal/...`). For full suites, run `go test ./... | tail -50` so `pi-tool-guard` archives the complete output while keeping context compact.
 - **Frontend typecheck (`web/`):** Run `pnpm --dir web check` (compiles Paraglide messages, runs `svelte-kit sync`, and executes `svelte-check`). Never use `pnpm --dir web check:watch`.

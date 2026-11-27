@@ -63,6 +63,7 @@ const OFFSET_STEP = 0.005;
 const LARGE_BLOB_STREAM_THRESHOLD = 16 * 1024 * 1024;
 const PREFETCH_AHEAD_PAGES = 4;
 const PREFETCH_BEHIND_PAGES = 1;
+const MAX_PAGE_PREVIEW_PIXELS = 4_194_304;
 
 let viewerModule: Promise<ViewerModule> | null = null;
 
@@ -105,6 +106,13 @@ function createRangeTransport(pdfjs: PdfjsModule, source: ReaderSource) {
 
 function maxCanvasPixels(): number {
 	return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 8_388_608 : 16_777_216;
+}
+
+/** Scale needed to keep a canvas under a pixel budget; 1 means it already fits. */
+function fitCanvasPixels(width: number, height: number, maxPixels: number): number {
+	const pixels = width * height;
+	if (!Number.isFinite(pixels) || pixels <= 0 || pixels <= maxPixels) return 1;
+	return Math.sqrt(maxPixels / pixels);
 }
 
 function normalizeRotation(value: number): PdfRotation {
@@ -855,6 +863,9 @@ export class PdfViewerEngine implements Reader, ReaderSearchEngine {
 
 	private paintPreviewCanvas(pageDiv: HTMLElement, bitmap: ImageBitmap): void {
 		if (!bitmap.width || !bitmap.height) return;
+		const scale = fitCanvasPixels(bitmap.width, bitmap.height, MAX_PAGE_PREVIEW_PIXELS);
+		const width = Math.max(1, Math.floor(bitmap.width * scale));
+		const height = Math.max(1, Math.floor(bitmap.height * scale));
 		let preview = pageDiv.querySelector<HTMLCanvasElement>(':scope > canvas.reader-pdf-page-preview');
 		if (!preview) {
 			preview = document.createElement('canvas');
@@ -862,9 +873,9 @@ export class PdfViewerEngine implements Reader, ReaderSearchEngine {
 			preview.setAttribute('aria-hidden', 'true');
 			pageDiv.prepend(preview);
 		}
-		if (preview.width !== bitmap.width || preview.height !== bitmap.height) {
-			preview.width = bitmap.width;
-			preview.height = bitmap.height;
+		if (preview.width !== width || preview.height !== height) {
+			preview.width = width;
+			preview.height = height;
 		}
 		const ctx = preview.getContext('2d');
 		if (ctx) {
@@ -956,7 +967,9 @@ export class PdfViewerEngine implements Reader, ReaderSearchEngine {
 				if (typeof pdfPage.getViewport !== 'function' || typeof pdfPage.render !== 'function') continue;
 				const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
 				const renderScale = Math.max(0.5, Math.min(scale * dpr, 2));
-				const viewport = pdfPage.getViewport({ scale: renderScale, rotation });
+				let viewport = pdfPage.getViewport({ scale: renderScale, rotation });
+				const fit = fitCanvasPixels(viewport.width, viewport.height, maxCanvasPixels());
+				if (fit < 1) viewport = pdfPage.getViewport({ scale: renderScale * fit, rotation });
 				const width = Math.max(1, Math.floor(viewport.width));
 				const height = Math.max(1, Math.floor(viewport.height));
 				const canvas = document.createElement('canvas');

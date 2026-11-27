@@ -93,6 +93,8 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/search', heading: 'Search', description: 'Find books by title, author, series, tag, or other details.' },
 		{ path: '/stats', heading: 'Reading stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
+		{ path: '/admin/general', heading: 'General', description: 'Site-wide defaults for visitors. Signed-in users can override these in their own settings.' },
+		{ path: '/appearance', heading: 'Appearance', description: 'Choose the cover size and spacing used by book, library, collection, and wordbook grids on this device.' },
 		{ path: '/settings', heading: 'Account settings', description: 'Manage your profile and device passwords.' }
 	];
 	for (const destination of destinations) {
@@ -109,6 +111,9 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		} else if (destination.path === '/shelves') {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' })
 				.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
+		} else if (destination.path === '/admin/general') {
+			await expect(page.getByRole('navigation', { name: 'Administration sections' })
+				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
 		} else if (['/', '/bookheap', '/notes', '/shelves/11', '/shelves/system/favorites'].includes(destination.path)) {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator(`a[href="${destination.path}"]`))
 				.toHaveAttribute('aria-current', 'page');

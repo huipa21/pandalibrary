@@ -26,6 +26,21 @@ export const coverColors = [
 ] as const;
 
 const legacyCoverColorCount = 8;
+export const COVER_THUMBNAIL_WIDTH = 400;
+
+/**
+ * Uses the server's 400px cover variant for card-sized covers. Detail heroes and
+ * non-catalog URLs keep their original source.
+ */
+export function coverThumbnailUrl(value: string | null | undefined): string | null {
+	if (!value) return value ?? null;
+	const [path, query = ''] = value.split('?', 2);
+	if (!/^\/api\/v1\/books\/\d+\/cover$/.test(path)) return value;
+	const params = new URLSearchParams(query);
+	if (params.has('w')) return value;
+	params.set('w', String(COVER_THUMBNAIL_WIDTH));
+	return `${path}?${params.toString()}`;
+}
 
 export function randomCoverColor(): (typeof coverColors)[number]['name'] {
 	return coverColors[Math.floor(Math.random() * coverColors.length)].name;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { BookFile } from '#lib/catalog/types.js';
-	import { coverCloth, coverColors, titleScale, truncateTitle } from './cover.js';
+	import { coverCloth, coverColors, coverThumbnailUrl, titleScale, truncateTitle } from './cover.js';
 	import FormatBadge from './FormatBadge.svelte';
 
 	interface Props {
@@ -27,6 +27,7 @@
 	const cloth = $derived(coverColors.find((color) => color.name === coverColor) ?? coverCloth(id));
 	const shortTitle = $derived(truncateTitle(title));
 	const scale = $derived(titleScale(title));
+	const imageUrl = $derived(size === 'lg' ? coverUrl : coverThumbnailUrl(coverUrl));
 
 	$effect(() => {
 		coverUrl;
@@ -44,8 +45,8 @@
 	style:--cover-ink={cloth.ink}
 	style:--cover-author={cloth.author}
 >
-	{#if coverUrl && !failed}
-		<img class="h-full w-full bg-slate-100 object-contain" src={coverUrl} alt={title} {loading} onerror={() => (failed = true)} />
+	{#if imageUrl && !failed}
+		<img class="h-full w-full bg-slate-100 object-contain" src={imageUrl} alt={title} {loading} onerror={() => (failed = true)} />
 		{#if centeredTitle}
 			<div class="cover-plate centered-plate">
 				<span class:cover-title-small={size === 'xs' || size === 'sm'} class="cover-title text-center font-serif font-bold" data-title-scale={scale}>{shortTitle}</span>

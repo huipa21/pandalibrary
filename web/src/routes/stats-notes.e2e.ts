@@ -278,7 +278,7 @@ test('shows reviews and comments newest first with book covers and pagination', 
 	await expect(page.getByTestId('annotations-count')).toHaveAttribute('title', 'Total annotations: 3');
 	await expect(list.getByRole('listitem').nth(0)).toContainText('Dune');
 	await expect(list.getByRole('listitem').nth(0)).toContainText('My review');
-	await expect(list.getByRole('listitem').nth(0).locator('img')).toHaveAttribute('src', '/api/v1/books/21/cover');
+	await expect(list.getByRole('listitem').nth(0).locator('img')).toHaveAttribute('src', '/api/v1/books/21/cover?w=400');
 	await expect(list.getByRole('listitem').nth(1)).toContainText('The quoted passage');
 	await expect(list.getByRole('listitem').nth(1).locator('.reader-markdown strong')).toHaveText('passage');
 	await expect(list.getByRole('listitem').nth(1).locator('.reader-markdown img')).toHaveCount(0);

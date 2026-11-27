@@ -16,10 +16,7 @@
 </svelte:head>
 
 <section class="max-w-3xl space-y-5" aria-labelledby="appearance-heading">
-	<header class="space-y-2">
-		<h1 id="appearance-heading" class="text-3xl font-semibold tracking-tight">{m['appearance.title']()}</h1>
-		<p class="text-slate-600">{m['appearance.description']()}</p>
-	</header>
+	<h1 id="appearance-heading" class="sr-only">{m['appearance.title']()}</h1>
 	<div class="card space-y-6 p-6">
 		<label class="grid gap-2 text-sm" for="appearance-cover-size">
 			<span class="font-medium">{m['organize.cover_size']()} <output>{bookDisplay.size}px</output></span>

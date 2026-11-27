@@ -212,10 +212,7 @@
 </svelte:head>
 
 <section class="space-y-6" aria-labelledby="general-heading">
-	<div class="space-y-2">
-		<h1 id="general-heading" class="text-3xl font-semibold tracking-tight">{m['admin.general.heading']()}</h1>
-		<p class="max-w-3xl text-slate-600">{m['admin.general.description']()}</p>
-	</div>
+	<h1 id="general-heading" class="sr-only">{m['admin.general.heading']()}</h1>
 
 	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>{/if}
 	{#if saveError}<p class={errorBox} role="alert">{saveError}</p>{/if}

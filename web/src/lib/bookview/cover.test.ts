@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import BookCover from './BookCover.svelte';
 import WordbookDialog from '#lib/wordbooks/WordbookDialog.svelte';
-import { coverCloth, coverColors, formatTone, preferredFormat, randomCoverColor, sortedFormats, titleScale, truncateTitle } from './cover.js';
+import { coverCloth, coverColors, coverThumbnailUrl, formatTone, preferredFormat, randomCoverColor, sortedFormats, titleScale, truncateTitle } from './cover.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -104,6 +104,22 @@ describe('cover helpers', () => {
 		]);
 		expect(coverCloth(42)).toEqual(coverCloth(42));
 		expect(coverCloth(-42)).toEqual(coverCloth(-42));
+	});
+
+	it('uses the 400px catalog cover variant for cards', () => {
+		expect(coverThumbnailUrl('/api/v1/books/21/cover')).toBe('/api/v1/books/21/cover?w=400');
+		expect(coverThumbnailUrl('/api/v1/books/21/cover?v=abc')).toBe('/api/v1/books/21/cover?v=abc&w=400');
+		expect(coverThumbnailUrl('/api/v1/books/21/cover?w=800')).toBe('/api/v1/books/21/cover?w=800');
+		expect(coverThumbnailUrl('https://example.org/cover.jpg')).toBe('https://example.org/cover.jpg');
+		expect(coverThumbnailUrl('blob:https://example.org/1')).toBe('blob:https://example.org/1');
+		expect(coverThumbnailUrl(null)).toBeNull();
+	});
+
+	it('keeps the full cover for the detail hero', () => {
+		const card = render(BookCover, { props: { id: 42, title: 'Card', coverUrl: '/api/v1/books/42/cover' } });
+		const hero = render(BookCover, { props: { id: 42, title: 'Hero', coverUrl: '/api/v1/books/42/cover', size: 'lg' } });
+		expect(card.body).toContain('src="/api/v1/books/42/cover?w=400"');
+		expect(hero.body).toContain('src="/api/v1/books/42/cover"');
 	});
 
 	it('scales titles at grapheme boundaries for Latin, CJK, and combined emoji', () => {
