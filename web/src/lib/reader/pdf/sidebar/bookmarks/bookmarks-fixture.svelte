@@ -14,7 +14,7 @@
 		view: { page: 1, pageCount: 2, fraction: 0, offset: 0, zoom: 'auto', scale: 1, layout: 'single', rotation: 0 },
 		tool: { current: 'select', previous: 'select', set() {} },
 		offline: false, bookLanguage: 'en', announce() {},
-		ocr: { enabled: false, set() {} }, setToolbarStatus() {}
+		ocr: { auto: false, setAuto() {}, request() {}, setRequest() {} }, setToolbarStatus() {}
 	});
 	onMount(() => {
 		const reveal = (event: Event) => {

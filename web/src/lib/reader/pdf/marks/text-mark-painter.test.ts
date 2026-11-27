@@ -133,15 +133,15 @@ describe('textMarkPainter', () => {
 });
 
 describe('ocrNeedsRerun', () => {
-	it('re-runs when the switch flips', () => {
-		expect(ocrNeedsRerun({ enabled: false, tool: 'select' }, { enabled: true, tool: 'select' })).toBe(true);
-		expect(ocrNeedsRerun({ enabled: true, tool: 'hand' }, { enabled: false, tool: 'hand' })).toBe(true);
+	it('re-runs when Auto OCR flips', () => {
+		expect(ocrNeedsRerun({ auto: false, tool: 'select' }, { auto: true, tool: 'select' })).toBe(true);
+		expect(ocrNeedsRerun({ auto: true, tool: 'hand' }, { auto: false, tool: 'hand' })).toBe(true);
 	});
 
-	it('re-runs when switching to Select while enabled', () => {
-		expect(ocrNeedsRerun({ enabled: true, tool: 'hand' }, { enabled: true, tool: 'select' })).toBe(true);
-		expect(ocrNeedsRerun({ enabled: false, tool: 'hand' }, { enabled: false, tool: 'select' })).toBe(false);
-		expect(ocrNeedsRerun({ enabled: true, tool: 'select' }, { enabled: true, tool: 'hand' })).toBe(false);
-		expect(ocrNeedsRerun({ enabled: true, tool: 'select' }, { enabled: true, tool: 'select' })).toBe(false);
+	it('re-runs when switching to Select while Auto OCR is on', () => {
+		expect(ocrNeedsRerun({ auto: true, tool: 'hand' }, { auto: true, tool: 'select' })).toBe(true);
+		expect(ocrNeedsRerun({ auto: false, tool: 'hand' }, { auto: false, tool: 'select' })).toBe(false);
+		expect(ocrNeedsRerun({ auto: true, tool: 'select' }, { auto: true, tool: 'hand' })).toBe(false);
+		expect(ocrNeedsRerun({ auto: true, tool: 'select' }, { auto: true, tool: 'select' })).toBe(false);
 	});
 });

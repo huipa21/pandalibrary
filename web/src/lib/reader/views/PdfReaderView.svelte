@@ -7,6 +7,7 @@
 	import ReaderCloseButton from '#lib/reader/frame/ReaderCloseButton.svelte';
 	import ReaderStatusDot from '#lib/reader/frame/ReaderStatusDot.svelte';
 	import ReaderModeButton from '#lib/reader/frame/ReaderModeButton.svelte';
+	import MenuItem from '#lib/reader/toolbar/MenuItem.svelte';
 	import { readReaderMode, storeReaderMode } from '#lib/reader/frame/reader-mode.js';
 	import ReaderToolbar from '#lib/reader/toolbar/ReaderToolbar.svelte';
 	import PageCounter from '#lib/reader/toolbar/PageCounter.svelte';
@@ -47,9 +48,11 @@
 	let previousTool = $state<'select' | 'hand'>('select');
 	let insertMenuOpen = $state(false);
 	const sidebar = createSidebarState();
-	// Scanned-page OCR is opt-in: it downloads language models and competes with
-	// book downloads and synchronization on slow connections.
-	let ocrEnabled = $state(false);
+	// Auto OCR is opt-in: it downloads language models and competes with book
+	// downloads and synchronization on slow connections. Manual page OCR is
+	// always available from the toolbar.
+	let autoOcr = $state(false);
+	let ocrRequest: ((page?: number) => void) | null = null;
 	let announcement = $state('');
 	let statuses = $state<Record<string, Snippet>>({});
 	let saving: Promise<void> | null = null;
@@ -85,8 +88,10 @@
 		announce: (message) => { announcement = message; },
 		sidebar,
 		ocr: {
-			get enabled() { return ocrEnabled; },
-			set: setOcr
+			get auto() { return autoOcr; },
+			setAuto: setAutoOcr,
+			request: (page) => ocrRequest?.(page),
+			setRequest: (handler) => { ocrRequest = handler; }
 		},
 		setToolbarStatus: (owner, content) => {
 			const next = { ...statuses };
@@ -105,8 +110,8 @@
 		}
 	}
 
-	function setOcr(enabled: boolean) {
-		ocrEnabled = enabled;
+	function setAutoOcr(enabled: boolean) {
+		autoOcr = enabled;
 		storePreference(OCR_KEY, String(enabled));
 	}
 
@@ -311,7 +316,7 @@
 		boundFileId = controller.file?.id;
 		try {
 			tool = storedTool(localStorage.getItem(PDF_TOOL_KEY));
-			ocrEnabled = localStorage.getItem(OCR_KEY) === 'true';
+			autoOcr = localStorage.getItem(OCR_KEY) === 'true';
 		} catch (error) {
 			console.error('Could not restore PDF tool preferences', error);
 			announcement = m['pv5.preference_error']();
@@ -380,9 +385,9 @@
 				/>
 				<LayoutMenu
 					layout={view?.layout ?? controller.settings.pdfLayout ?? 'single-continuous'}
-					{ocrEnabled}
+					{autoOcr}
 					onlayout={(layout: PdfLayout) => run(() => engine?.setLayout(layout))}
-					onocr={setOcr}
+					onauto={setAutoOcr}
 				/>
 				<FormatMenu typography={false}
 					font={controller.settings.font} size={controller.settings.size} spacing={controller.settings.spacing}
@@ -394,6 +399,7 @@
 				<RotateMenu onrotate={(delta) => run(() => engine?.rotate(delta))} />
 			{/snippet}
 			{#snippet compact()}
+				<MenuItem label={m['pv6.recognize_page']()} icon="ocr" onchoose={() => ocrRequest?.()} />
 				<ReaderModeButton mode={readingMode} ontoggle={toggleReadingMode} compact />
 			{/snippet}
 			{#snippet right()}

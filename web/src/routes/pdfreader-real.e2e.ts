@@ -1163,7 +1163,7 @@ test('measures large-PDF and annotation performance', async ({ page, context, br
 	await expectRenderedScan(4);
 	await page.getByRole('button', { name: 'Page display', exact: true }).click();
 	const coldOcrStart = performance.now();
-	await page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' }).click();
+	await page.getByRole('menuitemcheckbox', { name: 'Auto OCR' }).click();
 	await expect(page.locator('.reader-pdf-page[data-page="4"] .pv-ocr-text')).toContainText('Performance', { timeout: 120_000 });
 	const coldOcrMs = performance.now() - coldOcrStart;
 	await sampleMemory('cold-ocr');
@@ -1319,7 +1319,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			await theme(color);
 			await page.emulateMedia({ reducedMotion: 'reduce' });
 			await openViewMenu(page, 'Page display');
-			await page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' }).click();
+			await page.getByRole('menuitemcheckbox', { name: 'Auto OCR' }).click();
 			const ocr = page.locator('[role="status"]').filter({ hasText: /Loading OCR model|Recognizing text/ });
 			await expect(ocr).toBeVisible({ timeout: 30_000 });
 			for (const name of ['Insert text, drawing or image', 'Close reader']) {

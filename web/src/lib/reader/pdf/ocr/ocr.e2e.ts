@@ -63,7 +63,7 @@ test('real self-hosted Chinese/English OCR, selectable text, rotation, cache, mi
 	await page.evaluate((pdf) => window.ocrHarness.open(pdf), scanned);
 	await expect(text).toContainText('Scanned');
 	expect(workerStarts).toBe(1);
-	await page.evaluate((pdf) => window.ocrHarness.open(pdf, { enabled: false }), scanned);
+	await page.evaluate((pdf) => window.ocrHarness.open(pdf, { auto: false }), scanned);
 	await expect(text).toHaveCount(0);
 	expect(workerStarts).toBe(1);
 	await page.evaluate((pdf) => window.ocrHarness.open(pdf, { active: false }), scanned);
@@ -118,18 +118,16 @@ test('live PdfReader runs OCR through its page-enhancer hook, with selection, ro
 	expect(workerStarts).toBe(1);
 });
 
-test('offers recognition on a scanned page when OCR is off', async ({ page }) => {
+test('recognizes a scanned page manually when Auto OCR is off', async ({ page }) => {
 	test.slow();
 	await page.goto(`${origin}/src/lib/reader/pdf/ocr/Ocr.harness.html`);
 	await page.waitForFunction(() => !!window.ocrHarness);
 	const image = await scannedFixtureImage(page);
 	const mixed = mixedPdfFixture(image).toString('base64');
-	await page.evaluate((pdf) => window.ocrHarness.openLive(pdf, { enabled: false }), mixed);
+	await page.evaluate((pdf) => window.ocrHarness.openLive(pdf, { auto: false }), mixed);
 	await expect.poll(() => page.evaluate(() => window.ocrHarness.status)).toMatchObject({ state: 'available', page: 2 });
-	await page.evaluate(() => {
-		const status = window.ocrHarness.status;
-		if (status.state === 'available') status.enable();
-	});
+	await page.evaluate(() => window.ocrHarness.recognize(2));
+	await expect(page.locator('.reader-pdf-page[data-page="2"] .pv-ocr-text')).toContainText('Scanned', { timeout: 30_000 });
 	await expect.poll(() => page.evaluate(() => window.ocrHarness.status.state)).not.toBe('available');
 });
 

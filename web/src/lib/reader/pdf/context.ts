@@ -17,7 +17,12 @@ export interface PdfReaderContext {
 	readonly bookLanguage: string | null;
 	announce(message: string): void;
 	sidebar: Omit<SidebarState, 'dispose'>;
-	ocr: { readonly enabled: boolean; set(enabled: boolean): void };
+	ocr: {
+		readonly auto: boolean;
+		setAuto(auto: boolean): void;
+		request(page?: number): void;
+		setRequest(handler: ((page?: number) => void) | null): void;
+	};
 	setToolbarStatus(owner: string, content: Snippet | null): void;
 }
 

@@ -28,4 +28,6 @@ export interface OcrPageContext {
 	signal: AbortSignal;
 }
 
-export type OcrEnhancer = (context: OcrPageContext) => Promise<void>;
+export type OcrEnhancer = ((context: OcrPageContext) => Promise<void>) & {
+	request(page: number): boolean;
+};

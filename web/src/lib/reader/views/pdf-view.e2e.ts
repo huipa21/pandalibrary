@@ -165,7 +165,9 @@ test('narrow viewport routes view menus through overflow', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 740 });
 	const state = await setup(page);
 	await open(page);
+	await expect(page.getByTestId('ocr-manual')).toBeHidden();
 	await page.getByRole('button', { name: 'More view options' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Recognize text on this page' })).toBeVisible();
 	await page.getByRole('menuitem', { name: 'Zoom', exact: true }).press('ArrowRight');
 	await page.getByRole('menuitemradio', { name: 'Fit page' }).click();
 	await expect.poll(state.lastSaved).toMatchObject({ pdfZoom: 'page-fit' });

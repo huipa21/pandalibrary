@@ -7,6 +7,7 @@
 	import { getPdfReaderContext } from '../context.js';
 	import { toFraction } from '../progress.js';
 	import OcrStatusChip from '../ocr/OcrStatusChip.svelte';
+	import OcrManualButton from '../ocr/OcrManualButton.svelte';
 	import type { OcrStatus } from '../ocr/status.js';
 	import { intersects, unionRect, type RectLike } from './floating.js';
 	import { capturePdfSelection, type PdfSelection, type PdfSelectionPart } from './selection.js';
@@ -44,6 +45,9 @@
 	let working = $state(false);
 	let ocrStatus = $state<OcrStatus>({ state: 'idle' });
 	let wiring = $state.raw<OcrWiring | null>(null);
+	let hoveredPage: number | null = null;
+	let hoverPoint: { x: number; y: number } | null = null;
+	let pointerInside = false;
 
 	const marks = $derived(textMarks(controller.highlights, controller.notes, controller.file?.id));
 	const markRow = $derived(markTarget ? controller.highlights.find((row) => row.id === markTarget!.id && !row.deleted_at) ?? null : null);
@@ -60,7 +64,7 @@
 
 	$effect(() => {
 		const tool = ctx.tool.current;
-		wiring?.update(ctx.ocr.enabled, tool);
+		wiring?.update(ctx.ocr.auto, tool);
 		if (tool !== 'select') { selection = null; wordbookChosen = null; }
 		if (tool === 'insert') markTarget = null;
 	});
@@ -81,6 +85,25 @@
 	function clientRect(element: Element): RectLike {
 		const { left, top, right, bottom } = element.getBoundingClientRect();
 		return { left, top, right, bottom };
+	}
+
+	function pageAtPoint(x: number, y: number): number | null {
+		const target = document.elementFromPoint(x, y);
+		if (!(target instanceof Element)) return null;
+		const div = target.closest<HTMLElement>('.page[data-page-number]');
+		if (!div || !engine.viewport.contains(div)) return null;
+		const page = Number(div.dataset.pageNumber);
+		return Number.isSafeInteger(page) && page > 0 ? page : null;
+	}
+
+	function pageAtEvent(event: PointerEvent): number | null {
+		return pageAtPoint(event.clientX, event.clientY);
+	}
+
+	function recognizePage(page: number | null = null) {
+		const target = page ?? hoveredPage ?? engine.state.page;
+		if ((ocrStatus.state === 'loading' || ocrStatus.state === 'recognizing') && ocrStatus.page === target) return;
+		wiring?.request(target);
 	}
 
 	function markAnchor(id: string): RectLike | null {
@@ -313,10 +336,66 @@
 		engine.setSelectionCapture(scheduleCapture);
 		const unsubscribe = engine.subscribe(refresh);
 		wiring = wireOcr(ctx, (status) => { ocrStatus = status; });
+		ctx.ocr.setRequest((page) => recognizePage(page ?? null));
 		ctx.setToolbarStatus('ocr', ocrChip);
 
 		let down: { x: number; y: number } | null = null;
-		const onpointerdown = (event: PointerEvent) => { down = { x: event.clientX, y: event.clientY }; };
+		let manualStart: { x: number; y: number; page: number | null; button: number; target: Element | null } | null = null;
+		const onpointerdown = (event: PointerEvent) => {
+			pointerInside = true;
+			down = { x: event.clientX, y: event.clientY };
+			const page = pageAtEvent(event);
+			if (page !== null) {
+				hoveredPage = page;
+				hoverPoint = { x: event.clientX, y: event.clientY };
+			}
+			manualStart = {
+				x: event.clientX, y: event.clientY, page, button: event.button,
+				target: event.target instanceof Element ? event.target : null
+			};
+		};
+		const onpointermove = (event: PointerEvent) => {
+			pointerInside = true;
+			const page = pageAtEvent(event);
+			if (page !== null) {
+				hoveredPage = page;
+				hoverPoint = { x: event.clientX, y: event.clientY };
+			}
+		};
+		const onpointerenter = (event: PointerEvent) => {
+			pointerInside = true;
+			const page = pageAtEvent(event);
+			if (page !== null) {
+				hoveredPage = page;
+				hoverPoint = { x: event.clientX, y: event.clientY };
+			}
+		};
+		const onpointerleave = () => { pointerInside = false; };
+		const onscroll = () => {
+			if (pointerInside && hoverPoint) {
+				const page = pageAtPoint(hoverPoint.x, hoverPoint.y);
+				if (page !== null) hoveredPage = page;
+			}
+			refresh();
+		};
+		const onpointerup = (event: PointerEvent) => {
+			const start = manualStart;
+			manualStart = null;
+			if (!start || start.button !== 0 || event.button !== 0) return;
+			if (ctx.tool.current !== 'select') return;
+			if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 6) return;
+			if (document.getSelection()?.isCollapsed === false) return;
+			if (start.target?.closest('.reader-pdf-highlight, .pv-mark-comment, .pv8-floating, button, a, [role="dialog"]')) return;
+			const page = start.page ?? pageAtEvent(event);
+			if (page === null) return;
+			const div = engine.pageElement(page);
+			if (!div || div.dataset.scanned !== 'true' || div.querySelector('.pv-ocr-text')) return;
+			wiring?.request(page);
+		};
+		const onpointercancel = () => {
+			down = null;
+			manualStart = null;
+		};
 		const onclick = (event: MouseEvent) => {
 			const target = event.target instanceof Element ? event.target.closest<HTMLElement>('.reader-pdf-highlight, .pv-mark-comment') : null;
 			const moved = down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4;
@@ -348,9 +427,14 @@
 		};
 		viewport.addEventListener('keydown', onkeydown);
 		viewport.addEventListener('pointerdown', onpointerdown);
+		viewport.addEventListener('pointermove', onpointermove, { passive: true });
+		viewport.addEventListener('pointerenter', onpointerenter);
+		viewport.addEventListener('pointerleave', onpointerleave);
 		viewport.addEventListener('click', onclick);
-		viewport.addEventListener('scroll', refresh, { passive: true });
+		viewport.addEventListener('scroll', onscroll, { passive: true });
+		document.addEventListener('pointerup', onpointerup);
 		document.addEventListener('pointerup', scheduleCapture);
+		document.addEventListener('pointercancel', onpointercancel);
 		document.addEventListener('keyup', scheduleCapture);
 		document.addEventListener('pointerdown', ondocumentdown, true);
 		window.addEventListener('resize', onresize);
@@ -360,9 +444,14 @@
 			cancelAnimationFrame(frame);
 			viewport.removeEventListener('keydown', onkeydown);
 			viewport.removeEventListener('pointerdown', onpointerdown);
+			viewport.removeEventListener('pointermove', onpointermove);
+			viewport.removeEventListener('pointerenter', onpointerenter);
+			viewport.removeEventListener('pointerleave', onpointerleave);
 			viewport.removeEventListener('click', onclick);
-			viewport.removeEventListener('scroll', refresh);
+			viewport.removeEventListener('scroll', onscroll);
+			document.removeEventListener('pointerup', onpointerup);
 			document.removeEventListener('pointerup', scheduleCapture);
+			document.removeEventListener('pointercancel', onpointercancel);
 			document.removeEventListener('keyup', scheduleCapture);
 			document.removeEventListener('pointerdown', ondocumentdown, true);
 			window.removeEventListener('resize', onresize);
@@ -371,12 +460,16 @@
 			unregister();
 			wiring?.dispose();
 			wiring = null;
+			ctx.ocr.setRequest(null);
 			ctx.setToolbarStatus('ocr', null);
 		};
 	});
 </script>
 
-{#snippet ocrChip()}<OcrStatusChip status={ocrStatus} active={ctx.tool.current === 'select'} />{/snippet}
+{#snippet ocrChip()}
+	<OcrManualButton disabled={!wiring} onrecognize={() => recognizePage()} />
+	<OcrStatusChip status={ocrStatus} />
+{/snippet}
 
 {#if selection && !comment && !lookup}
 	<SelectionToolbar

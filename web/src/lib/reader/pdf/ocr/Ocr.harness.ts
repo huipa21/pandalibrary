@@ -15,19 +15,19 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 const root = document.querySelector<HTMLElement>('#pages')!;
 let pdf: PDFDocumentProxy | undefined;
 let loadingTask: PDFDocumentLoadingTask | undefined;
-let enabled = true;
+let auto = true;
 let active = true;
 let contexts: OcrPageContext[] = [];
 let lifetime = new AbortController();
 let enhance: ReturnType<typeof createOcrEnhancer> | undefined;
 
-async function open(base64: string, options: { enabled?: boolean; active?: boolean } = {}) {
+async function open(base64: string, options: { auto?: boolean; active?: boolean } = {}) {
 	lifetime.abort();
 	await enhance?.dispose();
 	await loadingTask?.destroy();
 	lifetime = new AbortController();
 	root.replaceChildren();
-	enabled = options.enabled ?? true;
+	auto = options.auto ?? true;
 	active = options.active ?? true;
 	await setActiveViewer({ id: 1, username: 'ocr', display_name: 'OCR', role: 'user', locale: 'en' });
 	loadingTask = getDocument({
@@ -38,7 +38,7 @@ async function open(base64: string, options: { enabled?: boolean; active?: boole
 	const fingerprint = pdf.fingerprints[0];
 	if (!fingerprint) throw new Error('The PDF fixture has no fingerprint.');
 	enhance = createOcrEnhancer({
-		enabled: () => enabled, active: () => active, enable: () => { enabled = true; },
+		auto: () => auto, autoActive: () => active, autoDelayMs: 0,
 		languages: () => ['chi_sim', 'eng'],
 		fingerprint: () => fingerprint, visiblePage: () => 1,
 		onStatus: (status: OcrStatus) => {
@@ -74,11 +74,11 @@ async function open(base64: string, options: { enabled?: boolean; active?: boole
 }
 
 /** Opens the fixture in the real reader engine with the enhancer registered as the live reader does. */
-async function openLive(base64: string, options: { rotation?: 0 | 90 | 180 | 270; enabled?: boolean } = {}) {
+async function openLive(base64: string, options: { rotation?: 0 | 90 | 180 | 270; auto?: boolean } = {}) {
 	await harness.dispose();
 	lifetime = new AbortController();
 	root.replaceChildren();
-	enabled = options.enabled ?? true;
+	auto = options.auto ?? true;
 	await setActiveViewer({ id: 1, username: 'ocr', display_name: 'OCR', role: 'user', locale: 'en' });
 	const surface = document.createElement('div');
 	Object.assign(surface.style, { position: 'relative', width: '900px', height: '700px', overflow: 'hidden' });
@@ -91,8 +91,7 @@ async function openLive(base64: string, options: { rotation?: 0 | 90 | 180 | 270
 	harness.live = reader;
 	await reader.open(new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))]));
 	enhance = createOcrEnhancer({
-		enabled: () => enabled, active: () => true,
-		enable: () => { enabled = true; harness.live?.rerunEnhancers(); },
+		auto: () => auto, autoActive: () => true, autoDelayMs: 0,
 		languages: () => ocrLanguagesFor(null),
 		fingerprint: () => reader.fingerprint(), visiblePage: () => reader.state.page,
 		onStatus: (status: OcrStatus) => { harness.status = status; }
@@ -113,8 +112,18 @@ function rotate() {
 	}
 }
 
+async function recognize(page: number) {
+	if (!enhance || !enhance.request(page)) return;
+	if (harness.live) {
+		harness.live.rerunEnhancers(page);
+		return;
+	}
+	const context = contexts.find((entry) => entry.page === page);
+	if (context) await enhance(context);
+}
+
 const harness = {
-	open, rotate, openLive,
+	open, rotate, openLive, recognize,
 	status: { state: 'idle' } as OcrStatus,
 	selection: null as ReaderSelection | null,
 	live: null as PdfViewerEngine | null,

@@ -22,7 +22,7 @@
 	let zoom = $state<PdfZoom>('auto');
 	let scale = $state(1.25);
 	let layout = $state<PdfLayout>('single-continuous');
-	let ocrEnabled = $state(true);
+	let autoOcr = $state(true);
 	let tool = $state<'select' | 'hand'>('select');
 	let insertMenuOpen = $state(false);
 	let disabled = $state(false);
@@ -76,9 +76,9 @@
 		{:else}
 			<ZoomMenu {zoom} {scale} onzoom={(next) => { zoom = next; log('zoom', next); }} onstep={(step) => { scale += step * .1; zoom = scale; log('step', step); }} />
 		{/if}
-		<LayoutMenu {layout} {ocrEnabled}
+		<LayoutMenu {layout} {autoOcr}
 			onlayout={(next) => { layout = next; log('layout', next); }}
-			onocr={showOcr ? (next) => { ocrEnabled = next; log('ocr', next); } : undefined} />
+			onauto={showOcr ? (next) => { autoOcr = next; log('ocr', next); } : undefined} />
 		<FormatMenu {typography} font={formatFont} size={formatSize} spacing={formatSpacing} background={formatBackground}
 			onfont={(next) => { formatFont = next; log('font', next); }}
 			onsize={(next) => { formatSize = next; log('size', next); }}

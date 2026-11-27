@@ -10,7 +10,7 @@
 		| 'zoom-in' | 'zoom-out' | 'zoom-auto' | 'fit-page' | 'fit-width'
 		| 'actual-size' | 'layout-single' | 'layout-continuous' | 'layout-split'
 		| 'layout-split-continuous' | 'rotate-ccw' | 'rotate-cw' | 'hand'
-		| 'text-cursor' | 'insert'
+		| 'text-cursor' | 'ocr' | 'insert'
 		| 'highlighter' | 'underline' | 'strikethrough' | 'message' | 'bookmark-plus'
 		| 'type' | 'pen' | 'image' | 'undo' | 'check' | 'move'
 		| 'list-tree' | 'bookmark' | 'chevrons-left' | 'lock' | 'globe' | 'maximize' | 'minimize' | 'upload'
@@ -126,6 +126,8 @@
 		<path d="M6 10V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v5-2a1.5 1.5 0 0 1 3 0v5c0 4-2 6-6 6H9c-2 0-3-1-4-3l-3-5c-1-2 1-3 2-2l2 2" />
 	{:else if name === 'text-cursor'}
 		<path d="M6 2h2l2 2 2-2h2M10 4v12m-4 2h2l2-2 2 2h2" />
+	{:else if name === 'ocr'}
+		<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8h10M7 12h10M7 16h6" />
 	{:else if name === 'insert'}
 		<circle cx="10" cy="10" r="8" /><path d="M10 6v8M6 10h8" />
 	{:else if name === 'highlighter'}

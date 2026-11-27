@@ -3,6 +3,7 @@
 	import { getPdfReaderContext } from '../context.js';
 	import { ocrLanguagesFor } from './languages.js';
 	import OcrStatusChip from './OcrStatusChip.svelte';
+	import OcrManualButton from './OcrManualButton.svelte';
 	import type { OcrStatus } from './status.js';
 	import type { createOcrEnhancer } from './enhancer.js';
 
@@ -18,9 +19,16 @@
 		void import('./enhancer.js').then(({ createOcrEnhancer }) => {
 			if (disposed) return;
 			enhancer = createOcrEnhancer({
-				enabled: () => reader.ocr.enabled,
-				active: () => !disposed,
-				enable: () => reader.ocr.set(true),
+				auto: () => reader.ocr.auto,
+				autoActive: () => !disposed,
+				pageVisible: (page) => {
+					if (page !== engine.state.page) return false;
+					const element = engine.pageElement(page);
+					if (!element) return false;
+					const rect = element.getBoundingClientRect();
+					const view = engine.viewport.getBoundingClientRect();
+					return rect.bottom > view.top && rect.top < view.bottom && rect.right > view.left && rect.left < view.right;
+				},
 				languages: () => ocrLanguagesFor(reader.bookLanguage),
 				fingerprint: () => engine.fingerprint() || `book-file:${reader.controller.file?.id ?? 'unknown'}`,
 				visiblePage: () => engine.state.page,
@@ -35,9 +43,19 @@
 	});
 
 	$effect(() => {
-		const enabled = reader.ocr.enabled;
-		if (enhancer && enabled) return reader.engine.addPageEnhancer(enhancer);
+		const instance = enhancer;
+		if (instance) return reader.engine.addPageEnhancer(instance);
 	});
 </script>
 
-{#snippet chip()}<OcrStatusChip {status} />{/snippet}
+{#snippet chip()}
+	<OcrManualButton
+		disabled={!enhancer}
+		onrecognize={() => {
+			const page = reader.engine.state.page;
+			enhancer?.request(page);
+			reader.engine.rerunEnhancers(page);
+		}}
+	/>
+	<OcrStatusChip {status} />
+{/snippet}

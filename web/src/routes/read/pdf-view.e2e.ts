@@ -151,6 +151,7 @@ test('wheel zoom keeps its pointer anchor and numeric zoom stays per book', asyn
 test('keys, edge paging lockout, tools, OCR preference and editable/menu guards', async ({ page }) => {
 	await setup(page, { pdfLayout: 'single', pdfZoom: 'page-fit' }, 5);
 	await open(page);
+	await expect(page.getByTestId('ocr-manual')).toBeVisible();
 	const surface = page.locator('#reader-surface');
 	const counter = page.getByRole('textbox', { name: /^Page \d+ of \d+$/ });
 	await surface.focus();
@@ -182,7 +183,7 @@ test('keys, edge paging lockout, tools, OCR preference and editable/menu guards'
 	await page.getByRole('button', { name: 'Page display', exact: true }).click();
 	await page.keyboard.press('i');
 	await expect(surface).toHaveAttribute('data-tool', 'select');
-	const ocr = page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' });
+	const ocr = page.getByRole('menuitemcheckbox', { name: 'Auto OCR' });
 	await expect(ocr).toHaveAttribute('aria-checked', 'false');
 	await ocr.click();
 	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.pdf-ocr'))).toBe('true');

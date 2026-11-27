@@ -206,7 +206,7 @@ test('four layouts, optional OCR, rotate and toggles follow props', async ({ pag
 	await display.click();
 	await expect(page.getByRole('menuitemradio')).toHaveCount(4);
 	await expect(page.getByRole('menuitemcheckbox')).toHaveCount(1);
-	await expect(page.getByRole('menuitemcheckbox')).toHaveText('Recognize text in scanned pages');
+	await expect(page.getByRole('menuitemcheckbox')).toHaveText('Auto OCR');
 	await page.keyboard.press('Escape');
 	await expect(display).toBeFocused();
 	for (const [label, value] of [
@@ -221,14 +221,14 @@ test('four layouts, optional OCR, rotate and toggles follow props', async ({ pag
 		await page.keyboard.press('Escape');
 	}
 	await display.click();
-	await page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' }).click();
+	await page.getByRole('menuitemcheckbox', { name: 'Auto OCR' }).click();
 	await expectLog(page, 'ocr', false);
 	await display.click();
-	await expect(page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' })).not.toBeChecked();
+	await expect(page.getByRole('menuitemcheckbox', { name: 'Auto OCR' })).not.toBeChecked();
 	await page.keyboard.press('Escape');
 	await update(page, { showOcr: false });
 	await display.click();
-	await expect(page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' })).toHaveCount(0);
+	await expect(page.getByRole('menuitemcheckbox', { name: 'Auto OCR' })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	const rotate = page.getByRole('button', { name: 'Rotate', exact: true });
 	await rotate.focus();
@@ -341,9 +341,9 @@ test('menus skip disabled items and remain usable in short viewports', async ({ 
 	await display.press('ArrowDown');
 	await expect(page.getByRole('menuitemradio', { name: 'Single page', exact: true })).toBeFocused();
 	for (let index = 0; index < 4; index++) await page.keyboard.press('ArrowDown');
-	await expect(page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' })).toBeFocused();
+	await expect(page.getByRole('menuitemcheckbox', { name: 'Auto OCR' })).toBeFocused();
 	await page.keyboard.press('End');
-	await expect(page.getByRole('menuitemcheckbox', { name: 'Recognize text in scanned pages' })).toBeFocused();
+	await expect(page.getByRole('menuitemcheckbox', { name: 'Auto OCR' })).toBeFocused();
 	const box = await page.getByRole('menu').boundingBox();
 	expect(box!.y + box!.height).toBeLessThanOrEqual(232);
 	await page.keyboard.press('Escape');
