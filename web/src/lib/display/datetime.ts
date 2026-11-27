@@ -1,0 +1,341 @@
+/**
+ * Display date/time policy.
+ *
+ * Format specs are stored as stable IDs or custom Excel-style patterns. They never contain
+ * localized labels, resolved time zones, or `Intl` option objects. Rendering is centralized
+ * here so every screen uses the same date, time, and time-zone semantics.
+ */
+
+export const DATE_PRESETS = ['iso', 'short', 'medium', 'long', 'full'] as const;
+export const TIME_PRESETS = ['short', '12h', '12h_seconds', '24h', '24h_seconds'] as const;
+
+export type DatePreset = (typeof DATE_PRESETS)[number];
+export type TimePreset = (typeof TIME_PRESETS)[number];
+
+export type DateFormatSpec =
+	| { readonly kind: 'preset'; readonly id: DatePreset }
+	| { readonly kind: 'custom'; readonly pattern: string };
+
+export type TimeFormatSpec =
+	| { readonly kind: 'preset'; readonly id: TimePreset }
+	| { readonly kind: 'custom'; readonly pattern: string };
+
+export interface DateTimeFormatOptions {
+	readonly locale?: string;
+	readonly timeZone?: string;
+	readonly date?: DateFormatSpec;
+	readonly time?: TimeFormatSpec;
+}
+
+export const DEFAULT_DATE_FORMAT: DateFormatSpec = { kind: 'preset', id: 'medium' };
+export const DEFAULT_TIME_FORMAT: TimeFormatSpec = { kind: 'preset', id: 'short' };
+
+const MAX_CUSTOM_PATTERN_LENGTH = 64;
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+const DATE_TOKEN = /^(yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d)/i;
+const TIME_TOKEN = /^(AM\/PM|hh|h|mm|m|ss|s)/i;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+interface FormatterSet {
+	readonly long: Intl.DateTimeFormat;
+	readonly short: Intl.DateTimeFormat;
+	readonly numeric: Intl.DateTimeFormat;
+	readonly hour12: Intl.DateTimeFormat;
+	readonly hour24: Intl.DateTimeFormat;
+}
+
+const formatterCache = new Map<string, FormatterSet>();
+
+function localeTag(locale: string): string {
+	if (locale === 'en') return 'en-US';
+	if (locale === 'zh') return 'zh-CN';
+	return locale || 'en-US';
+}
+
+function formatterSet(locale: string, timeZone: string | undefined): FormatterSet {
+	const key = `${localeTag(locale)}|${timeZone ?? ''}`;
+	const cached = formatterCache.get(key);
+	if (cached) return cached;
+	const base: Intl.DateTimeFormatOptions = {
+		timeZone,
+		year: 'numeric',
+		month: 'long',
+		day: 'numeric',
+		weekday: 'long',
+		hour: 'numeric',
+		minute: '2-digit',
+		second: '2-digit'
+	};
+	const set: FormatterSet = {
+		long: new Intl.DateTimeFormat(localeTag(locale), base),
+		short: new Intl.DateTimeFormat(localeTag(locale), {
+			...base, month: 'short', weekday: 'short'
+		}),
+		numeric: new Intl.DateTimeFormat(localeTag(locale), {
+			...base, month: 'numeric', day: 'numeric', weekday: undefined
+		}),
+		hour12: new Intl.DateTimeFormat(localeTag(locale), {
+			timeZone, hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true
+		}),
+		hour24: new Intl.DateTimeFormat(localeTag(locale), {
+			timeZone, hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+		})
+	};
+	formatterCache.set(key, set);
+	return set;
+}
+
+function part(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
+	return parts.find((item) => item.type === type)?.value ?? '';
+}
+
+function pad(value: string): string {
+	return value.padStart(2, '0');
+}
+
+function tokenize(pattern: string, kind: 'date' | 'time'): string[] {
+	const tokens: string[] = [];
+	let index = 0;
+	while (index < pattern.length) {
+		const char = pattern[index];
+		if (char === '"') {
+			const end = pattern.indexOf('"', index + 1);
+			if (end < 0) {
+				tokens.push(pattern.slice(index + 1));
+				break;
+			}
+			tokens.push(pattern.slice(index + 1, end));
+			index = end + 1;
+			continue;
+		}
+		if (char === '\\') {
+			const next = pattern[index + 1];
+			if (next !== undefined) tokens.push(next);
+			index += 2;
+			continue;
+		}
+		const rest = pattern.slice(index);
+		const match = (kind === 'date' ? DATE_TOKEN : TIME_TOKEN).exec(rest);
+		if (match) {
+			tokens.push(match[1]);
+			index += match[1].length;
+			continue;
+		}
+		tokens.push(char);
+		index += 1;
+	}
+	return tokens;
+}
+
+function hasDayPeriod(pattern: string): boolean {
+	return /AM\/PM/i.test(pattern);
+}
+
+function customPattern(
+	pattern: string,
+	date: Date,
+	locale: string,
+	timeZone: string | undefined,
+	kind: 'date' | 'time'
+): string {
+	const set = formatterSet(locale, timeZone);
+	const long = set.long.formatToParts(date);
+	const short = set.short.formatToParts(date);
+	const numeric = set.numeric.formatToParts(date);
+	const twelve = set.hour12.formatToParts(date);
+	const twentyFour = set.hour24.formatToParts(date);
+	const useDayPeriod = kind === 'time' && hasDayPeriod(pattern);
+	const hourParts = useDayPeriod ? twelve : twentyFour;
+	const hour = part(hourParts, 'hour');
+	const minute = part(hourParts, 'minute');
+	const second = part(hourParts, 'second');
+	const month = part(numeric, 'month');
+	const day = part(numeric, 'day');
+	const weekdayLong = part(long, 'weekday');
+	const weekdayShort = part(short, 'weekday');
+	const monthLong = part(long, 'month');
+	const monthShort = part(short, 'month');
+	const dayPeriod = part(twelve, 'dayPeriod') || (Number(hour) < 12 ? 'AM' : 'PM');
+	const yearValue = part(numeric, 'year');
+
+	return tokenize(pattern, kind).map((token) => {
+		switch (token.toLowerCase()) {
+			case 'yyyy': return yearValue;
+			case 'yy': return yearValue.slice(-2);
+			case 'mmmm': return monthLong;
+			case 'mmm': return monthShort;
+			case 'mm': return kind === 'date' ? pad(month) : pad(minute);
+			case 'm': return kind === 'date' ? month : minute;
+			case 'dddd': return weekdayLong;
+			case 'ddd': return weekdayShort;
+			case 'dd': return pad(day);
+			case 'd': return day;
+			case 'hh': return pad(hour);
+			case 'h': return hour;
+			case 'ss': return pad(second);
+			case 's': return second;
+			case 'am/pm': return dayPeriod;
+			default: return token;
+		}
+	}).join('');
+}
+
+function parseDateValue(value: Date | string | number): { date: Date; dateOnly: boolean } {
+	if (value instanceof Date) return { date: value, dateOnly: false };
+	if (typeof value === 'number') return { date: new Date(value), dateOnly: false };
+	const dateOnly = DATE_ONLY.test(value);
+	if (dateOnly) {
+		const calendar = new Date(`${value}T00:00:00.000Z`);
+		if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== value) {
+			throw new RangeError('Invalid ISO date.');
+		}
+		return { date: calendar, dateOnly: true };
+	}
+	const date = new Date(value);
+	return { date, dateOnly: false };
+}
+
+function requireDate(value: Date): Date {
+	if (!Number.isFinite(value.getTime())) throw new RangeError('Invalid date.');
+	return value;
+}
+
+function datePart(
+	value: Date | string | number,
+	format: DateFormatSpec,
+	locale: string,
+	timeZone: string | undefined
+): { text: string; dateOnly: boolean } {
+	const parsed = parseDateValue(value);
+	const date = requireDate(parsed.date);
+	const zone = parsed.dateOnly ? 'UTC' : timeZone;
+	if (format.kind === 'custom') {
+		return { text: customPattern(format.pattern, date, locale, zone, 'date'), dateOnly: parsed.dateOnly };
+	}
+	if (format.id === 'iso') {
+		return { text: customPattern('yyyy-mm-dd', date, locale, zone, 'date'), dateOnly: parsed.dateOnly };
+	}
+	return {
+		text: new Intl.DateTimeFormat(localeTag(locale), { dateStyle: format.id, timeZone: zone }).format(date),
+		dateOnly: parsed.dateOnly
+	};
+}
+
+function timePart(
+	value: Date | string | number,
+	format: TimeFormatSpec,
+	locale: string,
+	timeZone: string | undefined
+): string {
+	const parsed = parseDateValue(value);
+	const date = requireDate(parsed.date);
+	const zone = parsed.dateOnly ? 'UTC' : timeZone;
+	if (format.kind === 'custom') return customPattern(format.pattern, date, locale, zone, 'time');
+	switch (format.id) {
+		case 'short':
+			return new Intl.DateTimeFormat(localeTag(locale), { timeStyle: 'short', timeZone: zone }).format(date);
+		case '12h':
+			return customPattern('h:mm AM/PM', date, locale, zone, 'time');
+		case '12h_seconds':
+			return customPattern('h:mm:ss AM/PM', date, locale, zone, 'time');
+		case '24h':
+			return customPattern('HH:mm', date, locale, zone, 'time');
+		case '24h_seconds':
+			return customPattern('HH:mm:ss', date, locale, zone, 'time');
+	}
+}
+
+function separator(locale: string, format: DateFormatSpec): string {
+	if (format.kind === 'custom') return ' ';
+	if (format.id === 'medium' || format.id === 'long' || format.id === 'full') {
+		return localeTag(locale).startsWith('en') ? ', ' : ' ';
+	}
+	return ' ';
+}
+
+/** Formats a full timestamp with the selected date and time presets/patterns. */
+export function formatDateTime(
+	value: Date | string | number,
+	options: DateTimeFormatOptions = {}
+): string {
+	const locale = options.locale ?? 'en-US';
+	const dateFormat = options.date ?? DEFAULT_DATE_FORMAT;
+	const timeFormat = options.time ?? DEFAULT_TIME_FORMAT;
+	const date = datePart(value, dateFormat, locale, options.timeZone);
+	return `${date.text}${separator(locale, dateFormat)}${timePart(value, timeFormat, locale, options.timeZone)}`;
+}
+
+/** Formats a calendar date without a time. Date-only ISO values are pinned to UTC. */
+export function formatDateOnly(
+	value: Date | string | number,
+	options: DateTimeFormatOptions = {}
+): string {
+	return datePart(value, options.date ?? DEFAULT_DATE_FORMAT, options.locale ?? 'en-US', options.timeZone).text;
+}
+
+/** Formats a clock time without a date. */
+export function formatTimeOnly(
+	value: Date | string | number,
+	options: DateTimeFormatOptions = {}
+): string {
+	return timePart(value, options.time ?? DEFAULT_TIME_FORMAT, options.locale ?? 'en-US', options.timeZone);
+}
+
+/** A deterministic preview for settings screens. */
+export function previewDateTime(
+	locale = 'en-US',
+	timeZone = 'UTC',
+	date: DateFormatSpec = DEFAULT_DATE_FORMAT,
+	time: TimeFormatSpec = DEFAULT_TIME_FORMAT
+): string {
+	return formatDateTime('2026-11-21T11:06:45Z', { locale, timeZone, date, time });
+}
+
+export function isDateFormat(value: unknown): value is DateFormatSpec {
+	if (!isRecord(value) || !('kind' in value)) return false;
+	if (value.kind === 'preset') return typeof value.id === 'string' && DATE_PRESETS.includes(value.id as DatePreset);
+	return value.kind === 'custom' && validateCustomDateFormat(value.pattern).ok;
+}
+
+export function isTimeFormat(value: unknown): value is TimeFormatSpec {
+	if (!isRecord(value) || !('kind' in value)) return false;
+	if (value.kind === 'preset') return typeof value.id === 'string' && TIME_PRESETS.includes(value.id as TimePreset);
+	return value.kind === 'custom' && validateCustomTimeFormat(value.pattern).ok;
+}
+
+export interface PatternValidation {
+	readonly ok: boolean;
+	readonly error?: 'empty' | 'too_long' | 'control_character' | 'date_token' | 'time_token';
+}
+
+function validatePattern(pattern: unknown, kind: 'date' | 'time'): PatternValidation {
+	if (typeof pattern !== 'string' || pattern.trim() === '') return { ok: false, error: 'empty' };
+	if (pattern.length > MAX_CUSTOM_PATTERN_LENGTH) return { ok: false, error: 'too_long' };
+	if (CONTROL_CHARACTERS.test(pattern)) return { ok: false, error: 'control_character' };
+	const tokens = tokenize(pattern.trim(), kind);
+	const dateTokens = kind === 'date'
+		? /^(yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d)$/i
+		: /^(yyyy|yy|mmmm|mmm|dddd|ddd|dd|d)$/i;
+	const timeTokens = kind === 'time'
+		? /^(AM\/PM|hh|h|mm|m|ss|s)$/i
+		: /^(AM\/PM|hh|h|ss|s)$/i;
+	const hasDate = tokens.some((token) => dateTokens.test(token));
+	const hasTime = tokens.some((token) => timeTokens.test(token));
+	if (kind === 'date' && hasTime) return { ok: false, error: 'time_token' };
+	if (kind === 'date' && !hasDate) return { ok: false, error: 'time_token' };
+	if (kind === 'time' && hasDate) return { ok: false, error: 'date_token' };
+	if (kind === 'time' && !hasTime) return { ok: false, error: 'date_token' };
+	return { ok: true };
+}
+
+export function validateCustomDateFormat(pattern: unknown): PatternValidation {
+	return validatePattern(pattern, 'date');
+}
+
+export function validateCustomTimeFormat(pattern: unknown): PatternValidation {
+	return validatePattern(pattern, 'time');
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
