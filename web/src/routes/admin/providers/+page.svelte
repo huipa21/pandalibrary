@@ -6,13 +6,13 @@
 	import ProviderDialog from '#lib/admin/ProviderDialog.svelte';
 	import { createProvider, deleteProvider, listProviders, updateProvider } from '#lib/admin/api.js';
 	import { adminErrorKey, providerCapabilities } from '#lib/admin/form.js';
-	import { formatTimestamp } from '#lib/admin/jobs.js';
 	import { providerName } from '#lib/admin/provider-name.js';
 	import type { ProviderCatalogEntry, ProviderCreate, ProviderPatch, ProviderSettings } from '#lib/admin/types.js';
 	import { focusRing, panelClass } from '#lib/admin/ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { controlIconClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
+	import SearchField from '#lib/search/SearchField.svelte';
 
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let loadError = $state<unknown>(null);
@@ -22,8 +22,19 @@
 	let editing = $state<ProviderSettings | null>(null);
 	let notice = $state('');
 	let controller: AbortController | null = null;
+	let query = $state('');
+	let activeQuery = $state('');
+	let showHelp = $state(false);
 
 	const busy = $derived(creating || editing !== null);
+	const visibleProviders = $derived.by(() => {
+		const needle = activeQuery.toLowerCase();
+		if (!needle) return providers;
+		return providers.filter((settings) =>
+			providerName(settings.provider).toLowerCase().includes(needle)
+			|| settings.provider.toLowerCase().includes(needle)
+		);
+	});
 	// Builtin providers that are not configured yet, ordered by their default priority.
 	const available = $derived(
 		catalog
@@ -36,6 +47,12 @@
 
 	function byPriority(items: ProviderSettings[]): ProviderSettings[] {
 		return [...items].sort((a, b) => a.priority - b.priority || a.provider.localeCompare(b.provider));
+	}
+
+	function search(event: SubmitEvent) {
+		event.preventDefault();
+		if (busy) return;
+		activeQuery = query.trim();
 	}
 
 	async function load() {
@@ -120,22 +137,49 @@
 	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>{/if}
 
 	<section class={panelClass} aria-busy={status === 'loading'}>
-		<div class="flex flex-wrap items-start gap-3">
-			<div class="min-w-0 flex-1 space-y-1">
-				<p class="text-sm text-slate-600">{m['admin.providers.description']()}</p>
-				<p class="text-xs text-slate-500">{m['admin.providers.list_hint']()}</p>
+		<div class="flex flex-wrap items-center gap-2">
+			<form role="search" aria-label={m['admin.providers.search']()} class="flex w-full min-w-0 max-w-xs sm:max-w-sm" onsubmit={search}>
+				<SearchField
+					id="admin-providers-search"
+					name="q"
+					class="min-w-0 flex-1"
+					label={m['admin.providers.search']()}
+					buttonLabel={m['admin.providers.search']()}
+					placeholder={m['admin.providers.search_placeholder']()}
+					bind:value={query}
+					disabled={busy}
+				/>
+			</form>
+			<div class="ml-auto flex items-center gap-2">
+				<button
+					type="button"
+					class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 app-focus-ring"
+					aria-label={m['admin.providers.title']()}
+					title={m['admin.providers.title']()}
+					aria-expanded={showHelp}
+					aria-controls="providers-help"
+					onclick={() => (showHelp = !showHelp)}
+				>
+					<Icon name="info" class={controlIconClass} />
+				</button>
+				<button
+					type="button"
+					class={primaryIconControlClass}
+					aria-label={m['admin.providers.add']()}
+					title={available.length === 0 ? m['admin.providers.none_available']() : m['admin.providers.add']()}
+					disabled={busy || status !== 'ready' || available.length === 0}
+					onclick={() => (creating = true)}
+				>
+					<Icon name="plus" class={controlIconClass} />
+				</button>
 			</div>
-			<button
-				type="button"
-				class={`ml-auto ${primaryIconControlClass}`}
-				aria-label={m['admin.providers.add']()}
-				title={available.length === 0 ? m['admin.providers.none_available']() : m['admin.providers.add']()}
-				disabled={busy || status !== 'ready' || available.length === 0}
-				onclick={() => (creating = true)}
-			>
-				<Icon name="plus" class={controlIconClass} />
-			</button>
 		</div>
+		{#if showHelp}
+			<div id="providers-help" class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+				<p>{m['admin.providers.description']()}</p>
+				<p>{m['admin.providers.list_hint']()}</p>
+			</div>
+		{/if}
 
 		{#if status === 'error'}
 			<AdminAlert message={translate(adminErrorKey(loadError, 'load'))} error={loadError} onretry={() => void load()} />
@@ -143,29 +187,60 @@
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.providers.loading']()}</p>
 		{:else if providers.length === 0}
 			<p class="text-slate-600">{m['admin.providers.empty']()}</p>
+		{:else if visibleProviders.length === 0}
+			<p class="text-slate-600">{m['admin.providers.no_matches']()}</p>
 		{:else}
-			<ul class="divide-y divide-slate-200 rounded-md border border-slate-200">
-				{#each providers as settings (settings.provider)}
-					<li>
-						<button
-							type="button"
-							class={`flex w-full flex-wrap items-center gap-x-6 gap-y-2 p-4 text-left hover:bg-slate-50 disabled:opacity-60 disabled:hover:bg-transparent ${focusRing}`}
-							disabled={busy}
-							onclick={() => (editing = settings)}
-						>
-							<span class="min-w-0 flex-1">
-								<span class="block font-medium">{providerName(settings.provider)}</span>
-								<span class="block text-sm text-slate-600">
-									{settings.enabled ? m['admin.providers.state_enabled']() : m['admin.providers.state_disabled']()}
-									· {tokenLabel(settings)}
-									· {m['admin.providers.updated']({ time: formatTimestamp(settings.updated_at) })}
-								</span>
-							</span>
-							<span class="text-sm text-slate-600">{m['admin.providers.priority']()} {settings.priority}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
+			<div class="overflow-x-auto">
+				<table class="w-full text-left text-sm">
+					<thead class="border-b border-slate-200 text-slate-600">
+						<tr>
+							<th scope="col" class="py-2 pr-4">{m['admin.providers.name_label']()}</th>
+							<th scope="col" class="py-2 pr-4">{m['admin.providers.enabled_label']()}</th>
+							<th scope="col" class="py-2 pr-4">{m['admin.providers.token_label']()}</th>
+							<th scope="col" class="py-2 pr-4">{m['admin.providers.priority_label']()}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each visibleProviders as settings (settings.provider)}
+							{@const name = providerName(settings.provider)}
+							{@const capabilities = providerCapabilities(settings.provider)}
+							<tr class="border-b border-slate-100 hover:bg-slate-50">
+								<td class="py-2 pr-4">
+									<button
+										type="button"
+										class={`rounded-sm text-left font-medium underline-offset-4 hover:underline disabled:opacity-60 ${focusRing}`}
+										title={m['admin.providers.edit_title']({ name })}
+										disabled={busy}
+										onclick={() => (editing = settings)}
+									>
+										{name}
+									</button>
+								</td>
+								<td class="py-2 pr-4">
+									<input
+										type="checkbox"
+										class="h-4 w-4 accent-emerald-600"
+										checked={settings.enabled}
+										disabled
+										aria-label={`${name} — ${settings.enabled ? m['admin.providers.state_enabled']() : m['admin.providers.state_disabled']()}`}
+									/>
+								</td>
+								<td class="py-2 pr-4">
+									<input
+										type="checkbox"
+										class={`h-4 w-4 accent-emerald-600 ${capabilities.token === 'none' ? 'opacity-30' : ''}`}
+										checked={capabilities.token !== 'none' && settings.has_token}
+										disabled
+										aria-label={`${name} — ${tokenLabel(settings)}`}
+										title={tokenLabel(settings)}
+									/>
+								</td>
+								<td class="py-2 pr-4 tabular-nums">{settings.priority}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 		{/if}
 	</section>
 </section>

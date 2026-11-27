@@ -472,7 +472,8 @@ test('adds, edits and removes metadata providers', async ({ page }) => {
 
 	await page.goto('/admin/providers');
 	const neodbRow = page.getByRole('button', { name: /NeoDB/ });
-	await expect(neodbRow).toContainText('Token stored');
+	await expect(page.getByRole('checkbox', { name: /NeoDB.*Token stored/ })).toBeChecked();
+	await expect(page.getByRole('checkbox', { name: /NeoDB.*Enabled/ })).toBeChecked();
 
 	await neodbRow.click();
 	const dialog = page.getByRole('dialog');
@@ -498,6 +499,7 @@ test('adds, edits and removes metadata providers', async ({ page }) => {
 
 	const doubanRow = page.getByRole('button', { name: /Douban/ });
 	await expect(doubanRow).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: /Douban.*No token needed/ })).toBeDisabled();
 	await doubanRow.click();
 	await dialog.getByRole('button', { name: 'Remove provider' }).click();
 	await expect(page.getByText('Removed Douban. You can add it back later.')).toBeVisible();
