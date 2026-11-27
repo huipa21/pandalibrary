@@ -305,26 +305,67 @@ export function isTimeFormat(value: unknown): value is TimeFormatSpec {
 
 export interface PatternValidation {
 	readonly ok: boolean;
-	readonly error?: 'empty' | 'too_long' | 'control_character' | 'date_token' | 'time_token';
+	readonly error?: 'empty' | 'too_long' | 'control_character' | 'date_token' | 'time_token' | 'missing_token';
+}
+
+type ScannedKind = 'date' | 'time' | 'ambiguous';
+
+const COMBINED_TOKENS: Array<{ token: string; kind: ScannedKind }> = [
+	{ token: 'AM/PM', kind: 'time' },
+	{ token: 'yyyy', kind: 'date' },
+	{ token: 'yy', kind: 'date' },
+	{ token: 'mmmm', kind: 'date' },
+	{ token: 'mmm', kind: 'date' },
+	{ token: 'dddd', kind: 'date' },
+	{ token: 'ddd', kind: 'date' },
+	{ token: 'dd', kind: 'date' },
+	{ token: 'd', kind: 'date' },
+	{ token: 'hh', kind: 'time' },
+	{ token: 'h', kind: 'time' },
+	{ token: 'mm', kind: 'ambiguous' },
+	{ token: 'm', kind: 'ambiguous' },
+	{ token: 'ss', kind: 'time' },
+	{ token: 's', kind: 'time' }
+];
+
+function scanTokens(pattern: string): ScannedKind[] {
+	const kinds: ScannedKind[] = [];
+	let index = 0;
+	while (index < pattern.length) {
+		const character = pattern[index];
+		if (character === '"') {
+			const end = pattern.indexOf('"', index + 1);
+			index = end < 0 ? pattern.length : end + 1;
+			continue;
+		}
+		if (character === '\\') {
+			index += 2;
+			continue;
+		}
+		const rest = pattern.slice(index);
+		const match = COMBINED_TOKENS.find(({ token }) => rest.toLowerCase().startsWith(token.toLowerCase()));
+		if (match) {
+			kinds.push(match.kind);
+			index += match.token.length;
+			continue;
+		}
+		index += 1;
+	}
+	return kinds;
 }
 
 function validatePattern(pattern: unknown, kind: 'date' | 'time'): PatternValidation {
 	if (typeof pattern !== 'string' || pattern.trim() === '') return { ok: false, error: 'empty' };
 	if (pattern.length > MAX_CUSTOM_PATTERN_LENGTH) return { ok: false, error: 'too_long' };
 	if (CONTROL_CHARACTERS.test(pattern)) return { ok: false, error: 'control_character' };
-	const tokens = tokenize(pattern.trim(), kind);
-	const dateTokens = kind === 'date'
-		? /^(yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d)$/i
-		: /^(yyyy|yy|mmmm|mmm|dddd|ddd|dd|d)$/i;
-	const timeTokens = kind === 'time'
-		? /^(AM\/PM|hh|h|mm|m|ss|s)$/i
-		: /^(AM\/PM|hh|h|ss|s)$/i;
-	const hasDate = tokens.some((token) => dateTokens.test(token));
-	const hasTime = tokens.some((token) => timeTokens.test(token));
+	const kinds = scanTokens(pattern.trim());
+	const hasDate = kinds.includes('date');
+	const hasTime = kinds.includes('time');
+	const hasAmbiguous = kinds.includes('ambiguous');
 	if (kind === 'date' && hasTime) return { ok: false, error: 'time_token' };
-	if (kind === 'date' && !hasDate) return { ok: false, error: 'time_token' };
 	if (kind === 'time' && hasDate) return { ok: false, error: 'date_token' };
-	if (kind === 'time' && !hasTime) return { ok: false, error: 'date_token' };
+	if (kind === 'date' && !hasDate && !hasAmbiguous) return { ok: false, error: 'missing_token' };
+	if (kind === 'time' && !hasTime && !hasAmbiguous) return { ok: false, error: 'missing_token' };
 	return { ok: true };
 }
 

@@ -13,6 +13,7 @@
 	import { readerChrome } from '#lib/shell/reader-chrome.js';
 	import { initializeBookDisplay } from '#lib/catalog/book-display.svelte.js';
 	import { prefetchDashboardSettings } from '#lib/dashboard/storage.js';
+	import { loadDisplaySettings, refreshDisplayContext } from '#lib/display/preferences.svelte.js';
 	import ShelfNavigation from '#lib/shelves/ShelfNavigation.svelte';
 	import { activateOffline, deactivateOffline, offlineStatus, rememberedViewer, syncNow } from '#lib/sync/client.js';
 	import { withSessionLock } from '#lib/sync/engine.js';
@@ -32,6 +33,7 @@
 		const locale = getLocale();
 		document.documentElement.lang = locale;
 		document.documentElement.dir = getTextDirection(locale);
+		refreshDisplayContext();
 	}
 
 	interface Viewer {
@@ -53,6 +55,8 @@
 
 	onMount(() => {
 		const disposeBookDisplay = initializeBookDisplay();
+		void loadDisplaySettings();
+		refreshDisplayContext();
 		const accountChanged = () => {
 			viewer = null;
 			clearLocalLanguageOverride();

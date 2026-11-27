@@ -46,7 +46,8 @@ export default defineConfig(({ command, mode }) => {
 			paraglideVitePlugin({
 				project: './project.inlang',
 				outdir: paraglideOutdir,
-				emitTsDeclarations: true
+				emitTsDeclarations: true,
+				strategy: ['cookie', 'preferredLanguage', 'globalVariable', 'baseLocale']
 			})
 		],
 		server: {
