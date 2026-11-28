@@ -85,7 +85,7 @@
 				autocomplete="new-password" bind:value={confirmPassword} disabled={busy} required />
 		</label>
 		<div class="flex justify-end gap-2 pt-2">
-			<button type="button" class="rounded-md border border-slate-300 px-4 py-2 font-medium" disabled={busy}
+			<button type="button" class="button-secondary rounded-md border border-slate-300 px-4 py-2 font-medium" disabled={busy}
 				onclick={onclose}>{m['settings.cancel']()}</button>
 			<button class="button-primary rounded-md px-4 py-2 font-medium disabled:opacity-60" disabled={busy}>
 				{m['auth.password.save']()}

@@ -151,11 +151,8 @@
 
 </script>
 
-<section aria-labelledby="offline-storage-heading" class="max-w-3xl space-y-5">
-	<div>
-		<h2 id="offline-storage-heading" class="text-xl font-semibold">{m['offline.storage.title']()}</h2>
-		<p class="mt-1 text-sm text-slate-600">{m['offline.storage.description']()}</p>
-	</div>
+<section class="max-w-3xl space-y-5">
+	<p class="text-sm text-slate-600">{m['offline.storage.description']()}</p>
 	{#if !$offlineStatus.available}
 		<p class="text-amber-800">{m['offline.storage.unavailable']()}</p>
 	{:else}
@@ -171,7 +168,7 @@
 			</dd>
 		</dl>
 		{#if typeof navigator !== 'undefined' && typeof navigator.storage?.persist === 'function' && persistent !== true}
-			<button class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium focus-visible:outline-2" onclick={requestPersistence}>
+			<button class="button-secondary rounded-md border border-slate-300 px-3 py-2 text-sm font-medium focus-visible:outline-2" onclick={requestPersistence}>
 				{m['offline.storage.persist']()}
 			</button>
 		{/if}
@@ -192,7 +189,7 @@
 						</li>
 					{/each}
 				</ul>
-				<button class="rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 focus-visible:outline-2" disabled={busy} onclick={() => remove()}>
+				<button class="rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:border-red-400 enabled:hover:bg-red-50 focus-visible:outline-2 disabled:opacity-60 disabled:cursor-not-allowed" disabled={busy} onclick={() => remove()}>
 					{m['offline.storage.remove_all']()}
 				</button>
 			{:else}
@@ -251,7 +248,7 @@
 						</li>
 					{/each}
 				</ul>
-				<button class="rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 focus-visible:outline-2" disabled={busy} onclick={() => clearReaderCache()}>
+				<button class="rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:border-red-400 enabled:hover:bg-red-50 focus-visible:outline-2 disabled:opacity-60 disabled:cursor-not-allowed" disabled={busy} onclick={() => clearReaderCache()}>
 					{m['offline.storage.cache_clear_all']()}
 				</button>
 			{:else}

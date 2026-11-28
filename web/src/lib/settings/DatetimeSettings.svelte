@@ -50,6 +50,7 @@
 	let error = $state('');
 	let notice = $state('');
 	let zoneChoices = $state(timeZoneOptions(defaults.timeZone, defaults.timeZone));
+	const dirty = $derived(timeZone !== saved.timeZone || datePreset !== saved.date || timePreset !== saved.time);
 
 	const dateOptions = DATE_PRESETS.map((id) => ({ id, label: datePresetExample(id) }));
 	const timeOptions = TIME_PRESET_OPTIONS.map((id) => ({ id, label: timePresetExample(id) }));
@@ -105,6 +106,7 @@
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
+		if (!dirty) return;
 		error = '';
 		notice = '';
 		busy = true;
@@ -133,11 +135,8 @@
 	}
 </script>
 
-<section class="space-y-6" aria-labelledby="settings-datetime-heading">
-	<div>
-		<h3 id="settings-datetime-heading" class="text-lg font-semibold">{m['settings.datetime.title']()}</h3>
-		<p class="mt-1 text-sm text-slate-600">{m['settings.datetime.description']()}</p>
-	</div>
+<section class="space-y-6">
+	<p class="text-sm text-slate-600">{m['settings.datetime.description']()}</p>
 	{#if error}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{error}</p>{/if}
 	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
 	{#if loading}
@@ -188,11 +187,11 @@
 				<p class="mt-1 text-sm text-slate-600">{preview.date} · {preview.time}</p>
 			</div>
 			<div class="flex flex-wrap gap-2">
-				<button class="button-primary rounded-md px-4 py-2 font-medium disabled:opacity-60" disabled={busy}>
+				<button class="button-primary rounded-md px-4 py-2 font-medium disabled:opacity-60" disabled={busy || !dirty}>
 					{m['settings.save']()}
 				</button>
-				<button type="button" class="rounded-md border border-slate-300 px-4 py-2 font-medium disabled:opacity-60"
-					disabled={busy} onclick={restore}>{m['settings.restore']()}</button>
+				<button type="button" class="button-secondary rounded-md border border-slate-300 px-4 py-2 font-medium disabled:opacity-60"
+					disabled={busy || !dirty} onclick={restore}>{m['settings.restore']()}</button>
 			</div>
 		</form>
 	{/if}

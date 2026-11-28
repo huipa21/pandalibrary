@@ -90,11 +90,8 @@
 	}
 </script>
 
-<section class="space-y-5" aria-labelledby="settings-conflicts-heading">
-	<div>
-		<h3 id="settings-conflicts-heading" class="text-lg font-semibold">{m['settings.conflicts.title']()}</h3>
-		<p class="mt-1 text-sm text-slate-600">{m['settings.conflicts.description']()}</p>
-	</div>
+<section class="space-y-5">
+	<p class="text-sm text-slate-600">{m['settings.conflicts.description']()}</p>
 	{#if !$offlineStatus.available}
 		<p class="text-amber-800">{m['offline.storage.unavailable']()}</p>
 	{:else}
@@ -115,7 +112,7 @@
 					</li>
 				{/each}
 			</ul>
-			<button class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium focus-visible:outline-2"
+			<button class="button-secondary rounded-md border border-slate-300 px-3 py-2 text-sm font-medium focus-visible:outline-2"
 				disabled={busy || !$offlineStatus.online} onclick={retry}>{m['offline.retry_sync']()}</button>
 		{:else}
 			<p class="text-sm text-slate-600">{m['settings.conflicts.empty']()}</p>

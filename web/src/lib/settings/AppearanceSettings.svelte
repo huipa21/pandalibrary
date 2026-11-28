@@ -11,11 +11,8 @@
 	}
 </script>
 
-<section class="space-y-6" aria-labelledby="settings-appearance-heading">
-	<div>
-		<h3 id="settings-appearance-heading" class="text-lg font-semibold">{m['appearance.title']()}</h3>
-		<p class="mt-1 text-sm text-slate-600">{m['appearance.description']()}</p>
-	</div>
+<section class="space-y-6">
+	<p class="text-sm text-slate-600">{m['appearance.description']()}</p>
 	<div class="space-y-5">
 		<label class="block space-y-2 text-sm font-medium" for="appearance-cover-size">
 			<span>{m['organize.cover_size']()} <output>{bookDisplay.size}px</output></span>

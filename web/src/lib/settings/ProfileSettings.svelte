@@ -18,6 +18,7 @@
 	let error = $state('');
 	let notice = $state('');
 	let passwordOpen = $state(false);
+	const dirty = $derived(displayName !== loaded.display_name || email !== (loaded.email ?? ''));
 
 	onMount(refresh);
 
@@ -47,6 +48,7 @@
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
+		if (!dirty) return;
 		error = '';
 		notice = '';
 		busy = true;
@@ -68,11 +70,8 @@
 	}
 </script>
 
-<section class="space-y-6" aria-labelledby="settings-profile-heading">
-	<div>
-		<h3 id="settings-profile-heading" class="text-lg font-semibold">{m['auth.profile.title']()}</h3>
-		<p class="mt-1 text-sm text-slate-600">{m['settings.profile.description']()}</p>
-	</div>
+<section class="space-y-6">
+	<p class="text-sm text-slate-600">{m['settings.profile.description']()}</p>
 	{#if error}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{error}</p>{/if}
 	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
 	<form class="space-y-4" onsubmit={save}>
@@ -92,17 +91,17 @@
 				type="email" autocomplete="email" bind:value={email} disabled={busy} />
 		</label>
 		<div>
-			<button type="button" class="rounded-md border border-slate-300 px-4 py-2 font-medium"
+			<button type="button" class="button-secondary rounded-md border border-slate-300 px-4 py-2 font-medium"
 				onclick={() => (passwordOpen = true)}>
 				{m['auth.profile.reset_password']()}
 			</button>
 		</div>
 		<div class="flex flex-wrap gap-2 pt-2">
-			<button class="button-primary rounded-md px-4 py-2 font-medium disabled:opacity-60" disabled={busy}>
+			<button class="button-primary rounded-md px-4 py-2 font-medium disabled:opacity-60" disabled={busy || !dirty}>
 				{m['settings.save']()}
 			</button>
-			<button type="button" class="rounded-md border border-slate-300 px-4 py-2 font-medium disabled:opacity-60"
-				disabled={busy} onclick={resetFields}>
+			<button type="button" class="button-secondary rounded-md border border-slate-300 px-4 py-2 font-medium disabled:opacity-60"
+				disabled={busy || !dirty} onclick={resetFields}>
 				{m['settings.restore']()}
 			</button>
 		</div>

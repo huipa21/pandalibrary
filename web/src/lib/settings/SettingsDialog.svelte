@@ -22,6 +22,12 @@
 	}
 
 	let { open, tab, viewer, onclose, ontab, onlocale, onviewer }: Props = $props();
+	let panelElement = $state<HTMLDivElement | null>(null);
+
+	$effect(() => {
+		void tab;
+		if (panelElement) panelElement.scrollTop = 0;
+	});
 
 	const tabs: Array<{ id: SettingsTab; label: string }> = $derived.by(() => {
 		void viewer.locale;
@@ -68,7 +74,7 @@
 >
 	<button type="button" class="absolute right-4 top-4 rounded-md px-2 py-1 text-xl leading-none text-slate-500 hover:text-slate-900"
 		aria-label={m['settings.close']()} onclick={onclose}>×</button>
-	<div class="mt-4 flex flex-wrap gap-1 border-b border-slate-200 pr-8" role="tablist" tabindex="-1"
+	<div class="mt-4 flex shrink-0 flex-wrap gap-1 border-b border-slate-200 pr-8" role="tablist" tabindex="-1"
 		aria-label={m['settings.dialog.tabs_label']()} {onkeydown}>
 		{#each tabs as item (item.id)}
 			<button
@@ -87,7 +93,13 @@
 			</button>
 		{/each}
 	</div>
-	<div id={`settings-panel-${tab}`} class="pt-5" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
+	<div
+		bind:this={panelElement}
+		id={`settings-panel-${tab}`}
+		class="settings-dialog-panel min-h-0 flex-1 overflow-y-auto overscroll-contain pt-5"
+		role="tabpanel"
+		aria-labelledby={`settings-tab-${tab}`}
+	>
 		{#if tab === 'profile'}
 			<ProfileSettings {viewer} onupdated={onviewer} />
 		{:else if tab === 'datetime'}
@@ -103,3 +115,17 @@
 		{/if}
 	</div>
 </HeapDialog>
+
+<style>
+	:global(dialog#settings-dialog) {
+		display: flex;
+		height: min(90dvh, 48rem);
+		max-height: 90dvh;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	:global(#settings-dialog .settings-dialog-panel) {
+		scrollbar-gutter: stable;
+	}
+</style>

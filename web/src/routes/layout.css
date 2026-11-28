@@ -588,6 +588,23 @@ body {
 		background-color: var(--shell-primary-hover);
 	}
 
+	.button-secondary {
+		background-color: var(--color-white);
+		transition:
+			background-color 120ms,
+			border-color 120ms,
+			color 120ms;
+	}
+
+	.button-secondary:not(:disabled, [aria-disabled='true']):hover {
+		border-color: var(--color-slate-400);
+		background-color: var(--color-slate-100);
+	}
+
+	.button-secondary:disabled {
+		cursor: not-allowed;
+	}
+
 	.button-primary:focus-visible {
 		outline: 2px solid var(--shell-active);
 		outline-offset: 2px;

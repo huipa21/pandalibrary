@@ -69,11 +69,8 @@
 	}
 </script>
 
-<section class="space-y-5" aria-labelledby="settings-app-passwords-heading">
-	<div>
-		<h3 id="settings-app-passwords-heading" class="text-lg font-semibold">{m['auth.app_password.title']()}</h3>
-		<p class="mt-1 text-sm text-slate-600">{m['auth.app_password.description']()}</p>
-	</div>
+<section class="space-y-5">
+	<p class="text-sm text-slate-600">{m['auth.app_password.description']()}</p>
 	{#if error}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{error}</p>{/if}
 	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
 	<form class="grid gap-4 sm:grid-cols-[1fr_1fr_auto]" onsubmit={createPassword}>
