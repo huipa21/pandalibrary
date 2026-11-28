@@ -193,6 +193,16 @@ func (h *dictionaryHTTP) listProviders(w http.ResponseWriter, r *http.Request, v
 	for index := range result.Providers {
 		result.Providers[index] = normalizeDictionaryProvider(result.Providers[index])
 	}
+	if result.Catalog == nil {
+		result.Catalog = []dictionary.ProviderCatalogEntry{}
+	}
+	for index := range result.Catalog {
+		for direction := range result.Catalog[index].Directions {
+			if result.Catalog[index].Directions[direction].Sources == nil {
+				result.Catalog[index].Directions[direction].Sources = []string{}
+			}
+		}
+	}
 	h.common.writeJSON(w, http.StatusOK, result)
 }
 
@@ -293,6 +303,8 @@ func (h *dictionaryHTTP) writeAdminError(w http.ResponseWriter, r *http.Request,
 		WriteProblem(w, h.logger, http.StatusBadRequest, "The dictionary provider settings are invalid.")
 	case errors.Is(err, dictionary.ErrNotFound):
 		WriteProblem(w, h.logger, http.StatusNotFound, "")
+	case errors.Is(err, dictionary.ErrExists):
+		WriteProblem(w, h.logger, http.StatusConflict, "This dictionary provider is already configured.")
 	case errors.Is(err, dictionary.ErrNotConfigured):
 		WriteProblem(w, h.logger, http.StatusConflict, "Enter the provider's API key or address first.")
 	case errors.Is(err, dictionary.ErrUnavailable):

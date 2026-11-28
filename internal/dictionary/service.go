@@ -64,6 +64,7 @@ type storedProvider struct {
 	baseURL   sql.NullString
 	apiKey    sql.NullString
 	enabled   bool
+	verified  bool
 	priority  int64
 	updatedAt int64
 }
@@ -114,13 +115,13 @@ func (p storedProvider) usable() bool {
 	return ok && p.apiKey.Valid
 }
 
-const providerColumns = `id, kind, name, base_url, api_key, enabled, priority, updated_at`
+const providerColumns = `id, kind, name, base_url, api_key, enabled, verified, priority, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanProvider(row scanner) (storedProvider, error) {
 	var p storedProvider
-	err := row.Scan(&p.id, &p.kind, &p.name, &p.baseURL, &p.apiKey, &p.enabled, &p.priority, &p.updatedAt)
+	err := row.Scan(&p.id, &p.kind, &p.name, &p.baseURL, &p.apiKey, &p.enabled, &p.verified, &p.priority, &p.updatedAt)
 	return p, err
 }
 
@@ -196,7 +197,7 @@ func (s *Service) changedLocked(ctx context.Context, forget ...int64) error {
 func (s *Service) publicLocked(p storedProvider) Provider {
 	public := Provider{
 		ID: p.id, Kind: p.kind, Name: p.name, HasAPIKey: p.apiKey.Valid, Enabled: p.enabled,
-		Priority: p.priority, Directions: []Direction{}, UpdatedAt: time.UnixMilli(p.updatedAt).UTC(),
+		Verified: p.verified, Priority: p.priority, Directions: []Direction{}, UpdatedAt: time.UnixMilli(p.updatedAt).UTC(),
 	}
 	if p.baseURL.Valid {
 		base := p.baseURL.String
@@ -229,33 +230,64 @@ func (s *Service) ListProviders(ctx context.Context, viewer catalog.Viewer) (Pro
 	if err != nil {
 		return Providers{}, err
 	}
-	result := Providers{Providers: make([]Provider, 0, len(providers))}
+	result := Providers{Providers: make([]Provider, 0, len(providers)), Catalog: ProviderCatalog()}
 	s.mu.Lock()
 	for _, p := range providers {
 		result.Providers = append(result.Providers, s.publicLocked(p))
 	}
 	s.mu.Unlock()
-	count, err := s.cache.Count(ctx)
+	counts, err := s.cache.Counts(ctx)
 	if err != nil {
 		s.logger.WarnContext(ctx, "count dictionary cache entries", "error", err)
-		count = 0
+		counts = map[int64]int64{}
 	}
-	result.CacheEntries = count
+	var total int64
+	for index := range result.Providers {
+		count := counts[result.Providers[index].ID]
+		result.Providers[index].CachedWords = count
+		total += count
+	}
+	result.CacheEntries = total
 	return result, nil
 }
 
-// CreateProvider adds an enabled custom provider.
+// CreateProvider adds a code-supported catalog provider in the disabled, untested state.
 func (s *Service) CreateProvider(ctx context.Context, viewer catalog.Viewer, input ProviderInput) (Provider, error) {
 	if err := admin(viewer); err != nil {
 		return Provider{}, err
 	}
-	name, err := validateName(input.Name)
-	if err != nil {
-		return Provider{}, err
+	kind := input.Kind
+	if kind == "" {
+		// Older clients only knew the custom adapter.
+		kind = KindCustom
 	}
-	base, err := normalizeBaseURL(strings.TrimSpace(input.BaseURL))
-	if err != nil {
-		return Provider{}, err
+	entry, ok := CatalogByKind(kind)
+	if !ok {
+		return Provider{}, fmt.Errorf("%w: unknown provider kind", ErrInvalid)
+	}
+	var name string
+	var base sql.NullString
+	var err error
+	if entry.Kind == KindCustom {
+		// A catalog row may start without an address; the administrator fills it in before testing.
+		if strings.TrimSpace(input.Name) == "" && strings.TrimSpace(input.BaseURL) == "" {
+			name = entry.Name
+		} else {
+			name, err = validateName(input.Name)
+			if err != nil {
+				return Provider{}, err
+			}
+			normalized, err := normalizeBaseURL(strings.TrimSpace(input.BaseURL))
+			if err != nil {
+				return Provider{}, err
+			}
+			base = sql.NullString{String: normalized, Valid: true}
+		}
+	} else {
+		name = entry.Name
+		if strings.TrimSpace(input.BaseURL) != "" {
+			return Provider{}, fmt.Errorf("%w: built-in providers do not accept an address", ErrInvalid)
+		}
 	}
 	var key sql.NullString
 	if input.APIKey != nil && strings.TrimSpace(*input.APIKey) != "" {
@@ -271,10 +303,22 @@ func (s *Service) CreateProvider(ctx context.Context, viewer catalog.Viewer, inp
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if entry.Kind != KindCustom {
+		var existing int
+		if err := s.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM dictionary_providers WHERE kind = ?`, entry.Kind).Scan(&existing); err != nil {
+			return Provider{}, fmt.Errorf("check dictionary provider: %w", err)
+		}
+		if existing > 0 {
+			return Provider{}, ErrExists
+		}
+	}
 	var priority int64
-	if input.Priority != nil {
+	switch {
+	case input.Priority != nil:
 		priority = *input.Priority
-	} else {
+	case entry.Kind != KindCustom:
+		priority = entry.DefaultPriority
+	default:
 		var highest int64
 		if err := s.writer.QueryRowContext(ctx, `SELECT COALESCE(MAX(priority), 0) FROM dictionary_providers`).Scan(&highest); err != nil {
 			return Provider{}, fmt.Errorf("create dictionary provider: %w", err)
@@ -283,8 +327,8 @@ func (s *Service) CreateProvider(ctx context.Context, viewer catalog.Viewer, inp
 	}
 	now := s.now().UnixMilli()
 	result, err := s.writer.ExecContext(ctx,
-		`INSERT INTO dictionary_providers (kind, name, base_url, api_key, enabled, priority, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, 1, ?, ?, ?)`, KindCustom, name, base, key, priority, now, now)
+		`INSERT INTO dictionary_providers (kind, name, base_url, api_key, enabled, verified, priority, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)`, entry.Kind, name, base, key, priority, now, now)
 	if err != nil {
 		return Provider{}, fmt.Errorf("create dictionary provider: %w", err)
 	}
@@ -314,6 +358,7 @@ func (s *Service) UpdateProvider(ctx context.Context, viewer catalog.Viewer, id 
 	}
 	_, isPreset := current.preset()
 	next := current
+	configChanged := false
 	if patch.Name.Set {
 		if isPreset {
 			return Provider{}, fmt.Errorf("%w: preset names cannot be changed", ErrInvalid)
@@ -336,27 +381,41 @@ func (s *Service) UpdateProvider(ctx context.Context, viewer catalog.Viewer, id 
 		if err != nil {
 			return Provider{}, err
 		}
-		next.baseURL = sql.NullString{String: base, Valid: true}
+		normalizedBase := sql.NullString{String: base, Valid: true}
+		if normalizedBase != current.baseURL {
+			configChanged = true
+		}
+		next.baseURL = normalizedBase
 	}
 	if patch.APIKey.Set {
-		next.apiKey = sql.NullString{}
+		nextKey := sql.NullString{}
 		if patch.APIKey.Value != nil {
-			if next.apiKey, err = validateKey(*patch.APIKey.Value); err != nil {
+			if nextKey, err = validateKey(*patch.APIKey.Value); err != nil {
 				return Provider{}, err
 			}
 		}
+		if nextKey != current.apiKey {
+			configChanged = true
+		}
+		next.apiKey = nextKey
 	}
-	switch {
-	case patch.Enabled.Set:
+	if configChanged {
+		next.enabled = false
+		next.verified = false
+	}
+	if patch.Enabled.Set {
 		if patch.Enabled.Value == nil {
 			return Provider{}, fmt.Errorf("%w: enabled must be true or false", ErrInvalid)
 		}
 		next.enabled = *patch.Enabled.Value
-	case isPreset && patch.APIKey.Set:
-		next.enabled = next.apiKey.Valid
 	}
-	if isPreset && next.enabled && !next.apiKey.Valid {
-		return Provider{}, fmt.Errorf("%w: an API key is required to enable this provider", ErrInvalid)
+	if next.enabled {
+		if isPreset && !next.apiKey.Valid {
+			return Provider{}, fmt.Errorf("%w: an API key is required to enable this provider", ErrInvalid)
+		}
+		if !next.verified {
+			return Provider{}, fmt.Errorf("%w: test the provider before enabling it", ErrInvalid)
+		}
 	}
 	if patch.Priority.Set {
 		if patch.Priority.Value == nil {
@@ -369,17 +428,14 @@ func (s *Service) UpdateProvider(ctx context.Context, viewer catalog.Viewer, id 
 	}
 	next.updatedAt = s.now().UnixMilli()
 	if _, err := s.writer.ExecContext(ctx,
-		`UPDATE dictionary_providers SET name = ?, base_url = ?, api_key = ?, enabled = ?, priority = ?, updated_at = ? WHERE id = ?`,
-		next.name, next.baseURL, next.apiKey, next.enabled, next.priority, next.updatedAt, id,
+		`UPDATE dictionary_providers SET name = ?, base_url = ?, api_key = ?, enabled = ?, verified = ?, priority = ?, updated_at = ? WHERE id = ?`,
+		next.name, next.baseURL, next.apiKey, next.enabled, next.verified, next.priority, next.updatedAt, id,
 	); err != nil {
 		return Provider{}, fmt.Errorf("update dictionary provider: %w", err)
 	}
-	baseChanged := next.baseURL != current.baseURL
 	var forget []int64
-	if baseChanged || next.apiKey != current.apiKey {
+	if configChanged {
 		forget = append(forget, id)
-	}
-	if baseChanged {
 		if err := s.cache.DeleteProvider(ctx, id); err != nil {
 			s.logger.ErrorContext(ctx, "clear cached dictionary responses", "provider", id, "error", err)
 		}
@@ -387,22 +443,28 @@ func (s *Service) UpdateProvider(ctx context.Context, viewer catalog.Viewer, id 
 	if err := s.changedLocked(ctx, forget...); err != nil {
 		return Provider{}, err
 	}
-	return s.findLocked(id)
+	updated, err := s.findLocked(id)
+	if err != nil {
+		return Provider{}, err
+	}
+	if count, err := s.cache.CountProvider(ctx, id); err == nil {
+		updated.CachedWords = count
+	} else {
+		s.logger.WarnContext(ctx, "count dictionary cache entries", "provider", id, "error", err)
+	}
+	return updated, nil
 }
 
-// DeleteProvider removes a custom provider and its cached responses; presets cannot be deleted.
+// DeleteProvider removes a configured provider and its cached responses. Catalog providers
+// can be added back later. The custom adapter can have several configured instances.
 func (s *Service) DeleteProvider(ctx context.Context, viewer catalog.Viewer, id int64) error {
 	if err := admin(viewer); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	current, err := loadProvider(ctx, s.writer, id)
-	if err != nil {
+	if _, err := loadProvider(ctx, s.writer, id); err != nil {
 		return err
-	}
-	if _, isPreset := current.preset(); isPreset {
-		return fmt.Errorf("%w: presets cannot be deleted; remove the API key to disable them", ErrInvalid)
 	}
 	if _, err := s.writer.ExecContext(ctx, `DELETE FROM dictionary_providers WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("delete dictionary provider: %w", err)
@@ -414,6 +476,8 @@ func (s *Service) DeleteProvider(ctx context.Context, viewer catalog.Viewer, id 
 }
 
 // TestProvider calls a provider live, bypassing caches; disabled providers can be tested.
+// A successful test covers both discovery and a real lookup, then marks the current
+// configuration verified so it may be enabled.
 func (s *Service) TestProvider(ctx context.Context, viewer catalog.Viewer, id int64) (Status, error) {
 	if err := admin(viewer); err != nil {
 		return Status{}, err
@@ -427,24 +491,74 @@ func (s *Service) TestProvider(ctx context.Context, viewer catalog.Viewer, id in
 		return Status{}, ErrNotFound
 	}
 	p := providers[index]
-	if p.kind == KindCustom {
-		if !p.baseURL.Valid {
-			return Status{}, ErrNotConfigured
-		}
-		return s.customStatus(ctx, p, generation, true)
-	}
-	preset, ok := p.preset()
-	if !ok || !p.apiKey.Valid {
-		return Status{}, ErrNotConfigured
-	}
-	body, err := s.mwGet(ctx, p, preset, testWord)
+	status, err := s.testProvider(ctx, p, generation)
 	if err != nil {
 		return Status{}, err
 	}
-	if _, err := parseMW(preset, body, testWord); err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, err := loadProvider(ctx, s.writer, id)
+	if err != nil {
 		return Status{}, err
 	}
-	return presetStatus(preset), nil
+	if current.kind != p.kind || current.baseURL != p.baseURL || current.apiKey != p.apiKey {
+		return Status{}, fmt.Errorf("%w: provider changed during the test", ErrUnavailable)
+	}
+	if _, err := s.writer.ExecContext(ctx, `UPDATE dictionary_providers SET verified = 1, updated_at = ? WHERE id = ?`, s.now().UnixMilli(), id); err != nil {
+		return Status{}, fmt.Errorf("mark dictionary provider tested: %w", err)
+	}
+	if err := s.changedLocked(ctx, id); err != nil {
+		return Status{}, err
+	}
+	if p.kind == KindCustom {
+		stored := cloneStatus(status)
+		s.statuses[id] = remoteStatus{status: &stored, at: s.now()}
+	}
+	return status, nil
+}
+
+func (s *Service) testProvider(ctx context.Context, p storedProvider, generation uint64) (Status, error) {
+	if preset, ok := p.preset(); ok {
+		if !p.apiKey.Valid {
+			return Status{}, ErrNotConfigured
+		}
+		body, err := s.mwGet(ctx, p, preset, testWord)
+		if err != nil {
+			return Status{}, err
+		}
+		if _, err := parseMW(preset, body, testWord); err != nil {
+			return Status{}, err
+		}
+		return presetStatus(preset), nil
+	}
+	if p.kind != KindCustom || !p.baseURL.Valid {
+		return Status{}, ErrNotConfigured
+	}
+	status, err := s.customStatus(ctx, p, generation, true)
+	if err != nil {
+		return Status{}, err
+	}
+	if len(status.Directions) == 0 {
+		return Status{}, fmt.Errorf("%w: the provider reports no dictionary directions", ErrUnavailable)
+	}
+	if err := s.testCustomLookup(ctx, p, status.Directions[0]); err != nil {
+		return Status{}, err
+	}
+	return status, nil
+}
+
+func (s *Service) testCustomLookup(ctx context.Context, p storedProvider, direction Direction) error {
+	params := url.Values{}
+	params.Set("q", testWord)
+	params.Set("from", string(direction.From))
+	params.Set("to", string(direction.To))
+	params.Set("limit", "1")
+	body, err := s.customGet(ctx, p, "lookup", params)
+	if err != nil {
+		return err
+	}
+	_, err = decodeLookup(body)
+	return err
 }
 
 // ClearCache removes every cached response and returns how many were removed.

@@ -14,7 +14,7 @@ export interface DictionarySource {
 	license: string;
 	url: string;
 	entries: number;
-	importedAt: number;
+	importedAt: string | null;
 }
 
 export interface DictionaryStatus {

@@ -3,7 +3,9 @@
 package dictionary
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"pandalibrary/internal/catalog"
@@ -47,6 +49,9 @@ var ErrNotConfigured = errors.New("dictionary API is not configured")
 
 // ErrNotFound marks an unknown provider ID.
 var ErrNotFound = errors.New("dictionary provider not found")
+
+// ErrExists marks a built-in provider that is already configured.
+var ErrExists = errors.New("dictionary provider is already configured")
 
 // MatchKind explains how a lookup reached an entry.
 type MatchKind string
@@ -99,14 +104,51 @@ type Direction struct {
 	Sources []string `json:"sources"`
 }
 
+// SourceTimestamp is the import time reported by a dictionary source. It accepts
+// RFC3339 strings (the documented protocol) and Unix milliseconds for older servers.
+type SourceTimestamp struct {
+	time.Time
+}
+
+// MarshalJSON writes the documented RFC3339 form, or null for an unknown time.
+func (t SourceTimestamp) MarshalJSON() ([]byte, error) {
+	if t.IsZero() {
+		return []byte("null"), nil
+	}
+	return json.Marshal(t.UTC())
+}
+
+// UnmarshalJSON accepts an RFC3339 string, Unix milliseconds, or null.
+func (t *SourceTimestamp) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		t.Time = time.Time{}
+		return nil
+	}
+	var text string
+	if err := json.Unmarshal(data, &text); err == nil {
+		parsed, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil {
+			return fmt.Errorf("importedAt is not an RFC3339 timestamp: %w", err)
+		}
+		t.Time = parsed.UTC()
+		return nil
+	}
+	var millis int64
+	if err := json.Unmarshal(data, &millis); err == nil {
+		t.Time = time.UnixMilli(millis).UTC()
+		return nil
+	}
+	return errors.New("importedAt must be an RFC3339 timestamp or Unix milliseconds")
+}
+
 // SourceInfo describes one dictionary source reported by the online API.
 type SourceInfo struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	License    string `json:"license"`
-	URL        string `json:"url"`
-	Entries    int64  `json:"entries"`
-	ImportedAt int64  `json:"importedAt"` // Unix milliseconds
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	License    string          `json:"license"`
+	URL        string          `json:"url"`
+	Entries    int64           `json:"entries"`
+	ImportedAt SourceTimestamp `json:"importedAt"`
 }
 
 // Status lists available directions and sources.
@@ -125,24 +167,28 @@ const (
 
 // Preset is a built-in provider that only needs an API key.
 type Preset struct {
-	Kind        string
-	Name        string
-	SignupURL   string
-	Directions  []Direction // Sources holds the entry source ID the preset reports
-	RequestBase string      // the word and ?key= are appended
+	Kind            string
+	Name            string
+	SignupURL       string
+	DefaultPriority int64
+	Directions      []Direction // Sources holds the entry source ID the preset reports
+	RequestBase     string      // the word and ?key= are appended
 }
 
-// Presets are seeded by migration and cannot be deleted; both serve English → English.
+// Presets are seeded by migration but can be removed and added back from the catalog.
+// Both serve English → English.
 var Presets = []Preset{
 	{
 		Kind: KindMWCollegiate, Name: "Merriam-Webster's Collegiate Dictionary", SignupURL: "https://dictionaryapi.com/register/index",
-		Directions:  []Direction{{From: English, To: English, Sources: []string{KindMWCollegiate}}},
-		RequestBase: "https://www.dictionaryapi.com/api/v3/references/collegiate/json/",
+		DefaultPriority: 10,
+		Directions:      []Direction{{From: English, To: English, Sources: []string{KindMWCollegiate}}},
+		RequestBase:     "https://www.dictionaryapi.com/api/v3/references/collegiate/json/",
 	},
 	{
 		Kind: KindMWThesaurus, Name: "Merriam-Webster's Collegiate Thesaurus", SignupURL: "https://dictionaryapi.com/register/index",
-		Directions:  []Direction{{From: English, To: English, Sources: []string{KindMWThesaurus}}},
-		RequestBase: "https://www.dictionaryapi.com/api/v3/references/thesaurus/json/",
+		DefaultPriority: 20,
+		Directions:      []Direction{{From: English, To: English, Sources: []string{KindMWThesaurus}}},
+		RequestBase:     "https://www.dictionaryapi.com/api/v3/references/thesaurus/json/",
 	},
 }
 
@@ -156,6 +202,19 @@ func PresetByKind(kind string) (Preset, bool) {
 	return Preset{}, false
 }
 
+// ProviderCatalogEntry is a code-supported provider an administrator can add.
+type ProviderCatalogEntry struct {
+	Kind            string      `json:"kind"`
+	Name            string      `json:"name"`
+	DefaultPriority int64       `json:"default_priority"`
+	Preset          bool        `json:"preset"`
+	Advanced        bool        `json:"advanced"`
+	SignupURL       string      `json:"signup_url,omitempty"`
+	RequiresAPIKey  bool        `json:"requires_api_key"`
+	SupportsBaseURL bool        `json:"supports_base_url"`
+	Directions      []Direction `json:"directions"`
+}
+
 // Provider is the administrator view of one online dictionary; the API key is write-only.
 type Provider struct {
 	ID        int64   `json:"id"`
@@ -166,20 +225,26 @@ type Provider struct {
 	BaseURL   *string `json:"base_url"`
 	HasAPIKey bool    `json:"has_api_key"`
 	Enabled   bool    `json:"enabled"`
-	Priority  int64   `json:"priority"`
-	// Directions are static for presets and the last known remote status for custom providers.
+	// Verified is set only after a successful status and lookup test.
+	Verified   bool        `json:"verified"`
+	Priority   int64       `json:"priority"`
 	Directions []Direction `json:"directions"`
-	UpdatedAt  time.Time   `json:"updated_at"`
+	// CachedWords is the number of successful lookup responses stored for this provider.
+	CachedWords int64     `json:"cached_words"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// Providers is the administrator overview of configured providers and the lookup cache.
+// Providers is the administrator overview of configured providers, the addable catalog
+// and the lookup cache.
 type Providers struct {
-	Providers    []Provider `json:"providers"`
-	CacheEntries int64      `json:"cache_entries"`
+	Providers    []Provider             `json:"providers"`
+	Catalog      []ProviderCatalogEntry `json:"catalog"`
+	CacheEntries int64                  `json:"cache_entries"`
 }
 
-// ProviderInput creates a custom provider.
+// ProviderInput adds a catalog provider. Custom providers also require Name and BaseURL.
 type ProviderInput struct {
+	Kind     string  `json:"kind"`
 	Name     string  `json:"name"`
 	BaseURL  string  `json:"base_url"`
 	APIKey   *string `json:"api_key"`
@@ -187,8 +252,7 @@ type ProviderInput struct {
 }
 
 // ProviderPatch distinguishes absent properties from explicit nulls, which clear a value.
-// Setting an API key on a disabled preset enables it unless enabled is also sent;
-// clearing a preset's key disables it.
+// Changing a key or custom address disables the provider until it is tested again.
 type ProviderPatch struct {
 	Name     catalog.Optional[string] `json:"name"`
 	BaseURL  catalog.Optional[string] `json:"base_url"`

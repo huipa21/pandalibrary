@@ -106,7 +106,20 @@ export interface ProviderPatch {
 
 export type DictionaryProviderKind = 'mw-collegiate' | 'mw-thesaurus' | 'custom';
 
-/** An online dictionary provider. Presets are built in; the API key is write-only and never returned. */
+/** A code-supported dictionary provider that an administrator can add. */
+export interface DictionaryProviderCatalogEntry {
+	readonly kind: DictionaryProviderKind;
+	readonly name: string;
+	readonly default_priority: number;
+	readonly preset: boolean;
+	readonly advanced: boolean;
+	readonly signup_url?: string;
+	readonly requires_api_key: boolean;
+	readonly supports_base_url: boolean;
+	readonly directions: readonly DictionaryDirection[];
+}
+
+/** An online dictionary provider. The API key is write-only and never returned. */
 export interface DictionaryProvider {
 	readonly id: number;
 	readonly kind: DictionaryProviderKind;
@@ -116,21 +129,27 @@ export interface DictionaryProvider {
 	readonly base_url: string | null;
 	readonly has_api_key: boolean;
 	readonly enabled: boolean;
+	/** True only after a successful status and lookup test. */
+	readonly verified: boolean;
 	readonly priority: number;
 	readonly directions: readonly DictionaryDirection[];
+	/** Number of successful lookup responses cached for this provider. */
+	readonly cached_words: number;
 	readonly updated_at: string;
 }
 
 export interface DictionaryProviderList {
 	providers: DictionaryProvider[];
+	catalog: DictionaryProviderCatalogEntry[];
 	cache_entries: number;
 }
 
-/** Creates a custom provider. */
+/** Adds a catalog provider. A blank custom provider can be configured in the editor. */
 export interface DictionaryProviderInput {
-	name: string;
-	base_url: string;
-	api_key?: string | null;
+	kind: DictionaryProviderKind;
+	name?: string;
+	base_url?: string;
+	api_key?: string;
 	priority?: number;
 }
 

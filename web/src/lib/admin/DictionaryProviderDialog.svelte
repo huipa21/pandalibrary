@@ -4,7 +4,7 @@
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import type { DictionaryDirection, DictionaryLanguage, DictionaryStatus } from '#lib/dictionary/types.js';
-	import type { DictionaryFieldFailure, DictionaryProviderDraft } from './form.js';
+	import { dictionaryProviderState, type DictionaryFieldFailure, type DictionaryProviderDraft, type DictionaryProviderState } from './form.js';
 	import type { DictionaryProvider } from './types.js';
 	import { dangerButton, errorBox, inputClass, linkClass, primaryButton, secondaryButton } from './ui.js';
 
@@ -34,8 +34,8 @@
 
 	let dialogElement = $state<HTMLDialogElement | null>(null);
 	const prefix = $derived(`dictionary-dialog-${row.provider.id}`);
-	const enabled = $derived(row.provider.enabled && (!row.provider.preset || row.provider.has_api_key));
-	const canToggle = $derived(row.provider.has_api_key || !row.provider.preset);
+	const providerState = $derived(dictionaryProviderState(row.provider));
+	const canToggle = $derived(row.provider.enabled || row.provider.verified);
 	const busy = $derived(row.busy !== '');
 	const testing = $derived(row.test.kind === 'testing');
 
@@ -44,7 +44,7 @@
 		const dialog = dialogElement;
 		const originalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		dialog.showModal();
-		const focusID = row.provider.preset ? `#${prefix}-api-key` : `#${prefix}-name`;
+		const focusID = row.provider.preset ? `#${prefix}-api-key` : !row.provider.base_url ? `#${prefix}-base-url` : `#${prefix}-name`;
 		dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>(focusID)?.focus();
 		return () => {
 			if (dialog.open) dialog.close();
@@ -82,6 +82,10 @@
 
 	function directionLabel(direction: DictionaryDirection): string {
 		return m['admin.dictionaries.test_direction']({ from: direction.from, to: direction.to, sources: direction.sources.join(', ') });
+	}
+
+	function stateLabel(value: DictionaryProviderState): string {
+		return m[`admin.dictionaries.status.${value}`]();
 	}
 </script>
 
@@ -126,13 +130,24 @@
 				<div class="grid content-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
 					<div class="flex items-center justify-between gap-3">
 						<span class="text-sm font-medium">{m['admin.dictionaries.status_label']()}</span>
-						<span class={`rounded-full border px-2 py-0.5 text-xs font-medium ${enabled ? 'border-green-200 bg-green-50 text-green-800' : 'border-slate-200 bg-slate-100 text-slate-700'}`}>
-							{enabled ? m['admin.dictionaries.status.enabled']() : m['admin.dictionaries.status.disabled']()}
+						<span class={`rounded-full border px-2 py-0.5 text-xs font-medium ${providerState === 'enabled' ? 'border-green-200 bg-green-50 text-green-800' : providerState === 'disabled' ? 'border-slate-200 bg-slate-100 text-slate-700' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+							{stateLabel(providerState)}
 						</span>
 					</div>
+					{#if providerState === 'needs_test'}
+						<p class="text-sm text-amber-900">{m['admin.dictionaries.test_required_hint']()}</p>
+					{:else if providerState === 'needs_config'}
+						<p class="text-sm text-amber-900">{m['admin.dictionaries.needs_config_hint']()}</p>
+					{:else if providerState === 'needs_key'}
+						<p class="text-sm text-amber-900">{m['admin.dictionaries.api_key_hint']()}</p>
+					{/if}
 					<div class="space-y-1">
 						<span class="text-sm font-medium">{m['admin.dictionaries.scope_label']()}</span>
 						<p class="text-sm text-slate-700">{scope}</p>
+					</div>
+					<div class="space-y-1">
+						<span class="text-sm font-medium">{m['admin.dictionaries.cached_words_label']()}</span>
+						<p class="text-sm text-slate-700">{m['admin.dictionaries.cached_words']({ count: row.provider.cached_words })}</p>
 					</div>
 				</div>
 			</div>
@@ -256,15 +271,9 @@
 					{testing ? m['admin.dictionaries.testing']() : m['admin.dictionaries.test']()}
 				</button>
 				<button type="button" class={secondaryButton} disabled={busy || !canToggle} onclick={ontoggle}>
-					{enabled ? m['admin.dictionaries.disable']() : m['admin.dictionaries.enable']()}
+					{row.provider.enabled ? m['admin.dictionaries.disable']() : m['admin.dictionaries.enable']()}
 				</button>
-				<button
-					type="button"
-					class={dangerButton}
-					disabled={busy || row.provider.preset}
-					title={row.provider.preset ? m['admin.dictionaries.delete_preset_hint']() : undefined}
-					onclick={ondelete}
-				>{m['admin.dictionaries.delete']()}</button>
+				<button type="button" class={dangerButton} disabled={busy} onclick={ondelete}>{m['admin.dictionaries.delete']()}</button>
 			</div>
 		</form>
 	</dialog>

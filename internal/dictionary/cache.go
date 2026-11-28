@@ -187,6 +187,42 @@ func (c *Cache) Count(ctx context.Context) (int64, error) {
 	return count, nil
 }
 
+// Counts returns the number of cached responses grouped by provider ID.
+func (c *Cache) Counts(ctx context.Context) (map[int64]int64, error) {
+	if c == nil || c.db == nil {
+		return map[int64]int64{}, nil
+	}
+	rows, err := c.db.QueryContext(ctx, `SELECT provider_id, COUNT(*) FROM responses GROUP BY provider_id`)
+	if err != nil {
+		return nil, fmt.Errorf("count dictionary cache entries: %w", err)
+	}
+	defer rows.Close()
+	counts := map[int64]int64{}
+	for rows.Next() {
+		var providerID, count int64
+		if err := rows.Scan(&providerID, &count); err != nil {
+			return nil, fmt.Errorf("count dictionary cache entries: %w", err)
+		}
+		counts[providerID] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("count dictionary cache entries: %w", err)
+	}
+	return counts, nil
+}
+
+// CountProvider returns the number of cached responses of one provider.
+func (c *Cache) CountProvider(ctx context.Context, providerID int64) (int64, error) {
+	if c == nil || c.db == nil {
+		return 0, nil
+	}
+	var count int64
+	if err := c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM responses WHERE provider_id = ?`, providerID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count dictionary cache entries: %w", err)
+	}
+	return count, nil
+}
+
 // Close releases the database handle.
 func (c *Cache) Close() error {
 	if c == nil || c.db == nil {

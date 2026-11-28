@@ -195,10 +195,12 @@ Two built-in presets provide English → English lookups:
   and concise definitions.
 
 Each preset needs its own free API key from
-[dictionaryapi.com](https://dictionaryapi.com/register/index). Entering a key
-enables the preset; removing the key disables it. A preset with a key can also
-be disabled and enabled again, and **Test** checks that the key works. The
-presets query
+[dictionaryapi.com](https://dictionaryapi.com/register/index). The provider
+list always shows every adapter supported by the server. Selecting an
+available preset adds it disabled. Save its key, run **Test** (which checks
+discovery and a real lookup), and then enable it. Changing the key clears that
+verification. Removing a preset leaves it in the list as **Available**, where
+it can be selected to add it back. The presets query
 `https://www.dictionaryapi.com/api/v3/references/{collegiate|thesaurus}/json/<word>?key=<key>`.
 
 Use of the Merriam-Webster API is subject to its terms, including the
@@ -206,19 +208,32 @@ non-commercial conditions of the free tier and attribution requirements;
 review them at [dictionaryapi.com](https://dictionaryapi.com/) before enabling
 the presets.
 
-### Custom dictionary APIs
+### Provider catalog and custom dictionary APIs
 
-Additional providers can be added as custom dictionary APIs, each with:
+The provider list contains every provider defined in PandaLibrary code. Each
+provider has its own request builder and response parser, so adding a provider
+is a code change covered by tests rather than an arbitrary URL and key. The
+server owns defaults such as priority, the signup link and credential rules.
+Selecting an **Available** provider adds it to the configured list.
+
+After adding any provider, save its key, run **Test**, then enable it. **Test**
+checks provider discovery and performs a real lookup. Changing the key or a
+custom address clears verification and disables the provider until it is tested
+again.
+
+The advanced **PandaLibrary-Compatible API** entry is for a service that
+implements PandaLibrary's own dictionary protocol, with:
 
 - **Name:** shown to readers next to its entries.
 - **API address:** the base URL of the dictionary API, for example
   `https://dict.example.org/api/v1/dictionary`.
 - **API key** (optional): sent as `Authorization: Bearer <key>`.
 
-Custom providers can be enabled, disabled, tested and deleted. Changing a
-provider's address clears its cached responses.
+Custom providers can be enabled, disabled, tested and deleted, and more than
+one custom provider can be added. Changing a provider's address clears its
+cached responses and its verification.
 
-A custom API must implement the same JSON responses as PandaLibrary's own
+A compatible API must implement the same JSON responses as PandaLibrary's own
 `/api/v1/dictionary/status` and `/api/v1/dictionary/lookup` endpoints:
 
 - `GET {address}/status` returns the available directions and sources:
@@ -231,6 +246,9 @@ A custom API must implement the same JSON responses as PandaLibrary's own
                  "entries": 770000, "importedAt": "2026-01-01T00:00:00Z"}]
   }
   ```
+
+  `importedAt` is an RFC3339 timestamp. PandaLibrary also accepts Unix
+  milliseconds for servers that used the older undocumented form.
 
 - `GET {address}/lookup?q=<text>&from=<en|zh|ja>&to=<en|zh|ja>&limit=<1-50>`
   returns matching entries:
@@ -269,18 +287,18 @@ Meanings and pronunciations rarely change, so successful provider responses
 are cached in a separate SQLite file, `<data-dir>/dictionaries/cache.db`.
 Responses with results are kept for 365 days and empty results for 7 days.
 The cache reduces API usage and speeds up repeated lookups. **Admin → Dicts**
-shows the number of cached lookups and a **Clear cache** button. The cache is
-not included in backups and can be deleted safely; it is rebuilt as readers
-look up words.
+shows each provider's cached word count and a clear-cache icon in the
+top-right corner. The cache is not included in backups and can be deleted
+safely; it is rebuilt as readers look up words.
 
 ### Dictionary API
 
 | Request | Purpose |
 |---|---|
 | `GET /api/v1/admin/dictionary/providers` | List providers and their status |
-| `POST /api/v1/admin/dictionary/providers` | Add a custom provider |
+| `POST /api/v1/admin/dictionary/providers` | Add a catalog provider |
 | `PATCH /api/v1/admin/dictionary/providers/{id}` | Change a provider's key, address, name, priority or enabled state |
-| `DELETE /api/v1/admin/dictionary/providers/{id}` | Delete a custom provider |
+| `DELETE /api/v1/admin/dictionary/providers/{id}` | Delete a configured provider |
 | `POST /api/v1/admin/dictionary/providers/{id}/test` | Test a provider's connection |
 | `DELETE /api/v1/admin/dictionary/cache` | Clear the lookup cache |
 

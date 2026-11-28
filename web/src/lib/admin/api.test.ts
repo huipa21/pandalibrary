@@ -266,31 +266,34 @@ describe('dictionary provider requests', () => {
 		base_url: null,
 		has_api_key: true,
 		enabled: true,
+		verified: true,
 		priority: 10,
 		directions: [{ from: 'en', to: 'en', sources: ['mw-collegiate'] }],
+		cached_words: 4,
 		updated_at: '2026-01-01T00:00:00Z'
 	};
 
 	it('lists providers with the cache size and fills missing collections', async () => {
 		const request = vi.spyOn(api, 'request').mockResolvedValueOnce({ providers: [provider], cache_entries: 42 });
-		await expect(listDictionaryProviders()).resolves.toEqual({ providers: [provider], cache_entries: 42 });
+		await expect(listDictionaryProviders()).resolves.toEqual({ providers: [provider], catalog: [], cache_entries: 42 });
 		expect(request).toHaveBeenLastCalledWith('/admin/dictionary/providers', { signal: undefined });
-		request.mockResolvedValueOnce({ providers: [{ ...provider, directions: undefined }] });
-		await expect(listDictionaryProviders()).resolves.toEqual({ providers: [{ ...provider, directions: [] }], cache_entries: 0 });
+		const { cached_words: _cachedWords, ...withoutCache } = provider;
+		request.mockResolvedValueOnce({ providers: [{ ...withoutCache, directions: undefined }] });
+		await expect(listDictionaryProviders()).resolves.toEqual({ providers: [{ ...provider, directions: [], cached_words: 0 }], catalog: [], cache_entries: 0 });
 	});
 
-	it('creates a custom provider and omits unset optional fields', async () => {
+	it('creates a catalog provider and omits unset optional fields', async () => {
 		const custom = { ...provider, id: 3, kind: 'custom', preset: false, base_url: 'https://dict.example' };
 		const request = vi.spyOn(api, 'request').mockResolvedValue({ provider: custom });
-		await expect(createDictionaryProvider({ name: 'Mine', base_url: 'https://dict.example' })).resolves.toEqual(custom);
+		await expect(createDictionaryProvider({ kind: 'custom', name: 'Mine', base_url: 'https://dict.example' })).resolves.toEqual(custom);
 		expect(request).toHaveBeenLastCalledWith('/admin/dictionary/providers', {
 			method: 'POST',
-			body: { name: 'Mine', base_url: 'https://dict.example' }
+			body: { kind: 'custom', name: 'Mine', base_url: 'https://dict.example' }
 		});
-		await createDictionaryProvider({ name: 'Mine', base_url: 'https://dict.example', api_key: 'secret', priority: 5 });
+		await createDictionaryProvider({ kind: 'mw-collegiate', api_key: 'secret', priority: 5 });
 		expect(request.mock.lastCall?.[1]).toEqual({
 			method: 'POST',
-			body: { name: 'Mine', base_url: 'https://dict.example', api_key: 'secret', priority: 5 }
+			body: { kind: 'mw-collegiate', api_key: 'secret', priority: 5 }
 		});
 	});
 

@@ -196,11 +196,13 @@ describe('dictionary provider forms', () => {
 		base_url: null,
 		has_api_key: false,
 		enabled: false,
+		verified: false,
 		priority: 10,
 		directions: [],
+		cached_words: 0,
 		updated_at: ''
 	};
-	const custom: DictionaryProvider = { ...preset, id: 3, kind: 'custom', name: 'Mine', preset: false, base_url: 'https://dict.example/api', has_api_key: true, enabled: true };
+	const custom: DictionaryProvider = { ...preset, id: 3, kind: 'custom', name: 'Mine', preset: false, base_url: 'https://dict.example/api', has_api_key: true, enabled: true, verified: true };
 	const draft = (provider: DictionaryProvider, patch: Partial<ReturnType<typeof dictionaryProviderDraft>> = {}) => ({ ...dictionaryProviderDraft(provider), ...patch });
 
 	it('requires a key for a preset without one and only sends key and priority for presets', () => {
@@ -225,24 +227,32 @@ describe('dictionary provider forms', () => {
 		expect(buildDictionaryProviderPatch(custom, draft(custom, { baseURL: 'https://u:p@dict.example' }))).toMatchObject({ ok: false, field: 'base_url' });
 	});
 
-	it('builds the add form input and omits a blank key and priority', () => {
+	it('builds catalog input and omits a blank key and priority', () => {
 		const blank = dictionaryProviderDraft();
 		expect(buildDictionaryProviderInput({ ...blank, name: 'Mine', baseURL: 'https://dict.example' })).toEqual({
 			ok: true,
-			input: { name: 'Mine', base_url: 'https://dict.example' }
+			input: { kind: 'custom', name: 'Mine', base_url: 'https://dict.example' }
 		});
 		expect(buildDictionaryProviderInput({ name: 'Mine', baseURL: 'https://dict.example', apiKey: 'k', priority: '7' })).toEqual({
 			ok: true,
-			input: { name: 'Mine', base_url: 'https://dict.example', api_key: 'k', priority: 7 }
+			input: { kind: 'custom', name: 'Mine', base_url: 'https://dict.example', api_key: 'k', priority: 7 }
 		});
+		expect(buildDictionaryProviderInput({ ...blank, apiKey: 'k' }, 'mw-collegiate')).toEqual({
+			ok: true,
+			input: { kind: 'mw-collegiate', api_key: 'k' }
+		});
+		expect(buildDictionaryProviderInput(blank, 'mw-collegiate')).toMatchObject({ ok: false, field: 'api_key', error: 'api_key_required' });
 		expect(buildDictionaryProviderInput({ ...blank, name: 'Mine', baseURL: 'https://dict.example/?x=1' })).toMatchObject({ ok: false, field: 'base_url' });
 		expect(buildDictionaryProviderInput({ ...blank, baseURL: 'https://dict.example' })).toMatchObject({ ok: false, field: 'name' });
 	});
 
-	it('derives the card status', () => {
+	it('derives the card status from key, verification, and enablement', () => {
 		expect(dictionaryProviderState(preset)).toBe('needs_key');
-		expect(dictionaryProviderState({ ...preset, has_api_key: true, enabled: true })).toBe('enabled');
-		expect(dictionaryProviderState({ ...custom, has_api_key: false, enabled: false })).toBe('disabled');
+		expect(dictionaryProviderState({ ...preset, has_api_key: true })).toBe('needs_test');
+		expect(dictionaryProviderState({ ...preset, has_api_key: true, verified: true, enabled: true })).toBe('enabled');
+		expect(dictionaryProviderState({ ...custom, enabled: false })).toBe('disabled');
+		expect(dictionaryProviderState({ ...custom, verified: false })).toBe('needs_test');
+		expect(dictionaryProviderState({ ...custom, base_url: null, verified: false })).toBe('needs_config');
 	});
 });
 

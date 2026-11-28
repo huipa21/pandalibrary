@@ -122,16 +122,29 @@ func customServer(t *testing.T, source string, directions [][2]string, lookups *
 
 func TestServicePresetsAreSeededAndKeyEnables(t *testing.T) {
 	ctx := context.Background()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/collegiate/test":
+			writeJSON(w, http.StatusOK, []map[string]any{{
+				"meta": map[string]any{"id": "test:1", "stems": []string{"test"}}, "hwi": map[string]any{"hw": "test"},
+				"fl": "noun", "shortdef": []string{"a check"},
+			}})
+		default:
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
 	service := newTestService(t, nil)
+	service.presetBases = map[string]string{KindMWCollegiate: server.URL + "/collegiate/"}
 	providers, err := service.ListProviders(ctx, administrator)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(providers.Providers) != 2 || providers.CacheEntries != 0 {
+	if len(providers.Providers) != 2 || len(providers.Catalog) != 3 || providers.CacheEntries != 0 {
 		t.Fatalf("providers = %+v", providers)
 	}
 	for _, p := range providers.Providers {
-		if !p.Preset || p.Enabled || p.HasAPIKey || p.SignupURL == "" || p.BaseURL != nil || len(p.Directions) != 1 {
+		if !p.Preset || p.Enabled || p.Verified || p.HasAPIKey || p.SignupURL == "" || p.BaseURL != nil || len(p.Directions) != 1 {
 			t.Fatalf("preset = %+v", p)
 		}
 	}
@@ -158,16 +171,27 @@ func TestServicePresetsAreSeededAndKeyEnables(t *testing.T) {
 			t.Fatalf("%s: error = %v", name, err)
 		}
 	}
-	if err := service.DeleteProvider(ctx, administrator, collegiate.ID); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("delete preset error = %v", err)
-	}
 	if _, err := service.UpdateProvider(ctx, administrator, 9999, ProviderPatch{Priority: set(int64(1))}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing provider error = %v", err)
 	}
 
 	updated := patchProvider(t, service, collegiate.ID, ProviderPatch{APIKey: set(" mw-secret-key ")})
-	if !updated.Enabled || !updated.HasAPIKey {
-		t.Fatalf("key did not enable the preset: %+v", updated)
+	if updated.Enabled || updated.Verified || !updated.HasAPIKey {
+		t.Fatalf("saving a key must leave the preset disabled and untested: %+v", updated)
+	}
+	if _, err := service.UpdateProvider(ctx, administrator, collegiate.ID, ProviderPatch{Enabled: set(true)}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("enabled an untested preset: %v", err)
+	}
+	if _, err := service.TestProvider(ctx, administrator, collegiate.ID); err != nil {
+		t.Fatal(err)
+	}
+	updated = providerByKind(t, service, KindMWCollegiate)
+	if !updated.Verified || updated.Enabled {
+		t.Fatalf("test must verify without enabling: %+v", updated)
+	}
+	updated = patchProvider(t, service, collegiate.ID, ProviderPatch{Enabled: set(true)})
+	if !updated.Enabled || !updated.HasAPIKey || !updated.Verified {
+		t.Fatalf("enabled preset = %+v", updated)
 	}
 	data, _ := json.Marshal(mustList(t, service))
 	if strings.Contains(string(data), "mw-secret-key") {
@@ -184,16 +208,26 @@ func TestServicePresetsAreSeededAndKeyEnables(t *testing.T) {
 		t.Fatalf("disable = %+v", updated)
 	}
 	updated = patchProvider(t, service, collegiate.ID, ProviderPatch{APIKey: set("other-key"), Enabled: set(false)})
-	if updated.Enabled {
-		t.Fatalf("explicit enabled=false was overridden: %+v", updated)
+	if updated.Enabled || updated.Verified {
+		t.Fatalf("key change must clear verification: %+v", updated)
+	}
+	if _, err := service.TestProvider(ctx, administrator, collegiate.ID); err != nil {
+		t.Fatal(err)
 	}
 	patchProvider(t, service, collegiate.ID, ProviderPatch{Enabled: set(true)})
 	updated = patchProvider(t, service, collegiate.ID, ProviderPatch{APIKey: catalog.Optional[string]{Set: true}})
-	if updated.Enabled || updated.HasAPIKey {
-		t.Fatalf("clearing the key did not disable the preset: %+v", updated)
+	if updated.Enabled || updated.HasAPIKey || updated.Verified {
+		t.Fatalf("clearing the key did not disable and unverify the preset: %+v", updated)
+	}
+
+	if err := service.DeleteProvider(ctx, administrator, collegiate.ID); err != nil {
+		t.Fatal(err)
+	}
+	added, err := service.CreateProvider(ctx, administrator, ProviderInput{Kind: KindMWCollegiate})
+	if err != nil || added.Kind != KindMWCollegiate || added.Enabled || added.Verified {
+		t.Fatalf("re-add preset = %+v, %v", added, err)
 	}
 }
-
 func mustList(t *testing.T, service *Service) Providers {
 	t.Helper()
 	providers, err := service.ListProviders(context.Background(), administrator)
@@ -229,6 +263,11 @@ func TestServiceMWLookupUsesCache(t *testing.T) {
 	service.presetBases = map[string]string{KindMWCollegiate: server.URL + "/collegiate/"}
 	collegiate := providerByKind(t, service, KindMWCollegiate)
 	patchProvider(t, service, collegiate.ID, ProviderPatch{APIKey: set("mw-secret")})
+	if _, err := service.TestProvider(ctx, administrator, collegiate.ID); err != nil {
+		t.Fatal(err)
+	}
+	patchProvider(t, service, collegiate.ID, ProviderPatch{Enabled: set(true)})
+	requests.Store(0)
 
 	for i, text := range []string{"run", " RUN "} {
 		result, err := service.Lookup(ctx, Query{Text: text, From: English, To: English})
@@ -249,6 +288,15 @@ func TestServiceMWLookupUsesCache(t *testing.T) {
 	}
 	if providers := mustList(t, service); providers.CacheEntries != 2 {
 		t.Fatalf("cache entries = %d", providers.CacheEntries)
+	}
+	for _, p := range mustList(t, service).Providers {
+		want := int64(0)
+		if p.Kind == KindMWCollegiate {
+			want = 2
+		}
+		if p.CachedWords != want {
+			t.Fatalf("%s cached words = %d, want %d", p.Kind, p.CachedWords, want)
+		}
 	}
 	if _, err := service.Lookup(ctx, Query{Text: "boom", From: English, To: English}); !errors.Is(err, ErrUnavailable) || strings.Contains(err.Error(), "mw-secret") {
 		t.Fatalf("failing lookup error = %v", err)
@@ -291,6 +339,7 @@ func TestServiceCustomProviderLifecycle(t *testing.T) {
 		"query":    {Name: "Mine", BaseURL: first.URL + "?x=1"},
 		"key":      {Name: "Mine", BaseURL: first.URL, APIKey: new("a b")},
 		"priority": {Name: "Mine", BaseURL: first.URL, Priority: new(int64(-1))},
+		"kind":     {Kind: "not-a-provider", Name: "Mine", BaseURL: first.URL},
 	} {
 		if _, err := service.CreateProvider(ctx, administrator, input); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%s: error = %v", name, err)
@@ -300,10 +349,29 @@ func TestServiceCustomProviderLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Preset || created.Kind != KindCustom || created.Name != "Mine" || !created.Enabled || !created.HasAPIKey ||
+	if created.Preset || created.Kind != KindCustom || created.Name != "Mine" || created.Enabled || created.Verified || !created.HasAPIKey ||
 		created.BaseURL == nil || *created.BaseURL != first.URL || created.Priority != 30 {
 		t.Fatalf("created = %+v", created)
 	}
+	fromCatalog, err := service.CreateProvider(ctx, administrator, ProviderInput{Kind: KindCustom})
+	if err != nil || fromCatalog.Name != "PandaLibrary-Compatible API" || fromCatalog.BaseURL != nil || fromCatalog.Enabled || fromCatalog.Verified {
+		t.Fatalf("catalog custom = %+v, %v", fromCatalog, err)
+	}
+	if err := service.DeleteProvider(ctx, administrator, fromCatalog.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UpdateProvider(ctx, administrator, created.ID, ProviderPatch{Enabled: set(true)}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("enabled an untested custom provider: %v", err)
+	}
+	if _, err := service.TestProvider(ctx, administrator, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	created = providerByKind(t, service, KindCustom)
+	if !created.Verified || created.Enabled || len(created.Directions) != 1 || created.Directions[0].To != Chinese {
+		t.Fatalf("tested custom provider = %+v", created)
+	}
+	created = patchProvider(t, service, created.ID, ProviderPatch{Enabled: set(true)})
+	firstLookups.Store(0)
 
 	for range 2 {
 		result, err := service.Lookup(ctx, Query{Text: "run", From: English, To: Chinese})
@@ -313,9 +381,6 @@ func TestServiceCustomProviderLifecycle(t *testing.T) {
 	}
 	if firstLookups.Load() != 1 {
 		t.Fatalf("first lookups = %d, want 1", firstLookups.Load())
-	}
-	if p := providerByKind(t, service, KindCustom); len(p.Directions) != 1 || p.Directions[0].To != Chinese {
-		t.Fatalf("listed custom provider = %+v", p)
 	}
 
 	for name, patch := range map[string]ProviderPatch{
@@ -328,9 +393,17 @@ func TestServiceCustomProviderLifecycle(t *testing.T) {
 		}
 	}
 	updated := patchProvider(t, service, created.ID, ProviderPatch{BaseURL: set(second.URL), Name: set("Renamed")})
-	if updated.Name != "Renamed" || *updated.BaseURL != second.URL {
-		t.Fatalf("updated = %+v", updated)
+	if updated.Name != "Renamed" || *updated.BaseURL != second.URL || updated.Enabled || updated.Verified {
+		t.Fatalf("address change must disable and unverify: %+v", updated)
 	}
+	if _, err := service.UpdateProvider(ctx, administrator, created.ID, ProviderPatch{Enabled: set(true)}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("enabled after address change without testing: %v", err)
+	}
+	if _, err := service.TestProvider(ctx, administrator, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	patchProvider(t, service, created.ID, ProviderPatch{Enabled: set(true)})
+	secondLookups.Store(0)
 	result, err := service.Lookup(ctx, Query{Text: "run", From: English, To: Chinese})
 	if err != nil || len(result.Entries) != 1 || result.Entries[0].Headword != "run-second" || secondLookups.Load() != 1 {
 		t.Fatalf("lookup after base change = %+v, %v (second lookups %d)", result, err, secondLookups.Load())
@@ -364,10 +437,21 @@ func TestServiceStatusUnionAndPartialFailure(t *testing.T) {
 		{Name: "B", BaseURL: b.URL, Priority: new(int64(10))},
 		{Name: "Down", BaseURL: down.URL},
 	} {
-		if _, err := service.CreateProvider(ctx, administrator, input); err != nil {
+		created, err := service.CreateProvider(ctx, administrator, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// This test exercises status union and lookup ordering, not the test gate.
+		if _, err := service.writer.ExecContext(ctx, `UPDATE dictionary_providers SET enabled = 1, verified = 1 WHERE id = ?`, created.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
+	service.mu.Lock()
+	if err := service.changedLocked(ctx); err != nil {
+		service.mu.Unlock()
+		t.Fatal(err)
+	}
+	service.mu.Unlock()
 	status, err := service.Status(ctx)
 	if err != nil {
 		t.Fatal(err)

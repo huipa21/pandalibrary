@@ -22,20 +22,21 @@ func TestDictionaryProvidersMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var base, key string
-	var enabled, updatedAt int64
+	var enabled, verified, updatedAt int64
 	if err := databases.Writer.QueryRowContext(ctx,
-		`SELECT base_url, api_key, enabled, updated_at FROM dictionary_providers WHERE kind = 'custom'`,
-	).Scan(&base, &key, &enabled, &updatedAt); err != nil || base != "https://dict.example/api" || key != "secret" || enabled != 1 || updatedAt != 42 {
-		t.Fatalf("custom provider = %q %q %d %d %v", base, key, enabled, updatedAt, err)
+		`SELECT base_url, api_key, enabled, verified, updated_at FROM dictionary_providers WHERE kind = 'custom'`,
+	).Scan(&base, &key, &enabled, &verified, &updatedAt); err != nil || base != "https://dict.example/api" || key != "secret" || enabled != 1 || verified != 1 || updatedAt != 42 {
+		t.Fatalf("custom provider = %q %q %d %d %d %v", base, key, enabled, verified, updatedAt, err)
 	}
 	var presets int
 	if err := databases.Writer.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM dictionary_providers WHERE kind IN ('mw-collegiate', 'mw-thesaurus') AND enabled = 0 AND api_key IS NULL AND base_url IS NULL`,
+		`SELECT COUNT(*) FROM dictionary_providers WHERE kind IN ('mw-collegiate', 'mw-thesaurus') AND enabled = 0 AND verified = 0 AND api_key IS NULL AND base_url IS NULL`,
 	).Scan(&presets); err != nil || presets != 2 {
 		t.Fatalf("disabled presets = %d %v", presets, err)
 	}
-	if _, err := databases.Writer.ExecContext(ctx, `UPDATE dictionary_providers SET enabled = 1 WHERE kind = 'mw-collegiate'`); err == nil {
-		t.Fatal("enabled a preset without an API key")
+	if _, err := databases.Writer.ExecContext(ctx,
+		`INSERT INTO dictionary_providers (kind, name, enabled, verified, priority, created_at, updated_at) VALUES ('future-adapter', 'Future', 0, 0, 1, 1, 1)`); err != nil {
+		t.Fatalf("generic provider kind was rejected: %v", err)
 	}
 	if _, err := databases.Writer.ExecContext(ctx,
 		`INSERT INTO dictionary_providers (kind, name, enabled, priority, created_at, updated_at) VALUES ('mw-thesaurus', 'Duplicate', 0, 1, 1, 1)`); err == nil {

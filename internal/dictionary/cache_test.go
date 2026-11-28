@@ -82,6 +82,13 @@ func TestCacheDeleteClearCount(t *testing.T) {
 	if count, err := cache.Count(ctx); err != nil || count != 3 {
 		t.Fatalf("count = %d, %v", count, err)
 	}
+	counts, err := cache.Counts(ctx)
+	if err != nil || counts[1] != 2 || counts[2] != 1 || len(counts) != 2 {
+		t.Fatalf("counts = %v, %v", counts, err)
+	}
+	if count, err := cache.CountProvider(ctx, 1); err != nil || count != 2 {
+		t.Fatalf("provider count = %d, %v", count, err)
+	}
 	if err := cache.DeleteProvider(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -116,6 +123,12 @@ func TestCacheNilIsNoOp(t *testing.T) {
 	}
 	if n, err := cache.Count(ctx); n != 0 || err != nil {
 		t.Fatal("nil Count must be 0")
+	}
+	if counts, err := cache.Counts(ctx); len(counts) != 0 || err != nil {
+		t.Fatalf("nil Counts = %v, %v", counts, err)
+	}
+	if n, err := cache.CountProvider(ctx, 1); n != 0 || err != nil {
+		t.Fatalf("nil CountProvider = %d, %v", n, err)
 	}
 	if err := cache.Close(); err != nil {
 		t.Fatal(err)

@@ -230,7 +230,8 @@ func TestDictionaryHTTPStatus(t *testing.T) {
 	fixture.service.status = dictionary.Status{
 		Directions: []dictionary.Direction{{From: dictionary.English, To: dictionary.Chinese, Sources: []string{"ecdict"}}},
 		Sources: []dictionary.SourceInfo{{
-			ID: "ecdict", Name: "ECDICT", License: "MIT", URL: "https://example.test", Entries: 3, ImportedAt: 1700,
+			ID: "ecdict", Name: "ECDICT", License: "MIT", URL: "https://example.test", Entries: 3,
+			ImportedAt: dictionary.SourceTimestamp{Time: time.UnixMilli(1700).UTC()},
 		}},
 	}
 	response = fixture.get("/api/v1/dictionary/status", fixture.reader)
@@ -239,7 +240,7 @@ func TestDictionaryHTTPStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if response.Code != http.StatusOK || len(status.Directions) != 1 || status.Directions[0].Sources[0] != "ecdict" ||
-		len(status.Sources) != 1 || status.Sources[0].Entries != 3 || status.Sources[0].ImportedAt != 1700 {
+		len(status.Sources) != 1 || status.Sources[0].Entries != 3 || !status.Sources[0].ImportedAt.Equal(time.UnixMilli(1700)) {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())
 	}
 
@@ -304,10 +305,13 @@ func TestDictionaryHTTPAdminProvidersAccess(t *testing.T) {
 
 func TestDictionaryHTTPAdminProviders(t *testing.T) {
 	fixture := newDictionaryHTTPFixture(t)
+	fixture.adminService.providers = dictionary.Providers{Catalog: dictionary.ProviderCatalog()}
 	response := authRequest(t, fixture.router, http.MethodGet, "/api/v1/admin/dictionary/providers", nil, fixture.admin)
-	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" ||
-		strings.TrimSpace(response.Body.String()) != `{"providers":[],"cache_entries":0}` {
-		t.Fatalf("empty list = %d %q %s", response.Code, response.Header().Get("Cache-Control"), response.Body.String())
+	var empty dictionary.Providers
+	if err := json.Unmarshal(response.Body.Bytes(), &empty); err != nil ||
+		response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" ||
+		len(empty.Providers) != 0 || len(empty.Catalog) != 3 || empty.CacheEntries != 0 {
+		t.Fatalf("empty list = %d %q %s (%v)", response.Code, response.Header().Get("Cache-Control"), response.Body.String(), err)
 	}
 	if !fixture.adminService.viewers[0].IsAdmin {
 		t.Fatalf("viewer = %+v", fixture.adminService.viewers[0])
@@ -316,8 +320,8 @@ func TestDictionaryHTTPAdminProviders(t *testing.T) {
 	baseURL := "https://dict.example"
 	fixture.adminService.providers = dictionary.Providers{
 		Providers: []dictionary.Provider{
-			{ID: 1, Kind: dictionary.KindMWCollegiate, Preset: true, Directions: []dictionary.Direction{{From: dictionary.English, To: dictionary.English}}},
-			{ID: 3, Kind: dictionary.KindCustom, BaseURL: &baseURL, HasAPIKey: true},
+			{ID: 1, Kind: dictionary.KindMWCollegiate, Preset: true, Directions: []dictionary.Direction{{From: dictionary.English, To: dictionary.English}}, CachedWords: 5},
+			{ID: 3, Kind: dictionary.KindCustom, BaseURL: &baseURL, HasAPIKey: true, CachedWords: 2},
 		},
 		CacheEntries: 7,
 	}
@@ -325,6 +329,7 @@ func TestDictionaryHTTPAdminProviders(t *testing.T) {
 	body := response.Body.String()
 	if response.Code != http.StatusOK || !strings.Contains(body, `"directions":[{"from":"en","to":"en","sources":[]}]`) ||
 		!strings.Contains(body, `"base_url":"https://dict.example","has_api_key":true`) || !strings.Contains(body, `"directions":[]`) ||
+		!strings.Contains(body, `"cached_words":5`) || !strings.Contains(body, `"cached_words":2`) ||
 		!strings.HasSuffix(strings.TrimSpace(body), `"cache_entries":7}`) {
 		t.Fatalf("list = %d %s", response.Code, body)
 	}
@@ -332,12 +337,12 @@ func TestDictionaryHTTPAdminProviders(t *testing.T) {
 	const secret = "dictionary-write-only-key"
 	fixture.adminService.provider = dictionary.Provider{ID: 4, Kind: dictionary.KindCustom, Name: "Mine", BaseURL: &baseURL, HasAPIKey: true, UpdatedAt: time.UnixMilli(1700).UTC()}
 	response = authRequest(t, fixture.router, http.MethodPost, "/api/v1/admin/dictionary/providers",
-		map[string]any{"name": "Mine", "base_url": baseURL, "api_key": secret, "priority": 5}, fixture.admin)
+		map[string]any{"kind": "custom", "name": "Mine", "base_url": baseURL, "api_key": secret, "priority": 5}, fixture.admin)
 	if response.Code != http.StatusCreated || response.Header().Get("Cache-Control") != "no-store" || strings.Contains(response.Body.String(), secret) ||
 		!strings.Contains(response.Body.String(), `{"provider":{"id":4,"kind":"custom","name":"Mine"`) || !strings.Contains(response.Body.String(), `"directions":[]`) {
 		t.Fatalf("create = %d %s", response.Code, response.Body.String())
 	}
-	if input := fixture.adminService.inputs[0]; input.Name != "Mine" || input.BaseURL != baseURL || *input.APIKey != secret || *input.Priority != 5 {
+	if input := fixture.adminService.inputs[0]; input.Kind != "custom" || input.Name != "Mine" || input.BaseURL != baseURL || *input.APIKey != secret || *input.Priority != 5 {
 		t.Fatalf("input = %+v", input)
 	}
 
@@ -426,6 +431,7 @@ func TestDictionaryHTTPAdminProviderErrors(t *testing.T) {
 	}{
 		{fmt.Errorf("%w: base_url must use https secret-key", dictionary.ErrInvalid), http.StatusBadRequest, "The dictionary provider settings are invalid."},
 		{dictionary.ErrNotFound, http.StatusNotFound, ""},
+		{dictionary.ErrExists, http.StatusConflict, "This dictionary provider is already configured."},
 		{dictionary.ErrNotConfigured, http.StatusConflict, "Enter the provider's API key or address first."},
 		{fmt.Errorf("%w: dial https://dict.example?key=secret-key", dictionary.ErrUnavailable), http.StatusBadGateway, "The dictionary provider could not be reached."},
 		{catalog.ErrForbidden, http.StatusForbidden, ""},

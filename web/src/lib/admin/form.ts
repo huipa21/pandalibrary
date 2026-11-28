@@ -2,6 +2,7 @@ import { ApiError } from '#lib/api/client.js';
 import type {
 	DictionaryProvider,
 	DictionaryProviderInput,
+	DictionaryProviderKind,
 	DictionaryProviderPatch,
 	Library,
 	LibraryPatch,
@@ -439,17 +440,23 @@ export function parseDictionaryPriority(value: string | number): number | null {
 	return Number(text);
 }
 
-/** Validates the "Add API" form for a custom provider; a blank key is omitted. */
+/** Validates the add form. Custom adapters need a name and address; built-in adapters need a key. */
 export function buildDictionaryProviderInput(
-	draft: DictionaryProviderDraft
+	draft: DictionaryProviderDraft,
+	kind: DictionaryProviderKind = 'custom'
 ): { ok: true; input: DictionaryProviderInput } | DictionaryFieldFailure {
-	const name = dictionaryName(draft.name);
-	if (!name.ok) return name;
-	const address = dictionaryAddress(draft.baseURL);
-	if (!address.ok) return address;
+	const input: DictionaryProviderInput = { kind };
+	if (kind === 'custom') {
+		const name = dictionaryName(draft.name);
+		if (!name.ok) return name;
+		const address = dictionaryAddress(draft.baseURL);
+		if (!address.ok) return address;
+		input.name = name.name;
+		input.base_url = address.baseURL;
+	}
 	const key = dictionaryKey(draft.apiKey);
 	if (!key.ok) return key;
-	const input: DictionaryProviderInput = { name: name.name, base_url: address.baseURL };
+	if (kind !== 'custom' && !key.key) return { ok: false, field: 'api_key', error: 'api_key_required' };
 	if (key.key) input.api_key = key.key;
 	if (draft.priority.trim()) {
 		const priority = parseDictionaryPriority(draft.priority);
@@ -490,10 +497,12 @@ export function buildDictionaryProviderPatch(
 	return { ok: true, patch };
 }
 
-export type DictionaryProviderState = 'enabled' | 'needs_key' | 'disabled';
+export type DictionaryProviderState = 'enabled' | 'needs_key' | 'needs_config' | 'needs_test' | 'disabled';
 
 export function dictionaryProviderState(provider: DictionaryProvider): DictionaryProviderState {
 	if (provider.preset && !provider.has_api_key) return 'needs_key';
+	if (!provider.preset && !provider.base_url) return 'needs_config';
+	if (!provider.verified) return 'needs_test';
 	return provider.enabled ? 'enabled' : 'disabled';
 }
 

@@ -5,6 +5,7 @@ import type { DictionaryStatus } from '#lib/dictionary/types.js';
 import type {
 	AccessEntry,
 	DictionaryProvider,
+	DictionaryProviderCatalogEntry,
 	DictionaryProviderInput,
 	DictionaryProviderList,
 	DictionaryProviderPatch,
@@ -241,17 +242,32 @@ export async function updateProvider(provider: string, patch: ProviderPatch): Pr
 }
 
 function normalizeDictionaryProvider(provider: DictionaryProvider): DictionaryProvider {
-	return { ...provider, directions: provider.directions ?? [] };
+	return {
+		...provider,
+		verified: provider.verified ?? false,
+		directions: provider.directions ?? [],
+		cached_words: provider.cached_words ?? 0
+	};
+}
+
+function normalizeDictionaryCatalogEntry(entry: DictionaryProviderCatalogEntry): DictionaryProviderCatalogEntry {
+	return { ...entry, directions: entry.directions ?? [] };
 }
 
 export async function listDictionaryProviders(signal?: AbortSignal): Promise<DictionaryProviderList> {
 	const list = await api.request<Partial<DictionaryProviderList>>('/admin/dictionary/providers', { signal });
-	return { providers: (list?.providers ?? []).map(normalizeDictionaryProvider), cache_entries: list?.cache_entries ?? 0 };
+	return {
+		providers: (list?.providers ?? []).map(normalizeDictionaryProvider),
+		catalog: (list?.catalog ?? []).map(normalizeDictionaryCatalogEntry),
+		cache_entries: list?.cache_entries ?? 0
+	};
 }
 
-/** Adds a custom PandaLibrary-protocol dictionary API. */
+/** Adds a code-supported dictionary adapter; custom adapters can start blank and be configured in the editor. */
 export async function createDictionaryProvider(input: DictionaryProviderInput): Promise<DictionaryProvider> {
-	const body: { [key: string]: JsonValue } = { name: input.name, base_url: input.base_url };
+	const body: { [key: string]: JsonValue } = { kind: input.kind };
+	if (input.name !== undefined) body.name = input.name;
+	if (input.base_url !== undefined) body.base_url = input.base_url;
 	if (input.api_key !== undefined) body.api_key = input.api_key;
 	if (input.priority !== undefined) body.priority = input.priority;
 	const created = await api.request<{ provider: DictionaryProvider }>('/admin/dictionary/providers', { method: 'POST', body });
