@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/client.js';
 import {
 	adminErrorKey,
-	buildDictionaryProviderInput,
 	buildDictionaryProviderPatch,
 	buildProviderCreate,
 	buildProviderPatch,
@@ -225,25 +224,6 @@ describe('dictionary provider forms', () => {
 		expect(buildDictionaryProviderPatch(custom, draft(custom, { name: ' ' }))).toMatchObject({ ok: false, field: 'name', error: 'name_required' });
 		expect(buildDictionaryProviderPatch(custom, draft(custom, { baseURL: '' }))).toMatchObject({ ok: false, field: 'base_url' });
 		expect(buildDictionaryProviderPatch(custom, draft(custom, { baseURL: 'https://u:p@dict.example' }))).toMatchObject({ ok: false, field: 'base_url' });
-	});
-
-	it('builds catalog input and omits a blank key and priority', () => {
-		const blank = dictionaryProviderDraft();
-		expect(buildDictionaryProviderInput({ ...blank, name: 'Mine', baseURL: 'https://dict.example' })).toEqual({
-			ok: true,
-			input: { kind: 'custom', name: 'Mine', base_url: 'https://dict.example' }
-		});
-		expect(buildDictionaryProviderInput({ name: 'Mine', baseURL: 'https://dict.example', apiKey: 'k', priority: '7' })).toEqual({
-			ok: true,
-			input: { kind: 'custom', name: 'Mine', base_url: 'https://dict.example', api_key: 'k', priority: 7 }
-		});
-		expect(buildDictionaryProviderInput({ ...blank, apiKey: 'k' }, 'mw-collegiate')).toEqual({
-			ok: true,
-			input: { kind: 'mw-collegiate', api_key: 'k' }
-		});
-		expect(buildDictionaryProviderInput(blank, 'mw-collegiate')).toMatchObject({ ok: false, field: 'api_key', error: 'api_key_required' });
-		expect(buildDictionaryProviderInput({ ...blank, name: 'Mine', baseURL: 'https://dict.example/?x=1' })).toMatchObject({ ok: false, field: 'base_url' });
-		expect(buildDictionaryProviderInput({ ...blank, baseURL: 'https://dict.example' })).toMatchObject({ ok: false, field: 'name' });
 	});
 
 	it('derives the card status from key, verification, and enablement', () => {

@@ -76,6 +76,8 @@ func providerByKind(t *testing.T, service *Service, kind string) Provider {
 
 func set[T any](value T) catalog.Optional[T] { return catalog.Optional[T]{Set: true, Value: &value} }
 
+func ptr[T any](value T) *T { return &value }
+
 func patchProvider(t *testing.T, service *Service, id int64, patch ProviderPatch) Provider {
 	t.Helper()
 	provider, err := service.UpdateProvider(context.Background(), administrator, id, patch)
@@ -120,6 +122,36 @@ func customServer(t *testing.T, source string, directions [][2]string, lookups *
 	return server
 }
 
+// insertCustomProvider creates a legacy provider directly so backward compatibility stays tested
+// even though new custom providers are no longer accepted through the admin API.
+func insertCustomProvider(t *testing.T, service *Service, name, baseURL string, apiKey *string, enabled, verified bool, priority int64) Provider {
+	t.Helper()
+	ctx := context.Background()
+	now := service.now().UnixMilli()
+	result, err := service.writer.ExecContext(ctx,
+		`INSERT INTO dictionary_providers (kind, name, base_url, api_key, enabled, verified, priority, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		KindCustom, name, baseURL, apiKey, enabled, verified, priority, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.mu.Lock()
+	err = service.changedLocked(ctx)
+	created, findErr := service.findLocked(id)
+	service.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if findErr != nil {
+		t.Fatal(findErr)
+	}
+	return created
+}
+
 func TestServicePresetsAreSeededAndKeyEnables(t *testing.T) {
 	ctx := context.Background()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +172,7 @@ func TestServicePresetsAreSeededAndKeyEnables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(providers.Providers) != 2 || len(providers.Catalog) != 3 || providers.CacheEntries != 0 {
+	if len(providers.Providers) != 2 || len(providers.Catalog) != 2 || providers.CacheEntries != 0 {
 		t.Fatalf("providers = %+v", providers)
 	}
 	for _, p := range providers.Providers {
@@ -325,7 +357,7 @@ func TestServiceMWLookupUsesCache(t *testing.T) {
 	}
 }
 
-func TestServiceCustomProviderLifecycle(t *testing.T) {
+func TestServiceLegacyCustomProviderLifecycle(t *testing.T) {
 	ctx := context.Background()
 	var firstLookups, secondLookups atomic.Int64
 	first := customServer(t, "first", [][2]string{{"en", "zh"}}, &firstLookups)
@@ -333,32 +365,20 @@ func TestServiceCustomProviderLifecycle(t *testing.T) {
 	service := newTestService(t, nil)
 
 	for name, input := range map[string]ProviderInput{
-		"name":     {Name: " ", BaseURL: first.URL},
-		"control":  {Name: "a\x00b", BaseURL: first.URL},
-		"base url": {Name: "Mine", BaseURL: "ftp://example.com"},
-		"query":    {Name: "Mine", BaseURL: first.URL + "?x=1"},
-		"key":      {Name: "Mine", BaseURL: first.URL, APIKey: new("a b")},
-		"priority": {Name: "Mine", BaseURL: first.URL, Priority: new(int64(-1))},
-		"kind":     {Kind: "not-a-provider", Name: "Mine", BaseURL: first.URL},
+		"empty":    {},
+		"custom":   {Kind: KindCustom},
+		"unknown":  {Kind: "not-a-provider"},
+		"key":      {Kind: KindMWCollegiate, APIKey: ptr("a b")},
+		"priority": {Kind: KindMWCollegiate, Priority: ptr(int64(-1))},
 	} {
 		if _, err := service.CreateProvider(ctx, administrator, input); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%s: error = %v", name, err)
 		}
 	}
-	created, err := service.CreateProvider(ctx, administrator, ProviderInput{Name: " Mine ", BaseURL: " " + first.URL + "/ ", APIKey: new("custom-secret")})
-	if err != nil {
-		t.Fatal(err)
-	}
+	created := insertCustomProvider(t, service, "Mine", first.URL, ptr("custom-secret"), false, false, 30)
 	if created.Preset || created.Kind != KindCustom || created.Name != "Mine" || created.Enabled || created.Verified || !created.HasAPIKey ||
 		created.BaseURL == nil || *created.BaseURL != first.URL || created.Priority != 30 {
 		t.Fatalf("created = %+v", created)
-	}
-	fromCatalog, err := service.CreateProvider(ctx, administrator, ProviderInput{Kind: KindCustom})
-	if err != nil || fromCatalog.Name != "PandaLibrary-Compatible API" || fromCatalog.BaseURL != nil || fromCatalog.Enabled || fromCatalog.Verified {
-		t.Fatalf("catalog custom = %+v, %v", fromCatalog, err)
-	}
-	if err := service.DeleteProvider(ctx, administrator, fromCatalog.ID); err != nil {
-		t.Fatal(err)
 	}
 	if _, err := service.UpdateProvider(ctx, administrator, created.ID, ProviderPatch{Enabled: set(true)}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("enabled an untested custom provider: %v", err)
@@ -432,26 +452,9 @@ func TestServiceStatusUnionAndPartialFailure(t *testing.T) {
 	}))
 	defer down.Close()
 	service := newTestService(t, nil)
-	for _, input := range []ProviderInput{
-		{Name: "A", BaseURL: a.URL, Priority: new(int64(50))},
-		{Name: "B", BaseURL: b.URL, Priority: new(int64(10))},
-		{Name: "Down", BaseURL: down.URL},
-	} {
-		created, err := service.CreateProvider(ctx, administrator, input)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// This test exercises status union and lookup ordering, not the test gate.
-		if _, err := service.writer.ExecContext(ctx, `UPDATE dictionary_providers SET enabled = 1, verified = 1 WHERE id = ?`, created.ID); err != nil {
-			t.Fatal(err)
-		}
-	}
-	service.mu.Lock()
-	if err := service.changedLocked(ctx); err != nil {
-		service.mu.Unlock()
-		t.Fatal(err)
-	}
-	service.mu.Unlock()
+	insertCustomProvider(t, service, "A", a.URL, nil, true, true, 50)
+	insertCustomProvider(t, service, "B", b.URL, nil, true, true, 10)
+	insertCustomProvider(t, service, "Down", down.URL, nil, true, true, 100)
 	status, err := service.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -512,7 +515,7 @@ func TestServiceAdminForbidden(t *testing.T) {
 	for _, viewer := range []catalog.Viewer{{UserID: 2}, {}} {
 		checks := map[string]error{}
 		_, checks["list"] = service.ListProviders(ctx, viewer)
-		_, checks["create"] = service.CreateProvider(ctx, viewer, ProviderInput{Name: "x", BaseURL: "https://example.com"})
+		_, checks["create"] = service.CreateProvider(ctx, viewer, ProviderInput{Kind: KindMWCollegiate})
 		_, checks["update"] = service.UpdateProvider(ctx, viewer, 1, ProviderPatch{Priority: set(int64(1))})
 		checks["delete"] = service.DeleteProvider(ctx, viewer, 1)
 		_, checks["test"] = service.TestProvider(ctx, viewer, 1)

@@ -17,8 +17,8 @@ func TestDictionaryProvidersMigration(t *testing.T) {
 		`UPDATE dictionary_settings SET base_url = 'https://dict.example/api', api_key = 'secret', updated_at = 42 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
-	runner := newTestRunner(t, databases.Writer, path, embedded, DefaultOptions())
-	if err := runner.Up(ctx); err != nil {
+	beforeRemoval := newTestRunner(t, databases.Writer, path, embeddedPrefixFS(t, 32), DefaultOptions())
+	if err := beforeRemoval.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var base, key string
@@ -27,6 +27,16 @@ func TestDictionaryProvidersMigration(t *testing.T) {
 		`SELECT base_url, api_key, enabled, verified, updated_at FROM dictionary_providers WHERE kind = 'custom'`,
 	).Scan(&base, &key, &enabled, &verified, &updatedAt); err != nil || base != "https://dict.example/api" || key != "secret" || enabled != 1 || verified != 1 || updatedAt != 42 {
 		t.Fatalf("custom provider = %q %q %d %d %d %v", base, key, enabled, verified, updatedAt, err)
+	}
+	runner := newTestRunner(t, databases.Writer, path, embedded, DefaultOptions())
+	if err := runner.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var custom int
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM dictionary_providers WHERE kind = 'custom'`,
+	).Scan(&custom); err != nil || custom != 0 {
+		t.Fatalf("custom providers after migration = %d, %v", custom, err)
 	}
 	var presets int
 	if err := databases.Writer.QueryRowContext(ctx,
@@ -45,10 +55,10 @@ func TestDictionaryProvidersMigration(t *testing.T) {
 	if err := runner.DownTo(ctx, 24); err != nil {
 		t.Fatal(err)
 	}
-	var restored sql.NullString
-	if err := databases.Writer.QueryRowContext(ctx, `SELECT base_url, api_key FROM dictionary_settings WHERE id = 1`).Scan(&restored, &key); err != nil ||
-		restored.String != "https://dict.example/api" || key != "secret" {
-		t.Fatalf("rollback = %v %q %v", restored, key, err)
+	var restoredBase, restoredKey sql.NullString
+	if err := databases.Writer.QueryRowContext(ctx, `SELECT base_url, api_key FROM dictionary_settings WHERE id = 1`).Scan(&restoredBase, &restoredKey); err != nil ||
+		restoredBase.Valid || restoredKey.Valid {
+		t.Fatalf("rollback = %v %v %v, want removed custom settings", restoredBase, restoredKey, err)
 	}
 	if err := runner.Up(ctx); err != nil {
 		t.Fatal(err)

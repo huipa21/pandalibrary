@@ -1,8 +1,6 @@
 import { ApiError } from '#lib/api/client.js';
 import type {
 	DictionaryProvider,
-	DictionaryProviderInput,
-	DictionaryProviderKind,
 	DictionaryProviderPatch,
 	Library,
 	LibraryPatch,
@@ -438,32 +436,6 @@ export function parseDictionaryPriority(value: string | number): number | null {
 	const text = String(value).trim();
 	if (!/^\d{1,5}$/.test(text) || Number(text) > MAX_PROVIDER_PRIORITY) return null;
 	return Number(text);
-}
-
-/** Validates the add form. Custom adapters need a name and address; built-in adapters need a key. */
-export function buildDictionaryProviderInput(
-	draft: DictionaryProviderDraft,
-	kind: DictionaryProviderKind = 'custom'
-): { ok: true; input: DictionaryProviderInput } | DictionaryFieldFailure {
-	const input: DictionaryProviderInput = { kind };
-	if (kind === 'custom') {
-		const name = dictionaryName(draft.name);
-		if (!name.ok) return name;
-		const address = dictionaryAddress(draft.baseURL);
-		if (!address.ok) return address;
-		input.name = name.name;
-		input.base_url = address.baseURL;
-	}
-	const key = dictionaryKey(draft.apiKey);
-	if (!key.ok) return key;
-	if (kind !== 'custom' && !key.key) return { ok: false, field: 'api_key', error: 'api_key_required' };
-	if (key.key) input.api_key = key.key;
-	if (draft.priority.trim()) {
-		const priority = parseDictionaryPriority(draft.priority);
-		if (priority === null) return { ok: false, field: 'priority', error: 'priority_invalid' };
-		input.priority = priority;
-	}
-	return { ok: true, input };
 }
 
 /**

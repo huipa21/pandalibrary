@@ -263,11 +263,9 @@ export async function listDictionaryProviders(signal?: AbortSignal): Promise<Dic
 	};
 }
 
-/** Adds a code-supported dictionary adapter; custom adapters can start blank and be configured in the editor. */
+/** Adds a code-supported dictionary adapter. Custom adapters are not accepted. */
 export async function createDictionaryProvider(input: DictionaryProviderInput): Promise<DictionaryProvider> {
 	const body: { [key: string]: JsonValue } = { kind: input.kind };
-	if (input.name !== undefined) body.name = input.name;
-	if (input.base_url !== undefined) body.base_url = input.base_url;
 	if (input.api_key !== undefined) body.api_key = input.api_key;
 	if (input.priority !== undefined) body.priority = input.priority;
 	const created = await api.request<{ provider: DictionaryProvider }>('/admin/dictionary/providers', { method: 'POST', body });

@@ -283,12 +283,11 @@ describe('dictionary provider requests', () => {
 	});
 
 	it('creates a catalog provider and omits unset optional fields', async () => {
-		const custom = { ...provider, id: 3, kind: 'custom', preset: false, base_url: 'https://dict.example' };
-		const request = vi.spyOn(api, 'request').mockResolvedValue({ provider: custom });
-		await expect(createDictionaryProvider({ kind: 'custom', name: 'Mine', base_url: 'https://dict.example' })).resolves.toEqual(custom);
+		const request = vi.spyOn(api, 'request').mockResolvedValue({ provider });
+		await expect(createDictionaryProvider({ kind: 'mw-collegiate' })).resolves.toEqual(provider);
 		expect(request).toHaveBeenLastCalledWith('/admin/dictionary/providers', {
 			method: 'POST',
-			body: { kind: 'custom', name: 'Mine', base_url: 'https://dict.example' }
+			body: { kind: 'mw-collegiate' }
 		});
 		await createDictionaryProvider({ kind: 'mw-collegiate', api_key: 'secret', priority: 5 });
 		expect(request.mock.lastCall?.[1]).toEqual({

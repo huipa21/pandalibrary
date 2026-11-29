@@ -34,7 +34,6 @@ const (
 	maxDetailRunes   = 300
 	maxNameRunes     = 200
 	maxPriority      = 10000
-	priorityStep     = 10
 	testWord         = "test"
 )
 
@@ -256,40 +255,12 @@ func (s *Service) CreateProvider(ctx context.Context, viewer catalog.Viewer, inp
 	if err := admin(viewer); err != nil {
 		return Provider{}, err
 	}
-	kind := input.Kind
-	if kind == "" {
-		// Older clients only knew the custom adapter.
-		kind = KindCustom
-	}
-	entry, ok := CatalogByKind(kind)
+	entry, ok := CatalogByKind(input.Kind)
 	if !ok {
 		return Provider{}, fmt.Errorf("%w: unknown provider kind", ErrInvalid)
 	}
-	var name string
-	var base sql.NullString
-	var err error
-	if entry.Kind == KindCustom {
-		// A catalog row may start without an address; the administrator fills it in before testing.
-		if strings.TrimSpace(input.Name) == "" && strings.TrimSpace(input.BaseURL) == "" {
-			name = entry.Name
-		} else {
-			name, err = validateName(input.Name)
-			if err != nil {
-				return Provider{}, err
-			}
-			normalized, err := normalizeBaseURL(strings.TrimSpace(input.BaseURL))
-			if err != nil {
-				return Provider{}, err
-			}
-			base = sql.NullString{String: normalized, Valid: true}
-		}
-	} else {
-		name = entry.Name
-		if strings.TrimSpace(input.BaseURL) != "" {
-			return Provider{}, fmt.Errorf("%w: built-in providers do not accept an address", ErrInvalid)
-		}
-	}
 	var key sql.NullString
+	var err error
 	if input.APIKey != nil && strings.TrimSpace(*input.APIKey) != "" {
 		if key, err = validateKey(*input.APIKey); err != nil {
 			return Provider{}, err
@@ -303,32 +274,21 @@ func (s *Service) CreateProvider(ctx context.Context, viewer catalog.Viewer, inp
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if entry.Kind != KindCustom {
-		var existing int
-		if err := s.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM dictionary_providers WHERE kind = ?`, entry.Kind).Scan(&existing); err != nil {
-			return Provider{}, fmt.Errorf("check dictionary provider: %w", err)
-		}
-		if existing > 0 {
-			return Provider{}, ErrExists
-		}
+	var existing int
+	if err := s.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM dictionary_providers WHERE kind = ?`, entry.Kind).Scan(&existing); err != nil {
+		return Provider{}, fmt.Errorf("check dictionary provider: %w", err)
 	}
-	var priority int64
-	switch {
-	case input.Priority != nil:
+	if existing > 0 {
+		return Provider{}, ErrExists
+	}
+	priority := entry.DefaultPriority
+	if input.Priority != nil {
 		priority = *input.Priority
-	case entry.Kind != KindCustom:
-		priority = entry.DefaultPriority
-	default:
-		var highest int64
-		if err := s.writer.QueryRowContext(ctx, `SELECT COALESCE(MAX(priority), 0) FROM dictionary_providers`).Scan(&highest); err != nil {
-			return Provider{}, fmt.Errorf("create dictionary provider: %w", err)
-		}
-		priority = min(max(highest+priorityStep, 0), maxPriority)
 	}
 	now := s.now().UnixMilli()
 	result, err := s.writer.ExecContext(ctx,
 		`INSERT INTO dictionary_providers (kind, name, base_url, api_key, enabled, verified, priority, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)`, entry.Kind, name, base, key, priority, now, now)
+		 VALUES (?, ?, NULL, ?, 0, 0, ?, ?, ?)`, entry.Kind, entry.Name, key, priority, now, now)
 	if err != nil {
 		return Provider{}, fmt.Errorf("create dictionary provider: %w", err)
 	}

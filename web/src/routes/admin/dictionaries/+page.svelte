@@ -75,10 +75,10 @@
 	);
 	const configuredKinds = $derived(new Set(rows.map((row) => row.provider.kind)));
 	// Catalog options stay visible even after a provider is removed, so the list always shows
-	// every adapter this server supports. The custom adapter can have several configured instances.
+	// every adapter this server supports.
 	const availableEntries = $derived(
 		catalog
-			.filter((entry) => entry.kind === 'custom' || !configuredKinds.has(entry.kind))
+			.filter((entry) => !configuredKinds.has(entry.kind))
 			.sort((a, b) => a.default_priority - b.default_priority || a.name.localeCompare(b.name))
 	);
 	const visibleRows = $derived.by((): DisplayRow[] => {

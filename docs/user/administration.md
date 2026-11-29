@@ -119,7 +119,7 @@ library through the assignment API.
 | **Hidden books** | Hide specific books from one reader. Hidden books disappear from that reader's lists, search and downloads |
 | **Uploads** | Upload books and view processing history, including failures and their reasons |
 | **Metadata providers** | Add, remove and configure online sources: every builtin source can be chosen with **Add provider**, edited from its list entry (enable, priority, address, token) and removed again. Open Library and Google Books are on by default; Crossref, OpenBD and Douban are available but off by default; NeoDB and Hardcover need a token |
-| **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets and custom APIs), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
+| **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization and search index checks |
 | **Backup** | Create and download encrypted full database-and-media `.tar.gz.age` backups with a passphrase; stage a server-saved or uploaded backup for restoration on restart |
 
@@ -208,64 +208,21 @@ non-commercial conditions of the free tier and attribution requirements;
 review them at [dictionaryapi.com](https://dictionaryapi.com/) before enabling
 the presets.
 
-### Provider catalog and custom dictionary APIs
+### Provider catalog
 
 The provider list contains every provider defined in PandaLibrary code. Each
 provider has its own request builder and response parser, so adding a provider
-is a code change covered by tests rather than an arbitrary URL and key. The
-server owns defaults such as priority, the signup link and credential rules.
-Selecting an **Available** provider adds it to the configured list.
+is a code change covered by tests rather than accepting an arbitrary URL and
+key. The server owns defaults such as priority, the signup link and credential
+rules. Selecting an **Available** provider adds it to the configured list.
 
-After adding any provider, save its key, run **Test**, then enable it. **Test**
-checks provider discovery and performs a real lookup. Changing the key or a
-custom address clears verification and disables the provider until it is tested
-again.
+After adding a provider, save its key, run **Test**, then enable it. **Test**
+performs a real lookup. Changing the key clears verification and disables the
+provider until it is tested again.
 
-The advanced **PandaLibrary-Compatible API** entry is for a service that
-implements PandaLibrary's own dictionary protocol, with:
-
-- **Name:** shown to readers next to its entries.
-- **API address:** the base URL of the dictionary API, for example
-  `https://dict.example.org/api/v1/dictionary`.
-- **API key** (optional): sent as `Authorization: Bearer <key>`.
-
-Custom providers can be enabled, disabled, tested and deleted, and more than
-one custom provider can be added. Changing a provider's address clears its
-cached responses and its verification.
-
-A compatible API must implement the same JSON responses as PandaLibrary's own
-`/api/v1/dictionary/status` and `/api/v1/dictionary/lookup` endpoints:
-
-- `GET {address}/status` returns the available directions and sources:
-
-  ```json
-  {
-    "directions": [{"from": "en", "to": "zh", "sources": ["ecdict"]}],
-    "sources": [{"id": "ecdict", "name": "ECDICT", "license": "MIT",
-                 "url": "https://github.com/skywind3000/ECDICT",
-                 "entries": 770000, "importedAt": "2026-01-01T00:00:00Z"}]
-  }
-  ```
-
-  `importedAt` is an RFC3339 timestamp. PandaLibrary also accepts Unix
-  milliseconds for servers that used the older undocumented form.
-
-- `GET {address}/lookup?q=<text>&from=<en|zh|ja>&to=<en|zh|ja>&limit=<1-50>`
-  returns matching entries:
-
-  ```json
-  {
-    "query": "running", "term": "run", "from": "en", "to": "zh",
-    "entries": [{"source": "ecdict", "sourceName": "ECDICT", "headword": "run",
-                 "reading": "rʌn", "partOfSpeech": "v.",
-                 "definitions": ["跑"], "hiddenDefinitions": [],
-                 "match": "lemma"}]
-  }
-  ```
-
-  `reading`, `partOfSpeech` and `hiddenDefinitions` are optional; `match` is
-  `exact`, `lemma` or `prefix`. A `400` response with an RFC 7807 problem JSON
-  `detail` is shown to the reader as an invalid request.
+Custom dictionary providers from older releases are removed automatically by
+the next startup migration. Their cached responses may remain in the lookup
+cache until it is cleared.
 
 ### Keys, priority and results
 

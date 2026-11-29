@@ -112,10 +112,8 @@ export interface DictionaryProviderCatalogEntry {
 	readonly name: string;
 	readonly default_priority: number;
 	readonly preset: boolean;
-	readonly advanced: boolean;
 	readonly signup_url?: string;
 	readonly requires_api_key: boolean;
-	readonly supports_base_url: boolean;
 	readonly directions: readonly DictionaryDirection[];
 }
 
@@ -144,11 +142,9 @@ export interface DictionaryProviderList {
 	cache_entries: number;
 }
 
-/** Adds a catalog provider. A blank custom provider can be configured in the editor. */
+/** Adds a code-supported catalog provider. Custom providers are not accepted. */
 export interface DictionaryProviderInput {
 	kind: DictionaryProviderKind;
-	name?: string;
-	base_url?: string;
 	api_key?: string;
 	priority?: number;
 }

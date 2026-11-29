@@ -161,7 +161,8 @@ type Status struct {
 const (
 	KindMWCollegiate = "mw-collegiate"
 	KindMWThesaurus  = "mw-thesaurus"
-	// KindCustom speaks PandaLibrary's own JSON protocol: GET {base}/status and GET {base}/lookup.
+	// KindCustom is retained only for providers configured by older releases.
+	// New custom providers are not offered because their response schema is unbounded.
 	KindCustom = "custom"
 )
 
@@ -208,10 +209,8 @@ type ProviderCatalogEntry struct {
 	Name            string      `json:"name"`
 	DefaultPriority int64       `json:"default_priority"`
 	Preset          bool        `json:"preset"`
-	Advanced        bool        `json:"advanced"`
 	SignupURL       string      `json:"signup_url,omitempty"`
 	RequiresAPIKey  bool        `json:"requires_api_key"`
-	SupportsBaseURL bool        `json:"supports_base_url"`
 	Directions      []Direction `json:"directions"`
 }
 
@@ -242,11 +241,9 @@ type Providers struct {
 	CacheEntries int64                  `json:"cache_entries"`
 }
 
-// ProviderInput adds a catalog provider. Custom providers also require Name and BaseURL.
+// ProviderInput adds a code-supported catalog provider. Custom providers are not accepted.
 type ProviderInput struct {
 	Kind     string  `json:"kind"`
-	Name     string  `json:"name"`
-	BaseURL  string  `json:"base_url"`
 	APIKey   *string `json:"api_key"`
 	Priority *int64  `json:"priority"`
 }

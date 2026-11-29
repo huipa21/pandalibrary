@@ -158,7 +158,7 @@ Recheck the subnet if the network is recreated. After changing `.env`, run
 `podman compose up -d` again to apply the new environment.
 
 The reader's dictionary lookup uses online dictionary providers. Enter
-Merriam-Webster API keys or add custom dictionary APIs on **Admin → Dicts**
+Merriam-Webster API keys on **Admin → Dicts**
 after setup; see the
 [dictionary documentation](../docs/user/administration.md#dictionaries).
 Lookup responses are cached in `data/dictionaries/cache.db`. The cache is not

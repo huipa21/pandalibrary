@@ -1,11 +1,9 @@
 package dictionary
 
-const customDefaultPriority = 100
-
 // ProviderCatalog lists every code-supported dictionary provider in default order.
 // Adding a new provider means adding an adapter here, not accepting arbitrary JSON.
 func ProviderCatalog() []ProviderCatalogEntry {
-	catalog := make([]ProviderCatalogEntry, 0, len(Presets)+1)
+	catalog := make([]ProviderCatalogEntry, 0, len(Presets))
 	for _, preset := range Presets {
 		catalog = append(catalog, ProviderCatalogEntry{
 			Kind: preset.Kind, Name: preset.Name, DefaultPriority: preset.DefaultPriority,
@@ -13,10 +11,6 @@ func ProviderCatalog() []ProviderCatalogEntry {
 			Directions: cloneDirections(preset.Directions),
 		})
 	}
-	catalog = append(catalog, ProviderCatalogEntry{
-		Kind: KindCustom, Name: "PandaLibrary-Compatible API", DefaultPriority: customDefaultPriority,
-		Advanced: true, SupportsBaseURL: true, Directions: []Direction{},
-	})
 	return catalog
 }
 

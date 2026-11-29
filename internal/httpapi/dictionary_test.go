@@ -282,7 +282,7 @@ func TestDictionaryHTTPAdminProvidersAccess(t *testing.T) {
 		body   any
 	}{
 		{http.MethodGet, "/api/v1/admin/dictionary/providers", nil},
-		{http.MethodPost, "/api/v1/admin/dictionary/providers", map[string]any{"name": "Mine", "base_url": "https://dict.example"}},
+		{http.MethodPost, "/api/v1/admin/dictionary/providers", map[string]any{"kind": "mw-collegiate"}},
 		{http.MethodPatch, "/api/v1/admin/dictionary/providers/1", map[string]any{"enabled": true}},
 		{http.MethodDelete, "/api/v1/admin/dictionary/providers/1", nil},
 		{http.MethodPost, "/api/v1/admin/dictionary/providers/1/test", nil},
@@ -310,7 +310,7 @@ func TestDictionaryHTTPAdminProviders(t *testing.T) {
 	var empty dictionary.Providers
 	if err := json.Unmarshal(response.Body.Bytes(), &empty); err != nil ||
 		response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" ||
-		len(empty.Providers) != 0 || len(empty.Catalog) != 3 || empty.CacheEntries != 0 {
+		len(empty.Providers) != 0 || len(empty.Catalog) != 2 || empty.CacheEntries != 0 {
 		t.Fatalf("empty list = %d %q %s (%v)", response.Code, response.Header().Get("Cache-Control"), response.Body.String(), err)
 	}
 	if !fixture.adminService.viewers[0].IsAdmin {
@@ -335,14 +335,14 @@ func TestDictionaryHTTPAdminProviders(t *testing.T) {
 	}
 
 	const secret = "dictionary-write-only-key"
-	fixture.adminService.provider = dictionary.Provider{ID: 4, Kind: dictionary.KindCustom, Name: "Mine", BaseURL: &baseURL, HasAPIKey: true, UpdatedAt: time.UnixMilli(1700).UTC()}
+	fixture.adminService.provider = dictionary.Provider{ID: 4, Kind: dictionary.KindMWCollegiate, Name: "Merriam-Webster's Collegiate Dictionary", Preset: true, HasAPIKey: true, UpdatedAt: time.UnixMilli(1700).UTC()}
 	response = authRequest(t, fixture.router, http.MethodPost, "/api/v1/admin/dictionary/providers",
-		map[string]any{"kind": "custom", "name": "Mine", "base_url": baseURL, "api_key": secret, "priority": 5}, fixture.admin)
+		map[string]any{"kind": "mw-collegiate", "api_key": secret, "priority": 5}, fixture.admin)
 	if response.Code != http.StatusCreated || response.Header().Get("Cache-Control") != "no-store" || strings.Contains(response.Body.String(), secret) ||
-		!strings.Contains(response.Body.String(), `{"provider":{"id":4,"kind":"custom","name":"Mine"`) || !strings.Contains(response.Body.String(), `"directions":[]`) {
+		!strings.Contains(response.Body.String(), `{"provider":{"id":4,"kind":"mw-collegiate","name":"Merriam-Webster's Collegiate Dictionary"`) || !strings.Contains(response.Body.String(), `"directions":[]`) {
 		t.Fatalf("create = %d %s", response.Code, response.Body.String())
 	}
-	if input := fixture.adminService.inputs[0]; input.Kind != "custom" || input.Name != "Mine" || input.BaseURL != baseURL || *input.APIKey != secret || *input.Priority != 5 {
+	if input := fixture.adminService.inputs[0]; input.Kind != dictionary.KindMWCollegiate || *input.APIKey != secret || *input.Priority != 5 {
 		t.Fatalf("input = %+v", input)
 	}
 
@@ -418,7 +418,7 @@ func TestDictionaryHTTPAdminProviderErrors(t *testing.T) {
 		body   any
 	}{
 		{http.MethodGet, "/api/v1/admin/dictionary/providers", nil},
-		{http.MethodPost, "/api/v1/admin/dictionary/providers", map[string]any{"name": "Mine", "base_url": "ftp://dict.example"}},
+		{http.MethodPost, "/api/v1/admin/dictionary/providers", map[string]any{"kind": "mw-collegiate"}},
 		{http.MethodPatch, "/api/v1/admin/dictionary/providers/9", map[string]any{"priority": 1}},
 		{http.MethodDelete, "/api/v1/admin/dictionary/providers/9", nil},
 		{http.MethodPost, "/api/v1/admin/dictionary/providers/9/test", nil},
