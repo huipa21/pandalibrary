@@ -256,11 +256,14 @@ test('a failed push while closing queues the progress and still leaves the reade
 	await page.getByRole('button', { name: 'Close reader', exact: true }).click();
 	// Offline storage keeps the change, so closing is not blocked by a failed push.
 	await expect(page).toHaveURL('/books/21');
-	await expect(page.getByText('Changes are saved on this device and are waiting to sync.'))
+	// A failed push must surface the failure, not the pending banner.
+	await page.evaluate(() => window.dispatchEvent(new Event('online')));
+	await expect(page.getByText('Sync failed. Your queued changes remain on this device.'))
 		.toBeVisible({ timeout: 15_000 });
 	expect(state.pushes).toEqual([]);
 	state.failPushes(false);
-	// The app retries the queue on its own; the progress push lands without another click.
+	// Retrying from the banner drains the queue without reopening the reader.
+	await page.getByRole('button', { name: 'Retry sync' }).click();
 	await expect.poll(() => state.pushes.filter((mutation) => mutation.entity === 'reading_progress').length).toBe(1);
 });
 

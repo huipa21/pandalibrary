@@ -5,6 +5,48 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
 		<meta name="theme-color" content="#191c1f" />
+		<script>
+			(() => {
+				// A transient chunk failure leaves the SPA unhydrated. Retry the document once
+				// before surfacing a blank or partially rendered page.
+				const key = 'pandalibrary.chunk-recovery';
+				let attempted = false;
+				try {
+					attempted = sessionStorage.getItem(key) === '1';
+				} catch {
+					// Storage can be unavailable in private browsing modes.
+				}
+				const isChunk = (value) => String(value ?? '').includes('/_app/immutable/');
+				const recover = (value) => {
+					if (attempted || !isChunk(value)) return;
+					attempted = true;
+					try {
+						sessionStorage.setItem(key, '1');
+					} catch {
+						// Storage can be unavailable in private browsing modes.
+					}
+					window.setTimeout(() => window.location.reload(), 0);
+				};
+				window.addEventListener('error', (event) => {
+					const target = event.target;
+					const url = target instanceof HTMLScriptElement
+						? target.src
+						: target instanceof HTMLLinkElement ? target.href : event.message;
+					recover(url);
+				}, true);
+				window.addEventListener('unhandledrejection', (event) => {
+					const reason = event.reason;
+					recover(reason?.message ?? reason?.stack ?? String(reason));
+				});
+				window.setTimeout(() => {
+					try {
+						sessionStorage.removeItem(key);
+					} catch {
+						// Storage can be unavailable in private browsing modes.
+					}
+				}, 15_000);
+			})();
+		</script>
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="icon" href="/panda-icon.svg" type="image/svg+xml" />
 		%sveltekit.head%

@@ -180,9 +180,8 @@ test('groups formats, selects the progress file, updates the panel, and resumes 
 	await expect(panel(page).getByRole('heading', { name: 'Manual.pdf' })).toBeVisible();
 	await expect(panel(page)).toContainText('Primary');
 	await expect(panel(page)).toContainText('You are 21% through this copy');
-	await expect(panel(page)).toContainText('Last Read');
-	const added = await page.evaluate(() => new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date('2026-02-01T00:00:00Z')));
-	await expect(panel(page).locator('dl')).toContainText(added);
+	await expect(panel(page)).toContainText('Last read');
+	await expect(panel(page).locator('dl')).toContainText('2026-02-01');
 	await expect(panel(page).getByRole('img', { name: '21% read' })).toBeVisible();
 	await expect(group(page, 'Document').getByText('21% read')).toBeVisible();
 	await expect(group(page, 'Ebook').getByText('21% read')).toHaveCount(0);

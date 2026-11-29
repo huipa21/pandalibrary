@@ -357,7 +357,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 });
 
 test('creates private collections for administrators and reports legacy shared collection permission failures', async ({ page }) => {
-	await authenticate(page, 'admin', 'zh');
+	await authenticate(page, 'admin');
 	const created: unknown[] = [];
 	let attempts = 0;
 	await page.route('**/api/v1/shelves?*', (route) =>
@@ -375,25 +375,25 @@ test('creates private collections for administrators and reports legacy shared c
 	});
 
 	await page.goto('/shelves');
-	const sidebar = page.getByRole('navigation', { name: '主导航' });
-	await sidebar.getByRole('button', { name: '合集操作' }).click();
-	await sidebar.getByRole('menuitem', { name: '新建合集' }).click();
-	const creator = page.getByRole('dialog', { name: '创建合集' });
-	await creator.getByLabel('合集名称').fill('Staff favourites');
-	await expect(creator.getByLabel('共享', { exact: true })).toHaveCount(0);
-	await creator.getByRole('button', { name: '创建合集' }).click();
-	await expect(page.getByText('合集已创建。')).toBeVisible();
+	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
+	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
+	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
+	const creator = page.getByRole('dialog', { name: 'Create Collection' });
+	await creator.getByLabel('Collection Name').fill('Staff favourites');
+	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
+	await creator.getByRole('button', { name: 'Create Collection' }).click();
+	await expect(page.getByText('Collection created.')).toBeVisible();
 	expect(created).toEqual([{ kind: 'private', name: 'Staff favourites', description: null, icon: '', rule_groups: [] }]);
 
 	await page.goto('/books/21');
-	const picker = page.getByRole('dialog', { name: '添加到合集' });
-	await page.getByRole('main').getByRole('button', { name: '添加到合集', exact: true }).click();
+	const picker = page.getByRole('dialog', { name: 'Add to Collection' });
+	await page.getByRole('main').getByRole('button', { name: 'Add to Collection', exact: true }).click();
 	const staffPicks = picker.getByRole('button', { name: /Staff picks/ });
-	await expect(picker.getByText('共享', { exact: true })).toHaveCount(0);
+	await expect(picker.getByText('Shared', { exact: true })).toHaveCount(0);
 	await staffPicks.click();
-	await expect(picker.getByText('你没有权限更改此合集。')).toBeVisible();
+	await expect(picker.getByText('You do not have permission to change this collection.')).toBeVisible();
 	await staffPicks.click();
-	await expect(page.getByText('已添加到“Staff picks”。')).toBeAttached();
+	await expect(page.getByText('Added to “Staff picks”.')).toBeAttached();
 	await expect(picker).toHaveCount(0);
 	expect(attempts).toBe(2);
 });

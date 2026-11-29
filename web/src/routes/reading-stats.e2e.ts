@@ -342,7 +342,7 @@ test('recent reading panel renders a summary and table, switches range and sorts
 	expect([...requests[0].searchParams.keys()]).toEqual(['days', 'timezone']);
 	expect(requests[0].searchParams.get('days')).toBe('30');
 	expect(requests[0].searchParams.get('timezone')).toBe('America/New_York');
-	await panel.getByRole('button', { name: '90 days', exact: true }).click();
+	await panel.getByRole('button', { name: '90 Days', exact: true }).click();
 	await expect.poll(() => requests.length).toBe(2);
 	expect(requests[1].searchParams.get('days')).toBe('90');
 	await panel.getByRole('combobox').selectOption('time');

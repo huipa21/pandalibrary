@@ -20,6 +20,7 @@
 		onlogout: () => void;
 		onlocale: (locale: Locale) => void | Promise<void>;
 		onreset?: () => void | Promise<void>;
+		systemLocale?: boolean;
 		onsettings?: (tab?: 'profile' | 'datetime' | 'appearance' | 'storage' | 'conflicts' | 'app-passwords') => void;
 		children: Snippet;
 		/** Sidebar SHELVES slot; see `Sidebar.svelte`. */
@@ -28,7 +29,7 @@
 		footer?: Snippet;
 	}
 
-	let { pathname, viewer, onlogout, onlocale, onreset, onsettings, children, shelves, footer }: Props = $props();
+	let { pathname, viewer, onlogout, onlocale, onreset, systemLocale = false, onsettings, children, shelves, footer }: Props = $props();
 
 	const SIDEBAR_ID = 'app-sidebar';
 	let open = $state(false);
@@ -130,11 +131,11 @@
 					<UploadButton />
 				{/if}
 				{#if viewer}
-					<div class="hidden sm:block"><LanguageMenu {onlocale} {onreset} /></div>
+					<div class="hidden sm:block"><LanguageMenu {onlocale} {onreset} system={systemLocale} /></div>
 					<div class="hidden sm:block"><ThemeToggle /></div>
 					<AvatarMenu {pathname} {viewer} {onlogout} {onsettings} />
 				{:else}
-					<LanguageMenu {onlocale} {onreset} />
+					<LanguageMenu {onlocale} {onreset} system={systemLocale} />
 					<ThemeToggle />
 				{/if}
 			</div>
@@ -170,7 +171,7 @@
 					{#snippet account()}
 						<div class="shell-account-rows shrink-0 border-t py-3 sm:hidden">
 							<div class="flex flex-col gap-1 px-3">
-								<LanguageMenu {onlocale} {onreset} compact />
+								<LanguageMenu {onlocale} {onreset} compact system={systemLocale} />
 								<ThemeToggle compact />
 							</div>
 						</div>

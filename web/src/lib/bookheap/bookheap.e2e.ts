@@ -161,7 +161,7 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	await page.route('**/api/v1/books/count*', (route) => route.fulfill({ json: { count: imported ? 1 : 0 } }));
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/bookheap?status=ready');
-	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap items: 2');
+	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 2');
 	await page.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
 	await page.getByRole('button', { name: 'Assign…' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
@@ -170,11 +170,11 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	await dialog.getByRole('button', { name: 'Assign (1)' }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByTestId('bh4-total')).toContainText('Files: 1');
-	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap items: 2');
+	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 2');
 	// The active item is no longer in the filtered page, but the counters must keep following it.
 	imported = true;
 	heap.finishImports();
-	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap items: 1', { timeout: 10_000 });
+	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 1', { timeout: 10_000 });
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar.getByRole('link', { name: /^Classics/ }).locator('.shell-count')).toHaveText('1');
 });
@@ -198,7 +198,7 @@ test('administrators see Bookheap in HOME, an empty heap, and a scan that refres
 	await expect(page).toHaveTitle(/^Bookheap ·/);
 	await expect(page.getByRole('heading', { level: 1, name: 'Bookheap' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'The Bookheap is empty' })).toBeVisible();
-	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap items: 0');
+	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 0');
 
 	await page.getByRole('main').getByRole('search').getByRole('button', { name: 'Scan', exact: true }).click();
 	const summary = page.getByTestId('bh4-scan-summary');
@@ -217,7 +217,7 @@ test('administrators see Bookheap in HOME, an empty heap, and a scan that refres
 	const invalid = rows.filter({ hasText: 'broken' });
 	await expect(invalid.getByTestId('bh4-row-error')).toHaveText('not a valid EPUB');
 	await expect(invalid).toContainText('Unknown');
-	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap items: 3');
+	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 3');
 });
 
 for (const view of ['grid', 'list'] as const) {

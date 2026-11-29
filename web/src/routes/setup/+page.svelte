@@ -4,6 +4,9 @@
 	import { setLocale, type Locale } from '#lib/paraglide/runtime.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { withSessionLock } from '#lib/sync/engine.js';
+	import { onMount } from 'svelte';
+	import { browserLocale } from '#lib/shell/languages.js';
+	import { writeLanguageMode } from '#lib/shell/locale-preference.js';
 
 	let token = $state('');
 	let username = $state('');
@@ -16,6 +19,10 @@
 	let error = $state('');
 	let passwordError = $state('');
 	let submitting = $state(false);
+
+	onMount(() => {
+		locale = browserLocale(navigator.languages);
+	});
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -34,6 +41,8 @@
 					body: { token, username, display_name: displayName, password, locale }
 				})
 			);
+			const systemLocale = browserLocale(navigator.languages);
+			writeLanguageMode(window.localStorage, locale === systemLocale ? 'system' : 'account');
 			await setLocale(locale, { reload: false });
 			window.location.assign('/');
 		} catch {

@@ -177,7 +177,7 @@ test('a genuine rejection links to its reason and can be discarded explicitly', 
 	await expect(page.getByText('Some changes were rejected or conflicted. Review them in offline storage settings.')).toBeVisible();
 	await page.getByRole('link', { name: 'Review changes' }).click();
 	await expect(page).toHaveURL('/settings/conflicts');
-	const storage = page.getByRole('region', { name: 'Conflicts' });
+	const storage = page.getByRole('tabpanel', { name: 'Conflicts' });
 	await expect(storage.getByText('Rejected by the server')).toBeVisible();
 	await expect(storage.getByText('Server reason: book is unavailable')).toBeVisible();
 	await expect(storage.getByRole('link', { name: 'Book #21' })).toHaveAttribute('href', '/books/21');
@@ -189,7 +189,7 @@ test('a genuine rejection links to its reason and can be discarded explicitly', 
 test('conflicts settings refresh when an explicit sync reconciles an existing conflict', async ({ page }) => {
 	const state = await setup(page);
 	await page.goto('/settings/conflicts');
-	const storage = page.getByRole('region', { name: 'Conflicts' });
+	const storage = page.getByRole('tabpanel', { name: 'Conflicts' });
 	await expect(storage.getByText('No conflicts.')).toBeVisible();
 	// The session is confirmed once per page load and cached afterwards; listeners exist by then.
 	await expect.poll(() => state.calls.filter((call) => call === 'me').length).toBeGreaterThanOrEqual(1);

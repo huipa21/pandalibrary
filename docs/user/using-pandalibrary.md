@@ -744,7 +744,7 @@ summary appears below the waterfall.
 
 Open Settings from **Account menu → Profile**.
 
-- **Profile:** display name and language (English or Chinese).
+- **Profile:** display name and language. The app follows your browser or system language by default; choose English or Chinese to override it, or use **Use browser language** to follow the system again.
 - **App passwords:** passwords for reading apps and devices. See
   [Reading apps and devices](./devices.md).
 - **Offline storage:** see and remove books saved on this device.

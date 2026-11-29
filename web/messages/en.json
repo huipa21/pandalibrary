@@ -532,6 +532,7 @@
 	"pv4.annotations": "Annotations",
 	"pv4.more": "More View Options",
 	"common.app_name": "PandaLibrary",
+	"common.language_system": "System Default",
 	"common.language_english": "English",
 	"common.language_chinese": "Chinese",
 	"hm1.language.button": "Language",

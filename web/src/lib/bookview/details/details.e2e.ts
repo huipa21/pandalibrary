@@ -348,7 +348,7 @@ for (const label of ['Read', 'Resume']) {
 		await page.goto('/books/21');
 		const readButton = page.getByRole('button', { name: label, exact: true });
 		await expect(readButton).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Reading status:/ })).toHaveCount(1);
+		await expect(page.getByRole('button', { name: /^Reading Status:/ })).toHaveCount(1);
 		for (const width of [1440, 390]) {
 			await page.setViewportSize({ width, height: 900 });
 			const cover = await page.getByRole('img', { name: book.title, exact: true }).boundingBox();
@@ -522,7 +522,7 @@ test('Favorites toggles once while busy, persists, and synchronizes Home and she
 	await expect(toggle).toBeEnabled();
 	await page.goto('/books/21/files');
 	await expect(tags.getByRole('link', { name: 'Favorites', exact: true })).toBeVisible();
-	await confirmInApp(page, () => tags.getByRole('button', { name: 'Remove manual membership in Favorites', exact: true }).click());
+	await confirmInApp(page, () => tags.getByRole('button', { name: 'Remove Manual Membership in Favorites', exact: true }).click());
 	await expect(tags.getByRole('link', { name: 'Favorites', exact: true })).toHaveCount(0);
 	await expect(count).toHaveText('0');
 	await page.goto('/books/21');
@@ -724,7 +724,7 @@ test('keeps metadata in Details and library and collection tags in Files', async
 	const publication = card.locator('dl > div').filter({
 		has: page.getByText('Publication Date', { exact: true })
 	}).locator('dd');
-	await expect(publication).toHaveText('Nov 15, 1946');
+	await expect(publication).toHaveText('1946-11-15');
 	await expect(card.getByRole('button', { name: /^Edit Date/ })).toHaveCount(0);
 	await expect(card.getByRole('link', { name: 'Fantasy', exact: true })).toHaveCount(0);
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: book.title, exact: true }) });
@@ -770,7 +770,7 @@ test('shows a borderless hero status without duplicate format chips or review li
 	await setup(page);
 	await page.goto('/books/21');
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: book.title, exact: true }) });
-	const trigger = hero.getByRole('button', { name: 'Reading status: Reading', exact: true });
+	const trigger = hero.getByRole('button', { name: 'Reading Status: Reading', exact: true });
 	await expect(trigger).toBeVisible();
 	await expect(hero.getByText(/^(PDF|EPUB)$/)).toHaveCount(0);
 	await expect(hero.getByRole('link', { name: 'Personal review', exact: true })).toHaveCount(0);
@@ -811,7 +811,7 @@ test('opens the inline status with the keyboard and updates it optimistically', 
 	state.userBook.status = 'unread';
 	await page.goto('/books/21');
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: book.title, exact: true }) });
-	const trigger = hero.getByRole('button', { name: /Reading status:/ });
+	const trigger = hero.getByRole('button', { name: /Reading Status:/ });
 	const chevron = trigger.locator('svg').last();
 	await trigger.focus();
 	await expect(trigger).toHaveCSS('outline-width', '2px');
@@ -838,7 +838,7 @@ test('opens the inline status with the keyboard and updates it optimistically', 
 	});
 	try {
 		await page.keyboard.press('Enter');
-		await expect(trigger).toHaveAccessibleName('Reading status: Reading');
+		await expect(trigger).toHaveAccessibleName('Reading Status: Reading');
 		await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 		expect(state.mutations).toHaveLength(0);
 	} finally {
@@ -892,14 +892,14 @@ test('persists rating and status without showing private comments as a review', 
 	await expect.poll(() => state.mutations.some((item) => item.entity === 'user_books' && item.data.rating === 8)).toBe(true);
 	await expect(rating).toHaveAttribute('aria-checked', 'true');
 
-	await page.getByRole('button', { name: 'Reading status: Reading' }).click();
+	await page.getByRole('button', { name: 'Reading Status: Reading' }).click();
 	await page.getByRole('menuitemradio', { name: 'Read', exact: true }).click();
 	await expect.poll(() => state.userBook?.status).toBe('finished');
-	await expect(page.getByRole('button', { name: 'Reading status: Read' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Reading Status: Read' })).toBeVisible();
 
 	await page.reload();
 	await expect(rating).toHaveAttribute('aria-checked', 'true');
-	await expect(page.getByRole('button', { name: 'Reading status: Read' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Reading Status: Read' })).toBeVisible();
 
 	if (!state.userBook) throw new Error('Expected a saved user book.');
 	state.userBook = { ...state.userBook, rating: 2, updated_at: '2026-11-07T12:00:00Z', rev: state.userBook.rev + 1 };
@@ -910,18 +910,18 @@ test('persists rating and status without showing private comments as a review', 
 test('uses the stored status and persists a new re-read without a finish date', async ({ page }) => {
 	const state = await setup(page);
 	await page.goto('/books/21');
-	await page.getByRole('button', { name: 'Reading status: Reading' }).click();
+	await page.getByRole('button', { name: 'Reading Status: Reading' }).click();
 	await page.getByRole('menuitemradio', { name: 'Read', exact: true }).click();
 	await expect.poll(() => state.userBook?.status).toBe('finished');
 	expect(state.userBook?.finished_at).not.toBeNull();
-	await page.getByRole('button', { name: 'Reading status: Read' }).click();
+	await page.getByRole('button', { name: 'Reading Status: Read' }).click();
 	await page.getByRole('menuitemradio', { name: 'Re-reading' }).click();
 	await expect.poll(() => state.userBook?.status).toBe('rereading');
 	expect(state.userBook?.started_at).not.toBeNull();
 	expect(state.userBook?.finished_at).toBeNull();
 	expect(state.userBook?.rating).toBe(6);
 	await page.reload();
-	await expect(page.getByRole('button', { name: 'Reading status: Re-reading' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Reading Status: Re-reading' })).toBeVisible();
 });
 
 test('opens the metadata editor from the administrator details card', async ({ page }) => {
@@ -968,8 +968,8 @@ test('manages shelf tags on the real tab with permissions, confirmation, keyboar
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
 	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Shared shelf']);
 	await expect(tags.getByRole('link', { name: 'Owned shelf' })).toHaveAttribute('href', '/shelves/43');
-	await expect(page.getByRole('button', { name: 'Remove manual membership in Shared shelf', exact: true })).toHaveCount(0);
-	const remove = page.getByRole('button', { name: 'Remove manual membership in Owned shelf', exact: true });
+	await expect(page.getByRole('button', { name: 'Remove Manual Membership in Shared shelf', exact: true })).toHaveCount(0);
+	const remove = page.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true });
 
 	await tags.getByRole('link', { name: 'Owned shelf' }).focus();
 	await page.keyboard.press('Tab');
@@ -999,7 +999,7 @@ test.describe('touch shelf tags', () => {
 	test('shows the remove badge without hover on touch devices', async ({ page }) => {
 		await setup(page);
 		await page.goto('/books/21/files');
-		await expect(page.getByRole('button', { name: 'Remove manual membership in Owned shelf', exact: true })).toHaveCSS('opacity', '1');
+		await expect(page.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true })).toHaveCSS('opacity', '1');
 	});
 });
 

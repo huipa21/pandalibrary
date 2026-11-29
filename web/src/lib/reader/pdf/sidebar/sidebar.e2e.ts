@@ -4,6 +4,16 @@ import { pdfFixture } from '../../fixtures';
 
 test.use({ serviceWorkers: 'block' });
 
+const colorChannels = (value: string) =>
+	(value.match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi) ?? []).map(Number);
+
+function colorDistance(actual: string, expected: string): number {
+	const a = colorChannels(actual);
+	const b = colorChannels(expected);
+	if (!a.length || a.length !== b.length) return Number.POSITIVE_INFINITY;
+	return Math.max(...a.map((value, index) => Math.abs(value - (b[index] ?? 0))));
+}
+
 const id = (n: number) => `0190f5c2-7a00-7000-8000-${String(n).padStart(12, '0')}`;
 const base = {
 	book_id: 21, book_file_id: 31, position: 0,
@@ -162,7 +172,11 @@ for (const theme of ['light', 'dark']) {
 		await tab(page, 'Pages').hover();
 		await expect(tab(page, 'Pages')).toHaveCSS('background-color', theme === 'light' ? 'rgb(233, 237, 241)' : 'rgb(42, 46, 51)');
 		await selected.hover();
-		await expect(selected).toHaveCSS('background-color', selectedBackground);
+		// Browser color serialization can round color-mix alpha (0.15993 -> 0.16).
+		await expect.poll(async () => colorDistance(
+			await selected.evaluate((element) => getComputedStyle(element).backgroundColor),
+			selectedBackground
+		)).toBeLessThan(0.001);
 		expect(await scan()).toEqual([]);
 		await tab(page, 'Contents').click();
 		await expect(tabpanel(page, 'Contents')).toContainText('This PDF has no table of contents.');

@@ -282,23 +282,23 @@ test('navigation and popup items lead with icons, preserving selected and semant
 });
 
 test('direct scoped shelf links restore the library on mobile and readers cannot mutate libraries', async ({ page }) => {
-	const { requests, unexpected } = await mockLibraries(page, 'user', 'zh');
+	const { requests, unexpected } = await mockLibraries(page, 'user');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/shelves/11?library_id=2');
-	await page.getByRole('button', { name: /打开导航菜单|打开导航|菜单/ }).first().click();
-	const sidebar = page.getByRole('navigation', { name: '主导航' });
-	await expect(sidebar.getByRole('link', { name: /^History/ })).toBeVisible();
+	await page.getByRole('button', { name: 'Open navigation menu' }).first().click();
+	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
+	await expect(sidebar.getByRole('link', { name: 'History 2', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: /Weekend reads/ })).toContainText('3');
-	await sidebar.getByRole('button', { name: '书库操作' }).click();
-	await expect(sidebar.getByRole('menuitem', { name: '新建书库', exact: true })).toHaveCount(0);
-	await expect(sidebar.getByRole('menuitem', { name: '编辑书库', exact: true })).toHaveCount(0);
-	await expect(sidebar.getByRole('menuitem', { name: '全部书库', exact: true })).toHaveAttribute('href', '/libraries');
+	await sidebar.getByRole('button', { name: 'Library Actions' }).click();
+	await expect(sidebar.getByRole('menuitem', { name: 'New Library', exact: true })).toHaveCount(0);
+	await expect(sidebar.getByRole('menuitem', { name: 'Edit Library', exact: true })).toHaveCount(0);
+	await expect(sidebar.getByRole('menuitem', { name: 'All Libraries', exact: true })).toHaveAttribute('href', '/libraries');
 	expect(requests.some((url) =>
 		url.pathname.endsWith('/shelves/11/books') && url.searchParams.get('library_id') === '2'
 	)).toBe(true);
 	await page.keyboard.press('Escape');
-	await page.getByRole('button', { name: '账户菜单', exact: true }).click();
-	await expect(page.getByRole('menuitem', { name: '管理', exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Account Menu', exact: true }).click();
+	await expect(page.getByRole('menuitem', { name: 'Admin Panel', exact: true })).toHaveCount(0);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 	expect(unexpected).toEqual([]);
 });

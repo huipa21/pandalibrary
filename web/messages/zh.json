@@ -532,6 +532,7 @@
 	"pv4.annotations": "批注",
 	"pv4.more": "更多视图选项",
 	"common.app_name": "PandaLibrary",
+	"common.language_system": "系统默认",
 	"common.language_english": "英语",
 	"common.language_chinese": "中文",
 	"hm1.language.button": "语言",

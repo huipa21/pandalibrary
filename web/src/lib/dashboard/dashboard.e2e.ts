@@ -521,7 +521,7 @@ test('displays cover status without a status action in the dashboard scroller', 
 	await mockApi(page, server);
 	await page.goto('/');
 	const continuing = page.locator('[data-dashboard-section="continue_reading"]');
-	await expect(continuing.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(continuing.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 	await expect(continuing.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
 	await continuing.getByRole('link', { name: 'Open Book Details' }).focus();
 	await page.keyboard.press('Tab');

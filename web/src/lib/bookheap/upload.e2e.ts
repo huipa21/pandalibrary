@@ -462,18 +462,18 @@ test('non-administrators do not see the Upload button', async ({ page }) => {
 });
 
 test('the Upload button is icon-only on narrow screens and hidden on reader routes', async ({ page }) => {
-	await authenticate(page, 'admin', 'zh');
+	await authenticate(page, 'admin');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
-	const trigger = page.getByRole('banner').getByRole('button', { name: '上传', exact: true });
+	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await expect(trigger).toBeVisible();
 	const width = (await trigger.boundingBox())?.width ?? 0;
 	expect(width).toBeLessThan(48);
 	await trigger.click();
-	await expect(page.getByRole('dialog', { name: '上传图书' })).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Upload Books' })).toBeVisible();
 	await page.keyboard.press('Escape');
 
 	await page.goto('/read/21/1');
-	await expect(page.getByRole('button', { name: '打开导航菜单' })).toBeVisible();
-	await expect(page.getByRole('banner').getByRole('button', { name: '上传' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
+	await expect(page.getByRole('banner').getByRole('button', { name: 'Upload' })).toHaveCount(0);
 });

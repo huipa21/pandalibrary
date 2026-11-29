@@ -177,8 +177,8 @@ test('groups highlights by chapter with counts, notes and a summary', async ({ p
 	await expect(overview(page).getByRole('heading', { name: '7 marks · 6 chapters' })).toBeVisible();
 	const headings = list(page).getByRole('heading', { level: 2 });
 	await expect(headings).toHaveCount(6);
-	await expect(headings.first()).toHaveAccessibleName('Chapter One (2 highlights)');
-	await expect(headings.last()).toHaveAccessibleName('Untitled section (1 highlights)');
+	await expect(headings.first()).toHaveAccessibleName('Chapter One (2 Highlights)');
+	await expect(headings.last()).toHaveAccessibleName('Untitled section (1 Highlights)');
 	await expect(items(page)).toHaveCount(7);
 	await expect(items(page).first()).toContainText('It was a bright cold day in April');
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);

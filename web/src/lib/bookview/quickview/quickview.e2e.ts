@@ -183,7 +183,7 @@ test('shows the quick view structure and expands the synopsis', async ({ page })
 	await expect(facts).toContainText('EPUB');
 	await expect(facts).toContainText('PDF');
 	await expect(facts).toContainText('320 pages');
-	await expect(facts).toContainText('Apr 2, 2019');
+	await expect(facts).toContainText('04/02/2019');
 	await expect(facts).toContainText('ENGLISH');
 	await expect(drawer).toContainText('Lighthouse Press');
 	await expect(drawer.getByRole('link', { name: 'Coastline #2' })).toHaveAttribute('href', '/series/6');
@@ -255,7 +255,7 @@ test('keeps status changes in Details while adding the book to a shelf', async (
 	const { drawer } = await openHarbor(page);
 
 	await expect(drawer.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
-	await expect(drawer.getByRole('img', { name: 'Reading status: Unread', exact: true })).toBeVisible();
+	await expect(drawer.getByRole('img', { name: 'Reading Status: Unread', exact: true })).toBeVisible();
 	await expect(drawer.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute('href', '/books/2');
 	expect(state.pushes).toHaveLength(0);
 
@@ -269,7 +269,7 @@ test('keeps status changes in Details while adding the book to a shelf', async (
 	await expect(drawer.getByRole('button', { name: 'Add to Collection' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(card(page, 'Quiet Harbor').getByRole('img',
-		{ name: 'Reading status: Unread', exact: true })).toBeAttached();
+		{ name: 'Reading Status: Unread', exact: true })).toBeAttached();
 });
 
 test('the empty shelf picker points to the shelf menu and management page', async ({ page }) => {

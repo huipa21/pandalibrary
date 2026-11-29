@@ -37,6 +37,11 @@
 		return a === b || (!!a && !!b && a.text === b.text && JSON.stringify(a.locator) === JSON.stringify(b.locator));
 	}
 
+	// Scroll/resize can transiently collapse an iframe's native selection while the
+	// captured controller selection is still valid. Keep the palette for those events;
+	// real selection changes and outside clicks still dismiss it.
+	const keepsSelection = () => !!chosen && !!controller.selection && sameSelection(chosen, controller.selection);
+
 	function dismiss(clear = false) {
 		wordbookPinned = false;
 		const focus = toolbarFocused();
@@ -56,16 +61,17 @@
 		const viewport = surface;
 		let frame = 0;
 		let disposed = false;
-		const refresh = () => {
+		const refresh = (geometryEvent = false) => {
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => {
 				if (disposed) return;
 				bounds = viewport.getBoundingClientRect();
 				const rect = reader.getSelectionBounds();
 				if (!rect) {
-					// Palette focus can collapse an iframe's native selection. Keep the captured CFI
-					// only while focus is in this toolbar, never merely because the controller kept it.
-					if (!toolbarFocused() && !wordbookPinned) dismiss();
+					// A scroll or resize can collapse an iframe's native selection for a frame
+					// while the captured selection is still valid. Keep the palette then;
+					// a real selection change still dismisses it.
+					if (!toolbarFocused() && !wordbookPinned && !(geometryEvent && keepsSelection())) dismiss();
 					return;
 				}
 				const active = document.activeElement;
@@ -101,14 +107,14 @@
 		const unsubscribe = reader.subscribeSelection((reason) => {
 			// A new or collapsed selection inside the book frame closes the dictionary panel.
 			if (reason !== 'geometry' && lookup && !sameSelection(controller.selection, lookup.selection)) lookup = null;
-			if (reason === 'geometry' && !reader.getSelectionBounds() && !wordbookPinned) dismiss();
-			refresh();
+			if (reason === 'geometry' && !reader.getSelectionBounds() && !wordbookPinned && !keepsSelection()) dismiss();
+			refresh(reason === 'geometry');
 		});
 		const unsubscribeKeyboard = reader.subscribeSelectionKeyboard(keydown);
 		// Scroll/resize must also dismiss a pinned palette if the text no longer has live bounds.
 		const geometry = () => {
-			if (!reader.getSelectionBounds() && !wordbookPinned) dismiss();
-			refresh();
+			if (!reader.getSelectionBounds() && !wordbookPinned && !keepsSelection()) dismiss();
+			refresh(true);
 		};
 		const observer = new ResizeObserver(geometry);
 		observer.observe(viewport);

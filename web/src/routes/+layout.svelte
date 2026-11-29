@@ -5,7 +5,7 @@
 	import { cancelConfirmation } from '#lib/shell/confirmation.js';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
-	import { cookieName, getLocale, getTextDirection, locales, setLocale, type Locale } from '#lib/paraglide/runtime.js';
+	import { getLocale, getTextDirection, locales, setLocale, type Locale } from '#lib/paraglide/runtime.js';
 	import { ApiError, api } from '#lib/api/client.js';
 	import BuildVersion from '#lib/buildinfo/BuildVersion.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
@@ -17,7 +17,14 @@
 	import { loadDisplaySettings, refreshDisplayContext } from '#lib/display/preferences.svelte.js';
 	import ShelfNavigation from '#lib/shelves/ShelfNavigation.svelte';
 	import { activateOffline, deactivateOffline, offlineStatus, rememberedViewer, syncNow } from '#lib/sync/client.js';
-	import { browserLocale } from '#lib/shell/languages.js';
+	import {
+		LOCAL_ONLY_KEY,
+		LOCAL_ONLY_NOTICE_KEY,
+		readLanguageMode,
+		resolveLanguage,
+		writeLanguageMode,
+		type LanguageMode
+	} from '#lib/shell/locale-preference.js';
 	import { withSessionLock } from '#lib/sync/engine.js';
 	import { applyTheme, readTheme } from '#lib/shell/theme.js';
 	import SettingsDialog from '#lib/settings/SettingsDialog.svelte';
@@ -27,11 +34,6 @@
 	import type { LayoutProps } from './$types';
 
 	afterNavigate(cancelConfirmation);
-
-	if (typeof document !== 'undefined') {
-		applyTheme(readTheme());
-		updateDocumentLocale();
-	}
 
 	function updateDocumentLocale() {
 		// The embedded SPA's static HTML cannot reflect the viewer's locale.
@@ -57,12 +59,18 @@
 	let offlineNotice = $state('');
 	let languageNotice = $state('');
 	let preserveDeviceLocale = $state(false);
+	let languageMode = $state<LanguageMode>('system');
 	let settingsOpen = $state(false);
 	let settingsTab = $state<SettingsTab>('profile');
 	let settingsPushed = $state(false);
 	let lastSettingsPath = $state('');
 	let shellPathname = $state(page.url.pathname);
 	const publicRoute = $derived(page.url.pathname === '/login' || page.url.pathname === '/setup');
+
+	if (typeof document !== 'undefined') {
+		applyTheme(readTheme());
+		updateDocumentLocale();
+	}
 
 	onMount(() => {
 		const disposeBookDisplay = initializeBookDisplay();
@@ -75,9 +83,10 @@
 		};
 		window.addEventListener('pandalibrary-account-invalid', accountChanged);
 		try {
-			preserveDeviceLocale = window.localStorage.getItem('pandalibrary.language-local-only') === '1';
-			if (window.localStorage.getItem('pandalibrary.language-local-only-notice') === '1') {
-				window.localStorage.removeItem('pandalibrary.language-local-only-notice');
+			languageMode = readLanguageMode(window.localStorage);
+			preserveDeviceLocale = window.localStorage.getItem(LOCAL_ONLY_KEY) === '1';
+			if (window.localStorage.getItem(LOCAL_ONLY_NOTICE_KEY) === '1') {
+				window.localStorage.removeItem(LOCAL_ONLY_NOTICE_KEY);
 				languageNotice = m['hm1.language.local_only']();
 			}
 		} catch (error) {
@@ -102,12 +111,12 @@
 				await activateOffline(response.user, false, true);
 				viewer = response.user;
 				void loadUserDisplayOverrides(response.user.id);
-				if (!preserveDeviceLocale) await setLocale(response.user.locale, { reload: false });
-				updateDocumentLocale();
+				await applyLocale(response.user.locale);
 				if (path === '/login' || path === '/setup') await goto('/');
 			} catch (error) {
 				if (error instanceof ApiError && error.status === 401) {
 					clearLocalLanguageOverride();
+					if (await alignSystemLocale()) return;
 					await deactivateOffline();
 					const setup = await api.request<{ required: boolean }>('/setup');
 					if (setup.required) {
@@ -127,8 +136,7 @@
 						await activateOffline(remembered, true);
 						viewer = { ...remembered, email: '' };
 						void loadUserDisplayOverrides(remembered.id);
-						if (!preserveDeviceLocale) await setLocale(remembered.locale, { reload: false });
-						updateDocumentLocale();
+						await applyLocale(remembered.locale);
 						return;
 					}
 				} catch (storageError) {
@@ -142,23 +150,50 @@
 		}
 	}
 
-	async function resetLocale() {
-		await changeLocale(browserLocale(navigator.languages), true);
-	}
-
-	function clearLocaleCookie() {
-		try {
-			document.cookie = `${cookieName}=; path=/; max-age=0`;
-		} catch (error) {
-			console.error('Could not clear the language cookie', error);
+	async function applyLocale(accountLocale: Locale): Promise<void> {
+		if (preserveDeviceLocale) {
+			updateDocumentLocale();
+			return;
 		}
+		if (languageMode === 'account') {
+			await setLocale(accountLocale, { reload: false });
+			updateDocumentLocale();
+			return;
+		}
+		const desired = resolveLanguage('system', accountLocale, navigator.languages);
+		if (getLocale() !== desired) {
+			// The SPA was rendered with the previous cookie locale. A reload is the
+			// only way to rebuild every Paraglide message in the new language.
+			await setLocale(desired);
+			return;
+		}
+		await setLocale(desired, { reload: false });
+		updateDocumentLocale();
 	}
 
-	async function changeLocale(locale: Locale, resetToBrowser = false, reload = true) {
+	/** Aligns signed-out pages with the system language; returns true when a reload started. */
+	async function alignSystemLocale(): Promise<boolean> {
+		if (languageMode !== 'system') return false;
+		const desired = resolveLanguage('system', 'en', navigator.languages);
+		if (getLocale() === desired) return false;
+		await setLocale(desired);
+		return true;
+	}
+
+	async function resetLocale() {
+		languageMode = 'system';
+		writeLanguageMode(window.localStorage, 'system');
+		clearLocalLanguageOverride();
+		await applyLocale(viewer?.locale ?? 'en');
+	}
+
+	async function changeLocale(locale: Locale) {
 		if (!locales.includes(locale)) {
 			console.error('Rejected unsupported locale', locale);
 			return;
 		}
+		languageMode = 'account';
+		writeLanguageMode(window.localStorage, 'account');
 		if (viewer) {
 			try {
 				await api.request<{ user: Viewer }, { locale: Locale }>(
@@ -169,24 +204,14 @@
 				clearLocalLanguageOverride();
 			} catch (error) {
 				console.error('Could not save the selected language to the account', error);
+				preserveDeviceLocale = true;
 				try {
-					window.localStorage.setItem('pandalibrary.language-local-only', '1');
-					window.localStorage.setItem('pandalibrary.language-local-only-notice', '1');
+					window.localStorage.setItem(LOCAL_ONLY_KEY, '1');
+					window.localStorage.setItem(LOCAL_ONLY_NOTICE_KEY, '1');
 				} catch (storageError) {
 					console.error('Could not save the language-change notice', storageError);
 				}
 			}
-		}
-		if (resetToBrowser) {
-			await setLocale(locale, { reload: false });
-			clearLocaleCookie();
-			window.location.reload();
-			return;
-		}
-		if (!reload) {
-			await setLocale(locale, { reload: false });
-			updateDocumentLocale();
-			return;
 		}
 		await setLocale(locale);
 	}
@@ -263,8 +288,8 @@
 	function clearLocalLanguageOverride() {
 		preserveDeviceLocale = false;
 		try {
-			window.localStorage.removeItem('pandalibrary.language-local-only');
-			window.localStorage.removeItem('pandalibrary.language-local-only-notice');
+			window.localStorage.removeItem(LOCAL_ONLY_KEY);
+			window.localStorage.removeItem(LOCAL_ONLY_NOTICE_KEY);
 		} catch (error) {
 			console.error('Could not clear the local language override', error);
 		}
@@ -279,6 +304,7 @@
 			viewer = null;
 			clearLocalLanguageOverride();
 			forgetDisplayOverrides();
+			if (await alignSystemLocale()) return;
 			await goto('/login');
 		} catch (error) {
 			console.error('Could not sign out', error);
@@ -304,7 +330,7 @@
 
 <ConfirmationDialog />
 <AppShell pathname={shellPathname} {viewer} onlogout={logout} onlocale={changeLocale} onreset={resetLocale}
-	onsettings={openSettings}>
+	onsettings={openSettings} systemLocale={languageMode === 'system'}>
 	{#snippet shelves()}
 		<ShelfNavigation pathname={page.url.pathname} role={viewer?.role ?? ''} />
 	{/snippet}
@@ -354,9 +380,11 @@
 		open={settingsOpen}
 		tab={settingsTab}
 		viewer={viewer}
+		languageMode={languageMode}
 		onclose={closeSettings}
 		ontab={changeSettingsTab}
-		onlocale={(locale) => changeLocale(locale, false, false)}
+		onlocale={changeLocale}
+		onsystem={resetLocale}
 		onviewer={updateSettingsViewer}
 	/>
 {/if}

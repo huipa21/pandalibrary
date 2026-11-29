@@ -77,7 +77,8 @@ async function rotate(page: Page, direction: 'left' | 'right') {
 		await page.getByRole('button', { name: 'More View Options', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'Rotate', exact: true }).click();
 	}
-	await page.getByRole('menuitem', { name: `Rotate ${direction}`, exact: true }).click();
+	const rotateLabel = direction === 'right' ? 'Rotate Right' : 'Rotate Left';
+	await page.getByRole('menuitem', { name: rotateLabel, exact: true }).click();
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
 }

@@ -801,14 +801,14 @@ test('unsaved edits ask before leaving the metadata tab', async ({ page }) => {
 });
 
 test('non-administrators do not see the metadata tab and are refused by its route', async ({ page }) => {
-	await authenticate(page, 'user', 'zh');
+	await authenticate(page, 'user');
 	await page.route('**/api/v1/books/21', (route) => route.fulfill({ json: { book: baseBook() } }));
 	await page.goto('/books/21');
 	await expect(page.getByRole('heading', { name: 'Old Title' })).toBeVisible();
-	await expect(page.getByRole('link', { name: '编辑元数据' })).toHaveCount(0);
-	await expect(page.getByRole('link', { name: /元数据/ })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /Metadata/ })).toHaveCount(0);
 	await page.goto('/books/21/edit');
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
-	await expect(tab(page).getByRole('alert')).toHaveText('只有管理员可以编辑图书元数据。');
-	await expect(page.getByRole('form', { name: '图书元数据' })).toHaveCount(0);
+	await expect(tab(page).getByRole('alert')).toHaveText('Only administrators can edit book metadata.');
+	await expect(page.getByRole('form', { name: 'Book Metadata' })).toHaveCount(0);
 });

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 async function authenticate(page: Page, role = 'user', locale = 'en') {
-	await page.route('**/api/v1/me/book-states?*', (route) => route.fulfill({ json: { items: [] } }));
+	await page.route('**/api/v1/me/book-states**', (route) => route.fulfill({ json: { items: [] } }));
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
 		cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
 	} }));
@@ -11,7 +11,11 @@ async function authenticate(page: Page, role = 'user', locale = 'en') {
 	await page.route('**/api/v1/auth/me', (route) =>
 		route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role, locale } } })
 	);
-	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: {
+	await page.route('**/api/v1/me/profile**', (route) =>
+		route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', email: '', role, locale } } })
+	);
+	await page.route('**/api/v1/me/settings*', (route) => route.fulfill({ json: { settings: [] } }));
+	await page.route('**/api/v1/shelves**', (route) => route.fulfill({ json: {
 		items: [{
 			id: 7, kind: 'private', owner_id: 1, name: 'Weekend reads', description: null, created_by: 1,
 			visible_book_count: 3, created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z'
@@ -25,7 +29,7 @@ async function authenticate(page: Page, role = 'user', locale = 'en') {
 			created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z'
 		} } }));
 	}
-	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: {
+	await page.route('**/api/v1/libraries**', (route) => route.fulfill({ json: {
 		items: [{ id: 1, name: 'Fiction', slug: 'fiction', created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z' }],
 		next_cursor: null
 	} }));
@@ -505,7 +509,7 @@ test('language selection persists through the profile API and shows local-only f
 	await search.press('ArrowDown');
 	await expect(chinese).toBeFocused();
 	await page.keyboard.press('Enter');
-	await expect.poll(() => profileBody).toEqual({ display_name: 'Reader', locale: 'zh' });
+	await expect.poll(() => profileBody).toEqual({ locale: 'zh' });
 	await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
 
 	await page.route('**/api/v1/me/profile', (route) =>
@@ -520,6 +524,26 @@ test('language selection persists through the profile API and shows local-only f
 	await page.reload();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.getByText('Language changed on this device only', { exact: true })).toHaveCount(0);
+});
+
+test('follows the system language until an explicit language is chosen', async ({ page }) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US'] });
+		localStorage.setItem('pandalibrary.language-mode', 'system');
+	});
+	await authenticate(page, 'user', 'zh');
+	await page.goto('/');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+	await page.getByRole('button', { name: 'Language' }).click();
+	await expect(page.getByRole('button', { name: 'Use browser language' })).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Escape');
+
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['zh-CN'] });
+	});
+	await page.reload();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
 });
 
 test('signed-out language selection updates the login page', async ({ page }) => {

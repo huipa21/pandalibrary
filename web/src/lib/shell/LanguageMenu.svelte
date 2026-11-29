@@ -9,10 +9,11 @@
 	interface Props {
 		onlocale: (locale: Locale) => void | Promise<void>;
 		onreset?: () => void | Promise<void>;
+		system?: boolean;
 		compact?: boolean;
 	}
 
-	let { onlocale, onreset, compact = false }: Props = $props();
+	let { onlocale, onreset, system = false, compact = false }: Props = $props();
 	let query = $state('');
 	let currentLocale = $state<Locale>('en');
 	let browserLanguages = $state<string[]>([]);
@@ -69,8 +70,15 @@
 	{#snippet children(close)}
 		<div class="language-menu">
 			{#if onreset}
-				<button type="button" class="language-option language-browser" onclick={() => { void onreset(); close(); }}>
-					<span class="language-check" aria-hidden="true"><Icon name="globe" class="size-4" /></span>
+				<button type="button" class="language-option language-browser" aria-pressed={system}
+					onclick={() => { void onreset(); close(); }}>
+					<span class="language-check" aria-hidden="true">
+						{#if system}
+							<svg viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 4 4 8-8" /></svg>
+						{:else}
+							<Icon name="globe" class="size-4" />
+						{/if}
+					</span>
 					<span>{m['hm1.language.browser']()}</span>
 				</button>
 			{/if}

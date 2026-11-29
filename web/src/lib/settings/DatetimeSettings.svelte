@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
+	import type { LanguageMode } from '#lib/shell/locale-preference.js';
 	import {
 		DATE_PRESETS,
 		DEFAULT_DATE_FORMAT,
@@ -29,11 +30,12 @@
 
 	interface Props {
 		account: number;
-		locale: Locale;
+		mode: LanguageMode;
 		onlocale: (locale: Locale) => void | Promise<void>;
+		onsystem: () => void | Promise<void>;
 	}
 
-	let { account, locale, onlocale }: Props = $props();
+	let { account, mode, onlocale, onsystem }: Props = $props();
 
 	const defaults = {
 		timeZone: editableTimeZone(null),
@@ -43,7 +45,10 @@
 	let timeZone = $state(defaults.timeZone);
 	let datePreset = $state<DatePreset>(defaults.date);
 	let timePreset = $state<TimePreset>(defaults.time);
-	let language = $state<Locale>(untrack(() => locale));
+	let language = $state<string>(untrack(() => mode === 'system' ? 'system' : getLocale()));
+	$effect(() => {
+		language = mode === 'system' ? 'system' : getLocale();
+	});
 	let saved = $state({ ...defaults });
 	let loading = $state(true);
 	let busy = $state(false);
@@ -55,6 +60,7 @@
 	const dateOptions = DATE_PRESETS.map((id) => ({ id, label: datePresetExample(id) }));
 	const timeOptions = TIME_PRESET_OPTIONS.map((id) => ({ id, label: timePresetExample(id) }));
 	const languageOptions = $derived([
+		{ value: 'system', label: m['common.language_system']() },
 		{ value: 'en', label: m['common.language_english']() },
 		{ value: 'zh', label: m['common.language_chinese']() }
 	]);
@@ -94,9 +100,18 @@
 	}
 
 	async function changeLanguage(value: string) {
-		const next = value === 'zh' ? 'zh' : 'en';
-		language = next;
 		error = '';
+		if (value === 'system') {
+			language = 'system';
+			try {
+				await onsystem();
+			} catch {
+				error = m['settings.datetime.language_error']();
+			}
+			return;
+		}
+		const next: Locale = value === 'zh' ? 'zh' : 'en';
+		language = next;
 		try {
 			await onlocale(next);
 		} catch {

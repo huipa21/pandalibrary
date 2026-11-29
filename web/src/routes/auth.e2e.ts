@@ -12,6 +12,11 @@ test('setup, manage an app password, sign out, and sign in', async ({ page }) =>
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
 		cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
 	} }));
+	await page.route('**/api/v1/me/settings*', (route) => route.fulfill({ json: { settings: [] } }));
+	await page.route('**/api/v1/libraries**', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
+	await page.route('**/api/v1/shelves**', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
+	await page.route('**/api/v1/me/book-states**', (route) => route.fulfill({ json: { items: [] } }));
+	await page.route('**/api/v1/wordbooks*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	let setupRequired = true;
 	let authenticated = false;
 	let passwords: Array<{ id: number; kind: string; label: string; created_at: string }> = [];
@@ -45,7 +50,7 @@ test('setup, manage an app password, sign out, and sign in', async ({ page }) =>
 		authenticated = false;
 		await route.fulfill({ json: { logged_out: true } });
 	});
-	await page.route('**/api/v1/me/profile', async (route) => {
+	await page.route('**/api/v1/me/profile**', async (route) => {
 		if (route.request().method() === 'PATCH') {
 			await route.fulfill({ json: { user } });
 			return;
@@ -102,6 +107,8 @@ test('setup, manage an app password, sign out, and sign in', async ({ page }) =>
 	await expect(page.getByText('ABCD-EFGH-JKLM-NPQR')).toBeVisible();
 	await page.getByRole('button', { name: 'Revoke' }).click();
 	await expect(page.getByText('E-reader')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0);
 
 	await page.getByRole('button', { name: 'Account Menu' }).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();

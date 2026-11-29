@@ -140,7 +140,10 @@ async function useProductionCsp(page: Page) {
 		delete headers['content-encoding'];
 		const source = await response.text();
 		const nonce = source.match(/<script[^>]*\bnonce="([^"]+)"/)?.[1] ?? 'test-reader';
-		const html = source.replace('<script>', `<script nonce="${nonce}">`);
+		const html = source.replace(
+			/<script(?![^>]*\bnonce=)(?![^>]*\bsrc=)/g,
+			`<script nonce="${nonce}"`
+		);
 		headers['content-security-policy'] =
 			`default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'nonce-${nonce}'; ` +
 			"style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; " +

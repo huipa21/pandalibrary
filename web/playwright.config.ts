@@ -53,6 +53,15 @@ export default defineConfig({
 	timeout: 180_000,
 	use: {
 		baseURL: origin,
+		// Existing specs assert explicit account locales. System-language coverage
+		// opts out by setting `pandalibrary.language-mode` in an init script.
+		storageState: {
+			cookies: [],
+			origins: [{
+				origin,
+				localStorage: [{ name: 'pandalibrary.language-mode', value: 'account' }]
+			}]
+		},
 		launchOptions: {
 			// WSL/Chromium can report ERR_NETWORK_CHANGED when the out-of-process network
 			// service restarts under load. Keep it in the browser process for the gate.

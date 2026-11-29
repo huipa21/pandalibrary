@@ -1,4 +1,4 @@
-// Package display stores the site-wide date, time, locale, and time-zone defaults.
+// Package display stores the site-wide date, time, and time-zone defaults.
 package display
 
 import (

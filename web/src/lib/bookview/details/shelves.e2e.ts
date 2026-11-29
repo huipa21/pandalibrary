@@ -110,8 +110,8 @@ test('tags respect permissions; Cancel keeps a tag, OK sends one DELETE and move
 	const chips = section.locator('li[data-shelf-id]');
 	await expect(chips.locator('a')).toHaveText(['Favorites', 'Owned shelf', 'Shared shelf']);
 	await expect(section.getByRole('link', { name: 'Favorites', exact: true })).toHaveAttribute('href', '/shelves/system/favorites');
-	await expect(section.getByRole('button', { name: 'Remove manual membership in Shared shelf', exact: true })).toHaveCount(0);
-	const remove = section.getByRole('button', { name: 'Remove manual membership in Owned shelf', exact: true });
+	await expect(section.getByRole('button', { name: 'Remove Manual Membership in Shared shelf', exact: true })).toHaveCount(0);
+	const remove = section.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true });
 	await section.getByRole('link', { name: 'Owned shelf', exact: true }).hover();
 	const corner = await remove.boundingBox();
 	const chip = await chips.filter({ hasText: 'Owned shelf' }).boundingBox();
@@ -153,7 +153,7 @@ test('keyboard reaches corner X and a failed DELETE restores the tag with an ale
 	state.failDelete = true;
 	await section.getByRole('link', { name: 'Owned shelf', exact: true }).focus();
 	await page.keyboard.press('Tab');
-	const remove = section.getByRole('button', { name: 'Remove manual membership in Owned shelf', exact: true });
+	const remove = section.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true });
 	await expect(remove).toBeFocused();
 	await expect(remove).toHaveCSS('opacity', '1');
 	await confirmInApp(page, () => page.keyboard.press('Enter'));
@@ -189,7 +189,7 @@ test('removing the final chip focuses the label and shows the empty state', asyn
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-shelves-changed')));
 	await expect(section.locator('li[data-shelf-id]')).toHaveCount(1);
 	await section.getByRole('link', { name: 'Owned shelf', exact: true }).hover();
-	await confirmInApp(page, () => section.getByRole('button', { name: 'Remove manual membership in Owned shelf', exact: true }).click());
+	await confirmInApp(page, () => section.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true }).click());
 	await expect(section).toContainText('Not in any collection');
 	await expect(section.locator('p[tabindex="-1"]')).toBeFocused();
 });
@@ -228,6 +228,6 @@ test.describe('touch controls', () => {
 	test('corner X is visible without hover', async ({ page }) => {
 		const { section } = await mount(page);
 		expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
-		await expect(section.getByRole('button', { name: 'Remove manual membership in Owned shelf', exact: true })).toHaveCSS('opacity', '1');
+		await expect(section.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true })).toHaveCSS('opacity', '1');
 	});
 });

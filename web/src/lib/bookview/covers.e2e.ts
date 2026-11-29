@@ -235,7 +235,7 @@ for (const [surface, path] of [
 		await mockApi(page, state);
 		await page.goto(path);
 		const generated = card(page, 'Generated Book');
-		const badge = generated.getByRole('img', { name: 'Reading status: Reading', exact: true });
+		const badge = generated.getByRole('img', { name: 'Reading Status: Reading', exact: true });
 		await expect(badge).toBeVisible();
 		await expect(badge).not.toHaveAttribute('tabindex');
 		await expect(badge).not.toHaveAttribute('aria-haspopup');
@@ -246,7 +246,7 @@ for (const [surface, path] of [
 		expect(state.pushes).toHaveLength(0);
 		await generated.getByRole('link', { name: 'Open Book Details' }).click();
 		await expect(page).toHaveURL(/\/books\/2$/);
-		await page.getByRole('button', { name: 'Reading status: Reading', exact: true }).click();
+		await page.getByRole('button', { name: 'Reading Status: Reading', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: 'On hold', exact: true }).click();
 		await expect.poll(() => state.pushes.length).toBe(1);
 		expect(state.pushes[0].data).toMatchObject({
@@ -255,7 +255,7 @@ for (const [surface, path] of [
 		});
 		await page.goto(path);
 		await expect(card(page, 'Generated Book').getByRole('img', {
-			name: 'Reading status: On hold', exact: true
+			name: 'Reading Status: On hold', exact: true
 		})).toBeVisible();
 	});
 }
@@ -360,7 +360,7 @@ test('generates accessible, contrast-checked covers and badges in grid and list 
 	await expect(card(page, 'Generated Book').locator('[data-generated-cover]')).toBeVisible();
 	await expect(card(page, 'Generated Book').getByRole('img', { name: 'Formats: EPUB, PDF' })).toBeVisible();
 	await expect(card(page, 'Generated Book').getByRole('heading', { name: 'Generated Book' })).toBeVisible();
-	await expect(card(page, 'Generated Book').getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(card(page, 'Generated Book').getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 	await expect(card(page, 'Generated Book').getByRole('progressbar')).toHaveCount(0);
 	expect(await card(page, longTitle).locator('.cover-title').evaluate((node) => getComputedStyle(node).webkitLineClamp)).toBe('3');
 	await expect(page.getByText('Cover unavailable')).toHaveCount(0);
@@ -539,7 +539,7 @@ test('batches state loading without shifting the cover and renders cover-only ca
 	const before = await generated.boundingBox();
 	await expect(generated.locator('.cover-status, [role="progressbar"]')).toHaveCount(0);
 	release();
-	await expect(generated.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(generated.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 	const after = await generated.boundingBox();
 	expect(after?.width).toBe(before?.width);
 	expect(after?.height).toBe(before?.height);
@@ -557,7 +557,7 @@ test('keeps the format and status badges separate on narrow list covers', async 
 	await page.getByRole('button', { name: 'Switch to list view', exact: true }).click();
 	const generated = card(page, 'Generated Book');
 	const format = generated.getByRole('img', { name: 'Formats: EPUB, PDF' });
-	const status = generated.getByRole('img', { name: 'Reading status: Reading', exact: true });
+	const status = generated.getByRole('img', { name: 'Reading Status: Reading', exact: true });
 	await expect(format).toBeVisible();
 	await expect(status).toBeVisible();
 	for (const width of [390, 640]) {
@@ -577,10 +577,10 @@ test('shows status and progress on hover, including zero and finished cases', as
 	await page.goto('/books');
 	const generated = card(page, 'Generated Book');
 	const tile = generated.locator('.cover-frame');
-	const badge = generated.getByRole('img', { name: 'Reading status: Reading', exact: true });
+	const badge = generated.getByRole('img', { name: 'Reading Status: Reading', exact: true });
 	await expect(badge.locator('svg[data-status-icon="reading"]')).toHaveClass(/text-blue-600/);
 	const unread = card(page, 'PDF Book');
-	await expect(unread.getByRole('img', { name: 'Reading status: Unread', exact: true })).toBeAttached();
+	await expect(unread.getByRole('img', { name: 'Reading Status: Unread', exact: true })).toBeAttached();
 	await expect(unread.locator('.cover-status')).toHaveCSS('opacity', '0');
 	await expect(generated.locator('.cover-progress-visibility')).toHaveCSS('opacity', '0');
 
@@ -615,7 +615,7 @@ test('preserves queued reading metadata when changing status in Details', async 
 	const state = mockState();
 	await mockApi(page, state);
 	await page.goto('/books');
-	await expect(card(page, 'Generated Book').getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(card(page, 'Generated Book').getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 	await page.evaluate(async () => {
 		await navigator.locks.request('pandalibrary-session-and-sync', () => undefined);
 		const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -641,7 +641,7 @@ test('preserves queued reading metadata when changing status in Details', async 
 		database.close();
 	});
 	await page.getByRole('link', { name: 'Open Book Details' }).filter({ hasText: 'Generated Book' }).click();
-	const trigger = page.getByRole('button', { name: 'Reading status: Reading', exact: true });
+	const trigger = page.getByRole('button', { name: 'Reading Status: Reading', exact: true });
 	await expect(trigger).toBeVisible();
 	await trigger.click();
 	await page.getByRole('menuitemradio', { name: 'On hold' }).click();
@@ -670,19 +670,19 @@ test('hides unavailable state and recovers after a refresh', async ({ page }) =>
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-book-state-changed', {
 		detail: { bookId: 2 }
 	})));
-	await expect(generated.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(generated.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 });
 
 test('shows a non-interactive badge while offline', async ({ page }) => {
 	await mockApi(page, mockState());
 	await page.goto('/books');
 	const generated = card(page, 'Generated Book');
-	await expect(generated.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(generated.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 	await page.evaluate(() => {
 		Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
 		window.dispatchEvent(new Event('offline'));
 	});
-	await expect(generated.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(generated.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 	await expect(generated.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
 });
 
@@ -1000,7 +1000,7 @@ test.describe('touch devices', () => {
 		await expect(generated.locator('[data-generated-cover]')).toBeVisible();
 		expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
 		await expect(generated.getByRole('button', { name: 'Quick view: Generated Book' })).toBeVisible();
-		await expect(generated.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+		await expect(generated.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 		await expect(card(page, 'PDF Book').locator('.cover-status')).toHaveCSS('opacity', '1');
 		const progress = generated.getByRole('progressbar', { name: '42% read' });
 		await expect(progress).toBeVisible();

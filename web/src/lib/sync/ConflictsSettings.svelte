@@ -2,7 +2,7 @@
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { currentAccount, offlineAvailable, offlineStatus, syncNow } from './client.js';
+	import { currentAccount, offlineAvailable, offlineStatus, refreshStatus, syncNow } from './client.js';
 	import { discardMutation, outbox } from './db.js';
 	import type { OutboxEntry, SyncMutation } from './types.js';
 
@@ -44,6 +44,7 @@
 		error = '';
 		try {
 			await discardMutation(currentAccount(), sequence);
+			await refreshStatus();
 			await refresh();
 		} catch (cause) {
 			console.error('Could not discard the queued change', cause);
