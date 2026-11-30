@@ -74,7 +74,7 @@
 <section class="space-y-8" aria-labelledby="notes-heading">
 	<h1 id="notes-heading" class="sr-only">{m['notes.title']()}</h1>
 	<form role="search" aria-label={m['notes.landmark']()} class="flex min-w-0 flex-wrap items-center gap-3" onsubmit={submit} novalidate>
-		<KindFilter value={kind} onchange={(next) => goto(notesPageHref(draft, next), { reset: false })} />
+		<KindFilter value={kind} onchange={(next) => goto(notesPageHref(draft, annotationKindFilter(next)), { reset: false })} />
 		<SearchField
 			class="min-w-52 flex-1 sm:max-w-sm"
 			id="notes-query"

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Book } from '#lib/catalog/types.js';
 import type { BookState, Highlight, Note, PageAnnotation } from '#lib/reader/types.js';
+import type { WordbookEntry } from '#lib/wordbooks/api.js';
 import type { Review } from '../reviews-api.js';
-import { filterBookAnnotations, otherBookAnnotations } from './book-annotations.js';
+import { filterBookAnnotations, otherBookAnnotations, wordBookAnnotations } from './book-annotations.js';
 import { markStats } from './highlights-model.js';
 
 const book: Book = {
@@ -32,6 +33,24 @@ const state: BookState = {
 	]
 };
 const filter = { query: '', kind: '', colors: new Set<string>(), styles: new Set<string>(), notesOnly: false, sort: 'reading' as const };
+const wordSource = {
+	book_id: 7, book_file_id: 70, book_title: 'Book',
+	locator: { type: 'pdf', page: 1 }, fraction: 0.3, chapter: 'Chapter One'
+};
+const wordEntries: WordbookEntry[] = [
+	{
+		id: 1, wordbook_id: 9, kind: 'word', text: 'Café word', definition: 'Coffee', note: '',
+		dictionary_entries: [], source: wordSource, created_at, updated_at: created_at
+	},
+	{
+		id: 2, wordbook_id: 9, kind: 'passage', text: 'A passage', definition: '', note: 'Personal note',
+		dictionary_entries: [], source: { ...wordSource, book_file_id: null }, created_at, updated_at: created_at
+	},
+	{
+		id: 3, wordbook_id: 9, kind: 'word', text: 'Foreign word', definition: '', note: '',
+		dictionary_entries: [], source: { ...wordSource, book_id: 8 }, created_at, updated_at: created_at
+	}
+];
 
 describe('other book annotations', () => {
 	it('includes reviews, orphan comments and inserts without exposing legacy notes or repeating attached comments', () => {
@@ -51,6 +70,20 @@ describe('other book annotations', () => {
 			page_annotations: [{ ...text, book_id: 8 }, { ...text, deleted_at: created_at }]
 		}, { ...review, book_id: 8 });
 		expect(entries).toEqual([]);
+	});
+
+	it('joins saved words as annotations and filters them with the annotation controls', () => {
+		const entries = wordBookAnnotations(book, wordEntries);
+		expect(entries.map((entry) => entry.id)).toEqual(['word:1', 'word:2']);
+		expect(entries.map((entry) => entry.kind)).toEqual(['word', 'passage']);
+		expect(entries[0].content).toContain('Coffee');
+		expect(entries[0].position).toBe(0.3);
+		expect(filterBookAnnotations(entries, { ...filter, kind: 'word' }).map((entry) => entry.id)).toEqual(['word:1']);
+		expect(filterBookAnnotations(entries, { ...filter, query: 'coffee' }).map((entry) => entry.id)).toEqual(['word:1']);
+		expect(filterBookAnnotations(entries, { ...filter, notesOnly: true }).map((entry) => entry.id)).toEqual(['word:2']);
+		expect(filterBookAnnotations(entries, { ...filter, colors: new Set(['yellow']) })).toEqual([]);
+		const stats = markStats([], new Date(created_at), [{ id: 70, format: 'pdf' }], entries);
+		expect(stats.total).toBe(2);
 	});
 
 	it('applies type, text, notes and mark-only filters consistently', () => {

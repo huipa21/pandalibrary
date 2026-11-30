@@ -10,16 +10,18 @@
 	import type { BookState, Highlight, HighlightStyle, Note } from '#lib/reader/types.js';
 	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
 	import KindFilter from '#lib/notes/KindFilter.svelte';
-	import { annotationKindFilter } from '#lib/notes/entry.js';
+	import { bookAnnotationKindFilter } from '#lib/notes/entry.js';
 	import { currentAccount, offlineAvailable } from '#lib/sync/client.js';
+	import { wordbooks, type WordbookEntry } from '#lib/wordbooks/api.js';
 	import { readerState } from '#lib/sync/state.js';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
 	import { listReviews } from '../reviews-api.js';
-	import { filterBookAnnotations, otherBookAnnotations, type BookAnnotation } from '../highlights/book-annotations.js';
+	import { filterBookAnnotations, otherBookAnnotations, wordBookAnnotations, type BookAnnotation } from '../highlights/book-annotations.js';
 	import HighlightList from '../highlights/HighlightList.svelte';
 	import HighlightsSidebar from '../highlights/HighlightsSidebar.svelte';
 	import HighlightsToolbar from '../highlights/HighlightsToolbar.svelte';
+	import WordAnnotation from '../highlights/WordAnnotation.svelte';
 	import {
 		buildMarks,
 		chapterKey,
@@ -39,6 +41,8 @@
 	let highlights = $state<Highlight[]>([]);
 	let notes = $state<Note[]>([]);
 	let otherAnnotations = $state<BookAnnotation[]>([]);
+	let words = $state<WordbookEntry[]>([]);
+	let wordsError = $state(false);
 	let reviewsOffline = $state(false);
 	let reviewsError = $state(false);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
@@ -59,21 +63,25 @@
 	const files = $derived(book?.files ?? []);
 	const query = $derived((page.url.searchParams.get('q') ?? '').trim());
 	const sort = $derived(parseMarkSort(page.url.searchParams.get('sort')));
-	const kind = $derived(annotationKindFilter(page.url.searchParams.get('kind')));
+	const kind = $derived(bookAnnotationKindFilter(page.url.searchParams.get('kind')));
 	const untitled = $derived(m['bv9.untitled']());
 
 	const marks = $derived(buildMarks(highlights, notes));
+	const wordAnnotations = $derived(book ? wordBookAnnotations(book, words) : []);
+	const allOtherAnnotations = $derived([...otherAnnotations, ...wordAnnotations]);
 	const readingOrder = $derived(sortMarks(marks, 'reading'));
 	const allChapters = $derived(groupByChapter(readingOrder, untitled));
 	const chapterIds = $derived(new Map(allChapters.map((group, index) => [chapterKey(group), `highlights-chapter-${index}`])));
-	const stats = $derived(markStats(marks, now, files, otherAnnotations));
-	const total = $derived(marks.length + otherAnnotations.length);
-	const notesCount = $derived(marks.filter((mark) => mark.notes.length > 0).length + otherAnnotations.filter((item) => item.kind === 'comment').length);
+	const stats = $derived(markStats(marks, now, files, allOtherAnnotations));
+	const total = $derived(marks.length + allOtherAnnotations.length);
+	const notesCount = $derived(marks.filter((mark) => mark.notes.length > 0).length
+		+ otherAnnotations.filter((item) => item.kind === 'comment').length
+		+ wordAnnotations.filter((item) => Boolean(item.word?.note.trim())).length);
 	const colorOptions = $derived(colorCounts(marks));
 	const visible = $derived(sortMarks(filterMarks(marks, { query, colors, styles, notesOnly }).filter((mark) =>
 		!kind || (kind === 'comment' ? mark.notes.length > 0 : kind === (mark.style ?? 'highlight'))
 	), sort));
-	const visibleOther = $derived(filterBookAnnotations(otherAnnotations, { query, kind, colors, styles, notesOnly, sort }));
+	const visibleOther = $derived(filterBookAnnotations(allOtherAnnotations, { query, kind, colors, styles, notesOnly, sort }));
 	const shown = $derived(visible.length + visibleOther.length);
 	const groups = $derived(groupByChapter(visible, untitled));
 	const filtered = $derived(query !== '' || colors.size > 0 || styles.size > 0 || notesOnly || kind !== '');
@@ -97,13 +105,21 @@
 		const currentBook = book;
 		if (id === null || !currentBook) return;
 		const version = ++requestVersion;
-		if (!quiet) status = 'loading';
+		if (!quiet) {
+			status = 'loading';
+			words = [];
+			wordsError = false;
+		}
 		try {
 			const unavailable = context.offline || !navigator.onLine;
-			const [state, reviews] = await Promise.all([
+			const [state, reviews, wordResult] = await Promise.all([
 				fetchState(id),
 				unavailable ? null : listReviews(id, { limit: 1 }).then(
 					(result) => ({ status: 'ready' as const, result }),
+					(cause: unknown) => ({ status: 'error' as const, cause })
+				),
+				wordbooks.bookEntries(id).then(
+					(entries) => ({ status: 'ready' as const, entries }),
 					(cause: unknown) => ({ status: 'error' as const, cause })
 				)
 			]);
@@ -111,6 +127,9 @@
 			highlights = state.highlights.filter((row) => row.book_id === id);
 			notes = state.notes.filter((row) => row.book_id === id);
 			otherAnnotations = otherBookAnnotations(currentBook, state, reviews?.status === 'ready' ? reviews.result.mine : null);
+			if (wordResult.status === 'ready') words = wordResult.entries;
+			wordsError = wordResult.status === 'error';
+			if (wordResult.status === 'error') console.error('Could not load saved words', wordResult.cause);
 			reviewsOffline = unavailable;
 			reviewsError = reviews?.status === 'error';
 			if (reviews?.status === 'error') console.error('Could not load book review', reviews.cause);
@@ -244,9 +263,16 @@
 				<p>{m['bv9.error']()}</p>
 				<button type="button" class="underline underline-offset-4 focus-visible:outline-2" onclick={() => load()}>{m['bv9.retry']()}</button>
 			</div>
-		{:else if total === 0}
+		{:else if total === 0 && !wordsError}
 			<p class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600" role="status">{m['bv9.empty']()}</p>
 		{:else}
+			{#if wordsError}
+				<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
+					<p>{m['bv9.words_error']()}</p>
+					<button type="button" class="underline underline-offset-4 focus-visible:outline-2" onclick={() => load()}>{m['bv9.retry']()}</button>
+				</div>
+			{/if}
+			{#if total > 0}
 			<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
 				<div class="lg:order-2">
 					<HighlightsSidebar
@@ -259,7 +285,7 @@
 					/>
 				</div>
 				<div class="min-w-0 space-y-4 lg:order-1">
-					<KindFilter value={kind} onchange={(next) => updateUrl({ kind: next || null })} />
+					<KindFilter value={kind} includeWords onchange={(next) => updateUrl({ kind: next || null })} />
 					<HighlightsToolbar
 						{query}
 						onQuery={setQuery}
@@ -310,12 +336,19 @@
 					{#if visibleOther.length > 0}
 						<ol class="card divide-y divide-slate-200 px-4 sm:px-6" aria-label={m['notes.title']()}>
 							{#each visibleOther as item (`${item.kind}:${item.id}`)}
-								<li><AnnotationEntry {item} /></li>
+								<li>
+									{#if item.word}
+										<WordAnnotation entry={item.word} />
+									{:else}
+										<AnnotationEntry {item} />
+									{/if}
+								</li>
 							{/each}
 						</ol>
 					{/if}
 				</div>
 			</div>
+			{/if}
 		{/if}
 		{#if status === 'ready' && reviewsOffline}
 			<p class="text-sm text-slate-600" role="status">{m['bv9.reviews_offline']()}</p>

@@ -1,10 +1,15 @@
 import type { Book } from '#lib/catalog/types.js';
 import type { AnnotationEntry } from '#lib/notes/types.js';
 import type { BookState } from '#lib/reader/types.js';
+import type { WordbookEntry } from '#lib/wordbooks/api.js';
 import type { Review } from '../reviews-api.js';
 import { foldText, type MarkSort } from './highlights-model.js';
 
-export type BookAnnotation = AnnotationEntry & { position: number };
+export interface BookAnnotation extends AnnotationEntry {
+	position: number;
+	/** Present when this annotation is a saved word, phrase, sentence or passage. */
+	word?: WordbookEntry;
+}
 
 /** Highlights and their attached comments stay in the chapter list. */
 export function otherBookAnnotations(book: Book, state: BookState, review: Review | null): BookAnnotation[] {
@@ -33,6 +38,23 @@ export function otherBookAnnotations(book: Book, state: BookState, review: Revie
 	return entries;
 }
 
+/** Saved words remain wordbook entries; this adapter only joins them into the book annotation view. */
+export function wordBookAnnotations(book: Book, entries: readonly WordbookEntry[]): BookAnnotation[] {
+	const base = { book_id: book.id, book_title: book.title, cover_url: book.cover_url };
+	return entries
+		.filter((entry) => entry.source.book_id === book.id)
+		.map((entry) => ({
+			...base,
+			id: `word:${entry.id}`,
+			kind: entry.kind,
+			content: [entry.text, entry.definition, entry.note].filter((part) => part.trim()).join('\n'),
+			created_at: entry.created_at,
+			book_file_id: entry.source.book_file_id ?? undefined,
+			position: Number.isFinite(entry.source.fraction) ? entry.source.fraction : 0,
+			word: entry
+		}));
+}
+
 export function filterBookAnnotations(
 	entries: readonly BookAnnotation[],
 	options: { query: string; kind: string; colors: ReadonlySet<string>; notesOnly: boolean; styles: ReadonlySet<string>; sort: MarkSort }
@@ -40,7 +62,7 @@ export function filterBookAnnotations(
 	const query = foldText(options.query);
 	return entries.filter((entry) =>
 		(!options.kind || entry.kind === options.kind) &&
-		(!options.notesOnly || entry.kind === 'comment') &&
+		(!options.notesOnly || entry.kind === 'comment' || Boolean(entry.word?.note.trim())) &&
 		options.colors.size === 0 && options.styles.size === 0 &&
 		foldText(entry.content).includes(query)
 	).sort((a, b) => options.sort === 'reading'
