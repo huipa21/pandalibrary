@@ -4,22 +4,27 @@ Run the backend and the Vite dev server together with `deploy/dev.sh`. State
 (pids, logs, compiled binary) lives in `deploy/.dev/`, which is git-ignored:
 
 ```sh
-./deploy/dev.sh start             # build + start; restarts services when source changed
-./deploy/dev.sh status            # URLs, process state, embedded UI freshness
+./deploy/dev.sh start             # stop both, install deps, rebuild stale UI/Go, start fresh
+./deploy/dev.sh stop              # stop both and remove generated dev artifacts
 ./deploy/dev.sh logs              # follow both logs, or: logs backend | logs frontend
-./deploy/dev.sh restart-backend   # after Go edits
-./deploy/dev.sh build-embedded    # rebuild UI embedded in the Go binary, restart backend
-./deploy/dev.sh stop
 ```
 
-Frontend edits hot-reload through Vite, which proxies `/api`, `/opds`, and
-`/kosync` to the backend. Open `http://<host>:5173` from the Windows browser.
-Browser navigations to port 8080 redirect to the Vite port, so the backend
-cannot show stale UI. `start` also restarts a running backend when Go sources
-are newer than the process, instead of silently leaving the old binary running.
+`start` always performs a fresh start. It stops anything already running, installs
+missing JS dependencies, rebuilds the embedded UI when web inputs changed,
+rebuilds the Go binary, starts both services, and prints the URLs plus embedded
+UI state. There is no separate `restart` or `status` command.
 
-The Go binary embeds `web/build`. Run `build-embedded` when you need port 8080
-to serve the current UI without Vite. `status` warns when that build is stale.
+Frontend edits hot-reload through Vite while the servers run, which proxies
+`/api`, `/opds`, and `/kosync` to the backend. Opening `http://<host>:5173` in
+the Windows browser is enough for UI-only changes. Browser navigations to port
+8080 redirect to the Vite port, so the backend cannot show stale UI. The Go
+binary embeds `web/build`, so `start` rebuilds the binary after frontend changes
+instead of leaving a stale embedded UI running.
+
+`stop` is the dev reset command. Besides stopping both processes, it deletes
+`deploy/.dev`, `web/build`, `.svelte-kit`, Paraglide output, and the Vite cache.
+It keeps `deploy/data` so local libraries survive. The next `start` recreates
+the generated files.
 
 Override defaults with environment variables: `PANDA_DEV_LISTEN`,
 `PANDA_DEV_BASE_URL`, `PANDA_DATA_DIR`, `PANDA_DEV_VITE_HOST`,

@@ -255,12 +255,13 @@ go run .\cmd\pandalibrary serve --data-dir .\data --listen 127.0.0.1:8080 --base
 Open `http://127.0.0.1:8080`. Frontend edits require rebuilding and restarting
 the server in this mode.
 
-The preferred hot-reload workflow is `./deploy/dev.sh start`. It runs the backend
-and Vite together, restarts services when their sources or configuration changed,
-and redirects browser navigations on port 8080 to the Vite port. Use
-`http://localhost:5173` for UI work. `./deploy/dev.sh build-embedded` refreshes
-the UI embedded in the Go binary; `./deploy/dev.sh status` warns when that build
-is stale.
+The preferred hot-reload workflow is `./deploy/dev.sh start`. It stops any
+running dev servers, installs missing JS dependencies, rebuilds the embedded UI
+when web inputs changed, rebuilds the Go binary, starts both services, and prints
+the URLs. Use `http://localhost:5173` for UI work. UI edits hot-reload through
+Vite while the servers run, so a UI-only change needs no command. Run
+`./deploy/dev.sh stop` to stop both and remove generated dev artifacts while
+keeping `deploy/data`.
 
 Also install Task and staticcheck for the checks below:
 
