@@ -20,6 +20,13 @@
 - **Modern Web Guidance:** For HTML/CSS or client-side JS changes that affect behavior, layout, accessibility, or browser APIs, locate the relevant component first (`list_symbols` / targeted read), then consult the `modern-web-guidance` skill (`search` → `retrieve`) before implementing custom JavaScript. Skip pure copy/rename-only edits. Adapt vanilla guidance to Svelte 5/SvelteKit SSR, Tailwind, and Paraglide; do not replace existing project conventions.
 - **Broad audits only:** For a broad, open-ended frontend modernization or legacy scan, run `pnpx modern-web-guidance@latest legacy-scan web --json`, verify each finding against its `keepWhen`/`dropWhen` rubric, then edit. `legacy-scan` covers only a subset (~20%); do not use it for feature-specific work.
 
+## Web Research & Live Documentation
+
+- **Fast-Moving APIs:** Before implementing code against a fast-moving library, third-party API, or post-2025 framework release—especially when this repo has no established usage pattern—use `web_search` to verify current syntax and deprecations. Check the version pinned in `go.mod` or `web/package.json` first; do not upgrade dependencies just because search results mention a newer version.
+- **Pasted URLs:** When I paste an external HTTP(S) URL, call `fetch_content` before answering or editing. Use `read` for local files and project docs. Do not fetch `localhost`, private hosts, or URLs containing credentials unless explicitly asked. If I reference external docs without a URL, use `web_search` to find the current official page. If a fetch fails (auth, paywall, SSRF, JS-only), say so and ask for the relevant excerpt instead of guessing.
+- **Unclear Failures:** If a build, dependency, or runtime error is not explained by local code, lockfiles, logs, or a minimal reproduction, run `web_search` against current official docs or GitHub issues before guessing. Cite the sources used.
+- **Precedence:** This supplements the existing `modern-web-guidance` requirement for HTML/CSS/client-side JS and the AST-first/local-docs workflow; it does not replace them.
+
 ## Build, Typecheck & Test Commands
 - **Go tests:** Run targeted package tests first (`go test ./internal/...`). For full suites, run `go test ./... | tail -50` so `pi-tool-guard` archives the complete output while keeping context compact.
 - **Frontend typecheck (`web/`):** Run `pnpm --dir web check` (compiles Paraglide messages, runs `svelte-kit sync`, and executes `svelte-check`). Never use `pnpm --dir web check:watch`.
