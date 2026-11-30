@@ -50,8 +50,19 @@ export function isBlob(value: unknown): value is Blob {
 	return typeof Blob !== 'undefined' && value instanceof Blob;
 }
 
-function sourceName(file: BookFile): string {
+function sourceName(file: BookFile | Pick<BookFile, 'original_filename' | 'format'>): string {
 	return file.original_filename || `book.${file.format}`;
+}
+
+export function isZipFormat(format: string): boolean {
+	switch (format.toLowerCase()) {
+	case 'epub':
+	case 'cbz':
+	case 'fbz':
+		return true;
+	default:
+		return false;
+	}
 }
 
 function contentType(format: string): string {
@@ -89,7 +100,7 @@ export class BlobSource implements ReaderSource {
 	readonly type: string;
 	readonly bookMeta?: ReaderCacheBookMeta;
 
-	constructor(private readonly blob: Blob, file: BookFile, bookMeta?: ReaderCacheBookMeta) {
+	constructor(private readonly blob: Blob, file: BookFile | Pick<BookFile, 'original_filename' | 'format'>, bookMeta?: ReaderCacheBookMeta) {
 		this.size = blob.size;
 		this.name = sourceName(file);
 		this.type = blob.type || contentType(file.format);

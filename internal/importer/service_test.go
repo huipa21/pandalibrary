@@ -37,6 +37,11 @@ var admin = catalog.Viewer{UserID: 1, IsAdmin: true}
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
+	return newFixtureWithMetadataOnly(t, false)
+}
+
+func newFixtureWithMetadataOnly(t *testing.T, metadataOnly bool) fixture {
+	t.Helper()
 	root := t.TempDir()
 	path := filepath.Join(root, "test.db")
 	databases, err := db.Open(context.Background(), path)
@@ -73,7 +78,8 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	service, err := New(Options{Writer: databases.Writer, Reader: databases.Reader, Blobs: blobs, Catalog: catalogService,
-		DataDir: root, DropDir: filepath.Join(root, "drop"), MaxBytes: 2 << 20, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		DataDir: root, DropDir: filepath.Join(root, "drop"), MaxBytes: 2 << 20, MetadataOnlyImport: metadataOnly,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +167,68 @@ func testEPUB(t *testing.T) []byte {
 		files[item.target] = data
 	}
 	return makeArchive(t, files)
+}
+
+func TestMetadataOnlyImportKeepsIdentityAndCoverWithoutBookBytes(t *testing.T) {
+	f := newFixtureWithMetadataOnly(t, true)
+	job := f.queue(t, testEPUB(t), "Metadata only.epub")
+	if err := f.service.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	row := f.wait(t, job.ID)
+	if row.Status != "imported" {
+		t.Fatalf("job: %+v", row)
+	}
+	var sha, format, filename string
+	var size int64
+	var coverHash string
+	if err := f.db.Reader.QueryRow(`SELECT f.sha256, f.size_bytes, f.format, f.original_filename, b.cover_sha256
+		FROM book_files f JOIN books b ON b.id = f.book_id WHERE f.book_id = ?`, row.BookID.Int64).
+		Scan(&sha, &size, &format, &filename, &coverHash); err != nil {
+		t.Fatal(err)
+	}
+	if len(sha) != 64 || size <= 0 || format != "epub" || filename != "Metadata only.epub" || len(coverHash) != 64 {
+		t.Fatalf("book file metadata = sha=%q size=%d format=%q filename=%q cover=%q", sha, size, format, filename, coverHash)
+	}
+	path, err := blobstore.BookPath(sha, format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, path)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("metadata-only import published book bytes: %v", err)
+	}
+	for _, thumbnail := range []bool{false, true} {
+		cover, err := f.blobs.OpenCover(coverHash, thumbnail)
+		if err != nil {
+			t.Fatalf("open cover thumbnail=%v: %v", thumbnail, err)
+		}
+		if err := cover.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMetadataOnlyImportOffPublishesBookBytes(t *testing.T) {
+	f := newFixtureWithMetadataOnly(t, false)
+	job := f.queue(t, testEPUB(t), "Published.epub")
+	if err := f.service.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	row := f.wait(t, job.ID)
+	if row.Status != "imported" {
+		t.Fatalf("job: %+v", row)
+	}
+	var sha, format string
+	if err := f.db.Reader.QueryRow(`SELECT sha256, format FROM book_files WHERE book_id = ?`, row.BookID.Int64).Scan(&sha, &format); err != nil {
+		t.Fatal(err)
+	}
+	path, err := blobstore.BookPath(sha, format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Join(f.root, path)); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("default import did not publish book bytes: %v", err)
+	}
 }
 
 func TestImportSkipsUnsupportedIdentifierSchemes(t *testing.T) {

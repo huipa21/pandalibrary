@@ -25,19 +25,19 @@ interface ZipLoader {
 	getSize(name: string): number;
 }
 
-const isZip = async (source: ReaderSource): Promise<boolean> => {
+export const isZip = async (source: ReaderSource): Promise<boolean> => {
 	if (source.size < 4) return false;
 	const header = await source.read(0, 4);
 	return header[0] === 0x50 && header[1] === 0x4b && header[2] === 0x03 && header[3] === 0x04;
 };
 
-const isCBZ = (source: ReaderSource): boolean =>
+export const isCBZ = (source: ReaderSource): boolean =>
 	source.type === MIME_TYPES.cbz || source.name.toLowerCase().endsWith('.cbz');
 
-const isFB2 = (source: ReaderSource): boolean =>
+export const isFB2 = (source: ReaderSource): boolean =>
 	source.type === MIME_TYPES.fb2 || source.name.toLowerCase().endsWith('.fb2');
 
-const isFBZ = (source: ReaderSource): boolean =>
+export const isFBZ = (source: ReaderSource): boolean =>
 	source.type === MIME_TYPES.fbz ||
 	source.name.toLowerCase().endsWith('.fb2.zip') ||
 	source.name.toLowerCase().endsWith('.fbz');

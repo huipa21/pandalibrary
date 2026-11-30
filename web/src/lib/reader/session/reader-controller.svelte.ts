@@ -30,6 +30,9 @@ import { pdfSettingsForScope, initialPdfSettings } from './pdf-settings.js';
 import { wordbooks, type EntryKind, type Wordbook } from '#lib/wordbooks/api.js';
 import { wordbookEntry } from '../wordbook-selection.js';
 import { sourceContext } from '../source-context.js';
+import { makeLocalSource } from '../local-source.js';
+import { localFileFor } from '#lib/local-books/session.js';
+import { LocalProgressWriter } from '#lib/local-books/queue.js';
 
 export interface NoteDraft {
 	id: string;
@@ -46,7 +49,7 @@ export interface BookmarkDraft {
 	editing: boolean;
 }
 
-export function createReaderController(params: () => { bookId: string; fileId: string; bookmarkId: string | null; highlightId: string | null; annotationId?: string | null; contextLocator?: string | null; contextFraction?: string | null }) {
+export function createReaderController(params: () => { bookId: string; fileId: string; bookmarkId: string | null; highlightId: string | null; annotationId?: string | null; contextLocator?: string | null; contextFraction?: string | null; localHash?: string | null }) {
 
 	let book = $state<Book | null>(null);
 	let file = $state<BookFile | null>(null);
@@ -99,8 +102,8 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	const availableBookmarks = $derived(bookmarks.filter((bm) => bookmarkForPosition(bm, file?.id ?? -1, format ?? 'epub')));
 
 	$effect(() => {
-		const { bookId, fileId, bookmarkId, highlightId, annotationId, contextLocator, contextFraction } = params();
-		untrack(() => { void openBook(bookId, fileId, bookmarkId, highlightId, annotationId, contextLocator, contextFraction); });
+		const { bookId, fileId, bookmarkId, highlightId, annotationId, contextLocator, contextFraction, localHash } = params();
+		untrack(() => { void openBook(bookId, fileId, bookmarkId, highlightId, annotationId, contextLocator, contextFraction, localHash); });
 	});
 	let draftGuard: DraftGuard = () => true;
 	function setDraftGuard(guard: DraftGuard) { draftGuard = guard; }
@@ -245,7 +248,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		await flushReaderWrites(progressWriter, retiredProgressWriters, sessionWriter);
 	}
 
-	async function openBook(rawBookId: string, rawFileId: string, bookmarkId: string | null, highlightId: string | null = null, annotationId: string | null = null, contextLocator?: string | null, contextFraction?: string | null) {
+	async function openBook(rawBookId: string, rawFileId: string, bookmarkId: string | null, highlightId: string | null = null, annotationId: string | null = null, contextLocator?: string | null, contextFraction?: string | null, localHash?: string | null) {
 		const version = ++requestVersion;
 		personalSettingsDirty = false;
 		personalSettingsError = '';
@@ -323,25 +326,36 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 				loadError = m['reader.error.unsupported']();
 				return;
 			}
-			// Prefer an explicitly downloaded copy online as well as offline. The stored
-			// URL contains the file content hash, so a stale copy cannot be selected.
-			let saved: Blob | null = null;
-			if (!offline && offlineAvailable()) {
-				try {
-					saved = await downloadedFile(currentAccount(), bookId, selectedFile);
-				} catch (error) {
-					if (!(error instanceof OfflineStorageError)) throw error;
-				}
+			// A picked local file always wins and is read without a network request for bytes.
+			const picked = localFileFor(localHash);
+			if (localHash && !picked) {
+				loadError = m['reader.local.pick_again']();
+				return;
 			}
-			const source: Blob | ReaderSource = offline
-				? await loadFile(currentAccount(), bookId, selectedFile, true)
-				: saved ?? new HttpRangeSource(
-					validatedBookFileUrl(bookId, selectedFile, globalThis.location?.origin ?? 'http://localhost'),
-					selectedFile,
-					fetch,
-					currentAccount(),
-					{ bookId, fileId: selectedFile.id, bookTitle: loadedBook.title }
-				);
+			let source: Blob | ReaderSource;
+			if (picked) {
+				source = makeLocalSource(picked, { bookId, fileId: selectedFile.id, bookTitle: loadedBook.title });
+			} else {
+				// Prefer an explicitly downloaded copy online as well as offline. The stored
+				// URL contains the file content hash, so a stale copy cannot be selected.
+				let saved: Blob | null = null;
+				if (!offline && offlineAvailable()) {
+					try {
+						saved = await downloadedFile(currentAccount(), bookId, selectedFile);
+					} catch (error) {
+						if (!(error instanceof OfflineStorageError)) throw error;
+					}
+				}
+				source = offline
+					? await loadFile(currentAccount(), bookId, selectedFile, true)
+					: saved ?? new HttpRangeSource(
+						validatedBookFileUrl(bookId, selectedFile, globalThis.location?.origin ?? 'http://localhost'),
+						selectedFile,
+						fetch,
+						currentAccount(),
+						{ bookId, fileId: selectedFile.id, bookTitle: loadedBook.title }
+					);
+			}
 			if (version !== requestVersion) return;
 			browserDeviceId = deviceId();
 			const loadedSettings = loadReaderSettings(storedSettings, selectedFormat, bookId);
@@ -364,7 +378,10 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			notes = state.notes.filter((note) => !note.deleted_at);
 			pageAnnotations = (state.page_annotations ?? []).filter((row) => !row.deleted_at && row.book_file_id === fileId);
 			otherPageAnnotations = (state.page_annotations ?? []).filter((row) => !row.deleted_at && row.book_file_id !== fileId);
-			progressWriter = new PeriodicProgressWriter(new DurableProgressWriter(reportPendingError));
+			progressWriter = new PeriodicProgressWriter(
+				localHash ? new LocalProgressWriter(reportPendingError) : new DurableProgressWriter(reportPendingError),
+				localHash ? 30_000 : 10_000
+			);
 			loaded = { version, offline, bookId, fileId, selectedFile, selectedFormat, source, state, bookmarkId, highlightId, annotationId, context: sourceContext(contextLocator, contextFraction, selectedFormat) };
 		} catch (cause) {
 			if (version !== requestVersion) return;
@@ -1164,7 +1181,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			return writePageAnnotation(row, row);
 		},
 		close: closeReader,
-		retry: () => { const p = params(); return openBook(p.bookId, p.fileId, p.bookmarkId, p.highlightId, p.annotationId, p.contextLocator, p.contextFraction); },
+		retry: () => { const p = params(); return openBook(p.bookId, p.fileId, p.bookmarkId, p.highlightId, p.annotationId, p.contextLocator, p.contextFraction, p.localHash); },
 		updateHighlight: changeHighlight,
 		deleteNote: removeNote,
 		addBookmark: (input: { label: string; id?: string; at?: Relocation }) => saveBookmark({ id: input.id ?? uuidv7(), label: input.label, original: '', editing: false }, input.at ?? null),

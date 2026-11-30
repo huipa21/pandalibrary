@@ -224,7 +224,8 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	importService, err := importer.New(importer.Options{
 		SnapshotGate: snapshotGate,
 		Writer:       databases.Writer, Reader: databases.Reader, Blobs: blobs, Catalog: catalogService,
-		DataDir: cfg.DataDir, DropDir: cfg.DropDir, MaxBytes: cfg.MaxUploadBytes, DropPoll: cfg.DropPoll, Logger: logger,
+		DataDir: cfg.DataDir, DropDir: cfg.DropDir, MaxBytes: cfg.MaxUploadBytes,
+		MetadataOnlyImport: cfg.MetadataOnlyImport, DropPoll: cfg.DropPoll, Logger: logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure importer: %w", err)
@@ -275,6 +276,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.MaintenanceMount(maintenance, authentication, logger),
 			httpapi.StatsMount(statsService, authentication, logger),
 			httpapi.VersionMount(logger),
+			httpapi.BooksLookupMount(databases.Reader, readingService, authentication, logger),
 			opdsMount,
 		},
 	})

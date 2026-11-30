@@ -2754,5 +2754,21 @@
 	"admin.dictionaries.needs_config_hint": "Save the API address before testing this provider.",
 	"admin.dictionaries.cached_words_label": "Cached Words",
 	"admin.dictionaries.cached_words": "{count} cached words",
-	"admin.dictionaries.add_provider": "Add {name}"
+	"admin.dictionaries.add_provider": "Add {name}",
+	"reader.local.open": "Open Local File",
+	"reader.local.hint": "Choose a book file from this device. Its SHA-256 identifies the matching library book.",
+	"reader.local.hashing": "Hashing file…",
+	"reader.local.matching": "Finding a match…",
+	"reader.local.error": "Could not open the local file.",
+	"reader.local.unsupported": "This file format is not supported.",
+	"reader.local.offline": "You are offline. Pick a file that was opened on this device before.",
+	"reader.local.pick_again": "Pick the local file again to continue reading.",
+	"reader.local.match.title": "Match a Book",
+	"reader.local.match.help": "Choose the library book that matches “{filename}”.",
+	"reader.local.match.search": "Search Title or Author",
+	"reader.local.match.submit": "Search",
+	"reader.local.match.empty": "No matching books found.",
+	"reader.local.match.hint": "This file is not in the library. Ask an administrator to import it.",
+	"reader.local.match.confirm": "Open This Book",
+	"reader.local.match.error": "Could not search the library."
 }

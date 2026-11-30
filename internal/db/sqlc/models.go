@@ -217,6 +217,7 @@ type DictionaryProvider struct {
 	BaseUrl   sql.NullString
 	ApiKey    sql.NullString
 	Enabled   int64
+	Verified  int64
 	Priority  int64
 	CreatedAt int64
 	UpdatedAt int64

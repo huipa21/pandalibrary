@@ -21,17 +21,18 @@ const bytesPerMiB = 1024 * 1024
 
 // Config contains the settings used by the server.
 type Config struct {
-	DataDir         string
-	Listen          string
-	DropDir         string
-	BookheapDir     string
-	DropPoll        time.Duration
-	BaseURL         *url.URL
-	TrustedOrigins  []*url.URL
-	TrustedProxies  []netip.Prefix
-	MaxUploadBytes  int64
-	LogLevel        slog.Level
-	DevFrontendPort string
+	DataDir            string
+	Listen             string
+	DropDir            string
+	BookheapDir        string
+	DropPoll           time.Duration
+	BaseURL            *url.URL
+	TrustedOrigins     []*url.URL
+	TrustedProxies     []netip.Prefix
+	MaxUploadBytes     int64
+	MetadataOnlyImport bool
+	LogLevel           slog.Level
+	DevFrontendPort    string
 }
 
 // Parse loads environment defaults and applies serve flags.
@@ -48,6 +49,7 @@ func Parse(args []string, output io.Writer) (Config, error) {
 	proxies := flags.String("trusted-proxies", os.Getenv("PANDA_TRUSTED_PROXIES"), "comma-separated trusted proxy CIDRs")
 	devFrontendPort := flags.String("dev-frontend-port", os.Getenv("PANDA_DEV_FRONTEND_PORT"), "development-only frontend port for browser redirects (empty disables)")
 	maxUpload := flags.String("max-upload-mb", envOr("PANDA_MAX_UPLOAD_MB", "1024"), "maximum request body in MiB")
+	metadataOnly := flags.String("metadata-only-import", envOr("PANDA_METADATA_ONLY_IMPORT", "false"), "import book metadata and covers without storing book bytes")
 	logLevel := flags.String("log-level", envOr("PANDA_LOG_LEVEL", "info"), "log level: debug, info, warn, or error")
 	if err := flags.Parse(args); err != nil {
 		return Config{}, err
@@ -100,22 +102,27 @@ func Parse(args []string, output io.Writer) (Config, error) {
 	if err != nil || uploadMiB <= 0 || uploadMiB > math.MaxInt64/bytesPerMiB {
 		return Config{}, fmt.Errorf("invalid maximum upload size %q: expected a positive MiB value without overflow", *maxUpload)
 	}
+	metadataOnlyImport, err := strconv.ParseBool(*metadataOnly)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid metadata-only import value %q: expected true or false", *metadataOnly)
+	}
 	level, err := parseLogLevel(*logLevel)
 	if err != nil {
 		return Config{}, err
 	}
 	return Config{
-		DataDir:         *dataDir,
-		Listen:          *listen,
-		DropDir:         *dropDir,
-		BookheapDir:     heapDir,
-		DropPoll:        pollInterval,
-		BaseURL:         publicURL,
-		TrustedOrigins:  origins,
-		TrustedProxies:  trustedProxies,
-		MaxUploadBytes:  uploadMiB * bytesPerMiB,
-		LogLevel:        level,
-		DevFrontendPort: *devFrontendPort,
+		DataDir:            *dataDir,
+		Listen:             *listen,
+		DropDir:            *dropDir,
+		BookheapDir:        heapDir,
+		DropPoll:           pollInterval,
+		BaseURL:            publicURL,
+		TrustedOrigins:     origins,
+		TrustedProxies:     trustedProxies,
+		MaxUploadBytes:     uploadMiB * bytesPerMiB,
+		MetadataOnlyImport: metadataOnlyImport,
+		LogLevel:           level,
+		DevFrontendPort:    *devFrontendPort,
 	}, nil
 }
 

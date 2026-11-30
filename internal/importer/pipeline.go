@@ -87,8 +87,10 @@ func (s *Service) importBook(ctx context.Context, row sqlc.ImportJob, input mani
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := s.options.Blobs.PublishBook(ctx, input.Staged, string(format)); err != nil {
-		return err
+	if !s.options.MetadataOnlyImport {
+		if err := s.options.Blobs.PublishBook(ctx, input.Staged, string(format)); err != nil {
+			return err
+		}
 	}
 	return db.WithTx(ctx, s.options.Writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)

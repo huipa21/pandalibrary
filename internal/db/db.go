@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net/url"
@@ -11,14 +12,53 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"unicode"
 
-	_ "modernc.org/sqlite"
+	"golang.org/x/text/unicode/norm"
+	sqlite "modernc.org/sqlite"
 )
 
 const (
 	busyTimeoutMS = 5000
 	cacheSizeKiB  = 64 * 1024
 )
+
+var registerSearchNormalizer sync.Once
+
+func init() {
+	// MatchBooks needs case- and diacritic-insensitive LIKE matching without a
+	// second normalized index. SQLite's lower() only folds ASCII, so expose a
+	// deterministic Unicode normalizer to every connection this process opens.
+	registerSearchNormalizer.Do(func() {
+		sqlite.MustRegisterDeterministicScalarFunction("pandalibrary_normalize", 1,
+			func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+				if len(args) != 1 {
+					return "", nil
+				}
+				var value string
+				switch typed := args[0].(type) {
+				case string:
+					value = typed
+				case []byte:
+					value = string(typed)
+				default:
+					return "", nil
+				}
+				return normalizeSearchText(value), nil
+			})
+	})
+}
+
+func normalizeSearchText(value string) string {
+	folded := norm.NFKD.String(strings.ToLower(value))
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, folded)
+}
 
 // DB owns separate writer and query-only reader pools for one SQLite database.
 type DB struct {

@@ -10,6 +10,64 @@ import (
 	"database/sql"
 )
 
+const bookBySHA256 = `-- name: BookBySHA256 :one
+SELECT b.id AS book_id, f.id AS book_file_id, b.title, b.library_id, l.name AS library_name,
+    f.format, b.cover_sha256,
+    CAST(COALESCE((
+        SELECT json_group_array(name) FROM (
+            SELECT a.name FROM book_authors ba
+            JOIN authors a ON a.id = ba.author_id
+            WHERE ba.book_id = b.id ORDER BY ba.position, a.id, ba.role
+        )
+    ), '[]') AS TEXT) AS authors_json
+FROM book_files f
+JOIN active_books b ON b.id = f.book_id
+JOIN libraries l ON l.id = b.library_id
+WHERE f.sha256 = ?1 AND f.deleted_at IS NULL
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2
+    OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
+        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
+    )))))
+AND NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
+)
+ORDER BY f.id
+LIMIT 1
+`
+
+type BookBySHA256Params struct {
+	Sha256  string
+	UserID  int64
+	IsAdmin int64
+}
+
+type BookBySHA256Row struct {
+	BookID      int64
+	BookFileID  int64
+	Title       string
+	LibraryID   int64
+	LibraryName string
+	Format      string
+	CoverSha256 sql.NullString
+	AuthorsJson string
+}
+
+func (q *Queries) BookBySHA256(ctx context.Context, arg BookBySHA256Params) (BookBySHA256Row, error) {
+	row := q.db.QueryRowContext(ctx, bookBySHA256, arg.Sha256, arg.UserID, arg.IsAdmin)
+	var i BookBySHA256Row
+	err := row.Scan(
+		&i.BookID,
+		&i.BookFileID,
+		&i.Title,
+		&i.LibraryID,
+		&i.LibraryName,
+		&i.Format,
+		&i.CoverSha256,
+		&i.AuthorsJson,
+	)
+	return i, err
+}
+
 const catalogAuthorByName = `-- name: CatalogAuthorByName :one
 SELECT id FROM authors WHERE name = ? COLLATE NOCASE
 `
@@ -1984,4 +2042,93 @@ func (q *Queries) CatalogVisibleBookCount(ctx context.Context, arg CatalogVisibl
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const matchBooks = `-- name: MatchBooks :many
+SELECT b.id AS book_id, b.title, b.library_id, l.name AS library_name,
+    CAST(COALESCE((
+        SELECT f.format FROM book_files f
+        WHERE f.book_id = b.id AND f.deleted_at IS NULL
+        ORDER BY f.is_default DESC, f.id LIMIT 1
+    ), '') AS TEXT) AS format,
+    b.cover_sha256,
+    CAST(COALESCE((
+        SELECT json_group_array(name) FROM (
+            SELECT a.name FROM book_authors ba
+            JOIN authors a ON a.id = ba.author_id
+            WHERE ba.book_id = b.id ORDER BY ba.position, a.id, ba.role
+        )
+    ), '[]') AS TEXT) AS authors_json
+FROM active_books b
+JOIN libraries l ON l.id = b.library_id
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1
+    OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
+        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
+    )))))
+AND NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
+)
+AND (
+    (pandalibrary_normalize(b.title) LIKE pandalibrary_normalize(?3) ESCAPE '\')
+    OR (pandalibrary_normalize(b.sort_title) LIKE pandalibrary_normalize(?3) ESCAPE '\')
+    OR EXISTS (
+        SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+        WHERE ba.book_id = b.id AND (pandalibrary_normalize(a.name) LIKE pandalibrary_normalize(?3) ESCAPE '\')
+    )
+    OR EXISTS (
+        SELECT 1 FROM book_identifiers bi
+        WHERE bi.book_id = b.id
+        AND (pandalibrary_normalize(replace(replace(bi.value, '-', ''), ' ', ''))
+            LIKE replace(replace(pandalibrary_normalize(?3), '-', ''), ' ', '') ESCAPE '\')
+    )
+)
+ORDER BY b.sort_title COLLATE NOCASE, b.id
+LIMIT 20
+`
+
+type MatchBooksParams struct {
+	UserID  int64
+	IsAdmin int64
+	Pattern interface{}
+}
+
+type MatchBooksRow struct {
+	BookID      int64
+	Title       string
+	LibraryID   int64
+	LibraryName string
+	Format      string
+	CoverSha256 sql.NullString
+	AuthorsJson string
+}
+
+func (q *Queries) MatchBooks(ctx context.Context, arg MatchBooksParams) ([]MatchBooksRow, error) {
+	rows, err := q.db.QueryContext(ctx, matchBooks, arg.UserID, arg.IsAdmin, arg.Pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MatchBooksRow{}
+	for rows.Next() {
+		var i MatchBooksRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.Title,
+			&i.LibraryID,
+			&i.LibraryName,
+			&i.Format,
+			&i.CoverSha256,
+			&i.AuthorsJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

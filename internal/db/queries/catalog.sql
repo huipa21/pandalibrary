@@ -508,3 +508,68 @@ SELECT EXISTS (
       AND source.deleted_at IS NULL AND destination.deleted_at IS NULL
       AND b.library_id = sqlc.arg(library_id) AND b.id != sqlc.arg(book_id)
 );
+
+-- name: BookBySHA256 :one
+SELECT b.id AS book_id, f.id AS book_file_id, b.title, b.library_id, l.name AS library_name,
+    f.format, b.cover_sha256,
+    CAST(COALESCE((
+        SELECT json_group_array(name) FROM (
+            SELECT a.name FROM book_authors ba
+            JOIN authors a ON a.id = ba.author_id
+            WHERE ba.book_id = b.id ORDER BY ba.position, a.id, ba.role
+        )
+    ), '[]') AS TEXT) AS authors_json
+FROM book_files f
+JOIN active_books b ON b.id = f.book_id
+JOIN libraries l ON l.id = b.library_id
+WHERE f.sha256 = sqlc.arg(sha256) AND f.deleted_at IS NULL
+AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id)
+    OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
+        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
+    )))))
+AND NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
+)
+ORDER BY f.id
+LIMIT 1;
+
+-- name: MatchBooks :many
+SELECT b.id AS book_id, b.title, b.library_id, l.name AS library_name,
+    CAST(COALESCE((
+        SELECT f.format FROM book_files f
+        WHERE f.book_id = b.id AND f.deleted_at IS NULL
+        ORDER BY f.is_default DESC, f.id LIMIT 1
+    ), '') AS TEXT) AS format,
+    b.cover_sha256,
+    CAST(COALESCE((
+        SELECT json_group_array(name) FROM (
+            SELECT a.name FROM book_authors ba
+            JOIN authors a ON a.id = ba.author_id
+            WHERE ba.book_id = b.id ORDER BY ba.position, a.id, ba.role
+        )
+    ), '[]') AS TEXT) AS authors_json
+FROM active_books b
+JOIN libraries l ON l.id = b.library_id
+WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id)
+    OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
+        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
+    )))))
+AND NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
+)
+AND (
+    (pandalibrary_normalize(b.title) LIKE pandalibrary_normalize(sqlc.arg(pattern)) ESCAPE '\')
+    OR (pandalibrary_normalize(b.sort_title) LIKE pandalibrary_normalize(sqlc.arg(pattern)) ESCAPE '\')
+    OR EXISTS (
+        SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+        WHERE ba.book_id = b.id AND (pandalibrary_normalize(a.name) LIKE pandalibrary_normalize(sqlc.arg(pattern)) ESCAPE '\')
+    )
+    OR EXISTS (
+        SELECT 1 FROM book_identifiers bi
+        WHERE bi.book_id = b.id
+        AND (pandalibrary_normalize(replace(replace(bi.value, '-', ''), ' ', ''))
+            LIKE replace(replace(pandalibrary_normalize(sqlc.arg(pattern)), '-', ''), ' ', '') ESCAPE '\')
+    )
+)
+ORDER BY b.sort_title COLLATE NOCASE, b.id
+LIMIT 20;

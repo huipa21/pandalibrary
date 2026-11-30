@@ -41,6 +41,10 @@ func ReadingMount(service *reading.Service, authentication *auth.Service, logger
 			secured.Get("/api/v1/me/settings", handler.listSettings)
 			secured.With(cookieProtection).Post("/api/v1/sync/push", handler.push)
 			secured.Get("/api/v1/sync/pull", handler.pull)
+			secured.With(cookieProtection).Post("/api/v1/reading/progress", handler.putProgress)
+			secured.With(cookieProtection).Post("/api/reading/progress", handler.putProgress)
+			secured.Get("/api/v1/reading/progress/{book_id}", handler.getProgress)
+			secured.Get("/api/reading/progress/{book_id}", handler.getProgress)
 			secured.Get("/api/v1/search/annotations", handler.searchAnnotations)
 		})
 	}
@@ -204,6 +208,45 @@ func (h *readingHTTP) pull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeJSON(w, http.StatusOK, result)
+}
+
+func (h *readingHTTP) putProgress(w http.ResponseWriter, r *http.Request) {
+	viewer, ok := h.viewer(w, r)
+	if !ok {
+		return
+	}
+	var request reading.ProgressInput
+	if !h.decodeJSON(w, r, &request) {
+		return
+	}
+	progress, err := h.service.UpsertProgress(r.Context(), viewer, request)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, progress)
+}
+
+func (h *readingHTTP) getProgress(w http.ResponseWriter, r *http.Request) {
+	viewer, ok := h.viewer(w, r)
+	if !ok {
+		return
+	}
+	if _, valid := h.query(w, r); !valid {
+		return
+	}
+	raw := chi.URLParam(r, "book_id")
+	bookID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || bookID < 1 || strconv.FormatInt(bookID, 10) != raw {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "The book ID is invalid.")
+		return
+	}
+	progress, err := h.service.GetProgress(r.Context(), viewer, bookID)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, progress)
 }
 
 func (h *readingHTTP) searchAnnotations(w http.ResponseWriter, r *http.Request) {

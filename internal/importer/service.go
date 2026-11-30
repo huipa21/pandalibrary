@@ -33,16 +33,17 @@ var ErrStopped = errors.New("importer is stopping")
 var errDropChanged = errors.New("drop source changed; refusing to remove it")
 
 type Options struct {
-	SnapshotGate *sync.RWMutex
-	Writer       *sql.DB
-	Reader       *sql.DB
-	Blobs        *blobstore.Store
-	Catalog      *catalog.Service
-	DataDir      string
-	DropDir      string
-	MaxBytes     int64
-	DropPoll     time.Duration
-	Logger       *slog.Logger
+	SnapshotGate       *sync.RWMutex
+	Writer             *sql.DB
+	Reader             *sql.DB
+	Blobs              *blobstore.Store
+	Catalog            *catalog.Service
+	DataDir            string
+	DropDir            string
+	MaxBytes           int64
+	MetadataOnlyImport bool
+	DropPoll           time.Duration
+	Logger             *slog.Logger
 }
 
 type Service struct {

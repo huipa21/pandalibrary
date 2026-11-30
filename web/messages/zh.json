@@ -2754,5 +2754,21 @@
 	"admin.dictionaries.needs_config_hint": "请先保存 API 地址，再测试此提供商。",
 	"admin.dictionaries.cached_words_label": "缓存词数",
 	"admin.dictionaries.cached_words": "已缓存 {count} 个词",
-	"admin.dictionaries.add_provider": "添加 {name}"
+	"admin.dictionaries.add_provider": "添加 {name}",
+	"reader.local.open": "打开本地文件",
+	"reader.local.hint": "从此设备选择书籍文件。文件的 SHA-256 用于匹配书库中的图书。",
+	"reader.local.hashing": "正在计算哈希…",
+	"reader.local.matching": "正在查找匹配…",
+	"reader.local.error": "无法打开本地文件。",
+	"reader.local.unsupported": "不支持此文件格式。",
+	"reader.local.offline": "当前处于离线状态。请选择此前在此设备上打开过的文件。",
+	"reader.local.pick_again": "请重新选择本地文件以继续阅读。",
+	"reader.local.match.title": "匹配图书",
+	"reader.local.match.help": "请选择与“{filename}”匹配的书库图书。",
+	"reader.local.match.search": "搜索书名或作者",
+	"reader.local.match.submit": "搜索",
+	"reader.local.match.empty": "未找到匹配的图书。",
+	"reader.local.match.hint": "此文件不在书库中。请联系管理员导入。",
+	"reader.local.match.confirm": "打开此图书",
+	"reader.local.match.error": "无法搜索书库。"
 }

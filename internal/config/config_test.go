@@ -15,7 +15,7 @@ func clearEnvironment(t *testing.T) {
 		"PANDA_DATA_DIR", "PANDA_LISTEN", "PANDA_DROP_DIR", "PANDA_BASE_URL",
 		"PANDA_TRUSTED_ORIGINS", "PANDA_TRUSTED_PROXIES", "PANDA_MAX_UPLOAD_MB",
 		"PANDA_LOG_LEVEL", "PANDA_DROP_POLL", "PANDA_BOOKHEAP_DIR",
-		"PANDA_DEV_FRONTEND_PORT",
+		"PANDA_DEV_FRONTEND_PORT", "PANDA_METADATA_ONLY_IMPORT",
 	} {
 		t.Setenv(key, "")
 	}
@@ -29,8 +29,8 @@ func TestParseDefaultsAndOverrides(t *testing.T) {
 	}
 	if cfg.DataDir != "/data" || cfg.Listen != ":8080" ||
 		cfg.DropDir != filepath.Join("/data", "drop") ||
-		cfg.MaxUploadBytes != 1024*bytesPerMiB || cfg.LogLevel != slog.LevelInfo ||
-		cfg.BaseURL != nil || len(cfg.TrustedOrigins) != 0 || len(cfg.TrustedProxies) != 0 ||
+		cfg.MaxUploadBytes != 1024*bytesPerMiB || cfg.MetadataOnlyImport ||
+		cfg.LogLevel != slog.LevelInfo || cfg.BaseURL != nil || len(cfg.TrustedOrigins) != 0 || len(cfg.TrustedProxies) != 0 ||
 		cfg.DevFrontendPort != "" {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
@@ -43,14 +43,14 @@ func TestParseDefaultsAndOverrides(t *testing.T) {
 	cfg, err = Parse([]string{
 		"--data-dir", "flag-data", "--listen", "127.0.0.1:1234",
 		"--base-url", "https://books.example/path", "--max-upload-mb", "2",
-		"--log-level", "debug",
+		"--metadata-only-import", "true", "--log-level", "debug",
 	}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.DataDir != "flag-data" || cfg.DropDir != filepath.Join("flag-data", "drop") ||
 		cfg.Listen != "127.0.0.1:1234" || cfg.BaseURL.String() != "https://books.example/path" ||
-		cfg.MaxUploadBytes != 2*bytesPerMiB || cfg.LogLevel != slog.LevelDebug {
+		cfg.MaxUploadBytes != 2*bytesPerMiB || !cfg.MetadataOnlyImport || cfg.LogLevel != slog.LevelDebug {
 		t.Fatalf("unexpected overrides: %+v", cfg)
 	}
 	if len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0].String() != "10.0.0.0/8" ||
@@ -80,6 +80,7 @@ func TestParseRejectsInvalidSettings(t *testing.T) {
 		{[]string{"--max-upload-mb", "0"}, "upload size"},
 		{[]string{"--max-upload-mb", "8796093022208"}, "upload size"},
 		{[]string{"--log-level", "quiet"}, "log level"},
+		{[]string{"--metadata-only-import", "maybe"}, "metadata-only import"},
 		{[]string{"--trusted-origins", "https://example.com/path"}, "trusted origin"},
 		{[]string{"--trusted-origins", "ftp://example.com"}, "trusted origin"},
 		{[]string{"--dev-frontend-port", "0"}, "frontend port"},
@@ -95,6 +96,15 @@ func TestParseRejectsInvalidSettings(t *testing.T) {
 	_, err := Parse([]string{"--base-url", "https://user:secret@example.com"}, io.Discard)
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("base URL validation exposed credentials: %v", err)
+	}
+}
+
+func TestMetadataOnlyImportEnvironment(t *testing.T) {
+	clearEnvironment(t)
+	t.Setenv("PANDA_METADATA_ONLY_IMPORT", "true")
+	cfg, err := Parse(nil, io.Discard)
+	if err != nil || !cfg.MetadataOnlyImport {
+		t.Fatalf("metadata-only environment = %v, %v", cfg.MetadataOnlyImport, err)
 	}
 }
 
