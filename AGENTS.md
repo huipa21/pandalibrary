@@ -16,6 +16,10 @@
 - **Page framing:** Top-level menu destinations render `.card` / `panelClass` surfaces directly on the shell background. Keep the page `<h1>` accessible but `sr-only`; do not add a visible page-title or description block above the first card. Put section headings and descriptions inside the card. Exceptions are the explicitly designed catalog pages (`/libraries`, `/shelves`) and auth pages.
 - **Regression contract:** Extend `web/src/routes/menu-layout.e2e.ts` when adding a menu destination so repeated visible introductions cannot return.
 
+## Frontend & Web Standards
+- **Modern Web Guidance:** For HTML/CSS or client-side JS changes that affect behavior, layout, accessibility, or browser APIs, locate the relevant component first (`list_symbols` / targeted read), then consult the `modern-web-guidance` skill (`search` → `retrieve`) before implementing custom JavaScript. Skip pure copy/rename-only edits. Adapt vanilla guidance to Svelte 5/SvelteKit SSR, Tailwind, and Paraglide; do not replace existing project conventions.
+- **Broad audits only:** For a broad, open-ended frontend modernization or legacy scan, run `pnpx modern-web-guidance@latest legacy-scan web --json`, verify each finding against its `keepWhen`/`dropWhen` rubric, then edit. `legacy-scan` covers only a subset (~20%); do not use it for feature-specific work.
+
 ## Build, Typecheck & Test Commands
 - **Go tests:** Run targeted package tests first (`go test ./internal/...`). For full suites, run `go test ./... | tail -50` so `pi-tool-guard` archives the complete output while keeping context compact.
 - **Frontend typecheck (`web/`):** Run `pnpm --dir web check` (compiles Paraglide messages, runs `svelte-kit sync`, and executes `svelte-check`). Never use `pnpm --dir web check:watch`.
