@@ -4,7 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { WordbookEntry } from './api.js';
 	import type { DictionaryEntry } from '#lib/dictionary/types.js';
-	import { lexicalEntry, sourceHref } from './management.js';
+	import { lexicalEntry, lexicalKind, sourceHref } from './management.js';
 	import { appropriateSnapshots } from './preview.js';
 	import PronunciationButton from '#lib/dictionary/PronunciationButton.svelte';
 	import { Pencil, Trash2 } from '@lucide/svelte';
@@ -16,17 +16,18 @@
 		language?: string;
 		meaningLanguage?: string;
 		meaningLanguages?: string[];
-		onsave: (id: number, changes: { text: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }) => Promise<boolean>;
+		onsave: (id: number, changes: { kind?: WordbookEntry['kind']; text: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }) => Promise<boolean>;
 		ondelete: (id: number) => Promise<void>;
 		onclose: () => void;
 	} = $props();
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let editing = $state(false);
+	let kind = $state<WordbookEntry['kind']>('word');
 	let text = $state('');
 	let definition = $state('');
 	let note = $state('');
 	let dictionaryEntries = $state<DictionaryEntry[]>([]);
-	const lexical = $derived(lexicalEntry(entry));
+	const lexical = $derived(editing ? lexicalKind(kind) : lexicalEntry(entry));
 	const snapshots = $derived(appropriateSnapshots(entry.dictionary_entries, language, meaningLanguages ?? meaningLanguage));
 	const href = $derived(sourceHref(entry.source));
 	const page = $derived(
@@ -38,8 +39,10 @@
 		word: m['wordbooks.word'], phrase: m['wordbooks.phrase'],
 		sentence: m['wordbooks.sentence'], passage: m['wordbooks.passage']
 	};
+	const kinds: WordbookEntry['kind'][] = ['word', 'phrase', 'sentence', 'passage'];
 
 	function edit() {
+		kind = entry.kind;
 		text = entry.text;
 		definition = entry.definition;
 		note = entry.note;
@@ -53,9 +56,16 @@
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (!text.trim()) return;
+		const nextLexical = lexicalKind(kind);
+		const movedNote = !nextLexical && definition.trim()
+			? (note.trim() ? `${note.trim()}\n\n${definition}` : definition)
+			: note;
 		if (await onsave(entry.id, {
+			kind,
 			text: text.trim(),
-			...(lexical ? { definition, dictionary_entries: dictionaryEntries } : { note })
+			definition: nextLexical ? definition : '',
+			note: movedNote,
+			...(nextLexical ? { dictionary_entries: dictionaryEntries } : {})
 		})) editing = false;
 	}
 	function updateMeaning(snapshotIndex: number, meaningIndex: number, value: string) {
@@ -100,7 +110,7 @@
 <dialog bind:this={dialog} class="fixed inset-0 m-auto max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white p-6 text-slate-950 shadow-lg" aria-label={m['wordbooks.entry_details']()} oncancel={(event) => { event.preventDefault(); onclose(); }} onclick={(event) => { if (event.target === event.currentTarget) onclose(); }} {onkeydown}>
 <article class="space-y-4" aria-label={entry.text}>
 	<div class="flex flex-wrap items-start justify-between gap-2">
-		<p class="text-xs font-medium text-slate-600">{kindLabels[entry.kind]()}</p>
+		<p class="text-xs font-medium text-slate-600">{kindLabels[editing ? kind : entry.kind]()}</p>
 		{#if !editing && !readonly}
 			<div class="flex gap-2">
 				<button type="button" class="icon-action" aria-label={m['wordbooks.edit']()} title={m['wordbooks.edit']()} {disabled} onclick={edit}><Pencil size={18} aria-hidden="true" /></button>
@@ -116,6 +126,15 @@
 				<span class="text-sm font-medium">{m['wordbooks.text']()}</span>
 				<textarea class="field" rows="3" required bind:value={text} {disabled}></textarea>
 			</label>
+			<label class="block space-y-1">
+				<span class="text-sm font-medium">{m['wordbooks.kind']()}</span>
+				<select class="field" bind:value={kind} {disabled}>
+					{#each kinds as value (value)}<option value={value}>{kindLabels[value]()}</option>{/each}
+				</select>
+			</label>
+			{#if !lexical && definition.trim()}
+				<p class="text-sm text-slate-600">{m['wordbooks.definitionToNote']()}</p>
+			{/if}
 			{#if lexical}
 				<label class="block space-y-1">
 					<span class="text-sm font-medium">{m['wordbooks.definition']()}</span>

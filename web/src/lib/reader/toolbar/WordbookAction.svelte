@@ -29,14 +29,20 @@
 		sentence: () => m['wordbooks.sentence'](), passage: () => m['wordbooks.passage']()
 	};
 	const destinations = $derived(orderWordbookDestinations(controller.wordbookDestinations, usage));
+	const multiline = $derived(/[\r\n]/u.test(chosen?.text ?? ''));
 
 	function remember() {
 		const next = captureWordbookSelection(capture());
 		if (next) onretain?.();
-		if (next && JSON.stringify(next.locator) !== JSON.stringify(chosen?.locator)) {
+		if (next && (next.text !== chosen?.text || JSON.stringify(next.locator) !== JSON.stringify(chosen?.locator))) {
 			kind = selectionKind(next.text, next.paragraphCount);
 			chosen = next;
 		}
+	}
+	function submitKind(): EntryKind {
+		return chosen && kind === 'word' && /[\r\n]/u.test(chosen.text)
+			? selectionKind(chosen.text, chosen.paragraphCount)
+			: kind;
 	}
 	function keep(event: PointerEvent) {
 		if (!classify) chosen = null;
@@ -63,7 +69,7 @@
 	}
 	async function add(destination?: number) {
 		remember();
-		if (await controller.addToWordbook(chosen, classify ? kind : undefined, classify ? destination : undefined)) {
+		if (await controller.addToWordbook(chosen, classify ? submitKind() : undefined, classify ? destination : undefined)) {
 			if (classify) {
 				const used = destination ?? controller.wordbookDestinations.find((item) => item.is_default)?.id;
 				if (used !== undefined) {
@@ -113,12 +119,13 @@
 				{#each kinds as value (value)}
 					<button type="button" role="radio" class="pv8-wordbook-kind"
 						aria-checked={kind === value} data-testid={`wordbook-kind-${value}`}
-						disabled={controller.wordbookBusy}
+						disabled={controller.wordbookBusy || (value === 'word' && multiline)}
 						onpointerdown={keep} onfocus={remember} onclick={() => { kind = value; }}>
 						{labels[value]()}
 					</button>
 				{/each}
 			</div>
+			{#if multiline}<p class="pv4-hint">{m['wordbooks.wordSingleLine']()}</p>{/if}
 			<p class="pv8-wordbook-heading">{m['wordbooks.destination']()}</p>
 			<div class="pv8-wordbook-destinations" role="group" aria-label={m['wordbooks.destination']()}
 				data-testid="wordbook-destination">

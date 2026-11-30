@@ -116,7 +116,7 @@ export const wordbooks = {
 	edit(
 		wordbookId: number,
 		entryId: number,
-		changes: { text?: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }
+		changes: { kind?: WordbookEntry['kind']; text?: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }
 	): Promise<WordbookEntry> {
 		const { dictionary_entries, ...fields } = changes;
 		return api.request(`/wordbooks/${wordbookId}/entries/${entryId}`, {

@@ -151,6 +151,8 @@
 	"wordbooks.phrase": "短语",
 	"wordbooks.sentence": "句子",
 	"wordbooks.passage": "段落或文章",
+	"wordbooks.wordSingleLine": "单词条目必须为单行；请选择短语、句子或段落。",
+	"wordbooks.definitionToNote": "此释义将保存为个人笔记。",
 	"wordbooks.definition": "释义（可编辑）",
 	"wordbooks.removeMeaning": "删除释义",
 	"wordbooks.restoreMeaning": "恢复释义",

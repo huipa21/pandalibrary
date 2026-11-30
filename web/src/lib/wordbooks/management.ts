@@ -75,8 +75,12 @@ export function sortEntries(entries: readonly WordbookEntry[], sort: EntrySort):
 	});
 }
 
+export function lexicalKind(kind: WordbookEntry['kind']): boolean {
+	return kind === 'word' || kind === 'phrase';
+}
+
 export function lexicalEntry(entry: Pick<WordbookEntry, 'kind'>): boolean {
-	return entry.kind === 'word' || entry.kind === 'phrase';
+	return lexicalKind(entry.kind);
 }
 
 export function filterEntries(entries: readonly WordbookEntry[], category: Category, keyword: string): WordbookEntry[] {

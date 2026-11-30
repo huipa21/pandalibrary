@@ -17,6 +17,19 @@ describe('wordbook selection capture', () => {
 		expect(selectionKind('First\nSecond', 2)).toBe('passage');
 	});
 
+	it('classifies a multiline dictionary block as a passage', () => {
+		const text = 'substitute\nSAbsttju:t\nIn klan, \\ ( 使 )〗 倾向于 ; ( 使 ) 倾斜\nv 替换 n 代用';
+		expect(selectionKind(text)).toBe('passage');
+	});
+
+	it('never stores a multiline selection as an explicit word', () => {
+		const entry = wordbookEntry({
+			text: 'substitute\nSAbsttju:t\nIn klan, \\ ( 使 )〗 倾向于 ; ( 使 ) 倾斜\nv 替换 n 代用',
+			locator: { type: 'pdf', page: 271, rects: [] }, fraction: 0
+		}, { id: 1, title: 'Book' }, 1, 'word');
+		expect(entry.kind).toBe('passage');
+	});
+
 	it('captures an independent exact source and supports explicit CJK phrase/passage kinds', () => {
 		const selection: ReaderSelection = {
 			text: ' 中文短语 ', locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/2,1,8)' },

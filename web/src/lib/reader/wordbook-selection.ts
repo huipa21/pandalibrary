@@ -73,6 +73,7 @@ export function selectionKind(text: string, paragraphCount = 0): EntryKind {
 	const value = text.trim();
 	if (paragraphCount > 1 || /\r?\n\s*\r?\n/u.test(value)) return 'passage';
 	if (/[.!?。！？](?:["'”’」』）)]*)?(?:\s|$)/u.test(value)) return 'sentence';
+	if (value.split(/\r\n?|\n/u).filter((line) => line.trim()).length > 2) return 'passage';
 	return /\s/u.test(value) ? 'phrase' : 'word';
 }
 
@@ -110,5 +111,8 @@ export function wordbookEntry(
 		locator: chosen.locator, fraction: chosen.fraction,
 		...(chapter ? { chapter } : {})
 	};
-	return { kind, text: chosen.text, source };
+	const resolvedKind = kind === 'word' && /[\r\n]/u.test(chosen.text)
+		? selectionKind(chosen.text, chosen.paragraphCount)
+		: kind;
+	return { kind: resolvedKind, text: chosen.text, source };
 }

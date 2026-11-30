@@ -14,7 +14,7 @@
 		language?: string;
 		meaningLanguage?: string;
 		meaningLanguages?: string[];
-		onsave: (id: number, changes: { text: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }) => Promise<boolean>;
+		onsave: (id: number, changes: { kind?: WordbookEntry['kind']; text: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }) => Promise<boolean>;
 		ondelete: (id: number) => Promise<void>;
 	} = $props();
 	let open = $state(false);

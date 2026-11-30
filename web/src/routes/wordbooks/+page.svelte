@@ -176,7 +176,7 @@
 	async function refreshBooks() {
 		books = await wordbooks.list();
 	}
-	async function saveEntry(id: number, changes: { text: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }) {
+	async function saveEntry(id: number, changes: { kind?: WordbookEntry['kind']; text: string; definition?: string; note?: string; dictionary_entries?: DictionaryEntry[] }) {
 		const bookId = selectedId;
 		if (bookId === null || selected?.archived) return false;
 		return operate(async () => {

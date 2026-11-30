@@ -569,6 +569,38 @@ func TestWordbookEditsArchiveDelete(t *testing.T) {
 	}
 }
 
+func TestWordbookCaptureRejectsMultilineWord(t *testing.T) {
+	f := newWordbookFixture(t)
+	word := wordbookCapture("word")
+	word.Text = "substitute\nSAbsttju:t\nIn klan, \\ ( 使 )〗 倾向于 ; ( 使 ) 倾斜\nv 替换 n 代用"
+	expectShelfStatus(t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", word, f.reader), http.StatusBadRequest)
+
+	passage := wordbookCapture("passage")
+	passage.Text = word.Text
+	created := wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", passage, f.reader), http.StatusCreated)
+	if created.Kind != "passage" || created.Text != word.Text {
+		t.Fatalf("multiline passage = %+v", created)
+	}
+}
+
+func TestWordbookKindPatch(t *testing.T) {
+	f := newWordbookFixture(t)
+	input := wordbookCapture("word")
+	input.Definition = "A fruit"
+	entry := wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", input, f.reader), http.StatusCreated)
+	path := fmt.Sprintf("/api/v1/wordbooks/%d/entries/%d", entry.WordbookID, entry.ID)
+
+	passage := wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPatch, path, map[string]any{"kind": "passage", "definition": ""}, f.reader), http.StatusOK)
+	if passage.Kind != "passage" || passage.Definition != "" {
+		t.Fatalf("kind patch = %+v", passage)
+	}
+	word := wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPatch, path, map[string]any{"kind": "word", "definition": "A fruit"}, f.reader), http.StatusOK)
+	if word.Kind != "word" || word.Definition != "A fruit" {
+		t.Fatalf("kind restore = %+v", word)
+	}
+	expectShelfStatus(t, f.send(http.MethodPatch, path, map[string]any{"kind": "invalid"}, f.reader), http.StatusBadRequest)
+}
+
 func TestWordbookMeaningPatch(t *testing.T) {
 	f := newWordbookFixture(t)
 	input := wordbookCapture("word")

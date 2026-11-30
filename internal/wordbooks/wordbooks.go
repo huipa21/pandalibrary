@@ -138,6 +138,7 @@ type BookPatch struct {
 }
 
 type EntryPatch struct {
+	Kind              *string             `json:"kind"`
 	Text              *string             `json:"text"`
 	Definition        *string             `json:"definition"`
 	Note              *string             `json:"note"`
@@ -492,6 +493,15 @@ func validateEntry(e *Entry) error {
 	return nil
 }
 
+// validateCaptureKind applies the stricter rules for new captures only. Existing entries and
+// imports keep their stored kind so older exports remain restorable.
+func validateCaptureKind(e *Entry) error {
+	if e.Kind == "word" && strings.ContainsAny(e.Text, "\r\n") {
+		return invalid("word entries must be a single line")
+	}
+	return nil
+}
+
 func (s *Service) enrich(ctx context.Context, e *Entry) {
 	if s.dictionary == nil || (e.Kind != "word" && e.Kind != "phrase") || utf8.RuneCountInString(e.Text) > dictionary.MaxQueryRunes {
 		return
@@ -548,6 +558,9 @@ func (s *Service) Capture(ctx context.Context, viewer catalog.Viewer, input Capt
 		e.DictionaryEntries = *input.DictionaryEntries
 	}
 	if err := validateEntry(&e); err != nil {
+		return Entry{}, err
+	}
+	if err := validateCaptureKind(&e); err != nil {
 		return Entry{}, err
 	}
 	if input.WordbookID != nil && *input.WordbookID < 1 {
@@ -756,7 +769,7 @@ func importTimestamps(e *Entry) error {
 }
 
 func (s *Service) PatchEntry(ctx context.Context, userID, bookID, entryID int64, patch EntryPatch) (Entry, error) {
-	if patch.Text == nil && patch.Definition == nil && patch.Note == nil && patch.DictionaryEntries == nil {
+	if patch.Kind == nil && patch.Text == nil && patch.Definition == nil && patch.Note == nil && patch.DictionaryEntries == nil {
 		return Entry{}, invalid("no changes supplied")
 	}
 	tx, err := s.writer.BeginTx(ctx, nil)
@@ -770,6 +783,9 @@ func (s *Service) PatchEntry(ctx context.Context, userID, bookID, entryID int64,
 	e, err := scanEntry(tx.QueryRowContext(ctx, "SELECT "+entryColumns+" FROM wordbook_entries WHERE wordbook_id = ? AND id = ?", bookID, entryID))
 	if err != nil {
 		return Entry{}, err
+	}
+	if patch.Kind != nil {
+		e.Kind = *patch.Kind
 	}
 	if patch.Text != nil {
 		e.Text = *patch.Text
@@ -791,7 +807,7 @@ func (s *Service) PatchEntry(ctx context.Context, userID, bookID, entryID int64,
 	if err != nil {
 		return Entry{}, err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE wordbook_entries SET text = ?, definition = ?, note = ?, dictionary_entries = ?, updated_at = ? WHERE id = ?", e.Text, e.Definition, e.Note, string(dictionaries), e.UpdatedAt, e.ID); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE wordbook_entries SET kind = ?, text = ?, definition = ?, note = ?, dictionary_entries = ?, updated_at = ? WHERE id = ?", e.Kind, e.Text, e.Definition, e.Note, string(dictionaries), e.UpdatedAt, e.ID); err != nil {
 		return Entry{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE wordbooks SET updated_at = ? WHERE id = ?", e.UpdatedAt, bookID); err != nil {

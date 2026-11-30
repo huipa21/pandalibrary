@@ -151,6 +151,8 @@
 	"wordbooks.phrase": "Phrase",
 	"wordbooks.sentence": "Sentence",
 	"wordbooks.passage": "Passage",
+	"wordbooks.wordSingleLine": "Word entries must be a single line; choose Phrase, Sentence, or Passage.",
+	"wordbooks.definitionToNote": "This definition will be saved as a personal note.",
 	"wordbooks.definition": "Definition (Editable)",
 	"wordbooks.removeMeaning": "Remove meaning",
 	"wordbooks.restoreMeaning": "Restore meaning",
