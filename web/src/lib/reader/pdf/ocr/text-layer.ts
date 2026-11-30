@@ -1,23 +1,21 @@
-import type { OcrPage, OcrWord } from './types.js';
+import { buildFlowLayout, registerFlowLayout } from './layout.js';
+import type { OcrPage } from './types.js';
+import { joinOcrWords } from './words.js';
 
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+export { joinOcrWords } from './words.js';
 
-export function joinOcrWords(words: Pick<OcrWord, 'text'>[]): string {
-	return words.map((word) => word.text.trim()).filter(Boolean).reduce((text, word) => {
-		if (!text) return word;
-		const last = Array.from(text).at(-1)!;
-		return text + (CJK.test(last) && CJK.test(Array.from(word)[0]) ? '' : ' ') + word;
-	}, '');
-}
-
-export function buildOcrTextLayer(overlay: HTMLElement, page: OcrPage, signal?: AbortSignal): () => void {
+export function buildOcrTextLayer(overlay: HTMLElement, page: OcrPage, pageNumber = 0, signal?: AbortSignal): () => void {
 	signal?.throwIfAborted();
+	const layout = buildFlowLayout(page, pageNumber);
 	const layer = document.createElement('div');
 	layer.className = 'pv-ocr-text textLayer reader-pdf-text';
-	Object.assign(layer.style, { position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'auto', userSelect: 'text', lineHeight: '1' });
+	Object.assign(layer.style, { position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'auto', userSelect: layout.fallback ? 'text' : 'none', lineHeight: '1' });
+	layer.dataset.flow = layout.fallback ? 'fallback' : 'ready';
+	registerFlowLayout(layer, layout);
 	const spans = page.lines.map((line) => {
 		const span = document.createElement('span');
 		span.textContent = (line.words.length ? joinOcrWords(line.words) : line.text) + '\n';
+		span.style.userSelect = layout.fallback ? 'text' : 'none';
 		Object.assign(span.style, {
 			position: 'absolute', color: 'transparent', whiteSpace: 'pre', cursor: 'text',
 			left: `${line.box.x * 100}%`, top: `${line.box.y * 100}%`,

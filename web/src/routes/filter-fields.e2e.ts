@@ -41,7 +41,6 @@ async function mockApi(page: Page) {
 			shelf: { ...shelf, id: 8, mode: 'system', system_key: path.split('/').at(-1) }
 		} });
 		if (path === '/books/21') return route.fulfill({ json: { book } });
-		if (path === '/books/21/words') return route.fulfill({ json: { entries: [] } });
 		if (path === '/libraries/1') return route.fulfill({ json: {
 			library: { id: 1, name: 'Library', slug: 'library', created_at: timestamp, updated_at: timestamp }
 		} });

@@ -7,10 +7,25 @@ export interface OcrWord {
 	conf: number;
 }
 
+export type OcrVisualKind = 'table' | 'figure';
+
+export interface OcrVisualBlock {
+	kind: OcrVisualKind;
+	box: NormalizedRect;
+}
+
+export interface OcrLine {
+	text: string;
+	box: NormalizedRect;
+	words: OcrWord[];
+}
+
 export interface OcrPage {
-	lines: { text: string; box: NormalizedRect; words: OcrWord[] }[];
+	lines: OcrLine[];
 	width: number;
 	height: number;
+	/** Ruled tables and other raster-only layout blocks. */
+	visual?: OcrVisualBlock[];
 	createdAt: number;
 	lastUsedAt: number;
 }

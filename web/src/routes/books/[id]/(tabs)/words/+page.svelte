@@ -1,1 +1,5 @@
-<!-- Redirects to the Annotations tab in +page.ts. -->
+<script lang="ts">
+	import WordsTab from '#lib/bookview/tabs/WordsTab.svelte';
+</script>
+
+<WordsTab />

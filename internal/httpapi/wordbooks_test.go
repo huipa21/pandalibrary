@@ -330,7 +330,7 @@ func TestWordbookCovers(t *testing.T) {
 	}
 }
 
-func TestWordbookBookWordsAndCounts(t *testing.T) {
+func TestWordbookCountsExcludeForeignAndArchived(t *testing.T) {
 	f := newWordbookFixture(t)
 	id := f.defaultID(t)
 	for _, kind := range []string{"word", "phrase", "sentence", "passage"} {
@@ -352,28 +352,6 @@ func TestWordbookBookWordsAndCounts(t *testing.T) {
 	expectShelfStatus(t, f.send(http.MethodPatch, fmt.Sprintf("/api/v1/wordbooks/%d", archived.ID), map[string]any{"archived": true}, f.reader), http.StatusOK)
 	foreign := wordbookDecode[wordbooks.Wordbook](t, f.send(http.MethodPost, "/api/v1/wordbooks", map[string]any{"name": "Foreign"}, f.other), http.StatusCreated)
 	makeImport(foreign.ID, &visible, f.other)
-	type entries struct {
-		Entries []wordbooks.Entry `json:"entries"`
-	}
-	result := wordbookDecode[entries](t, f.request(http.MethodGet, "/api/v1/books/101/words", nil, f.reader, nil), http.StatusOK)
-	if len(result.Entries) != 5 {
-		t.Fatalf("book words: %+v", result)
-	}
-	kinds := map[string]bool{}
-	for _, e := range result.Entries {
-		if e.Source.BookID == nil || *e.Source.BookID != visible || e.WordbookID == foreign.ID {
-			t.Fatalf("wrong entry: %+v", e)
-		}
-		kinds[e.Kind] = true
-	}
-	if len(kinds) != 4 || result.Entries[4].WordbookID != archived.ID {
-		t.Fatalf("missing kinds or archived entry: %+v", result.Entries)
-	}
-	for _, target := range []string{"/api/v1/books/102/words", "/api/v1/books/103/words", "/api/v1/books/999/words"} {
-		expectShelfStatus(t, f.request(http.MethodGet, target, nil, f.reader, nil), http.StatusNotFound)
-	}
-	expectShelfStatus(t, f.request(http.MethodGet, "/api/v1/books/101/words?x=1", nil, f.reader, nil), http.StatusBadRequest)
-	expectShelfStatus(t, f.request(http.MethodGet, "/api/v1/books/101/words", nil, nil, nil), http.StatusUnauthorized)
 	listed := wordbookDecode[struct {
 		Wordbooks []wordbooks.Wordbook `json:"wordbooks"`
 	}](t, f.request(http.MethodGet, "/api/v1/wordbooks", nil, f.reader, nil), http.StatusOK)

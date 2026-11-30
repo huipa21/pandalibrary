@@ -76,11 +76,6 @@ describe('wordbook API contract', () => {
 		expect(request).toHaveBeenLastCalledWith('/wordbooks/1', { method: 'PATCH', body: { description: '' } });
 	});
 
-	it('unwraps entries collected from a book', async () => {
-		request.mockResolvedValueOnce({ entries: [{ id: 3 }] });
-		await expect(wordbooks.bookEntries(8)).resolves.toEqual([{ id: 3 }]);
-		expect(request).toHaveBeenCalledWith('/books/8/words');
-	});
 	it('persists generated cover palettes and uploaded covers, including clearing them', async () => {
 		request.mockResolvedValue({ id: 1 });
 		const cover = { cover_color: 'forest', cover_image: 'data:image/jpeg;base64,fixture' };

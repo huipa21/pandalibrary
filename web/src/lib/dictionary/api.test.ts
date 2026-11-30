@@ -5,11 +5,9 @@ import { api, ApiError } from '#lib/api/client.js';
 import {
 	availableSources,
 	availableTargets,
-	buildLookupPath,
 	detectLanguage,
 	dictionaryErrorKey,
 	fetchDictionaryStatus,
-	lookupWord,
 	pickTarget,
 	rememberedTarget,
 	rememberTarget,
@@ -88,17 +86,6 @@ describe('dictionary helpers', () => {
 		expect(JSON.parse(storage.getItem(TARGETS_STORAGE_KEY)!)).toEqual({ en: 'ja', zh: 'zh' });
 		expect(rememberedTarget('en', memoryStorage({ [TARGETS_STORAGE_KEY]: '{oops' }))).toBeNull();
 		expect(rememberedTarget('en', memoryStorage({ [TARGETS_STORAGE_KEY]: '{"en":"fr"}' }))).toBeNull();
-	});
-
-	it('builds lookup requests and passes abort signals through the API client', async () => {
-		expect(buildLookupPath('a&b c', 'en', 'zh')).toBe('/dictionary/lookup?q=a%26b+c&from=en&to=zh');
-		expect(buildLookupPath('x', 'ja', 'en', 500)).toBe('/dictionary/lookup?q=x&from=ja&to=en&limit=50');
-		const request = vi.spyOn(api, 'request').mockResolvedValue({ query: '学习', term: '学习', from: 'zh', to: 'en', entries: null });
-		const controller = new AbortController();
-		const result = await lookupWord('学习', 'zh', 'en', { signal: controller.signal });
-
-		expect(request).toHaveBeenCalledWith('/dictionary/lookup?q=%E5%AD%A6%E4%B9%A0&from=zh&to=en', { signal: controller.signal });
-		expect(result.entries).toEqual([]);
 	});
 
 	it('caches the dictionary status per session but retries after a failure', async () => {

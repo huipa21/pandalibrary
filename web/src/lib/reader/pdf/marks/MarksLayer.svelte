@@ -4,6 +4,8 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { MarkColor } from '../../annotations.js';
 	import type { Highlight, HighlightStyle, ReaderSelection } from '../../types.js';
+	import type { NormalizedRect } from '../types.js';
+	import { beginFlowSelection, finishFlowSelection, flowSelectionAnchor, updateFlowSelection, type FlowSession } from '../ocr/flow-selection.js';
 	import { getPdfReaderContext } from '../context.js';
 	import { toFraction } from '../progress.js';
 	import OcrStatusChip from '../ocr/OcrStatusChip.svelte';
@@ -18,9 +20,10 @@
 	import MarkToolbar from './MarkToolbar.svelte';
 	import CommentPopover from './CommentPopover.svelte';
 	import LookupPanel from '#lib/dictionary/LookupPanel.svelte';
+	import type { LookupSource, WordKind } from '#lib/words/api.js';
 	import './marks.css';
 	import WordbookAction from '../../toolbar/WordbookAction.svelte';
-	import { pdfWordbookSelection } from '../../wordbook-selection.js';
+	import { lookupKind, pdfWordbookSelection } from '../../wordbook-selection.js';
 
 	const ctx = getPdfReaderContext();
 	const { engine, controller } = ctx;
@@ -40,7 +43,7 @@
 	let wordbookChosen = $state.raw<ReaderSelection | null>(null);
 	let markTarget = $state<{ id: string; anchor: RectLike } | null>(null);
 	let comment = $state<CommentTarget | null>(null);
-	let lookup = $state.raw<{ text: string; anchor: RectLike } | null>(null);
+	let lookup = $state.raw<{ text: string; anchor: RectLike; kind: WordKind; source: LookupSource } | null>(null);
 	let toast = $state<{ message: string; undo: () => void } | null>(null);
 	let working = $state(false);
 	let ocrStatus = $state<OcrStatus>({ state: 'idle' });
@@ -48,6 +51,28 @@
 	let hoveredPage: number | null = null;
 	let hoverPoint: { x: number; y: number } | null = null;
 	let pointerInside = false;
+	let flowRects = new Map<number, NormalizedRect[]>();
+	const lookupable = $derived(selection ? lookupKind(selection.text) : null);
+
+	function openLookup() {
+		if (!selection) return;
+		const kind = lookupKind(selection.text);
+		if (!kind) return;
+		const chosen = pdfWordbookSelection(selection, engine.state.pageCount, selection.text);
+		lookup = {
+			text: selection.text,
+			anchor: selection.anchor,
+			kind,
+			source: {
+				book_file_id: controller.file?.id ?? null,
+				locator: chosen?.locator ?? {},
+				fraction: chosen?.fraction ?? 0,
+				...(chosen?.chapter ? { chapter: chosen.chapter } : {})
+			}
+		};
+	}
+	let flowSession: FlowSession | null = null;
+	let customSelection = false;
 
 	const marks = $derived(textMarks(controller.highlights, controller.notes, controller.file?.id));
 	const markRow = $derived(markTarget ? controller.highlights.find((row) => row.id === markTarget!.id && !row.deleted_at) ?? null : null);
@@ -65,7 +90,13 @@
 	$effect(() => {
 		const tool = ctx.tool.current;
 		wiring?.update(ctx.ocr.auto, tool);
-		if (tool !== 'select') { selection = null; wordbookChosen = null; }
+		if (tool !== 'select') {
+			if (flowSession) {
+				try { flowSession.layer.releasePointerCapture(flowSession.pointerId); } catch { /* already released */ }
+				flowSession = null;
+			}
+			paintFlow(null);
+		}
 		if (tool === 'insert') markTarget = null;
 	});
 
@@ -85,6 +116,22 @@
 	function clientRect(element: Element): RectLike {
 		const { left, top, right, bottom } = element.getBoundingClientRect();
 		return { left, top, right, bottom };
+	}
+
+	function paintFlow(next: PdfSelection | null) {
+		const pages = new Set(flowRects.keys());
+		flowRects = new Map();
+		if (next) {
+			for (const part of next.parts) {
+				flowRects.set(part.page, part.rects);
+				pages.add(part.page);
+			}
+		}
+		for (const page of pages) engine.pageLayers.repaint(page);
+		selection = next;
+		customSelection = !!next;
+		wordbookChosen = next ? pdfWordbookSelection(next, engine.state.pageCount, next.text) : null;
+		if (next) markTarget = null;
 	}
 
 	function pageAtPoint(x: number, y: number): number | null {
@@ -118,7 +165,11 @@
 		}
 		// Native select controls can collapse the range; their actions retain the captured page geometry.
 		if (document.activeElement?.closest('.pv8-toolbar') && selection) return;
-		const next = capturePdfSelection(document.getSelection(), engine);
+		const native = document.getSelection();
+		const nativeText = native && !native.isCollapsed ? native.toString() : '';
+		if (customSelection && !nativeText) return;
+		if (nativeText) paintFlow(null);
+		const next = capturePdfSelection(native, engine);
 		selection = next;
 		wordbookChosen = pdfWordbookSelection(next, engine.state.pageCount, document.getSelection()?.toString());
 		if (next) markTarget = null;
@@ -135,7 +186,12 @@
 		cancelAnimationFrame(frame);
 		frame = requestAnimationFrame(() => {
 			bounds = clientRect(engine.viewport);
-			if (selection) capture();
+			if (selection) {
+				if (customSelection) {
+					const anchor = flowSelectionAnchor(engine, selection);
+					if (anchor) selection = { ...selection, anchor };
+				} else capture();
+			}
 			if (markTarget) {
 				const anchor = markAnchor(markTarget.id);
 				if (anchor) markTarget.anchor = anchor;
@@ -153,9 +209,12 @@
 
 	function clearSelection() {
 		const active = document.activeElement;
+		if (flowSession) {
+			try { flowSession.layer.releasePointerCapture(flowSession.pointerId); } catch { /* already released */ }
+		}
+		flowSession = null;
+		paintFlow(null);
 		document.getSelection()?.removeAllRanges();
-		selection = null;
-		wordbookChosen = null;
 		if (!active || active === document.body || active.closest('.pv8-toolbar')) focusViewport();
 	}
 
@@ -333,6 +392,18 @@
 		const viewport = engine.viewport;
 		bounds = clientRect(viewport);
 		const unregister = engine.pageLayers.register(textMarkPainter(() => marks, () => m['pv8.open_comment'](), () => engine.viewport));
+		const unregisterFlow = engine.pageLayers.register({
+			name: 'flow-selection',
+			z: 2,
+			paint({ page, layer, toCss }) {
+				for (const rect of flowRects.get(page) ?? []) {
+					const element = document.createElement('span');
+					element.className = 'pv-flow-selection';
+					Object.assign(element.style, toCss(rect));
+					layer.append(element);
+				}
+			}
+		});
 		engine.setSelectionCapture(scheduleCapture);
 		const unsubscribe = engine.subscribe(refresh);
 		wiring = wireOcr(ctx, (status) => { ocrStatus = status; });
@@ -349,6 +420,16 @@
 				hoveredPage = page;
 				hoverPoint = { x: event.clientX, y: event.clientY };
 			}
+			if (customSelection && !(event.target instanceof Element && event.target.closest('.pv8-floating, .pv-ocr-text'))) {
+				clearSelection();
+			}
+			const flow = ctx.tool.current === 'select' ? beginFlowSelection(event, engine) : null;
+			if (flow) {
+				flowSession = flow;
+				paintFlow(null);
+				manualStart = null;
+				return;
+			}
 			manualStart = {
 				x: event.clientX, y: event.clientY, page, button: event.button,
 				target: event.target instanceof Element ? event.target : null
@@ -360,6 +441,10 @@
 			if (page !== null) {
 				hoveredPage = page;
 				hoverPoint = { x: event.clientX, y: event.clientY };
+			}
+			if (flowSession) {
+				paintFlow(updateFlowSelection(flowSession, event, engine));
+				return;
 			}
 		};
 		const onpointerenter = (event: PointerEvent) => {
@@ -379,6 +464,13 @@
 			refresh();
 		};
 		const onpointerup = (event: PointerEvent) => {
+			if (flowSession) {
+				const active = flowSession;
+				flowSession = null;
+				manualStart = null;
+				paintFlow(finishFlowSelection(active, event, engine));
+				return;
+			}
 			const start = manualStart;
 			manualStart = null;
 			if (!start || start.button !== 0 || event.button !== 0) return;
@@ -393,6 +485,11 @@
 			wiring?.request(page);
 		};
 		const onpointercancel = () => {
+			if (flowSession) {
+				try { flowSession.layer.releasePointerCapture(flowSession.pointerId); } catch { /* already released */ }
+				flowSession = null;
+				paintFlow(null);
+			}
 			down = null;
 			manualStart = null;
 		};
@@ -410,6 +507,9 @@
 			}
 		};
 		const ondocumentdown = (event: PointerEvent) => {
+			if (customSelection && !(event.target instanceof Element && event.target.closest('.pv8-floating, .pv-ocr-text, .reader-pdf-highlight'))) {
+				paintFlow(null);
+			}
 			if (!markTarget || !(event.target instanceof Element)) return;
 			if (event.target.closest('.pv8-floating, .reader-pdf-highlight, .pv-mark-comment')) return;
 			markTarget = null;
@@ -457,7 +557,10 @@
 			window.removeEventListener('resize', onresize);
 			engine.setSelectionCapture(null);
 			unsubscribe();
+			unregisterFlow();
 			unregister();
+			flowSession = null;
+			flowRects = new Map();
 			wiring?.dispose();
 			wiring = null;
 			ctx.ocr.setRequest(null);
@@ -480,7 +583,7 @@
 		lineColor={markColors.get('underline')}
 		disabled={busy}
 		oncopy={() => { if (selection) void copyText(selection.text); }}
-		onlookup={() => { if (selection) lookup = { text: selection.text, anchor: selection.anchor }; }}
+		onlookup={lookupable ? openLookup : undefined}
 		onmark={(style) => mark(style)}
 		oncomment={commentOnSelection}
 		onbookmark={bookmarkSelection}
@@ -503,6 +606,9 @@
 		text={lookup.text}
 		anchor={lookup.anchor}
 		{bounds}
+		bookId={controller.book?.id ?? 0}
+		kind={lookup.kind}
+		source={lookup.source}
 		bookLanguage={ctx.bookLanguage}
 		onclose={(restoreFocus) => {
 			lookup = null;

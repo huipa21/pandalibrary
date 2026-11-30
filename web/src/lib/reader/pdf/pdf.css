@@ -102,3 +102,9 @@
 		transition: none;
 	}
 }
+
+/* Custom two-column flow selection owns OCR text; the native range stays disabled. */
+.reader-pdf .pv-ocr-text[data-flow='ready'] span {
+	-webkit-user-select: none;
+	user-select: none;
+}

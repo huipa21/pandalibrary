@@ -1,17 +1,10 @@
 import type { AnnotationEntry } from './types.js';
 
 export const annotationKinds = ['review', 'comment', 'highlight', 'underline', 'strikeout', 'text', 'ink', 'image'] as const;
-export const wordAnnotationKinds = ['word', 'phrase', 'sentence', 'passage'] as const;
-export const bookAnnotationKinds = [...annotationKinds, ...wordAnnotationKinds] as const;
 export type AnnotationKindFilter = '' | typeof annotationKinds[number];
-export type BookAnnotationKindFilter = '' | typeof bookAnnotationKinds[number];
 
 export function annotationKindFilter(value: string | null): AnnotationKindFilter {
 	return annotationKinds.find((kind) => kind === value) ?? '';
-}
-
-export function bookAnnotationKindFilter(value: string | null): BookAnnotationKindFilter {
-	return bookAnnotationKinds.find((kind) => kind === value) ?? '';
 }
 
 export function annotationHref(item: AnnotationEntry): string {
@@ -38,10 +31,6 @@ export function annotationTagClass(kind: string): string {
 		case 'text': return 'bg-sky-100 text-sky-900';
 		case 'ink': return 'bg-orange-100 text-orange-900';
 		case 'image': return 'bg-fuchsia-100 text-fuchsia-900';
-		case 'word': return 'bg-teal-100 text-teal-900';
-		case 'phrase': return 'bg-cyan-100 text-cyan-900';
-		case 'sentence': return 'bg-indigo-100 text-indigo-900';
-		case 'passage': return 'bg-lime-100 text-lime-900';
 		default: return 'bg-slate-200 text-slate-800';
 	}
 }

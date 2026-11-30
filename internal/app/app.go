@@ -38,6 +38,7 @@ import (
 	"pandalibrary/internal/stats"
 	"pandalibrary/internal/trash"
 	"pandalibrary/internal/wordbooks"
+	"pandalibrary/internal/words"
 	webui "pandalibrary/web"
 )
 
@@ -214,6 +215,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	}
 	dictionaries := dictionary.NewService(databases.Writer, databases.Reader, dictionaryCache, logger)
 	wordbookService := wordbooks.NewService(databases.Writer, catalogService, dictionaries, logger)
+	wordLookupService := words.NewService(databases.Writer, databases.Reader, catalogService, dictionaries)
 	opdsMount, err := opds.NewMount(opds.Options{
 		Catalog: catalogService, Search: searchService, Auth: authentication,
 		Reader: databases.Reader, BaseURL: cfg.BaseURL, Logger: logger,
@@ -265,6 +267,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.SearchMount(searchService, authentication, logger),
 			httpapi.DictionaryMount(dictionaries, dictionaries, authentication, logger),
 			httpapi.WordbookMount(wordbookService, authentication, logger),
+			httpapi.WordsMount(wordLookupService, authentication, logger),
 			httpapi.TrashMount(trash.NewService(databases.Writer), authentication, logger),
 			httpapi.ImportMount(importService, catalogService, authentication, logger),
 			httpapi.BookheapMount(bookheapService, catalogService, authentication, logger),

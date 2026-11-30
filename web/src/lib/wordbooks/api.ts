@@ -89,10 +89,6 @@ export const wordbooks = {
 			...(mergeIntoId === undefined ? {} : { body: { merge_into_id: mergeIntoId } })
 		});
 	},
-	async bookEntries(bookId: number): Promise<WordbookEntry[]> {
-		const result = await api.request<{ entries: WordbookEntry[] }>(`/books/${bookId}/words`);
-		return result.entries;
-	},
 	async entries(id: number): Promise<WordbookEntry[]> {
 		const result = await api.request<{ entries: WordbookEntry[] }>(`/wordbooks/${id}/entries`);
 		return result.entries;

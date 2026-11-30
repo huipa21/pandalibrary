@@ -77,6 +77,12 @@ export function selectionKind(text: string, paragraphCount = 0): EntryKind {
 	return /\s/u.test(value) ? 'phrase' : 'word';
 }
 
+/** Dictionary lookup history records words and phrases; sentences and passages stay wordbook-only. */
+export function lookupKind(text: string, paragraphCount = 0): 'word' | 'phrase' | null {
+	const kind = selectionKind(text, paragraphCount);
+	return kind === 'word' || kind === 'phrase' ? kind : null;
+}
+
 /** Detached from engine state and native ranges before toolbar focus can collapse them. */
 export function captureWordbookSelection(selection: ReaderSelection | null): ReaderSelection | null {
 	if (!selection?.text.trim()) return null;

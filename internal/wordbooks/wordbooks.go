@@ -409,29 +409,6 @@ func (s *Service) PatchBook(ctx context.Context, userID, id int64, patch BookPat
 	return b, tx.Commit()
 }
 
-// BookWords returns the viewer's own entries captured from a catalog book the viewer can see.
-func (s *Service) BookWords(ctx context.Context, viewer catalog.Viewer, bookID int64) ([]Entry, error) {
-	if _, err := s.catalog.GetBook(ctx, viewer, bookID); err != nil {
-		return nil, err
-	}
-	rows, err := s.writer.QueryContext(ctx, "SELECT "+entryColumns+` FROM wordbook_entries
-		WHERE json_extract(source, '$.book_id') = ? AND wordbook_id IN (SELECT id FROM wordbooks WHERE user_id = ? AND deleted_at IS NULL)
-		ORDER BY id`, bookID, viewer.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	entries := []Entry{}
-	for rows.Next() {
-		e, err := scanEntry(rows)
-		if err != nil {
-			return nil, err
-		}
-		entries = append(entries, e)
-	}
-	return entries, rows.Err()
-}
-
 func validateEntry(e *Entry) error {
 	switch e.Kind {
 	case "word", "phrase":

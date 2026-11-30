@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { WordbookEntry } from '#lib/wordbooks/api.js';
 
 const BOOK_ID = 5;
 const hash = 'a'.repeat(64);
@@ -67,42 +66,8 @@ const textInsert = {
 	position: 0.5, data: { text: 'Inserted 中文', color: '#112233', size: 0.02 },
 	created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null, rev: 1
 };
-const savedWords: WordbookEntry[] = [
-	{
-		id: 1, wordbook_id: 9, kind: 'word', text: 'apple', definition: 'A fruit', note: '', dictionary_entries: [],
-		source: {
-			book_id: BOOK_ID, book_file_id: 51, book_title: book.title,
-			locator: { type: 'pdf', page: 2 }, fraction: 0.15, chapter: 'Chapter One'
-		},
-		created_at: '2026-11-06T00:00:00Z', updated_at: '2026-11-06T00:00:00Z'
-	},
-	{
-		id: 2, wordbook_id: 10, kind: 'phrase', text: 'in time', definition: 'Eventually', note: '', dictionary_entries: [],
-		source: {
-			book_id: BOOK_ID, book_file_id: 50, book_title: book.title,
-			locator: { type: 'epubcfi', value: 'epubcfi(/6/2!/4/2)' }, fraction: 0.35, chapter: 'Chapter Two'
-		},
-		created_at: '2026-11-06T00:00:00Z', updated_at: '2026-11-06T00:00:00Z'
-	},
-	{
-		id: 3, wordbook_id: 9, kind: 'sentence', text: 'A saved sentence.', definition: '', note: 'A personal note', dictionary_entries: [],
-		source: {
-			book_id: BOOK_ID, book_file_id: 50, book_title: book.title,
-			locator: { type: 'epubcfi', value: 'epubcfi(/6/2!/4/4)' }, fraction: 0.65, chapter: 'Chapter Five'
-		},
-		created_at: '2026-11-06T00:00:00Z', updated_at: '2026-11-06T00:00:00Z'
-	},
-	{
-		id: 4, wordbook_id: 10, kind: 'passage', text: 'A saved passage.', definition: '', note: 'A passage note', dictionary_entries: [],
-		source: {
-			book_id: BOOK_ID, book_file_id: null, book_title: book.title,
-			locator: { type: 'pdf', page: 9 }, fraction: 0.95
-		},
-		created_at: '2026-11-06T00:00:00Z', updated_at: '2026-11-06T00:00:00Z'
-	}
-];
 
-async function mockApi(page: Page, state: { highlights: unknown[]; notes: unknown[]; page_annotations?: unknown[]; words?: WordbookEntry[] } = { highlights, notes }) {
+async function mockApi(page: Page, state: { highlights: unknown[]; notes: unknown[]; page_annotations?: unknown[] } = { highlights, notes }) {
 	const exports: string[] = [];
 	await page.route('**/api/v1/**', (route) =>
 		route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Not Found', status: 404 }) })
@@ -119,7 +84,6 @@ async function mockApi(page: Page, state: { highlights: unknown[]; notes: unknow
 	await page.route(`**/api/v1/books/${BOOK_ID}/reviews?*`, (route) => route.fulfill({ json: {
 		mine: null, items: [], next_cursor: null, total: 0
 	} }));
-	await page.route(`**/api/v1/books/${BOOK_ID}/words`, (route) => route.fulfill({ json: { entries: state.words ?? [] } }));
 	await page.route(`**/api/v1/me/books/${BOOK_ID}`, (route) => route.fulfill({ json: {
 		user_book: null, progress: null, bookmarks: [], highlights: state.highlights, notes: state.notes, page_annotations: state.page_annotations ?? []
 	} }));
@@ -374,7 +338,7 @@ test('Annotations includes every type for this book and shares the sidebar type 
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);
 	await expect(page.getByText('Deleted insert')).toHaveCount(0);
 	const type = page.getByRole('combobox', { name: 'Annotation Type' });
-	await expect(type.locator('option')).toHaveCount(13);
+	await expect(type.locator('option')).toHaveCount(9);
 	await expect(type.getByRole('option', { name: 'Private note' })).toHaveCount(0);
 	for (const kind of ['review', 'text', 'ink', 'image']) {
 		await type.selectOption(kind);
@@ -393,59 +357,6 @@ test('Annotations includes every type for this book and shares the sidebar type 
 	await page.getByRole('button', { name: 'Clear filters' }).click();
 	await expect(type).toHaveValue('');
 	await expect(page.getByText('My review', { exact: true })).toBeVisible();
-});
-
-test('saved words are annotations with their own type filters and wordbook links', async ({ page }) => {
-	await mockApi(page, { highlights: [highlights[0]], notes: [], words: savedWords });
-	await open(page);
-	const annotations = page.getByRole('list', { name: 'Annotations', exact: true });
-	await expect(annotations).toContainText('apple');
-	await expect(annotations).toContainText('A saved passage.');
-	const type = page.getByRole('combobox', { name: 'Annotation Type' });
-	await type.selectOption('word');
-	await expect(page).toHaveURL(/kind=word/);
-	await expect(items(page)).toHaveCount(0);
-	await expect(annotations.getByRole('listitem')).toHaveCount(1);
-	await expect(annotations).toContainText('A fruit');
-	await expect(annotations.getByRole('link', { name: 'Open wordbook' })).toHaveAttribute('href', '/wordbooks?id=9');
-	const context = annotations.getByRole('link', { name: 'Read in context' });
-	const href = new URL((await context.getAttribute('href'))!, 'https://library.invalid');
-	expect(href.pathname).toBe(`/read/${BOOK_ID}/51`);
-	expect(JSON.parse(href.searchParams.get('locator')!)).toEqual({ type: 'pdf', page: 2 });
-	expect(href.searchParams.get('fraction')).toBe('0.15');
-	await type.selectOption('passage');
-	await expect(annotations).toContainText('A saved passage.');
-	await expect(annotations).toContainText('A passage note');
-	await expect(annotations).toContainText('Original source is unavailable');
-	await type.selectOption('');
-	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('personal note');
-	await expect(annotations).toContainText('A saved sentence.');
-	await expect(annotations.getByRole('listitem')).toHaveCount(1);
-	await expect(items(page)).toHaveCount(0);
-	await expect(page.getByText('Showing 1 of 5')).toBeVisible();
-});
-
-test('legacy Words URL redirects to the merged Annotations tab', async ({ page }) => {
-	await mockApi(page, { highlights: [highlights[0]], notes: [], words: savedWords });
-	await page.goto(`/books/${BOOK_ID}/words`);
-	await expect(page).toHaveURL(`/books/${BOOK_ID}/highlights`);
-	await expect(page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Annotations', exact: true })).toHaveAttribute('aria-current', 'page');
-	await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('apple');
-});
-
-test('saved word failures do not hide reader annotations and can be retried', async ({ page }) => {
-	await mockApi(page);
-	let failed = true;
-	await page.route(`**/api/v1/books/${BOOK_ID}/words`, (route) => failed
-		? route.fulfill({ status: 503, json: { title: 'Unavailable', status: 503 } })
-		: route.fulfill({ json: { entries: savedWords } }));
-	await open(page);
-	await expect(items(page)).toHaveCount(7);
-	await expect(page.getByRole('alert').filter({ hasText: 'Could not load saved words' })).toBeVisible();
-	failed = false;
-	await page.getByRole('button', { name: 'Try again', exact: true }).click();
-	await expect(page.getByRole('alert').filter({ hasText: 'Could not load saved words' })).toHaveCount(0);
-	await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('apple');
 });
 
 test('review failures do not hide reader annotations and can be retried', async ({ page }) => {

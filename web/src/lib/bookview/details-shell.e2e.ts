@@ -79,7 +79,6 @@ async function mockApi(page: Page, role = 'user') {
 	await page.route('**/api/v1/books/*/reviews?*', (route) =>
 		route.fulfill({ json: { mine: null, items: [], next_cursor: null, total: 0 } })
 	);
-	await page.route('**/api/v1/books/*/words', (route) => route.fulfill({ json: { entries: [] } }));
 	await page.route('**/api/v1/books?*', (route) => route.fulfill({ json: { items: books, next_cursor: null } }));
 	await page.route((url) => /^\/api\/v1\/(?:authors|series|tags)$/.test(url.pathname),
 		(route) => route.fulfill({ json: { items: [], next_cursor: null } }));
@@ -120,7 +119,6 @@ test('tabs navigate, mark the current tab, and share one book request', async ({
 	await expect(page).toHaveTitle('Shell Book 2 · Details');
 	const tabs = tabBar(page);
 	await expect(tabs.getByRole('link', { name: 'Details' })).toHaveAttribute('aria-current', 'page');
-	await expect(tabs.getByRole('link', { name: 'Words', exact: true })).toHaveCount(0);
 
 	for (const [name, path] of [['Files', '/books/2/files'], ['Activities', '/books/2/activities'], ['Annotations', '/books/2/highlights']] as const) {
 		await tabs.getByRole('link', { name }).click();

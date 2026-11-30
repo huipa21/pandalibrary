@@ -6,6 +6,7 @@ import { OcrQueue } from './queue.js';
 import { renderOcrPage } from './render-page.js';
 import type { OcrStatus } from './status.js';
 import { buildOcrTextLayer } from './text-layer.js';
+import { detectVisualBlocks } from './visual.js';
 import type { OcrEnhancer, OcrPageContext } from './types.js';
 import { OcrWorkers } from './worker.js';
 
@@ -121,6 +122,7 @@ export function createOcrEnhancer(options: OcrEnhancerOptions): OcrEnhancer & { 
 						rendered.image, rendered.width, rendered.height, key.languages,
 						context.page, signal, (status) => update(context.page, status)
 					);
+					result.visual = detectVisualBlocks(rendered.pixels, rendered.width, rendered.height, result.lines);
 					if (!valid() || await account() !== accountId) throw new DOMException('OCR account changed.', 'AbortError');
 					signal.throwIfAborted();
 					await cache.put(key, result, signal);
@@ -132,7 +134,7 @@ export function createOcrEnhancer(options: OcrEnhancerOptions): OcrEnhancer & { 
 				return;
 			}
 			signal.throwIfAborted();
-			buildOcrTextLayer(context.overlay, page, signal);
+			buildOcrTextLayer(context.overlay, page, context.page, signal);
 			clear();
 		} catch (error) {
 			if (signal.aborted || error instanceof DOMException && error.name === 'AbortError') {

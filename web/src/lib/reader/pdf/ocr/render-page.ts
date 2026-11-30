@@ -4,7 +4,7 @@ export function ocrScale(width: number, height: number): number {
 	return Math.min(400 / 72, 4000 / Math.max(width, height));
 }
 
-export async function renderOcrPage(page: PDFPageProxy, signal: AbortSignal): Promise<{ image: Blob; width: number; height: number }> {
+export async function renderOcrPage(page: PDFPageProxy, signal: AbortSignal): Promise<{ image: Blob; width: number; height: number; pixels: Uint8ClampedArray }> {
 	signal.throwIfAborted();
 	const natural = page.getViewport({ scale: 1, rotation: 0 });
 	const viewport = page.getViewport({ scale: ocrScale(natural.width, natural.height), rotation: 0 });
@@ -44,7 +44,7 @@ export async function renderOcrPage(page: PDFPageProxy, signal: AbortSignal): Pr
 				blob ? resolve(blob) : reject(new Error('Could not encode the OCR page.')), 'image/png'));
 		}
 		signal.throwIfAborted();
-		return { image, width, height };
+		return { image, width, height, pixels: pixels.data };
 	} finally {
 		signal.removeEventListener('abort', cancel);
 		canvas.width = canvas.height = 0;

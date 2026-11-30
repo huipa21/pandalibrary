@@ -152,3 +152,16 @@
 :root[data-theme='dark'] .pv8-styles [aria-checked='true'] { color: #a7f3d0; }
 :root[data-theme='dark'] .pv8-text-button { border-color: rgb(255 255 255 / 20%); }
 :root[data-theme='dark'] .pv8-primary { border-color: #059669; background: #059669; }
+
+.reader-pdf .pv-flow-selection {
+	position: absolute;
+	box-sizing: border-box;
+	border-radius: 2px;
+	background: rgb(37 99 235 / 22%);
+	box-shadow: inset 0 0 0 1px rgb(37 99 235 / 28%);
+	pointer-events: none;
+}
+:root[data-theme='dark'] .reader-pdf .pv-flow-selection {
+	background: rgb(96 165 250 / 28%);
+	box-shadow: inset 0 0 0 1px rgb(147 197 253 / 35%);
+}

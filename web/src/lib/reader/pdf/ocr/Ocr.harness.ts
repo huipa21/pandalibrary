@@ -147,7 +147,7 @@ const harness = {
 			lines: [{ text: '', box: { x: 0.1, y: 0.2, width: 0.5, height: 0.1 }, words: ['扫', '描', 'sample'].map((text) => ({
 				text, box: { x: 0, y: 0, width: 0, height: 0 }, conf: 99
 			})) }]
-		}, lifetime.signal);
+		}, 0, lifetime.signal);
 		return { cleanup };
 	}
 };

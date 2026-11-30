@@ -2,7 +2,7 @@ import { languageKey, type OcrLanguage } from './languages.js';
 import type { OcrPage } from './types.js';
 
 const DATABASE = 'pandalibrary-ocr';
-export const OCR_ENGINE_VERSION = 'tesseract-7.0.0-eng-int-chi-sim-full-1.0.0-v1';
+export const OCR_ENGINE_VERSION = 'tesseract-7.0.0-eng-int-chi-sim-full-1.0.0-v2';
 export const OCR_CACHE_LIMIT = 5000;
 
 export interface OcrCacheKey {

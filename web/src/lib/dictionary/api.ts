@@ -1,6 +1,6 @@
 import { api, ApiError } from '#lib/api/client.js';
 import { requestErrorKind } from '#lib/paging/errors.js';
-import type { DictionaryLanguage, DictionaryResult, DictionaryStatus } from './types.js';
+import type { DictionaryLanguage, DictionaryStatus } from './types.js';
 
 export const DICTIONARY_LANGUAGES: readonly DictionaryLanguage[] = ['en', 'zh', 'ja'];
 export const MAX_QUERY_CODE_POINTS = 64;
@@ -32,22 +32,6 @@ export function fetchDictionaryStatus(): Promise<DictionaryStatus> {
 
 export function resetDictionaryStatusCache() {
 	statusCache = null;
-}
-
-export function buildLookupPath(q: string, from: DictionaryLanguage, to: DictionaryLanguage, limit?: number): string {
-	const params = new URLSearchParams({ q, from, to });
-	if (limit !== undefined) params.set('limit', String(Math.max(1, Math.min(50, Math.trunc(limit)))));
-	return `/dictionary/lookup?${params.toString()}`;
-}
-
-export async function lookupWord(
-	q: string,
-	from: DictionaryLanguage,
-	to: DictionaryLanguage,
-	options: { signal?: AbortSignal; limit?: number } = {}
-): Promise<DictionaryResult> {
-	const result = await api.request<DictionaryResult>(buildLookupPath(q, from, to, options.limit), { signal: options.signal });
-	return { ...result, entries: result?.entries ?? [] };
 }
 
 /** Trims, collapses whitespace, and caps the selection to the server's query length in code points. */

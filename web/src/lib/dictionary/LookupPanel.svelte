@@ -12,19 +12,22 @@
 		detectLanguage,
 		dictionaryErrorKey,
 		fetchDictionaryStatus,
-		lookupWord,
 		pickTarget,
 		rememberedTarget,
 		rememberTarget,
 		trimSelection
 	} from './api.js';
 	import type { DictionaryEntry, DictionaryLanguage, DictionaryStatus } from './types.js';
+	import { lookupBookWord, type LookupSource, type WordKind } from '#lib/words/api.js';
 	import PronunciationButton from './PronunciationButton.svelte';
 
-	let { text, anchor, bounds, bookLanguage = null, onclose }: {
+	let { text, anchor, bounds, bookId, kind, source, bookLanguage = null, onclose }: {
 		text: string;
 		anchor: RectLike;
 		bounds: RectLike;
+		bookId: number;
+		kind: WordKind;
+		source: LookupSource;
 		bookLanguage?: string | null;
 		/** `restoreFocus` is false when the panel closes because the user interacted elsewhere. */
 		onclose: (restoreFocus: boolean) => void;
@@ -45,6 +48,7 @@
 	let entries = $state.raw<DictionaryEntry[]>([]);
 	let lookupError = $state<unknown>(null);
 	let loading = $state(false);
+	let limitReached = $state(false);
 	let attempt = $state(0);
 
 	const sources = $derived(availableSources(status));
@@ -83,21 +87,27 @@
 
 	$effect(() => {
 		const q = query;
-		const source = from;
-		const target = to;
+		const sourceLanguage = from;
+		const targetLanguage = to;
+		const lookupSource = source;
+		const lookupBookId = bookId;
 		void attempt;
 		entries = [];
 		lookupError = null;
-		if (!status || !q || !source || !target) {
+		limitReached = false;
+		if (!status || !q || !sourceLanguage || !targetLanguage || lookupBookId < 1) {
 			loading = false;
 			return;
 		}
 		const controller = new AbortController();
 		loading = true;
-		lookupWord(q, source, target, { signal: controller.signal }).then(
-			(result) => {
+		lookupBookWord(lookupBookId, {
+			text: q, kind, from: sourceLanguage, to: targetLanguage, source: lookupSource
+		}, { signal: controller.signal }).then(
+			(response) => {
 				if (controller.signal.aborted) return;
-				entries = result.entries;
+				entries = response.result.entries;
+				limitReached = response.limit_reached;
 				loading = false;
 			},
 			(failure) => {
@@ -164,6 +174,9 @@
 		</div>
 	{/if}
 	<div class="dict-body" aria-live="polite" aria-busy={loading || (!status && !statusError)}>
+		{#if limitReached}
+			<p class="dict-message" role="status">{m['dict.words_limit']()}</p>
+		{/if}
 		{#if error}
 			<p class="dict-message" role="alert">{m[dictionaryErrorKey(error)]()}</p>
 			<button type="button" class="pv8-text-button" onclick={retry}>{m['dict.retry']()}</button>

@@ -6,10 +6,12 @@
 	import type { MarkColor } from '../annotations.js';
 	import SelectionToolbar from '../pdf/marks/SelectionToolbar.svelte';
 	import LookupPanel from '#lib/dictionary/LookupPanel.svelte';
+	import type { LookupSource, WordKind } from '#lib/words/api.js';
 	import { intersects, type RectLike } from '../pdf/marks/floating.js';
 	import { markColors } from '../pdf/marks/mark-colors.svelte.js';
 	import '../pdf/marks/marks.css';
 	import WordbookAction from '../toolbar/WordbookAction.svelte';
+	import { lookupKind } from '../wordbook-selection.js';
 
 	let { engine, controller, surface, cancomment, oncomment, onerror }: {
 		engine: FoliateReader;
@@ -28,9 +30,10 @@
 	// Save notifications can resize/reflow the iframe after controls collapsed its native range.
 	let wordbookPinned = false;
 	let status = $state('');
-	let lookup = $state.raw<{ text: string; anchor: RectLike; selection: ReaderSelection } | null>(null);
+	let lookup = $state.raw<{ text: string; anchor: RectLike; kind: WordKind; source: LookupSource; selection: ReaderSelection } | null>(null);
 	let dismissedSelection: ReaderSelection | null = null;
 	const busy = $derived(working || controller.busy);
+	const lookupable = $derived(chosen ? lookupKind(chosen.text, chosen.paragraphCount) : null);
 	const toolbarFocused = () => !!host?.contains(document.activeElement);
 
 	function sameSelection(a: ReaderSelection | null, b: ReaderSelection | null) {
@@ -185,7 +188,20 @@
 	function openLookup() {
 		const selection = chosen;
 		if (!selection || !anchor) return;
-		lookup = { text: selection.text, anchor, selection };
+		const kind = lookupKind(selection.text, selection.paragraphCount);
+		if (!kind) return;
+		lookup = {
+			text: selection.text,
+			anchor,
+			kind,
+			selection,
+			source: {
+				book_file_id: controller.file?.id ?? null,
+				locator: selection.locator,
+				fraction: selection.fraction,
+				...(selection.chapter ? { chapter: selection.chapter } : {})
+			}
+		};
 	}
 
 	function copy() {
@@ -220,7 +236,7 @@
 <div bind:this={host} class="reflow-selection-toolbar">
 	{#if chosen && anchor && !lookup}
 		<SelectionToolbar {anchor} {bounds} highlightColor={markColors.get('highlight')} lineColor={markColors.get('underline')}
-			disabled={busy} oncopy={copy} onlookup={openLookup} onmark={mark} oncomment={() => mark('highlight', markColors.get('highlight'), true)}
+			disabled={busy} oncopy={copy} onlookup={lookupable ? openLookup : undefined} onmark={mark} oncomment={() => mark('highlight', markColors.get('highlight'), true)}
 			onbookmark={bookmark} onpick={(style, color: MarkColor) => {
 				markColors.set(style, color);
 				if (style === 'highlight') mark(style, color);
@@ -233,7 +249,7 @@
 		</SelectionToolbar>
 	{/if}
 	{#if lookup}
-		<LookupPanel text={lookup.text} anchor={lookup.anchor} {bounds} bookLanguage={controller.book?.language ?? null}
+		<LookupPanel text={lookup.text} anchor={lookup.anchor} {bounds} bookId={controller.book?.id ?? 0} kind={lookup.kind} source={lookup.source} bookLanguage={controller.book?.language ?? null}
 			onclose={(restoreFocus) => {
 				lookup = null;
 				if (restoreFocus) surface.focus({ preventScroll: true });

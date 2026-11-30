@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-	captureWordbookSelection, orderWordbookDestinations, pdfWordbookSelection, readWordbookUsage,
+	captureWordbookSelection, lookupKind, orderWordbookDestinations, pdfWordbookSelection, readWordbookUsage,
 	recordWordbookUsage, selectionKind, wordbookEntry, writeWordbookUsage
 } from './wordbook-selection.js';
 import type { ReaderSelection } from './types.js';
@@ -20,6 +20,14 @@ describe('wordbook selection capture', () => {
 	it('classifies a multiline dictionary block as a passage', () => {
 		const text = 'substitute\nSAbsttju:t\nIn klan, \\ ( 使 )〗 倾向于 ; ( 使 ) 倾斜\nv 替换 n 代用';
 		expect(selectionKind(text)).toBe('passage');
+	});
+
+	it('allows dictionary lookup only for words and phrases', () => {
+		expect(lookupKind('word')).toBe('word');
+		expect(lookupKind('two words')).toBe('phrase');
+		expect(lookupKind('A sentence.')).toBeNull();
+		expect(lookupKind('First.\n\nSecond.')).toBeNull();
+		expect(lookupKind('First\nSecond', 2)).toBeNull();
 	});
 
 	it('never stores a multiline selection as an explicit word', () => {
