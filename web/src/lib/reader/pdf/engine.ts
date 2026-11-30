@@ -76,8 +76,7 @@ async function loadViewer(): Promise<{ pdfjs: typeof import('pdfjs-dist'); viewe
 }
 
 function createRangeTransport(pdfjs: PdfjsModule, source: ReaderSource) {
-	let rejectFailure!: (error: unknown) => void;
-	const failure = new Promise<never>((_, reject) => { rejectFailure = reject; });
+	const { promise: failure, reject: rejectFailure } = Promise.withResolvers<never>();
 	class HttpRangeTransport extends pdfjs.PDFDataRangeTransport {
 		private stopped = false;
 

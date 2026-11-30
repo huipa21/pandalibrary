@@ -20,18 +20,25 @@ describe('theme persistence and application', () => {
 	});
 
 	it('reads and applies the saved theme', () => {
-		const meta = { content: '#fff' };
+		const metas = {
+			'color-scheme': { content: 'light dark' },
+			'theme-color': { content: '#fff' }
+		};
 		const root = { dataset: {} as DOMStringMap, style: { colorScheme: '' } };
 		vi.stubGlobal('window', {
 			localStorage: { getItem: () => 'dark' },
 			matchMedia: () => ({ matches: false })
 		});
-		vi.stubGlobal('document', { documentElement: root, querySelector: () => meta });
+		vi.stubGlobal('document', {
+			documentElement: root,
+			querySelector: (selector: string) => selector.includes('color-scheme') ? metas['color-scheme'] : metas['theme-color']
+		});
 		expect(readTheme()).toBe('dark');
 		applyTheme('dark');
 		expect(root.dataset.theme).toBe('dark');
 		expect(root.style.colorScheme).toBe('dark');
-		expect(meta.content).toBe('#191c1f');
+		expect(metas['color-scheme'].content).toBe('dark');
+		expect(metas['theme-color'].content).toBe('#191c1f');
 	});
 
 	it('does not throw when local storage is unavailable', () => {

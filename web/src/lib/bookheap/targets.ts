@@ -38,7 +38,7 @@ export async function loadAssignTargets(signal?: AbortSignal): Promise<AssignTar
 		getSessionViewer()
 	]);
 	return {
-		libraries: [...libraries].sort((a, b) => a.name.localeCompare(b.name)),
+		libraries: libraries.toSorted((a, b) => a.name.localeCompare(b.name)),
 		shelves: writableCollections(shelves, viewer)
 	};
 }

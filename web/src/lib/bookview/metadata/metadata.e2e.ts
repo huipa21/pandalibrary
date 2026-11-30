@@ -603,7 +603,9 @@ test('failed saves keep drafts and disable mutation while pending, and chip vali
 		const patch = route.request().postDataJSON() as Record<string, unknown>;
 		patches.push(patch);
 		if (patches.length === 1) {
-			await new Promise<void>((resolve) => { finishSave = resolve; });
+			const saveWait = Promise.withResolvers<void>();
+			finishSave = saveWait.resolve;
+			await saveWait.promise;
 			return route.fulfill({ status: 500, json: { title: 'Internal error' } });
 		}
 		current = baseBook({ ...current, ...patch });

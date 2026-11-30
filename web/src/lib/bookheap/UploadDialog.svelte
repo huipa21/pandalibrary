@@ -2,6 +2,7 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { tick } from 'svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
+	import ProgressBar from '#lib/ui/ProgressBar.svelte';
 	import UploadDropzone from '#lib/upload/UploadDropzone.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -485,16 +486,14 @@
 								{/if}
 							</div>
 							{#if row.status === 'uploading'}
-								<div
-									class="mt-1 h-1 overflow-hidden rounded-full bg-slate-200"
-									role="progressbar"
-									aria-label={m['bh3.progress_label']({ name: row.file.name })}
-									aria-valuemin={0}
-									aria-valuemax={100}
-									aria-valuenow={percent}
-								>
-									<div class="h-full bg-emerald-600 transition-[width]" style:width={`${percent}%`}></div>
-								</div>
+								<ProgressBar
+									class="mt-1"
+									value={percent}
+									max={100}
+									label={m['bh3.progress_label']({ name: row.file.name })}
+									track="var(--color-slate-200)"
+									fill="var(--color-emerald-600)"
+								/>
 							{/if}
 						</li>
 					{/each}

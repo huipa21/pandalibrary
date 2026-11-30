@@ -317,8 +317,9 @@ test('an authorized legacy book can be made private', async ({ page }) => {
 test('visibility is disabled while saving or offline and preserves state on failure', async ({ page, context }) => {
 	const state = await setup(page);
 	state.rejectVisibility = true;
-	let release!: () => void;
-	state.visibilityWait = new Promise<void>((resolve) => { release = resolve; });
+	const { promise: visibilityWait, resolve } = Promise.withResolvers<void>();
+	const release: () => void = resolve;
+	state.visibilityWait = visibilityWait;
 	page.on('close', release);
 	await page.goto('/books/21');
 	const makePrivate = page.getByRole('button', { name: 'Make private', exact: true });
@@ -618,7 +619,7 @@ test('renders details, reading statistics, editions and related books responsive
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Shelves', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Shelf', exact: true })).toHaveCount(0);
 	await expect(page.locator('#book-shelf')).toHaveCount(0);
-	await expect(page.getByRole('progressbar', { name: 'Progress' })).toHaveAttribute('aria-valuenow', '21');
+	await expect(page.getByRole('progressbar', { name: 'Progress' })).toHaveAttribute('value', '21');
 	await expect(page.getByText('Files on disk: 2', { exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Files on disk: 2' })).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Editions', exact: true })).toContainText('library.epub');

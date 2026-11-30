@@ -72,7 +72,7 @@ function compareFormats(left: FileItem, right: FileItem): number {
 }
 
 export function sortFiles(files: readonly FileItem[], sort: FileSort): FileItem[] {
-	return [...files].sort((left, right) => {
+	return files.toSorted((left, right) => {
 		switch (sort) {
 			case 'name': return compareNames(left, right);
 			case 'size': return right.size_bytes - left.size_bytes || compareNames(left, right);

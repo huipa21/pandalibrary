@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Book } from '#lib/catalog/types.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import ProgressBar from '#lib/ui/ProgressBar.svelte';
 	import type { Progress } from '#lib/reader/types.js';
 	import FormatBadge from '../FormatBadge.svelte';
 	import { formatPercent, formatSize } from '../format.js';
@@ -21,16 +22,15 @@
 					<p class="text-sm text-slate-700 [overflow-wrap:anywhere]">{file.original_filename}</p>
 					{#if progress?.book_file_id === file.id}
 						<div class="flex items-center gap-2">
-							<div
-								class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100"
-								role="progressbar"
-								aria-label={m['bv6.progress']()}
-								aria-valuemin="0"
-								aria-valuemax="100"
-								aria-valuenow={Math.round(progress.percentage * 100)}
-							>
-								<div class="h-full rounded-full bg-emerald-500" style={`width: ${Math.max(0, Math.min(100, progress.percentage * 100))}%`}></div>
-							</div>
+							<ProgressBar
+								class="min-w-0 flex-1"
+								value={progress.percentage * 100}
+								max={100}
+								label={m['bv6.progress']()}
+								height="0.375rem"
+								track="var(--color-slate-100)"
+								fill="var(--color-emerald-500)"
+							/>
 							<span class="text-xs text-slate-600">{formatPercent(progress.percentage)}</span>
 						</div>
 					{/if}

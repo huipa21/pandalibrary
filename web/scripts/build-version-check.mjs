@@ -67,8 +67,7 @@ try {
 	const pageErrors = [];
 	page.on('pageerror', (error) => pageErrors.push(error.message));
 
-	let finishLoading;
-	const loading = new Promise((resolve) => { finishLoading = resolve; });
+	const { promise: loading, resolve: finishLoading } = Promise.withResolvers();
 	await page.route('**/api/v1/version', async (route) => {
 		assert.equal(route.request().method(), 'GET');
 		assert.equal(await route.request().headerValue('cookie'), null);

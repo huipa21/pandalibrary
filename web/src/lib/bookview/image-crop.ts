@@ -36,15 +36,19 @@ export class CoverImageError extends Error {
 	}
 }
 
+function hasSignature(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
+	return signature.every((byte, index) => bytes[offset + index] === byte);
+}
+
 /** Check signatures as well as MIME: SVG uploads must never become image sources. */
 export async function validateCoverFile(file: File): Promise<void> {
 	if (file.size > MAX_UPLOAD_BYTES) throw new CoverImageError('size');
 	const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-	const jpeg = file.type === 'image/jpeg' && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-	const png = file.type === 'image/png' && [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => bytes[i] === b);
+	const jpeg = file.type === 'image/jpeg' && hasSignature(bytes, [0xff, 0xd8, 0xff]);
+	const png = file.type === 'image/png' && hasSignature(bytes, [137, 80, 78, 71, 13, 10, 26, 10]);
 	const webp = file.type === 'image/webp' &&
-		String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
-		String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+		hasSignature(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+		hasSignature(bytes, [0x57, 0x45, 0x42, 0x50], 8);
 	if (!jpeg && !png && !webp) throw new CoverImageError('type');
 }
 

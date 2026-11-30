@@ -183,7 +183,9 @@ for (const format of ['epub', 'pdf'] as const) {
 				await route.fulfill({ status: 503, json: { title: 'Unavailable', status: 503 } });
 				return;
 			}
-			await new Promise<void>((resolve) => { release = resolve; });
+			const pending = Promise.withResolvers<void>();
+			release = pending.resolve;
+			await pending.promise;
 			await route.fulfill({ status: 201, json: {
 				...input, id: attempts.length, wordbook_id: input.wordbook_id ?? 1,
 				definition: '', note: '', dictionary_entries: [],

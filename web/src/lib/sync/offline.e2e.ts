@@ -199,8 +199,8 @@ test('conflicts settings refresh when an explicit sync reconciles an existing co
 		data: { value: { theme: 'dark' } }, updated_at: Date.now()
 	}, 'stale');
 
-	let releasePull = () => {};
-	const held = new Promise<void>((resolve) => { releasePull = resolve; });
+	const { promise: held, resolve } = Promise.withResolvers<void>();
+	const releasePull: () => void = resolve;
 	page.on('close', releasePull);
 	let pullStarted = false;
 	await page.route('**/api/v1/sync/pull?*', async (route) => {

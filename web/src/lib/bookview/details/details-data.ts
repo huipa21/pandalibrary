@@ -64,7 +64,7 @@ export async function loadRelated(book: Book, signal?: AbortSignal): Promise<Rel
 	]);
 	signal?.throwIfAborted();
 	const byAuthor = (authorPage?.items ?? []).filter((item) => item.id !== book.id).slice(0, 24);
-	const series = [...(seriesPage?.items ?? [])].sort((left, right) =>
+	const series = (seriesPage?.items ?? []).toSorted((left, right) =>
 		(left.series?.index ?? Number.POSITIVE_INFINITY) - (right.series?.index ?? Number.POSITIVE_INFINITY) ||
 		left.title.localeCompare(right.title) || left.id - right.id
 	);

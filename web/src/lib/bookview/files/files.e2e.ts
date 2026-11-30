@@ -91,7 +91,9 @@ async function setup(page: Page, options: { empty?: boolean; locale?: 'en' | 'zh
 		if (/^\/books\/21\/files\/\d+$/.test(path)) {
 			if (state.holdFile) {
 				state.holdFile = false;
-				await new Promise<void>((resolve) => { state.releaseFile = resolve; });
+				const fileWait = Promise.withResolvers<void>();
+				state.releaseFile = fileWait.resolve;
+				await fileWait.promise;
 				state.releaseFile = null;
 			}
 			return route.fulfill({
@@ -104,7 +106,9 @@ async function setup(page: Page, options: { empty?: boolean; locale?: 'en' | 'zh
 			state.progressRequests += 1;
 			if (state.holdProgress) {
 				state.holdProgress = false;
-				await new Promise<void>((resolve) => { state.releaseProgress = resolve; });
+				const progressWait = Promise.withResolvers<void>();
+				state.releaseProgress = progressWait.resolve;
+				await progressWait.promise;
 				state.releaseProgress = null;
 			}
 			if (state.progressStatus !== 200) return route.fulfill({ status: state.progressStatus, json: { title: 'Failed' } });

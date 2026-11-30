@@ -4,7 +4,26 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="color-scheme" content="light dark" />
 		<meta name="theme-color" content="#191c1f" />
+		<script>
+			(() => {
+				try {
+					const stored = localStorage.getItem('pandalibrary.theme');
+					const theme = stored === 'light' || stored === 'dark'
+						? stored
+						: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+					document.documentElement.dataset.theme = theme;
+					document.documentElement.style.colorScheme = theme;
+					const scheme = document.querySelector('meta[name="color-scheme"]');
+					if (scheme) scheme.content = theme;
+					const color = document.querySelector('meta[name="theme-color"]');
+					if (color) color.content = theme === 'dark' ? '#191c1f' : '#ffffff';
+				} catch {
+					// Storage may be unavailable; the app applies the theme during hydration.
+				}
+			})();
+		</script>
 		<script>
 			(() => {
 				// A transient chunk failure leaves the SPA unhydrated. Retry the document once

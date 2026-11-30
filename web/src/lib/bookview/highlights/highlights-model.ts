@@ -64,7 +64,7 @@ export function buildMarks(highlights: readonly Highlight[], notes: readonly Not
 		.map((highlight) => ({
 			...highlight,
 			style: highlight.style ?? 'highlight',
-			notes: (attached.get(highlight.id) ?? []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at))
+			notes: (attached.get(highlight.id) ?? []).toSorted((a, b) => a.created_at.localeCompare(b.created_at))
 		}));
 }
 
@@ -131,7 +131,7 @@ function colorRank(color: string): number {
 }
 
 export function sortColorOptions(options: readonly ColorCount[]): ColorCount[] {
-	return options.slice().sort((a, b) =>
+	return options.toSorted((a, b) =>
 		colorRank(a.color) - colorRank(b.color) ||
 		a.color.toLowerCase().localeCompare(b.color.toLowerCase()) ||
 		a.color.localeCompare(b.color)

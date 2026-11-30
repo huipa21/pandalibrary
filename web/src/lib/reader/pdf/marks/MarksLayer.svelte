@@ -287,7 +287,7 @@
 		focusViewport();
 		if (!target || !target.created.length || body.trim()) return;
 		void run(async () => {
-			for (const row of [...target.created].reverse()) {
+			for (const row of target.created.toReversed()) {
 				await idle();
 				await controller.removeHighlight(row, { confirm: false });
 			}

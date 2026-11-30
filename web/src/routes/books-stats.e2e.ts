@@ -241,8 +241,8 @@ test('empty catalog keeps all nine cards and never renders invalid percentages',
 test('catalog handles loading, retryable connection and server failures, and expired sessions', async ({ page }) => {
 	await authenticate(page);
 	let calls = 0;
-	let release: (() => void) | undefined;
-	const waiting = new Promise<void>((resolve) => { release = resolve; });
+	const { promise: waiting, resolve } = Promise.withResolvers<void>();
+	let release: (() => void) | undefined = resolve;
 	page.on('close', () => release?.());
 	await page.route('**/api/v1/stats/books?*', async (route) => {
 		calls += 1;

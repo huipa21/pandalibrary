@@ -301,8 +301,7 @@ export class UploadQueue {
 			this.#advance(current);
 			return current.done;
 		}
-		let finish!: () => void;
-		const done = new Promise<void>((resolve) => (finish = resolve));
+		const { promise: done, resolve: finish } = Promise.withResolvers<void>();
 		const run: Run = { controller: new AbortController(), done, finish, halted: false, changed: false, libraryId, shelfIds: [...this.shelfIds], visibility: this.visibility };
 		this.#run = run;
 		this.running = true;

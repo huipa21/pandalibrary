@@ -71,7 +71,7 @@
 	let controller: AbortController | null = null;
 
 	const orderedRows = $derived.by(() =>
-		[...rows].sort((a, b) => stateRank(a.provider) - stateRank(b.provider) || a.provider.priority - b.provider.priority || a.provider.name.localeCompare(b.provider.name))
+		rows.toSorted((a, b) => stateRank(a.provider) - stateRank(b.provider) || a.provider.priority - b.provider.priority || a.provider.name.localeCompare(b.provider.name))
 	);
 	const configuredKinds = $derived(new Set(rows.map((row) => row.provider.kind)));
 	// Catalog options stay visible even after a provider is removed, so the list always shows

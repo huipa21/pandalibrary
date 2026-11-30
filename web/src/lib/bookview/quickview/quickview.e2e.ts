@@ -303,8 +303,8 @@ test('shows not found and replaces the book without stale responses', async ({ p
 	await page.keyboard.press('Escape');
 	await expect(missing).toHaveCount(0);
 
-	let release: () => void = () => undefined;
-	const held = new Promise<void>((resolve) => { release = resolve; });
+	const { promise: held, resolve } = Promise.withResolvers<void>();
+	const release: () => void = resolve;
 	page.on('close', release);
 	await page.route('**/api/v1/books/2', async (route) => {
 		await held;

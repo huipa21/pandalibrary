@@ -59,8 +59,7 @@ export function currentValues(book: Book, field: MergeField, roleLabel: RoleLabe
 		case 'page_count': return book.page_count === null ? [] : [String(book.page_count)];
 		case 'series': return seriesText(book.series);
 		case 'authors':
-			return [...book.authors]
-				.sort((a, b) => a.position - b.position)
+			return book.authors.toSorted((a, b) => a.position - b.position)
 				.map((author) => `${author.name} (${roleLabel(author.role)})`);
 		case 'tags': return book.tags.map((tag) => tag.name);
 		case 'genres': return [...(book.genres ?? [])];

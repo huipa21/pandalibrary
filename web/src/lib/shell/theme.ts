@@ -28,6 +28,8 @@ export function applyTheme(theme: Theme): void {
 	if (typeof document === 'undefined') return;
 	document.documentElement.dataset.theme = theme;
 	document.documentElement.style.colorScheme = theme;
+	const scheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+	if (scheme) scheme.content = theme;
 	const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 	if (meta) meta.content = THEME_COLORS[theme];
 }

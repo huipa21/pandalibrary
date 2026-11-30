@@ -1222,6 +1222,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			localStorage.setItem('pandalibrary.theme', color);
 			document.documentElement.dataset.theme = color;
 			document.documentElement.style.colorScheme = color;
+			document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', color);
 		}, name.toLowerCase());
 		await openViewMenu(page, 'Page Display');
 		await page.getByRole('menuitemradio', { name, exact: true }).click();

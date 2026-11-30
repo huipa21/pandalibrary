@@ -152,7 +152,9 @@ async function mockApi(page: Page, state: MockState) {
 			const entries = body.mutations.filter((mutation) => mutation.entity === 'user_books');
 			state.pushes.push(...entries);
 			if (entries.length && state.holdPush) {
-				await new Promise<void>((release) => { state.releasePush = release; });
+				const pushWait = Promise.withResolvers<void>();
+				state.releasePush = pushWait.resolve;
+				await pushWait.promise;
 				state.holdPush = false;
 				state.releasePush = null;
 			}
@@ -199,7 +201,9 @@ async function mockApi(page: Page, state: MockState) {
 			const id = Number(progress[1]);
 			if (id === 10 || state.failUserBook.has(id)) return problem(route, 503);
 			if (id === 2 && state.holdUserBook) {
-				await new Promise<void>((release) => { state.releaseUserBook = release; });
+				const userBookWait = Promise.withResolvers<void>();
+				state.releaseUserBook = userBookWait.resolve;
+				await userBookWait.promise;
 				state.holdUserBook = false;
 				state.releaseUserBook = null;
 			}
@@ -527,8 +531,7 @@ test('passes cover metadata through the catalog, quick view, details, and files'
 test('batches state loading without shifting the cover and renders cover-only cards', async ({ page }) => {
 	const state = mockState();
 	await mockApi(page, state);
-	let release = () => {};
-	const held = new Promise<void>((resolve) => { release = resolve; });
+	const { promise: held, resolve: release } = Promise.withResolvers<void>();
 	await page.route('**/api/v1/me/book-states?*', async (route) => {
 		await held;
 		await route.fallback();
@@ -547,7 +550,7 @@ test('batches state loading without shifting the cover and renders cover-only ca
 	await expect(generated.locator(':scope > *')).toHaveCount(1);
 	await expect(generated.getByRole('link', { name: 'Open Book Details' })).toHaveAttribute('title', 'Generated Book');
 	await expect.poll(() => state.stateRequests.length).toBe(1);
-	expect([...state.stateRequests[0]].sort((a, b) => a - b)).toEqual(books.map(({ id }) => id).sort((a, b) => a - b));
+	expect(state.stateRequests[0].toSorted((a, b) => a - b)).toEqual(books.map(({ id }) => id).toSorted((a, b) => a - b));
 });
 
 test('keeps the format and status badges separate on narrow list covers', async ({ page }) => {
@@ -589,7 +592,7 @@ test('shows status and progress on hover, including zero and finished cases', as
 	await expect(tile).toHaveCSS('box-shadow', 'rgba(15, 23, 42, 0.35) 0px 10px 24px -6px');
 	await expect(generated.locator('.cover-progress-visibility')).toHaveCSS('opacity', '1');
 	const progress = generated.getByRole('progressbar', { name: '42% read' });
-	await expect(progress).toHaveAttribute('aria-valuenow', '42');
+	await expect(progress).toHaveAttribute('value', '42');
 	await expect(progress).toContainText('42%');
 	await expect(progress.locator('[style*="width"]')).toHaveAttribute('style', /width:\s*42%/);
 	const screenshot = testInfo.outputPath('bc4-cover-hover.png');
@@ -602,7 +605,7 @@ test('shows status and progress on hover, including zero and finished cases', as
 	await expect(card(page, 'Palette Four').getByRole('progressbar')).toHaveCount(0);
 	const finished = card(page, longTitle);
 	await finished.locator('.cover-frame').hover();
-	await expect(finished.getByRole('progressbar', { name: '100% read' })).toHaveAttribute('aria-valuenow', '100');
+	await expect(finished.getByRole('progressbar', { name: '100% read' })).toHaveAttribute('value', '100');
 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await expect(tile).toHaveCSS('transform', 'none');

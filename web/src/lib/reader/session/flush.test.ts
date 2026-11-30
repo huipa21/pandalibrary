@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { flushReaderWrites } from './flush.js';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
 
 it('waits for all progress and session writers before allowing close', async () => {
 	let finish!: () => void;
@@ -33,12 +36,13 @@ it('retains failed retired writers for retry and rejects the close', async () =>
 });
 
 it('bounds close flushing even when a writer does not handle abort', async () => {
-	vi.useFakeTimers();
+	const timeout = new AbortController();
+	const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
 	const writer = { flush: vi.fn((_options: { keepalive: boolean; signal: AbortSignal }) => new Promise<void>(() => {})) };
 	const sessions = { flush: vi.fn().mockResolvedValue(undefined) };
 	const closing = expect(flushReaderWrites(writer, new Set(), sessions)).rejects.toThrow('Reader save timed out.');
-	await vi.advanceTimersByTimeAsync(2500);
+	timeout.abort();
 	await closing;
+	expect(timeoutSpy).toHaveBeenCalledWith(2500);
 	expect(writer.flush.mock.calls[0][0].signal.aborted).toBe(true);
-	expect(vi.getTimerCount()).toBe(0);
 });

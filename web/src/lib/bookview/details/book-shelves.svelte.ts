@@ -8,7 +8,7 @@ import type { SessionViewer, Shelf } from '#lib/shelves/types.js';
 const SHELVES_CHANGED = 'pandalibrary-shelves-changed';
 
 function sorted(items: readonly Shelf[]): Shelf[] {
-	return [...items].sort((a, b) =>
+	return items.toSorted((a, b) =>
 		Number(b.system_key === 'favorites') - Number(a.system_key === 'favorites') ||
 		a.name.localeCompare(b.name) || a.id - b.id);
 }

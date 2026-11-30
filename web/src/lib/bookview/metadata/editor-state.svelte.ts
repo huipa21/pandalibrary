@@ -28,7 +28,7 @@ function isTermField(field: MergeField): field is TermField {
 export function defaultQuery(book: Book): { isbn: string; title: string; author: string } {
 	const isbn = book.identifiers.find((id) => id.scheme === 'isbn13')?.value ??
 		book.identifiers.find((id) => id.scheme === 'isbn10')?.value ?? '';
-	const authors = [...book.authors].sort((a, b) => a.position - b.position);
+	const authors = book.authors.toSorted((a, b) => a.position - b.position);
 	const author = (authors.find((person) => person.role === 'author') ?? authors[0])?.name ?? '';
 	return { isbn, title: book.title, author };
 }

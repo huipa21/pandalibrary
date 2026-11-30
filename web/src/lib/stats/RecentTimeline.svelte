@@ -21,7 +21,7 @@
 	const step = $derived(niceStep(maximum));
 	const top = $derived(step * Math.max(1, Math.ceil(maximum / step)));
 	const ticks = $derived(Array.from({ length: Math.floor(top / step) + 1 }, (_, index) => index * step));
-	const legend = $derived([...books].sort((a, b) => b.active_seconds - a.active_seconds || a.book_id - b.book_id).slice(0, 6));
+	const legend = $derived(books.toSorted((a, b) => b.active_seconds - a.active_seconds || a.book_id - b.book_id).slice(0, 6));
 	const colorByBook = $derived(new Map(books.map((book, index) => [book.book_id, colors[index % colors.length]])));
 	const titleByBook = $derived(new Map(books.map((book) => [book.book_id, book.title])));
 	const activeBucket = $derived(active === null ? null : buckets[active] ?? null);

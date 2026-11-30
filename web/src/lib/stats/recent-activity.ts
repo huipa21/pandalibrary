@@ -67,7 +67,7 @@ export function formatProgressGain(book: Pick<RecentBook, 'progress_start' | 'pr
 
 /** Stable client-side ordering; ties always fall back to the book id. */
 export function sortRecentBooks(books: readonly RecentBook[], mode: RecentSort): RecentBook[] {
-	return [...books].sort((a, b) => {
+	return books.toSorted((a, b) => {
 		if (mode === 'time' && a.active_seconds !== b.active_seconds) return b.active_seconds - a.active_seconds;
 		if (mode === 'progress') {
 			const gainA = progressGain(a);

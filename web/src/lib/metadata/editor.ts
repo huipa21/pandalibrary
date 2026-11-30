@@ -75,7 +75,7 @@ export function createDraft(book: Book): MetadataDraft {
 		publisher: book.publisher ?? '',
 		published_date: book.published_date ?? '',
 		page_count: book.page_count === null ? '' : String(book.page_count),
-		authors: [...book.authors].sort((a, b) => a.position - b.position)
+		authors: book.authors.toSorted((a, b) => a.position - b.position)
 			.map(({ name, role }) => ({ name, role })),
 		series: {
 			name: book.series?.name ?? '',

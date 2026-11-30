@@ -61,7 +61,7 @@ export function recordWordbookUsage(usage: WordbookUsage, destination: number): 
 /** Last used first, then most frequently used, with the server's default-first order for ties. */
 export function orderWordbookDestinations(books: readonly Wordbook[], usage: WordbookUsage): Wordbook[] {
 	const positions = new Map(books.map((book, index) => [book.id, index]));
-	return [...books].sort((a, b) => {
+	return books.toSorted((a, b) => {
 		if (a.id === usage.lastDestination) return -1;
 		if (b.id === usage.lastDestination) return 1;
 		const frequency = (usage.destinationCounts[String(b.id)] ?? 0) - (usage.destinationCounts[String(a.id)] ?? 0);

@@ -101,8 +101,8 @@ export function buildCycleDetails(
 	return [...known.values()]
 		.sort((a, b) => b.number - a.number)
 		.map((attempt) => {
-			const cycleSessions = [...(byCycle.get(attempt.number) ?? [])]
-				.sort((a, b) => b.started_at.localeCompare(a.started_at));
+			const cycleSessions = (byCycle.get(attempt.number) ?? [])
+				.toSorted((a, b) => b.started_at.localeCompare(a.started_at));
 			return {
 				attempt,
 				sessions: cycleSessions,

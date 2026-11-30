@@ -98,7 +98,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	const sessionWriter = new SessionWriter(reportPendingError, async (mutation) => {
 		await saveMutation(mutation);
 	});
-	const orderedHighlights = $derived([...highlights].sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at)));
+	const orderedHighlights = $derived(highlights.toSorted((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at)));
 	const availableBookmarks = $derived(bookmarks.filter((bm) => bookmarkForPosition(bm, file?.id ?? -1, format ?? 'epub')));
 
 	$effect(() => {

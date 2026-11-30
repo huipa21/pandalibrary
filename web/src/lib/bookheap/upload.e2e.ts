@@ -43,8 +43,8 @@ const problem = (route: Route, status: number, extra: Record<string, unknown> = 
 async function mockUploads(page: Page) {
 	const names: string[] = [];
 	const visibilities: string[] = [];
-	let release!: () => void;
-	const gate = new Promise<void>((resolve) => (release = resolve));
+	const { promise: gate, resolve } = Promise.withResolvers<void>();
+	const release: () => void = resolve;
 	page.on('close', release);
 	await page.route('**/api/v1/admin/bookheap/files', async (route) => {
 		const body = route.request().postDataBuffer()?.toString('latin1') ?? '';
@@ -213,7 +213,7 @@ test('administrators upload many files from the header dialog with per-file resu
 	await expect(upload).toBeDisabled();
 	await expect(upload).toBeFocused();
 	await expect(dialog.getByRole('progressbar')).toHaveCount(2);
-	await expect(dialog.getByRole('progressbar', { name: 'Upload progress for Dune.epub' })).toHaveAttribute('aria-valuemax', '100');
+	await expect(dialog.getByRole('progressbar', { name: 'Upload progress for Dune.epub' })).toHaveAttribute('max', '100');
 	await expect(dialog.getByRole('button', { name: 'Remove Dune.epub' })).toHaveCount(0);
 	await expect(dialog.getByRole('button', { name: 'Clear' })).toBeDisabled();
 	await expect(visibility).toBeDisabled();
@@ -231,7 +231,7 @@ test('administrators upload many files from the header dialog with per-file resu
 	await expect(list.getByRole('link', { name: 'Already in your library' })).toHaveAttribute('href', '/books/4');
 	await expect(dialog.getByRole('link', { name: 'View Bookheap' })).toHaveCount(0);
 	await expect(dialog.locator('[aria-live="polite"]')).toHaveText('1 uploaded, 2 duplicate, 1 failed');
-	expect([...uploads.names].sort()).toEqual(['Copy.pdf', 'Dune.epub', 'Flaky.cbz', 'Heap.mobi']);
+	expect(uploads.names.toSorted()).toEqual(['Copy.pdf', 'Dune.epub', 'Flaky.cbz', 'Heap.mobi']);
 	expect(uploads.visibilities).toEqual(['private', 'private', 'private', 'private']);
 	await expect.poll(() => changes.length).toBe(1);
 
@@ -331,8 +331,8 @@ test('uploads assign optional shelves and retry assignment failures without re-u
 
 test('uploads require a loaded library, omit optional shelves and default to public', async ({ page }) => {
 	await authenticate(page);
-	let release!: () => void;
-	const loading = new Promise<void>((resolve) => (release = resolve));
+	const { promise: loading, resolve } = Promise.withResolvers<void>();
+	const release: () => void = resolve;
 	page.on('close', release);
 	await page.route('**/api/v1/admin/libraries?*', async (route) => {
 		await loading;

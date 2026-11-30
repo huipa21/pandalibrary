@@ -317,7 +317,7 @@ test('batches a real 50-cover page and renders all statuses and progress', async
 	const reading = card(page, book(2).title);
 	await reading.locator('.cover-frame').hover();
 	await expect(reading.getByRole('progressbar', { name: '42% read' })).toBeVisible();
-	await expect(reading.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+	await expect(reading.getByRole('progressbar')).toHaveAttribute('value', '42');
 	const finished = card(page, book(5).title);
 	await finished.locator('.cover-frame').hover();
 	await expect(finished.getByRole('progressbar', { name: '100% read' })).toBeVisible();

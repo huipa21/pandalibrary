@@ -398,13 +398,13 @@ test('discards a late shelf response after a refresh', async ({ page }) => {
 	const server = state();
 	seed(server, 1, { version: 1, sections: [{ id: 'shelf:8' }] });
 	await mockApi(page, server);
-	let firstStarted!: () => void;
-	let releaseFirst!: () => void;
-	let firstFinished!: () => void;
-	const started = new Promise<void>((resolve) => { firstStarted = resolve; });
-	const release = new Promise<void>((resolve) => { releaseFirst = resolve; });
+	const { promise: started, resolve: resolveStarted } = Promise.withResolvers<void>();
+	const firstStarted: () => void = resolveStarted;
+	const { promise: release, resolve: resolveRelease } = Promise.withResolvers<void>();
+	const releaseFirst: () => void = resolveRelease;
 	page.on('close', releaseFirst);
-	const finished = new Promise<void>((resolve) => { firstFinished = resolve; });
+	const { promise: finished, resolve: resolveFinished } = Promise.withResolvers<void>();
+	const firstFinished: () => void = resolveFinished;
 	let requests = 0;
 	await page.route((url) => url.pathname === '/api/v1/shelves/8', async (route) => {
 		requests += 1;
@@ -587,13 +587,13 @@ test('refreshes an automatic shelf when book state changes during its first load
 	const server = state();
 	seed(server, 1, { version: 1, sections: [{ id: 'shelf:8' }, { id: 'shelf:7' }] });
 	await mockApi(page, server);
-	let startFirst!: () => void;
-	let releaseFirst!: () => void;
-	let finishFirst!: () => void;
-	const started = new Promise<void>((resolve) => { startFirst = resolve; });
-	const release = new Promise<void>((resolve) => { releaseFirst = resolve; });
+	const { promise: started, resolve: resolveStart } = Promise.withResolvers<void>();
+	const startFirst: () => void = resolveStart;
+	const { promise: release, resolve: resolveRelease } = Promise.withResolvers<void>();
+	const releaseFirst: () => void = resolveRelease;
 	page.on('close', releaseFirst);
-	const finished = new Promise<void>((resolve) => { finishFirst = resolve; });
+	const { promise: finished, resolve: resolveFinish } = Promise.withResolvers<void>();
+	const finishFirst: () => void = resolveFinish;
 	let requests = 0;
 	let manualRequests = 0;
 	page.on('request', (request) => {

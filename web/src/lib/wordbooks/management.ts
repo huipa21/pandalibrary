@@ -65,7 +65,7 @@ export function sortEntries(entries: readonly WordbookEntry[], sort: EntrySort):
 		(Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id;
 	const alphabetical = (a: WordbookEntry, b: WordbookEntry) =>
 		a.text.localeCompare(b.text, undefined, { sensitivity: 'base' });
-	return [...entries].sort((a, b) => {
+	return entries.toSorted((a, b) => {
 		switch (sort) {
 			case 'chronological-asc': return newest(b, a);
 			case 'alphabetical': return alphabetical(a, b) || newest(a, b);

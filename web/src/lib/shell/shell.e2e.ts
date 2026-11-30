@@ -469,7 +469,7 @@ test('header controls keep their order and responsive visibility', async ({ page
 	await Promise.all(orderedControls.map((control) => expect(control).toBeVisible()));
 	const positions = await Promise.all(orderedControls.map(async (control) => (await control.boundingBox())?.x));
 	expect(positions.every((position) => position !== undefined)).toBe(true);
-	expect(positions).toEqual([...positions].sort((a, b) => a! - b!));
+	expect(positions).toEqual(positions.toSorted((a, b) => a! - b!));
 
 	for (const width of [768, 360, 320]) {
 		await page.setViewportSize({ width, height: 844 });

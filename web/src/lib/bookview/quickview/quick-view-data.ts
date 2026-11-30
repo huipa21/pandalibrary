@@ -51,7 +51,7 @@ export function choosePrimaryFile(book: Book, progress: Progress | null): BookFi
 
 /** Favorites first; the server order (name, then ID) is otherwise preserved. */
 export function orderCollections(shelves: readonly Shelf[]): Shelf[] {
-	return [...shelves].sort((left, right) =>
+	return shelves.toSorted((left, right) =>
 		Number(right.system_key === 'favorites') - Number(left.system_key === 'favorites'));
 }
 

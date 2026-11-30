@@ -56,8 +56,7 @@ export class OcrWorkers {
 			onStatus({ state: 'loading', page });
 			const { createWorker, OEM } = await import('tesseract.js');
 			signal.throwIfAborted();
-			let failed!: (error: unknown) => void;
-			const failure = new Promise<never>((_, reject) => { failed = reject; });
+			const { promise: failure, reject: failed } = Promise.withResolvers<never>();
 			const creating = createWorker(key, OEM.LSTM_ONLY, {
 				workerPath: new URL(`${base}worker.min.js`, location.origin).href,
 				corePath: new URL(base, location.origin).href,

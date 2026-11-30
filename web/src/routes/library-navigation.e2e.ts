@@ -502,7 +502,7 @@ test('collections and system collections apply catalog filters, sorting, paging,
 		const url = new URL(route.request().url());
 		bookURLs.push(url);
 		const matches = url.searchParams.get('tag_id') === '9' ? items.slice(0, 1) : items;
-		const ordered = url.searchParams.get('sort') === 'added' ? [...matches].reverse() : matches;
+		const ordered = url.searchParams.get('sort') === 'added' ? matches.toReversed() : matches;
 		const offset = url.searchParams.has('cursor') ? 1 : 0;
 		return route.fulfill({ json: {
 			items: ordered.slice(offset, offset + 1),
@@ -590,11 +590,11 @@ test('changing collection filters while another page loads starts a fresh pageab
 	await page.route('**/api/v1/authors?*', (route) => route.fulfill({ json: {
 		items: [{ id: 4, name: 'Writer', visible_book_count: 2 }], next_cursor: null
 	} }));
-	let releaseSlow = () => {};
-	let markStarted = () => {};
-	const slow = new Promise<void>((resolve) => { releaseSlow = resolve; });
+	const { promise: slow, resolve: resolveSlow } = Promise.withResolvers<void>();
+	const releaseSlow: () => void = resolveSlow;
 	page.on('close', releaseSlow);
-	const started = new Promise<void>((resolve) => { markStarted = resolve; });
+	const { promise: started, resolve: resolveStarted } = Promise.withResolvers<void>();
+	const markStarted: () => void = resolveStarted;
 	await page.route('**/api/v1/shelves/11/books?*', async (route) => {
 		const params = new URL(route.request().url()).searchParams;
 		if (params.get('cursor') === 'slow') {

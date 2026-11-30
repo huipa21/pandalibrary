@@ -239,7 +239,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await expect(heroStatus(reader)).toHaveAccessibleName('Reading status: Re-reading');
 			const editions = reader.getByRole('region', { name: 'Editions', exact: true });
 			await expect(editions.getByText('0%', { exact: true })).toBeVisible();
-			await expect(editions.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+			await expect(editions.getByRole('progressbar')).toHaveAttribute('value', '0');
 			await reader.getByRole('button', { name: 'Read', exact: true }).click();
 			await expect(reader).toHaveURL(`/read/${data.book.id}/${data.book.files[0].id}`);
 			await openedPdf(reader);

@@ -12,7 +12,7 @@ export function clampScale(scale: number): number {
 export function nextScale(scale: number, direction: -1 | 1): number {
 	const current = clampScale(scale);
 	if (direction > 0) return ZOOM_STEPS.find((step) => step > current + 1e-6) ?? MAX_SCALE;
-	return [...ZOOM_STEPS].reverse().find((step) => step < current - 1e-6) ?? MIN_SCALE;
+	return ZOOM_STEPS.findLast((step) => step < current - 1e-6) ?? MIN_SCALE;
 }
 
 /** The pdf.js `currentScaleValue` for a zoom. */

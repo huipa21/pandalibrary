@@ -38,7 +38,7 @@
 	onDestroy(() => controller?.abort());
 
 	function enabledFirst(items: ProviderSettings[]): ProviderSettings[] {
-		return [...items].sort((a, b) =>
+		return items.toSorted((a, b) =>
 			Number(b.enabled) - Number(a.enabled)
 			|| a.priority - b.priority
 			|| a.provider.localeCompare(b.provider)

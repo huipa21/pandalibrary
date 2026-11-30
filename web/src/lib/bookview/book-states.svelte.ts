@@ -160,8 +160,7 @@ class BookStatesStore {
 	}
 
 	holdBatch(): () => void {
-		let resolve!: () => void;
-		const pending = new Promise<void>((done) => { resolve = done; });
+		const { promise: pending, resolve } = Promise.withResolvers<void>();
 		this.#batchHolds.add(pending);
 		const release = () => {
 			if (!this.#batchHolds.delete(pending)) return;
@@ -287,7 +286,9 @@ class BookStatesStore {
 		offlineStatus.subscribe((status) => {
 			if (status.syncing && !this.#syncing) {
 				this.#syncing = true;
-				this.#syncSettled = new Promise<void>((resolve) => { this.#endSync = resolve; });
+				const { promise, resolve } = Promise.withResolvers<void>();
+				this.#syncSettled = promise;
+				this.#endSync = resolve;
 			} else if (!status.syncing && this.#syncing) {
 				this.#syncing = false;
 				this.#endSync?.();
