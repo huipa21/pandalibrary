@@ -42,8 +42,8 @@ describe('lookup history API', () => {
 			.mockResolvedValueOnce(undefined);
 		await listBookWords(7, null);
 		expect(request).toHaveBeenLastCalledWith('/books/7/words?limit=50', { signal: undefined });
-		await listBookWords(7, 'next');
-		expect(request).toHaveBeenLastCalledWith('/books/7/words?limit=50&cursor=next', { signal: undefined });
+		await listBookWords(7, 'next', 'apple');
+		expect(request).toHaveBeenLastCalledWith('/books/7/words?limit=50&cursor=next&q=apple', { signal: undefined });
 		await deleteBookWord(7, 3);
 		expect(request).toHaveBeenLastCalledWith('/books/7/words/3', { method: 'DELETE' });
 	});

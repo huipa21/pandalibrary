@@ -57,6 +57,21 @@ type LookupOutput struct {
 	LimitReached bool              `json:"limit_reached"`
 }
 
+// ListOptions filters one bounded page of a viewer's lookup history.
+type ListOptions struct {
+	catalog.PageOptions
+	Query string
+}
+
+// CaptureInput records a word or phrase saved into a wordbook without a separate
+// dictionary lookup. Entries are the snapshots the wordbook already collected.
+type CaptureInput struct {
+	Text    string
+	Kind    string
+	Source  LookupSource
+	Entries []dictionary.Entry
+}
+
 // Entry is one stored dictionary snapshot.
 type Entry struct {
 	dictionary.Entry
@@ -208,21 +223,70 @@ func (s *Service) Lookup(ctx context.Context, viewer catalog.Viewer, bookID int6
 	if lookupErr != nil {
 		result = dictionary.Result{Query: text, Term: text, From: from, To: to, Entries: []dictionary.Entry{}}
 	}
-	if result.Entries == nil {
-		result.Entries = []dictionary.Entry{}
+	result.Entries = normalizeEntries(result.Entries, from, to)
+	status := "ok"
+	if lookupErr != nil || len(result.Entries) == 0 {
+		status = "no_result"
 	}
-	for i := range result.Entries {
-		entry := &result.Entries[i]
-		if parsed, ok := dictionary.ParseLang(string(entry.From)); ok {
-			entry.From = parsed
-		} else {
-			entry.From = from
+
+	output, err := s.record(ctx, viewer.UserID, bookID, text, key, input.Kind, source, result.Entries, status, true)
+	if err != nil {
+		return LookupOutput{}, err
+	}
+	output.Result = result
+	if lookupErr != nil {
+		return output, lookupErr
+	}
+	return output, nil
+}
+
+// Record adds a wordbook capture to the same per-book history as dictionary
+// lookups. It records the capture even when no dictionary entries were found.
+func (s *Service) Record(ctx context.Context, viewer catalog.Viewer, bookID int64, input CaptureInput) (LookupOutput, error) {
+	if bookID < 1 {
+		return LookupOutput{}, invalid("book ID is invalid")
+	}
+	book, err := s.catalog.GetBook(ctx, viewer, bookID)
+	if err != nil {
+		return LookupOutput{}, err
+	}
+	text, key, err := normalizeQuery(input.Text)
+	if err != nil {
+		return LookupOutput{}, err
+	}
+	if input.Kind != "word" && input.Kind != "phrase" {
+		return LookupOutput{}, invalid("kind must be word or phrase")
+	}
+	source, err := normalizeSource(input.Source, book)
+	if err != nil {
+		return LookupOutput{}, err
+	}
+	entries := normalizeEntries(input.Entries, "", "")
+	status := "ok"
+	if len(entries) == 0 {
+		status = "no_result"
+	}
+	return s.record(ctx, viewer.UserID, bookID, text, key, input.Kind, source, entries, status, false)
+}
+
+func normalizeEntries(entries []dictionary.Entry, from, to dictionary.Lang) []dictionary.Entry {
+	normalized := make([]dictionary.Entry, 0, len(entries))
+	for _, entry := range entries {
+		parsedFrom, fromOK := dictionary.ParseLang(string(entry.From))
+		if !fromOK {
+			if from == "" {
+				continue
+			}
+			parsedFrom = from
 		}
-		if parsed, ok := dictionary.ParseLang(string(entry.To)); ok {
-			entry.To = parsed
-		} else {
-			entry.To = to
+		parsedTo, toOK := dictionary.ParseLang(string(entry.To))
+		if !toOK {
+			if to == "" {
+				continue
+			}
+			parsedTo = to
 		}
+		entry.From, entry.To = parsedFrom, parsedTo
 		switch entry.Match {
 		case dictionary.MatchExact, dictionary.MatchLemma, dictionary.MatchPrefix:
 		default:
@@ -234,26 +298,14 @@ func (s *Service) Lookup(ctx context.Context, viewer catalog.Viewer, bookID int6
 		if entry.HiddenDefinitions == nil {
 			entry.HiddenDefinitions = []string{}
 		}
+		normalized = append(normalized, entry)
 	}
-	status := "ok"
-	if lookupErr != nil || len(result.Entries) == 0 {
-		status = "no_result"
-	}
-
-	output, err := s.record(ctx, viewer.UserID, bookID, text, key, input.Kind, source, result.Entries, status)
-	if err != nil {
-		return LookupOutput{}, err
-	}
-	output.Result = result
-	if lookupErr != nil {
-		return output, lookupErr
-	}
-	return output, nil
+	return normalized
 }
 
 func (s *Service) record(
 	ctx context.Context, userID, bookID int64, text, key, kind string,
-	source LookupSource, entries []dictionary.Entry, status string,
+	source LookupSource, entries []dictionary.Entry, status string, incrementCount bool,
 ) (LookupOutput, error) {
 	stamp := nowMillis()
 	tx, err := s.writer.BeginTx(ctx, nil)
@@ -295,13 +347,17 @@ func (s *Service) record(
 	case err != nil:
 		return LookupOutput{}, err
 	default:
+		increment := 0
+		if incrementCount {
+			increment = 1
+		}
 		_, err = tx.ExecContext(ctx, `
 			UPDATE dictionary_words
-			SET text = ?, kind = ?, lookup_count = lookup_count + 1, status = ?,
+			SET text = ?, kind = ?, lookup_count = lookup_count + ?, status = ?,
 				book_file_id = ?, locator = ?, fraction = ?, chapter = ?,
 				last_looked_at = ?, updated_at = ?
 			WHERE id = ?`,
-			text, kind, status, nullableID(source.BookFileID), string(source.Locator),
+			text, kind, increment, status, nullableID(source.BookFileID), string(source.Locator),
 			source.Fraction, source.Chapter, stamp, stamp, id)
 		if err != nil {
 			return LookupOutput{}, fmt.Errorf("update dictionary word: %w", err)
@@ -525,16 +581,30 @@ func (s *Service) wordbookRefs(ctx context.Context, userID int64, keys []string)
 }
 
 // List returns the viewer's lookup history for one visible book, newest first.
-func (s *Service) List(ctx context.Context, viewer catalog.Viewer, bookID int64, options catalog.PageOptions) (Page, error) {
+func (s *Service) List(ctx context.Context, viewer catalog.Viewer, bookID int64, options ListOptions) (Page, error) {
 	if _, err := s.catalog.GetBook(ctx, viewer, bookID); err != nil {
 		return Page{}, err
 	}
-	limit, after, err := parsePage(options, viewer.UserID, bookID)
+	search := strings.TrimSpace(options.Query)
+	queryKey := ""
+	if search != "" {
+		if utf8.RuneCountInString(search) > 200 {
+			return Page{}, invalid("search query is too long")
+		}
+		queryKey = keyForText(search)
+	}
+	limit, after, err := parsePage(options.PageOptions, viewer.UserID, bookID, queryKey)
 	if err != nil {
 		return Page{}, err
 	}
-	query := "SELECT " + wordColumns + " FROM dictionary_words WHERE user_id = ? AND book_id = ?"
-	args := []any{viewer.UserID, bookID}
+	filters := "user_id = ? AND book_id = ?"
+	filterArgs := []any{viewer.UserID, bookID}
+	if queryKey != "" {
+		filters += " AND (instr(text_key, ?) > 0 OR instr(lower(chapter), lower(?)) > 0)"
+		filterArgs = append(filterArgs, queryKey, search)
+	}
+	query := "SELECT " + wordColumns + " FROM dictionary_words WHERE " + filters
+	args := append([]any{}, filterArgs...)
 	if after != nil {
 		query += " AND (last_looked_at < ? OR (last_looked_at = ? AND id < ?))"
 		args = append(args, after.Time, after.Time, after.ID)
@@ -565,6 +635,7 @@ func (s *Service) List(ctx context.Context, viewer catalog.Viewer, bookID int64,
 		token, err := encodeCursor(cursor{
 			Version: 1, Kind: cursorKind,
 			Scope: scope(viewer.UserID, bookID),
+			Query: queryKey,
 			Time:  timeFromMillis(items[limit-1].LastLookedAt),
 			ID:    items[limit-1].ID,
 		})
@@ -597,8 +668,7 @@ func (s *Service) List(ctx context.Context, viewer catalog.Viewer, bookID int64,
 	}
 	var total int
 	if err := s.reader.QueryRowContext(ctx,
-		`SELECT count(*) FROM dictionary_words WHERE user_id = ? AND book_id = ?`,
-		viewer.UserID, bookID).Scan(&total); err != nil {
+		`SELECT count(*) FROM dictionary_words WHERE `+filters, filterArgs...).Scan(&total); err != nil {
 		return Page{}, err
 	}
 	return Page{Items: items, NextCursor: next, Total: total, MaxWords: MaxWordsPerBook}, nil
@@ -632,13 +702,14 @@ type cursor struct {
 	Version int    `json:"v"`
 	Kind    string `json:"k"`
 	Scope   string `json:"s"`
+	Query   string `json:"q,omitempty"`
 	Time    int64  `json:"t"`
 	ID      int64  `json:"i"`
 }
 
 func scope(userID, bookID int64) string { return fmt.Sprintf("%d:%d", userID, bookID) }
 
-func parsePage(options catalog.PageOptions, userID, bookID int64) (int, *cursor, error) {
+func parsePage(options catalog.PageOptions, userID, bookID int64, query string) (int, *cursor, error) {
 	limit := options.Limit
 	if limit == 0 {
 		limit = defaultPageSize
@@ -664,7 +735,7 @@ func parsePage(options catalog.PageOptions, userID, bookID int64) (int, *cursor,
 	}
 	var extra any
 	if err := decoder.Decode(&extra); err != io.EOF || result.Version != 1 || result.Kind != cursorKind ||
-		result.Scope != scope(userID, bookID) || result.Time < 0 || result.ID < 1 {
+		result.Scope != scope(userID, bookID) || result.Query != query || result.Time < 0 || result.ID < 1 {
 		return 0, nil, invalid("cursor does not match this list")
 	}
 	return limit, &result, nil

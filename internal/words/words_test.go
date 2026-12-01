@@ -225,7 +225,7 @@ func TestLookupAggregatesWordsSourcesAndWordbooks(t *testing.T) {
 		t.Fatalf("third lookup = %+v", output.Word)
 	}
 
-	page, err := f.service.List(ctx, f.viewer, 1, catalog.PageOptions{Limit: 1})
+	page, err := f.service.List(ctx, f.viewer, 1, ListOptions{PageOptions: catalog.PageOptions{Limit: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestLookupAggregatesWordsSourcesAndWordbooks(t *testing.T) {
 	if err := f.service.Delete(ctx, f.viewer, 1, page.Items[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	page, err = f.service.List(ctx, f.viewer, 1, catalog.PageOptions{})
+	page, err = f.service.List(ctx, f.viewer, 1, ListOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,14 +260,14 @@ func TestListPagesLookupHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := f.service.List(ctx, f.viewer, 1, catalog.PageOptions{Limit: 2})
+	first, err := f.service.List(ctx, f.viewer, 1, ListOptions{PageOptions: catalog.PageOptions{Limit: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(first.Items) != 2 || first.NextCursor == nil || first.Total != 3 {
 		t.Fatalf("first page = %+v", first)
 	}
-	second, err := f.service.List(ctx, f.viewer, 1, catalog.PageOptions{Limit: 2, Cursor: *first.NextCursor})
+	second, err := f.service.List(ctx, f.viewer, 1, ListOptions{PageOptions: catalog.PageOptions{Limit: 2, Cursor: *first.NextCursor}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,6 +280,40 @@ func TestListPagesLookupHistory(t *testing.T) {
 			t.Fatalf("duplicate word across pages: %+v", first.Items)
 		}
 		seen[word.ID] = true
+	}
+}
+
+func TestListSearchesWordsAndChapters(t *testing.T) {
+	f := newWordsFixture(t)
+	ctx := context.Background()
+	for _, text := range []string{"alpha", "beta", "gamma"} {
+		if _, err := f.service.Lookup(ctx, f.viewer, 1, f.input(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	page, err := f.service.List(ctx, f.viewer, 1, ListOptions{Query: "BET"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Text != "beta" {
+		t.Fatalf("text search = %+v", page)
+	}
+
+	page, err = f.service.List(ctx, f.viewer, 1, ListOptions{Query: "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 3 || len(page.Items) != 3 {
+		t.Fatalf("chapter search = %+v", page)
+	}
+
+	page, err = f.service.List(ctx, f.viewer, 1, ListOptions{Query: "%"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 0 || len(page.Items) != 0 {
+		t.Fatalf("literal search wildcard = %+v", page)
 	}
 }
 

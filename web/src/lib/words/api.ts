@@ -74,10 +74,13 @@ export async function lookupBookWord(
 export async function listBookWords(
 	bookId: number,
 	cursor: string | null,
+	query = '',
 	signal?: AbortSignal
 ): Promise<WordPage> {
 	const params = new URLSearchParams({ limit: '50' });
 	if (cursor !== null) params.set('cursor', cursor);
+	const search = query.trim();
+	if (search) params.set('q', search);
 	return api.request<WordPage>(`/books/${bookId}/words?${params.toString()}`, { signal });
 }
 

@@ -46,8 +46,10 @@ const tabBar = (page: Page) => page.getByRole('navigation', { name: 'Book sectio
 async function mockAPI(page: Page, options: { paginate?: boolean } = {}) {
 	const bookRequests = new Map<number, number>();
 	const wordsRequests: number[] = [];
+	const wordQueries: string[] = [];
+	const deleteRequests: number[] = [];
+	const deleted = new Set<number>();
 	let failure = false;
-	let deleted = false;
 	await page.route('**/api/v1/**', async (route) => {
 		const request = route.request();
 		const url = new URL(request.url());
@@ -61,15 +63,21 @@ async function mockAPI(page: Page, options: { paginate?: boolean } = {}) {
 		if (/^\/me\/books\/\d+$/.test(path)) return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [], notes: [] } });
 		const removal = /^\/books\/(\d+)\/words\/(\d+)$/.exec(path);
 		if (removal && request.method() === 'DELETE') {
-			deleted = true;
+			const id = Number(removal[2]);
+			deleted.add(id);
+			deleteRequests.push(id);
 			return route.fulfill({ status: 204 });
 		}
 		const wordsMatch = /^\/books\/(\d+)\/words$/.exec(path);
 		if (wordsMatch) {
 			const id = Number(wordsMatch[1]);
+			const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
 			wordsRequests.push(id);
+			wordQueries.push(q);
 			if (failure) return route.fulfill({ status: 503, json: { title: 'Unavailable' } });
-			const items = id === 1 ? words.filter((word) => !deleted || word.id !== 2) : [];
+			const items = (id === 1 ? words : [])
+				.filter((word) => !deleted.has(word.id))
+				.filter((word) => !q || word.text.toLowerCase().includes(q) || (word.source.chapter ?? '').toLowerCase().includes(q));
 			if (options.paginate && id === 1) {
 				const cursor = url.searchParams.get('cursor');
 				return route.fulfill({ json: cursor === null
@@ -89,57 +97,97 @@ async function mockAPI(page: Page, options: { paginate?: boolean } = {}) {
 	return {
 		bookRequests,
 		wordsRequests,
+		wordQueries,
+		deleteRequests,
 		fail: (value: boolean) => { failure = value; }
 	};
 }
 
-test('Words lists lookup history with counts, no-result status, wordbook markers and sources', async ({ page }) => {
-	await mockAPI(page);
+test('Words shows a searchable table and opens full details on demand', async ({ page }) => {
+	const api = await mockAPI(page);
 	await page.goto('/books/1/words');
 	await expect(page).toHaveTitle('Words Book 1 · Words');
 	await expect(tabBar(page).getByRole('link', { name: 'Words', exact: true })).toHaveAttribute('aria-current', 'page');
-	await expect(page.getByRole('heading', { name: 'Words', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Words', exact: true })).toHaveCount(0);
 	await expect(page.getByText('2 of 1000 words')).toBeVisible();
-	const list = page.locator('[data-book-words]');
-	await expect(list.locator('li')).toHaveCount(2);
+	await expect(page.getByText('a fruit')).toHaveCount(0);
 
-	const word = list.locator('[data-word-id="1"]');
+	const table = page.locator('[data-book-words]');
+	await expect(table.locator('tbody tr')).toHaveCount(2);
+
+	const word = table.locator('[data-word-id="1"]');
 	await expect(word.locator('[data-word-text]')).toHaveText('apple');
-	await expect(word).toContainText('Looked up 3 times');
-	await expect(word).toContainText('a fruit');
-	await expect(word).toContainText('ringo');
-	await expect(word).toContainText('Merriam-Webster');
-	await expect(word).toContainText('JMdict');
-	await expect(word).toContainText('Chapter 3');
-	await expect(word.getByRole('link', { name: 'Default', exact: true })).toHaveAttribute('href', '/wordbooks?id=10');
-	await expect(word.getByRole('link', { name: 'Old', exact: true })).toHaveAttribute('href', '/wordbooks?id=11');
-	await expect(word).toContainText('Archived');
-	const context = word.getByRole('link', { name: 'Read in context' });
+	await expect(word.locator('td').nth(2)).toHaveText('Word');
+	await expect(word.locator('td').nth(4)).toHaveText('3');
+	await expect(word.locator('td').nth(5)).toContainText('Default, Old');
+
+	await word.getByRole('button', { name: 'View Details for apple', exact: true }).click();
+	const details = page.locator('[data-word-details]');
+	await expect(details).toBeVisible();
+	await expect(details.getByRole('heading', { name: 'apple', exact: true })).toBeVisible();
+	await expect(details).toContainText('Looked up 3 times');
+	await expect(details).toContainText('a fruit');
+	await expect(details).toContainText('ringo');
+	await expect(details).toContainText('Merriam-Webster');
+	await expect(details).toContainText('JMdict');
+	await expect(details).toContainText('Chapter 3');
+	await expect(details.getByRole('link', { name: 'Default', exact: true })).toHaveAttribute('href', '/wordbooks?id=10');
+	await expect(details.getByRole('link', { name: 'Old', exact: true })).toHaveAttribute('href', '/wordbooks?id=11');
+	await expect(details).toContainText('Archived');
+	const context = details.getByRole('link', { name: 'Read in context' });
 	const href = new URL((await context.getAttribute('href'))!, 'https://library.invalid');
 	expect(href.pathname).toBe('/read/1/21');
 	expect(JSON.parse(href.searchParams.get('locator')!)).toEqual({ type: 'pdf', page: 3 });
 	expect(href.searchParams.get('fraction')).toBe('0.4');
+	await details.getByRole('button', { name: 'Close', exact: true }).first().click();
+	await expect(page.locator('[data-word-details]')).toHaveCount(0);
 
-	const phrase = list.locator('[data-word-id="2"]');
-	await expect(phrase).toContainText('in time');
-	await expect(phrase).toContainText('Looked up once');
-	await expect(phrase).toContainText('No result');
-	await expect(phrase).toContainText('Original source is unavailable');
+	const phrase = table.locator('[data-word-id="2"]');
+	await expect(phrase.locator('[data-word-text]')).toHaveText('in time');
+	await expect(phrase.locator('td').nth(2)).toHaveText('Phrase');
+	await expect(phrase.locator('td').nth(3)).toContainText('No result');
+	await phrase.getByRole('button', { name: 'View Details for in time', exact: true }).click();
+	const phraseDetails = page.locator('[data-word-details]');
+	await expect(phraseDetails).toContainText('Original source is unavailable');
+	await phraseDetails.getByRole('button', { name: 'Close', exact: true }).first().click();
 
-	await phrase.getByRole('button', { name: 'Delete', exact: true }).click();
-	await expect(phrase).toContainText('Delete this lookup?');
-	await phrase.getByRole('button', { name: 'Delete', exact: true }).click();
-	await expect(list.locator('li')).toHaveCount(1);
-	await expect(phrase).toHaveCount(0);
+	await page.getByRole('searchbox', { name: 'Search Words', exact: true }).fill('in');
+	await page.getByRole('button', { name: 'Search Words', exact: true }).click();
+	await expect(table.locator('tbody tr')).toHaveCount(1);
+	await expect(table.locator('tbody tr').first()).toContainText('in time');
+	await expect(page.getByText('1 of 1000 words')).toBeVisible();
+	expect(api.wordQueries).toEqual(['', 'in']);
+});
+
+test('Words selection deletes in bulk after confirmation', async ({ page }) => {
+	const api = await mockAPI(page);
+	await page.goto('/books/1/words');
+	const table = page.locator('[data-book-words]');
+	const deleteButton = page.getByRole('button', { name: 'Delete Selected Words', exact: true });
+	await expect(deleteButton).toBeDisabled();
+
+	await page.getByRole('checkbox', { name: 'Select apple', exact: true }).check();
+	await page.getByRole('checkbox', { name: 'Select in time', exact: true }).check();
+	await expect(page.getByText('2 selected')).toBeVisible();
+	await expect(deleteButton).toBeEnabled();
+	await deleteButton.click();
+
+	const confirmation = page.locator('#app-confirmation');
+	await expect(confirmation).toContainText('Delete 2 selected words');
+	await confirmation.getByRole('button', { name: 'Confirm', exact: true }).click();
+
+	await expect(table.locator('tbody tr')).toHaveCount(0);
+	await expect(page.getByText('No words or phrases looked up in this book yet.')).toBeVisible();
+	expect(api.deleteRequests.sort((a, b) => a - b)).toEqual([1, 2]);
 });
 
 test('Words loads the next page through the cursor', async ({ page }) => {
 	const api = await mockAPI(page, { paginate: true });
 	await page.goto('/books/1/words');
-	const list = page.locator('[data-book-words]');
-	await expect(list.locator('li')).toHaveCount(1);
+	const table = page.locator('[data-book-words]');
+	await expect(table.locator('tbody tr')).toHaveCount(1);
 	await page.getByRole('button', { name: 'Load more', exact: true }).click();
-	await expect(list.locator('li')).toHaveCount(2);
+	await expect(table.locator('tbody tr')).toHaveCount(2);
 	expect(api.wordsRequests).toEqual([1, 1]);
 });
 
@@ -162,7 +210,7 @@ test('Words tab and neighbor navigation replace history and preserve the book-li
 	await expect(page).toHaveURL('/books/1');
 	const historyLength = await page.evaluate(() => history.length);
 	await tabBar(page).getByRole('link', { name: 'Words', exact: true }).click();
-	await expect(page.locator('[data-book-words] li')).toHaveCount(2);
+	await expect(page.locator('[data-book-words] tbody tr')).toHaveCount(2);
 	await page.getByRole('button', { name: 'Next book', exact: true }).click();
 	await expect(page).toHaveURL('/books/2/words');
 	await expect(page.getByText('No words or phrases looked up in this book yet.')).toBeVisible();

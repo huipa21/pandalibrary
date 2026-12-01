@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"pandalibrary/internal/auth"
 	"pandalibrary/internal/catalog"
@@ -18,7 +19,7 @@ import (
 // WordsService records dictionary lookups and lists a viewer's per-book history.
 type WordsService interface {
 	Lookup(context.Context, catalog.Viewer, int64, words.LookupInput) (words.LookupOutput, error)
-	List(context.Context, catalog.Viewer, int64, catalog.PageOptions) (words.Page, error)
+	List(context.Context, catalog.Viewer, int64, words.ListOptions) (words.Page, error)
 	Delete(context.Context, catalog.Viewer, int64, int64) error
 }
 
@@ -45,15 +46,20 @@ func (h *wordsHTTP) list(w http.ResponseWriter, r *http.Request, viewer catalog.
 	if !ok {
 		return
 	}
-	values, ok := h.query(w, r, "limit", "cursor")
+	values, ok := h.query(w, r, "limit", "cursor", "q")
 	if !ok {
 		return
 	}
-	options, ok := h.pageOptions(w, values)
+	page, ok := h.pageOptions(w, values)
 	if !ok {
 		return
 	}
-	result, err := h.service.List(r.Context(), viewer, id, options)
+	search := strings.TrimSpace(values.Get("q"))
+	if utf8.RuneCountInString(search) > 200 {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "The search query is too long.")
+		return
+	}
+	result, err := h.service.List(r.Context(), viewer, id, words.ListOptions{PageOptions: page, Query: search})
 	if err != nil {
 		h.writeWordsError(w, r, err)
 		return

@@ -266,7 +266,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.ExportMount(exportService, authentication, logger),
 			httpapi.SearchMount(searchService, authentication, logger),
 			httpapi.DictionaryMount(dictionaries, dictionaries, authentication, logger),
-			httpapi.WordbookMount(wordbookService, authentication, logger),
+			httpapi.WordbookMount(wordbookService, wordLookupService, authentication, logger),
 			httpapi.WordsMount(wordLookupService, authentication, logger),
 			httpapi.TrashMount(trash.NewService(databases.Writer), authentication, logger),
 			httpapi.ImportMount(importService, catalogService, authentication, logger),

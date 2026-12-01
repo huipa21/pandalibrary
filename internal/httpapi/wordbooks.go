@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,17 +14,23 @@ import (
 	"pandalibrary/internal/auth"
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/wordbooks"
+	"pandalibrary/internal/words"
 
 	"github.com/go-chi/chi/v5"
 )
 
+type WordHistory interface {
+	Record(context.Context, catalog.Viewer, int64, words.CaptureInput) (words.LookupOutput, error)
+}
+
 type wordbookHTTP struct {
 	*catalogHTTP
 	wordbooks *wordbooks.Service
+	history   WordHistory
 }
 
-func WordbookMount(service *wordbooks.Service, authentication *auth.Service, logger *slog.Logger) Mount {
-	h := &wordbookHTTP{catalogHTTP: &catalogHTTP{logger: logger}, wordbooks: service}
+func WordbookMount(service *wordbooks.Service, history WordHistory, authentication *auth.Service, logger *slog.Logger) Mount {
+	h := &wordbookHTTP{catalogHTTP: &catalogHTTP{logger: logger}, wordbooks: service, history: history}
 	return func(router chi.Router, cookieProtection Middleware) {
 		router.Group(func(secured chi.Router) {
 			secured.Use(SessionMiddleware(authentication, logger))
@@ -172,7 +179,32 @@ func (h *wordbookHTTP) capture(w http.ResponseWriter, r *http.Request, viewer ca
 		return
 	}
 	result, err := h.wordbooks.Capture(r.Context(), viewer, input)
+	if err == nil {
+		h.recordHistory(r, viewer, result)
+	}
 	h.respond(w, r, http.StatusCreated, result, err)
+}
+
+// A saved lexical capture is also a Words entry. History is best-effort so a
+// history failure never rolls back or rejects the wordbook save that succeeded.
+func (h *wordbookHTTP) recordHistory(r *http.Request, viewer catalog.Viewer, entry wordbooks.Entry) {
+	if h.history == nil || entry.Source.BookID == nil || entry.Kind != "word" && entry.Kind != "phrase" {
+		return
+	}
+	_, err := h.history.Record(r.Context(), viewer, *entry.Source.BookID, words.CaptureInput{
+		Text: entry.Text,
+		Kind: entry.Kind,
+		Source: words.LookupSource{
+			BookFileID: entry.Source.BookFileID,
+			Locator:    entry.Source.Locator,
+			Fraction:   entry.Source.Fraction,
+			Chapter:    entry.Source.Chapter,
+		},
+		Entries: entry.DictionaryEntries,
+	})
+	if err != nil {
+		h.logger.Warn("record wordbook capture in word history", "book_id", *entry.Source.BookID, "error", err)
+	}
 }
 
 func (h *wordbookHTTP) patchEntry(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {

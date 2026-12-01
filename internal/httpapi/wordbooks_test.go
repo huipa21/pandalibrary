@@ -25,12 +25,14 @@ import (
 	"pandalibrary/internal/dictionary"
 	"pandalibrary/internal/trash"
 	"pandalibrary/internal/wordbooks"
+	"pandalibrary/internal/words"
 )
 
 type wordbookFixture struct {
 	catalogHTTPFixture
 	dictionaries *fakeDictionaryService
 	logs         *bytes.Buffer
+	wordHistory  *words.Service
 }
 
 func newWordbookFixture(t *testing.T) wordbookFixture {
@@ -52,16 +54,21 @@ func newWordbookFixture(t *testing.T) wordbookFixture {
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
 	service := wordbooks.NewService(f.db.Writer, books, dictionaries, logger)
+	wordHistory := words.NewService(f.db.Writer, f.db.Reader, books, dictionaries)
 	f.router, err = NewRouter(RouterOptions{
 		Database: f.db.Reader, Ready: func() bool { return true },
 		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
 		Logger: logger, MaxBodyBytes: 32 << 20,
-		Mounts: []Mount{WordbookMount(service, authentication, logger), TrashMount(trash.NewService(f.db.Writer), authentication, logger)},
+		Mounts: []Mount{
+			WordbookMount(service, wordHistory, authentication, logger),
+			WordsMount(wordHistory, authentication, logger),
+			TrashMount(trash.NewService(f.db.Writer), authentication, logger),
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wordbookFixture{f, dictionaries, logs}
+	return wordbookFixture{catalogHTTPFixture: f, dictionaries: dictionaries, logs: logs, wordHistory: wordHistory}
 }
 
 func wordbookDecode[T any](t *testing.T, response *httptest.ResponseRecorder, status int) T {
@@ -467,6 +474,59 @@ func TestWordbookCaptureKindsSourceDictionary(t *testing.T) {
 	badFile := int64(203)
 	input.Source.BookFileID = &badFile
 	expectShelfStatus(t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", input, f.reader), http.StatusNotFound)
+}
+
+func TestWordbookCaptureRecordsWordsHistory(t *testing.T) {
+	f := newWordbookFixture(t)
+	f.dictionaries.status.Directions = []dictionary.Direction{
+		{From: dictionary.English, To: dictionary.Chinese, Sources: []string{"ecdict"}},
+	}
+	snapshot := dictionary.Entry{
+		From: dictionary.English, To: dictionary.Chinese, Source: "ecdict", SourceName: "ECDICT",
+		Headword: "cat", Definitions: []string{"猫"}, Match: dictionary.MatchExact,
+	}
+	f.dictionaries.result.Entries = []dictionary.Entry{snapshot}
+	input := wordbookCapture("word")
+	input.DictionaryEntries = &[]dictionary.Entry{}
+	wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", input, f.reader), http.StatusCreated)
+
+	page := wordbookDecode[words.Page](t, f.request(http.MethodGet, "/api/v1/books/101/words", nil, f.reader, nil), http.StatusOK)
+	if page.Total != 1 || len(page.Items) != 1 {
+		t.Fatalf("saved word history = %+v", page)
+	}
+	word := page.Items[0]
+	if word.Text != "Cats" || word.Kind != "word" || word.LookupCount != 1 || word.Status != "ok" ||
+		len(word.Entries) != 1 || word.Entries[0].Headword != "cat" ||
+		word.Source.BookFileID == nil || *word.Source.BookFileID != 201 || word.Source.Chapter != "Chapter 1" {
+		t.Fatalf("saved word = %+v", word)
+	}
+
+	wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", input, f.reader), http.StatusCreated)
+	page = wordbookDecode[words.Page](t, f.request(http.MethodGet, "/api/v1/books/101/words", nil, f.reader, nil), http.StatusOK)
+	if page.Total != 1 || page.Items[0].LookupCount != 1 {
+		t.Fatalf("re-saving changed lookup count = %+v", page.Items)
+	}
+
+	f.dictionaries.lookupErr = errors.New("dictionary unavailable")
+	phrase := wordbookCapture("phrase")
+	phrase.Text = "in time"
+	wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", phrase, f.reader), http.StatusCreated)
+	page = wordbookDecode[words.Page](t, f.request(http.MethodGet, "/api/v1/books/101/words", nil, f.reader, nil), http.StatusOK)
+	if page.Total != 2 {
+		t.Fatalf("failed dictionary capture was not recorded = %+v", page)
+	}
+	found := false
+	for _, item := range page.Items {
+		if item.Text == "in time" {
+			found = item.Status == "no_result" && len(item.Entries) == 0
+		}
+		if item.Text == "A sentence." {
+			t.Fatalf("non-lexical capture recorded in word history: %+v", item)
+		}
+	}
+	if !found {
+		t.Fatalf("no-result phrase missing from history = %+v", page.Items)
+	}
 }
 
 func TestWordbookDictionaryFailureAndMissing(t *testing.T) {
