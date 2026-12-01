@@ -6,6 +6,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { annotationForReader, highlightColor, HIGHLIGHT_COLORS, noteBackground, noteColor, type HighlightColor, type NoteColor } from '#lib/reader/annotations.js';
 	import { bookmarkForPosition } from '#lib/reader/bookmarks.js';
+	import { renderNoteMarkdown } from '#lib/reader/markdown.js';
 	import { bookmarkExcerpt } from '#lib/reader/foliate-bookmarks.js';
 	import StickyNote from '#lib/reader/StickyNote.svelte';
 	import SearchField from '#lib/search/SearchField.svelte';
@@ -43,6 +44,8 @@
 	let { controller }: { controller: ReaderController } = $props();
 	let surface = $state<HTMLDivElement>();
 	let draft = $state<NoteDraft | null>(null);
+	/** Owned by this component's note save/delete/colour writes only, so unrelated controller writes cannot lock the editor. */
+	let noteSaving = $state(false);
 	let stickyHost = $state<HTMLDivElement>();
 	let createdCommentMark = $state<string | null>(null);
 	let noteTrigger: HTMLElement | null = null;
@@ -211,27 +214,41 @@
 	async function changeDraftColor(color: NoteColor) {
 		if (!draft) return;
 		const note = controller.notes.find((row) => row.id === draft?.id);
-		if (note) {
-			if (await controller.updateNoteColor(note, color)) draft.color = color;
+		if (!note) {
+			draft.color = color;
 			return;
 		}
-		draft.color = color;
+		noteSaving = true;
+		try {
+			if (await controller.updateNoteColor(note, color)) draft.color = color;
+		} finally {
+			noteSaving = false;
+		}
 	}
 	async function deleteDraftNote() {
 		const note = draft && controller.notes.find((row) => row.id === draft?.id);
 		if (!note) return;
-		if (await controller.deleteNote(note)) {
+		noteSaving = true;
+		try {
+			if (!await controller.deleteNote(note)) return;
 			draft = null;
 			createdCommentMark = null;
 			restoreNoteFocus();
+		} finally {
+			noteSaving = false;
 		}
 	}
 	async function saveNote(body: string) {
-		if (draft && await controller.saveNote({ ...draft, body })) {
+		if (!draft) return;
+		noteSaving = true;
+		try {
+			if (!await controller.saveNote({ ...draft, body })) return;
 			draft = null;
 			createdCommentMark = null;
 			sidebar.show('annotations');
 			restoreNoteFocus();
+		} finally {
+			noteSaving = false;
 		}
 	}
 	async function editAnnotation(entry: AnnotationEntry, trigger: HTMLButtonElement, readonly = false) {
@@ -512,7 +529,7 @@
 				{/if}
 				{#each detailEntry.notes as note (note.id)}
 					<div class="rp7-note-card space-y-2" style:--note-bg={noteBackground(note.color)} data-note-id={note.id}>
-						<p class="whitespace-pre-wrap break-words">{note.body_md}</p>
+						<div class="reader-markdown break-words">{@html renderNoteMarkdown(note.body_md)}</div>
 						{#if !detail.readonly}
 							<div class="flex gap-3">
 								<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id, note)}>{m['reader.annotations.edit']()}</button>
@@ -526,7 +543,7 @@
 		{#if draft}
 			<div class="reader-sticky-popup" bind:this={stickyHost}>
 				{#key draft.id}
-					<StickyNote initial={draft.original} color={draft.color} disabled={controller.busy} onchange={(body) => { if (draft) draft.body = body; }} onsave={saveNote} oncancel={cancelNote} oncolor={(color) => void changeDraftColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} />
+					<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} onsave={saveNote} oncancel={cancelNote} oncolor={(color) => void changeDraftColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} />
 				{/key}
 			</div>
 		{/if}

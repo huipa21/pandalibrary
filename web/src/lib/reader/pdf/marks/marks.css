@@ -93,8 +93,8 @@
 .pv8-styles, .pv8-actions { display: flex; gap: 2px; }
 .pv8-styles [aria-checked='true'] { background: rgb(16 185 129 / 15%); color: #047857; }
 .pv8-divider { width: 1px; height: 20px; margin: 0 4px; background: rgb(0 0 0 / 15%); }
+/* The palette row sits in normal flow, so a tall note scrolls inside the card instead of painting past it. */
 .pv8-comment { width: min(22rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 0; border-radius: 2px 2px 14px 2px; }
-.pv8-comment-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .pv8-text-button {
 	min-height: 32px;
 	padding: 0 12px;
@@ -148,6 +148,8 @@
 }
 
 :root[data-theme='dark'] .pv8-floating { --pv-palette-bg: #22262a; color: #f5f6f7; box-shadow: 0 10px 24px rgb(0 0 0 / 35%), 0 0 0 1px rgb(255 255 255 / 12%); }
+/* The sticky note keeps its pastel card and dark ink in the dark theme. */
+:root[data-theme='dark'] .pv8-floating.pv8-comment { color: #493d1b; }
 :root[data-theme='dark'] .pv8-divider { background: rgb(255 255 255 / 15%); }
 :root[data-theme='dark'] .pv8-styles [aria-checked='true'] { color: #a7f3d0; }
 :root[data-theme='dark'] .pv8-text-button { border-color: rgb(255 255 255 / 20%); }

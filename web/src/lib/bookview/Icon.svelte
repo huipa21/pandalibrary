@@ -11,9 +11,9 @@
 		| 'actual-size' | 'layout-single' | 'layout-continuous' | 'layout-split'
 		| 'layout-split-continuous' | 'rotate-ccw' | 'rotate-cw' | 'hand'
 		| 'text-cursor' | 'ocr' | 'insert'
-		| 'highlighter' | 'underline' | 'strikethrough' | 'message' | 'bookmark-plus'
+		| 'highlighter' | 'underline' | 'strikethrough' | 'bold' | 'italic' | 'message' | 'bookmark-plus'
 		| 'type' | 'pen' | 'image' | 'undo' | 'check' | 'move'
-		| 'list-tree' | 'bookmark' | 'chevrons-left' | 'lock' | 'globe' | 'maximize' | 'minimize' | 'upload'
+		| 'list' | 'list-tree' | 'bookmark' | 'chevrons-left' | 'lock' | 'globe' | 'maximize' | 'minimize' | 'upload'
 		| 'home' | 'inbox' | 'chart' | 'clock' | 'users' | 'sliders' | 'settings';
 </script>
 
@@ -29,7 +29,7 @@
 	aria-hidden="true"
 	data-icon={name}
 	class={className}
-	viewBox={['zoom-in', 'zoom-out', 'zoom-auto', 'fit-page', 'fit-width', 'actual-size', 'layout-single', 'layout-continuous', 'layout-split', 'layout-split-continuous', 'rotate-ccw', 'rotate-cw', 'hand', 'text-cursor', 'insert', 'highlighter', 'underline', 'strikethrough', 'message', 'bookmark-plus', 'type', 'pen', 'image', 'undo', 'check', 'move'].includes(name) ? '0 0 20 20' : '0 0 24 24'}
+	viewBox={['zoom-in', 'zoom-out', 'zoom-auto', 'fit-page', 'fit-width', 'actual-size', 'layout-single', 'layout-continuous', 'layout-split', 'layout-split-continuous', 'rotate-ccw', 'rotate-cw', 'hand', 'text-cursor', 'insert', 'highlighter', 'underline', 'strikethrough', 'bold', 'italic', 'message', 'bookmark-plus', 'type', 'pen', 'image', 'undo', 'check', 'move', 'list'].includes(name) ? '0 0 20 20' : '0 0 24 24'}
 	fill="none"
 	stroke="currentColor"
 	stroke-width="1.75"
@@ -136,6 +136,10 @@
 		<path d="M5 3v7a5 5 0 0 0 10 0V3M3 18h14" />
 	{:else if name === 'strikethrough'}
 		<path d="M15 5c-1-3-10-3-10 1 0 2 2 3 5 4s5 2 5 4c0 4-9 4-10 1M2 10h16" />
+	{:else if name === 'bold'}
+		<path d="M6 3h5.5a3.5 3.5 0 0 1 0 7H6V3Zm0 7h6a3.5 3.5 0 0 1 0 7H6v-7Z" />
+	{:else if name === 'italic'}
+		<path d="M9 3h7M4 17h7M12 3 8 17" />
 	{:else if name === 'message'}
 		<path d="M3 3h14v11H8l-5 3V3Zm3 4h8m-8 3h5" />
 	{:else if name === 'bookmark-plus'}
@@ -152,6 +156,8 @@
 		<path d="m3 10 5 5L17 5" />
 	{:else if name === 'move'}
 		<path d="M10 2v16M2 10h16M7 5l3-3 3 3m-6 10 3 3 3-3M5 7l-3 3 3 3m10-6 3 3-3 3" />
+	{:else if name === 'list'}
+		<circle cx="4" cy="5" r="1.25" fill="currentColor" /><circle cx="4" cy="10" r="1.25" fill="currentColor" /><circle cx="4" cy="15" r="1.25" fill="currentColor" /><path d="M8 5h9M8 10h9M8 15h9" />
 	{:else if name === 'list-tree'}
 		<path d="M3 5h4m-2 0v12a2 2 0 0 0 2 2h1M5 12h3M11 5h10M11 12h10M11 19h10" />
 	{:else if name === 'bookmark'}

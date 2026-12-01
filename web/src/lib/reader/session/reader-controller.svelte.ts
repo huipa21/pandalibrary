@@ -686,8 +686,8 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		await reader.addAnnotation(annotation);
 	}
 
-	async function saveNote(draft: NoteDraft) {
-		if (!book || !draft || busy || !draft.body.trim()) return;
+	async function saveNote(draft: NoteDraft): Promise<boolean> {
+		if (!book || !draft || busy || !draft.body.trim()) return false;
 		const current = { ...draft };
 		busy = true;
 		actionError = '';
@@ -707,13 +707,14 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			if (error instanceof Error && error.message === 'Note exceeds the server limit.') {
 				actionError = m['reader.error.limit']();
 			} else reportActionError(error);
+			return false;
 		} finally {
 			busy = false;
 		}
 	}
 
-	async function removeNote(note: Note) {
-		if (busy || !await confirmAction(m['reader.annotations.delete_note_confirm']())) return;
+	async function removeNote(note: Note): Promise<boolean> {
+		if (busy || !await confirmAction(m['reader.annotations.delete_note_confirm']())) return false;
 		busy = true;
 		actionError = '';
 		try {
@@ -723,12 +724,13 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			return true;
 		} catch (error) {
 			reportActionError(error);
+			return false;
 		} finally {
 			busy = false;
 		}
 	}
 
-	async function changeNoteColor(note: Note, color: string) {
+	async function changeNoteColor(note: Note, color: string): Promise<boolean> {
 		if (!book || busy || !isMarkColor(color)) return false;
 		const highlightId = note.highlight_id;
 		if (!highlightId) throw new Error('A comment must stay attached to a highlight.');

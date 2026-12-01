@@ -664,6 +664,37 @@ body {
 	outline-offset: -2px;
 }
 
+/* Rendered note markdown: Tailwind preflight strips list markers, so spell them out. Paragraph
+   rhythm is not global: `/notes` and bookview clamp note bodies, so only the note cards space them. */
+.reader-markdown ul,
+.reader-markdown ol {
+	margin: 0.25rem 0 0.35rem;
+	padding-inline-start: 1.25rem;
+	list-style: disc outside;
+}
+
+.reader-markdown ol {
+	list-style: decimal outside;
+}
+
+.reader-markdown li {
+	margin: 0.1rem 0;
+}
+
+.reader-markdown u {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.reader-markdown strong {
+	font-weight: 600;
+}
+
+.reader-markdown s,
+.reader-markdown del {
+	text-decoration: line-through;
+}
+
 @supports (appearance: base-select) {
 	.app-shell select,
 	.app-shell select::picker(select) {

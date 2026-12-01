@@ -11,6 +11,7 @@
 	import type { NoteDraft, ReaderController } from '../../../session/reader-controller.svelte.js';
 	import StickyNote from '../../../StickyNote.svelte';
 	import { highlightColor, noteBackground, noteColor, type NoteColor } from '../../../annotations.js';
+	import { renderNoteMarkdown } from '../../../markdown.js';
 	import ColorPalette from '../../marks/ColorPalette.svelte';
 	import { strokePath } from '../../insert/ink.js';
 	import type { AnnotationEntry } from './annotations-list.js';
@@ -35,6 +36,8 @@
 	let imageLoading = $state(false);
 	let retryImage = $state(0);
 	let draft = $state<NoteDraft | null>(null);
+	/** Owned by this dialog's note save/delete/colour writes only, so unrelated controller writes cannot lock the editor. */
+	let noteSaving = $state(false);
 	let textDraft = $state<TextData | null>(null);
 	let textOriginal = $state('');
 	function guard() {
@@ -52,21 +55,36 @@
 	async function changeNoteColor(color: NoteColor) {
 		if (!draft) return;
 		const note = controller.notes.find((row) => row.id === draft?.id);
-		if (note) {
-			if (await controller.updateNoteColor(note, color)) draft.color = color;
+		if (!note) {
+			draft.color = color;
 			return;
 		}
-		draft.color = color;
+		noteSaving = true;
+		try {
+			if (await controller.updateNoteColor(note, color)) draft.color = color;
+		} finally {
+			noteSaving = false;
+		}
 	}
 	async function deleteDraftNote() {
 		const note = draft && controller.notes.find((row) => row.id === draft?.id);
 		if (!note) return;
-		if (await guard() && await ondeleteNote(note)) draft = null;
+		noteSaving = true;
+		try {
+			if (await guard() && await ondeleteNote(note)) draft = null;
+		} finally {
+			noteSaving = false;
+		}
 	}
 	async function saveNote(body: string) {
 		if (!draft) return;
 		draft.body = body;
-		if (await controller.saveNote(draft)) draft = null;
+		noteSaving = true;
+		try {
+			if (await controller.saveNote(draft)) draft = null;
+		} finally {
+			noteSaving = false;
+		}
 	}
 	async function saveText() {
 		if (!textDraft || entry.kind === 'mark' || entry.row.kind !== 'text' || !textDraft.text.trim()) return;
@@ -243,7 +261,7 @@
 				<h3 id="rp7-comments-title">{m['rp7.comments']()}</h3>
 				{#each entry.notes as note (note.id)}
 					<div class="rp7-note-card my-3" style:--note-bg={noteBackground(note.color)} data-note-id={note.id}>
-						<p class="whitespace-pre-wrap break-words text-sm">{note.body_md}</p>
+						<div class="reader-markdown break-words text-sm">{@html renderNoteMarkdown(note.body_md)}</div>
 						{#if !readonly}
 							<div class="mt-2 flex gap-3 text-xs">
 								<button type="button" disabled={controller.busy} onclick={() => editNote(note)}>{m['reader.note.edit']()}</button>
@@ -254,7 +272,7 @@
 				{/each}
 				{#if draft}
 					{#key draft.id}
-						<StickyNote initial={draft.body} color={draft.color} disabled={controller.busy} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={async (body) => { if (draft) draft.body = body; if (await guard()) draft = null; }} />
+						<StickyNote initial={draft.body} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={async (body) => { if (draft) draft.body = body; if (await guard()) draft = null; }} />
 					{/key}
 				{:else if !readonly}
 					<button type="button" class="rp7-link" disabled={controller.busy} onclick={() => editNote()}>{m['rp7.add_comment']()}</button>

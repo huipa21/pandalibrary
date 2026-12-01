@@ -35,7 +35,7 @@ const inserts = [
 ];
 
 type Push = { entity: string; id: string; op: string; data: Record<string, unknown> };
-async function setup(page: Page, options: { large?: boolean; splitOther?: boolean; failImage?: boolean; width?: number } = {}) {
+async function setup(page: Page, options: { large?: boolean; splitOther?: boolean; failImage?: boolean; width?: number; notes?: typeof initialNotes } = {}) {
 	await page.setViewportSize({ width: options.width ?? 1280, height: 800 });
 	const bytes = pdfFixture();
 	const file = { id: 31, format: 'pdf', size_bytes: bytes.length, download_url: `/api/v1/books/21/files/31?v=${'a'.repeat(64)}` };
@@ -57,7 +57,7 @@ async function setup(page: Page, options: { large?: boolean; splitOther?: boolea
 		highlights: options.large
 			? many.map((row, index) => options.splitOther && index >= 300 ? { ...row, book_file_id: 32 } : row)
 			: initialHighlights,
-		notes: options.large ? [] : initialNotes,
+		notes: options.large ? [] : (options.notes ?? initialNotes),
 		inserts: options.large ? [] : inserts.map((row) => ({ ...row }))
 	};
 	await page.route('**/api/v1/**', async (route) => {
@@ -238,7 +238,7 @@ test('two-step deletion resets on blur and timeout, announces, and can be undone
 	await expect.poll(() => state.pushes.some((row) => row.entity === 'page_annotations' && row.id === id(31) && row.op === 'delete')).toBe(true);
 });
 
-test('dialog shows full text and plain comments, traps focus, edits and restores focus', async ({ page }) => {
+test('dialog shows full text and renders sanitized note markdown, traps focus, edits and restores focus', async ({ page }) => {
 	const state = await setup(page);
 	await expand(page, 1).click();
 	const dialog = detail(page);
@@ -246,10 +246,14 @@ test('dialog shows full text and plain comments, traps focus, edits and restores
 	await expect(dialog.getByRole('heading', { name: 'Underline · p. 1' })).toBeVisible();
 	await expect(dialog.locator('blockquote')).toHaveText(fullText);
 	await expect(dialog.getByText('Black', { exact: true })).toBeVisible();
-	await expect(dialog.locator('[data-note-id]')).toHaveCount(2);
-	await expect(dialog.locator('[data-note-id]').first()).toContainText(initialNotes[0].body_md);
-	await expect(dialog.locator('[data-note-id] strong')).toHaveCount(0);
-	await expect(dialog.locator('[data-note-id] img')).toHaveCount(0);
+	const cards = dialog.locator('[data-note-id]');
+	await expect(cards).toHaveCount(2);
+	// Note bodies render as sanitized markdown: formatting is real, tags and images never survive.
+	await expect(cards.first().locator('.reader-markdown strong')).toHaveText(['comment']);
+	await expect(cards.first()).toContainText('Original comment');
+	expect(await cards.first().innerText()).not.toContain('**');
+	await expect(cards.first().locator('img')).toHaveCount(0);
+	await expect(cards.nth(1)).toContainText('Second comment');
 	expect(await page.evaluate(() => (window as Window & { __unsafe?: number }).__unsafe)).toBeUndefined();
 	await expect(dialog.getByRole('button', { name: 'Close annotation details' })).toBeFocused();
 	await page.keyboard.press('Shift+Tab');
@@ -260,7 +264,9 @@ test('dialog shows full text and plain comments, traps focus, edits and restores
 	await dialog.locator(`[data-note-id="${id(11)}"]`).getByRole('button', { name: 'Edit note' }).click();
 	await dialog.getByRole('textbox').fill('Edited **中文** comment');
 	await dialog.getByRole('button', { name: 'Save note' }).click();
-	await expect(dialog.getByText('Edited **中文** comment', { exact: true })).toBeVisible();
+	await expect(cards.first().locator('.reader-markdown strong')).toHaveText(['中文']);
+	await expect(cards.first()).toContainText('Edited 中文 comment');
+	expect(await cards.first().innerText()).not.toContain('**');
 	await expect(entry(page, 1).locator('.rp7-comment')).toHaveText('Edited 中文 comment');
 	await expect.poll(() => state.pushes.some((row) => row.entity === 'notes' && row.data.body_md === 'Edited **中文** comment')).toBe(true);
 	await page.keyboard.press('Escape');
@@ -274,6 +280,19 @@ test('dialog shows full text and plain comments, traps focus, edits and restores
 	await expect(entry(page, 2).locator('.rp7-comment')).toHaveText('New comment');
 	await detail(page).getByRole('button', { name: 'Close annotation details' }).click();
 	await expect(expand(page, 2)).toBeFocused();
+});
+
+test('the detail card renders underline and strikethrough through the real sanitizer', async ({ page }) => {
+	// The unit test mocks DOMPurify, so this proves the formatted output survives the real one.
+	const body = '<u>under</u> ~~gone~~ <img src=x onerror="window.__noteUnsafe=1"><script>window.__noteUnsafe=1</script>';
+	await setup(page, { notes: [{ ...initialNotes[0], body_md: body }] });
+	await expand(page, 1).click();
+	const card = detail(page).locator('.reader-markdown');
+	await expect(card.locator('u')).toHaveText('under');
+	await expect(card.locator('s, del')).toHaveText('gone');
+	await expect(card.locator('img, script')).toHaveCount(0);
+	expect(await card.innerText()).not.toContain('~~');
+	expect(await page.evaluate(() => (window as Window & { __noteUnsafe?: number }).__noteUnsafe)).toBeUndefined();
 });
 
 test('closing a dialog protects an unsaved comment draft', async ({ page }) => {
@@ -352,14 +371,20 @@ test('a failed delete keeps the dialog open, restores the entry, and reports the
 	await expect(entry(page, 31)).toBeVisible();
 });
 
-test('opening a comment marker reveals its entry and focuses the sticky note', async ({ page }) => {
+test('opening a comment marker opens only the inline popover and focuses its textbox', async ({ page }) => {
 	await setup(page);
 	await panel(page).getByRole('searchbox').fill('not present');
 	await expect(entry(page, 1)).toHaveCount(0);
 	await page.locator(`.pv-mark-comment[data-annotation-id="${id(1)}"]`).click();
-	await expect(panel(page).getByRole('searchbox')).toHaveValue('');
-	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true }).getByRole('textbox')).toBeFocused();
-	await expect(entry(page, 1)).toHaveClass(/rp7-entry-flash/);
+	const popover = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(popover).toBeVisible();
+	await expect(popover.getByRole('textbox')).toBeFocused();
+	await expect(popover.getByRole('textbox')).toHaveValue(initialNotes[0].body_md);
+	// The marker click belongs to the popover alone: the sidebar must not reveal the entry behind the filter.
+	await expect(panel(page).getByRole('searchbox')).toHaveValue('not present');
+	await expect(entry(page, 1)).toHaveCount(0);
+	// A second dialog would mean the sidebar detail card opened for the same marker as well.
+	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true })).toHaveCount(1);
 });
 
 test('note and insert targets clear a hiding search and reveal their entries, including other files', async ({ page }) => {

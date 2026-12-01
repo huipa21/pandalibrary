@@ -139,15 +139,19 @@ test('overlay mode floats over the page and collapses on Escape and on a page cl
 	await expect(tabpanel(page, 'Pages')).toHaveCount(0);
 });
 
-test('clicking a comment marker reveals the entry in the Annotations tab', async ({ page }) => {
+test('clicking a comment marker opens only the inline note editor', async ({ page }) => {
 	await setup(page, 1280);
 	const marker = page.locator(`.pv-mark-comment[data-annotation-id="${id(1)}"]`);
 	await expect(marker).toBeVisible();
 	await marker.click();
-	const panel = tabpanel(page, 'Annotations');
-	await expect(panel).toBeVisible();
-	await expect(panel.locator(`[data-panel-entry="${id(1)}"]`)).toBeInViewport();
-	await expect(tab(page, 'Annotations')).toHaveAttribute('aria-selected', 'true');
+	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(editor).toBeVisible();
+	await expect(editor.getByRole('textbox')).toBeFocused();
+	await expect(editor.getByRole('textbox')).toHaveValue('A comment');
+	// A second dialog would mean the sidebar detail card opened behind the popover as well.
+	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true })).toHaveCount(1);
+	await expect(tabpanel(page, 'Annotations')).toHaveCount(0);
+	await expect(tab(page, 'Annotations')).not.toHaveAttribute('aria-selected', 'true');
 });
 
 for (const theme of ['light', 'dark']) {

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { MarkColor } from '../../annotations.js';
+	import { noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
 	import type { Highlight, HighlightStyle, ReaderSelection } from '../../types.js';
 	import type { NormalizedRect } from '../types.js';
 	import { beginFlowSelection, finishFlowSelection, flowSelectionAnchor, updateFlowSelection, type FlowSession } from '../ocr/flow-selection.js';
@@ -31,10 +31,13 @@
 	interface CommentTarget {
 		highlightId: string;
 		noteId: string;
+		/** Original note body; `controller.saveNote` compares against it to detect real edits. */
 		initial: string;
+		/** Live textarea text, kept so a re-render or anchor refresh cannot drop the draft. */
+		draft: string;
 		editing: boolean;
 		/** Sticky-note tint chosen for this comment. */
-		color: string;
+		color: NoteColor;
 		/** Marks created by the Comment action; removed again when it is cancelled empty. */
 		created: Highlight[];
 		anchor: RectLike;
@@ -45,6 +48,9 @@
 	let wordbookChosen = $state.raw<ReaderSelection | null>(null);
 	let markTarget = $state<{ id: string; anchor: RectLike } | null>(null);
 	let comment = $state<CommentTarget | null>(null);
+	/** Set while the popover's own save is in flight, so unrelated controller work cannot freeze it. */
+	let saving = $state(false);
+	let error = $state<string | null>(null);
 	const commentNote = $derived(comment ? controller.notes.find((note) => note.id === comment?.noteId) ?? null : null);
 	let lookup = $state.raw<{ text: string; anchor: RectLike; kind: WordKind; source: LookupSource } | null>(null);
 	let toast = $state<{ message: string; undo: () => void } | null>(null);
@@ -303,9 +309,10 @@
 			if (!created) return;
 			clearSelection();
 			comment = {
-				highlightId: created[0].id, noteId: uuidv7(), initial: '', editing: false, color: 'yellow', created,
-				anchor: markAnchor(created[0].id) ?? chosen.anchor
+				highlightId: created[0].id, noteId: uuidv7(), initial: '', draft: '', editing: false,
+				color: noteColor(), created, anchor: markAnchor(created[0].id) ?? chosen.anchor
 			};
+			error = null;
 		});
 	}
 
@@ -325,46 +332,85 @@
 	function openComment(highlightId: string, anchor: RectLike) {
 		const note = liveNote(highlightId);
 		markTarget = null;
-		comment = { highlightId, noteId: note?.id ?? uuidv7(), initial: note?.body_md ?? '', editing: !!note, color: note?.color ?? 'yellow', created: [], anchor };
+		error = null;
+		comment = {
+			highlightId, noteId: note?.id ?? uuidv7(), initial: note?.body_md ?? '', draft: note?.body_md ?? '',
+			editing: !!note, color: noteColor(note?.color), created: [], anchor
+		};
 	}
 
 	function saveComment(body: string) {
 		const target = comment;
 		if (!target) return;
+		error = null;
 		void run(async () => {
-			await idle();
-			const saved = await controller.saveNote({
-				id: target.noteId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing, color: target.color
-			});
-			if (!saved) return;
-			comment = null;
-			ctx.announce(m['pv8.comment_saved']());
-			focusViewport();
+			saving = true;
+			try {
+				await idle();
+				const saved = await controller.saveNote({
+					id: target.noteId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing, color: target.color
+				});
+				if (!saved) {
+					error = m['reader.error.save']();
+					return;
+				}
+				error = null;
+				comment = null;
+				ctx.announce(m['pv8.comment_saved']());
+				focusViewport();
+			} finally {
+				saving = false;
+			}
 		});
 	}
 
-	function changeCommentColor(color: string) {
+	function changeCommentColor(color: NoteColor) {
 		const target = comment;
 		if (!target) return;
+		const previous = target.color;
+		error = null;
 		target.color = color;
-		const note = controller.notes.find((row) => row.id === target.noteId);
-		if (note) void controller.updateNoteColor(note, color);
+		const note = commentNote;
+		// An unsaved comment has no row yet; its tint is applied when the note is first saved.
+		if (!note || color === previous) return;
+		void run(async () => {
+			await idle();
+			if (await controller.updateNoteColor(note, color)) return;
+			target.color = previous;
+			error = m['reader.error.save']();
+		});
 	}
 
 	function deleteComment() {
 		const note = commentNote;
-		if (!note) return;
-		comment = null;
-		focusViewport();
+		if (!comment || !note) return;
+		error = null;
+		// Deleting inside `run` keeps the popover locked while the confirmation and the write are
+		// pending; a declined or failed delete leaves it open so the note is still there to read.
 		void run(async () => {
-			await idle();
-			await controller.deleteNote(note);
+			saving = true;
+			try {
+				await idle();
+				if (await controller.deleteNote(note) !== true) return;
+				comment = null;
+				focusViewport();
+			} finally {
+				saving = false;
+			}
 		});
 	}
 
 	function cancelComment(body: string) {
 		const target = comment;
 		comment = null;
+		error = null;
+		saving = false;
+		// A capture-driven selection lives outside the DOM, so clearing the range alone leaves the
+		// toolbar armed for a stale selection. Mirrors the early return in `capture()`.
+		if (customSelection || flowSession) {
+			selection = null;
+			customSelection = false;
+		}
 		focusViewport();
 		if (!target || !target.created.length || body.trim()) return;
 		void run(async () => {
@@ -522,7 +568,13 @@
 			if (document.getSelection()?.isCollapsed === false) return;
 			const id = target.dataset.annotationId!;
 			const anchor = markAnchor(id) ?? clientRect(target);
-			if (target.classList.contains('pv-mark-comment')) openComment(id, anchor);
+			if (target.classList.contains('pv-mark-comment')) {
+				// A comment marker opens its floating popover and nothing else, so the click must not also
+				// reach the insertion layer on the surface behind this viewport.
+				event.preventDefault();
+				event.stopPropagation();
+				openComment(id, anchor);
+			}
 			else {
 				comment = null;
 				markTarget = { id, anchor };
@@ -552,7 +604,9 @@
 		viewport.addEventListener('pointermove', onpointermove, { passive: true });
 		viewport.addEventListener('pointerenter', onpointerenter);
 		viewport.addEventListener('pointerleave', onpointerleave);
-		viewport.addEventListener('click', onclick);
+		// Capture phase: InsertLayer listens for this same click on the surface and only skips it when the
+		// event was already default-prevented, so a marker click has to be claimed before it bubbles.
+		viewport.addEventListener('click', onclick, { capture: true });
 		viewport.addEventListener('scroll', onscroll, { passive: true });
 		document.addEventListener('pointerup', onpointerup);
 		document.addEventListener('pointerup', scheduleCapture);
@@ -569,7 +623,7 @@
 			viewport.removeEventListener('pointermove', onpointermove);
 			viewport.removeEventListener('pointerenter', onpointerenter);
 			viewport.removeEventListener('pointerleave', onpointerleave);
-			viewport.removeEventListener('click', onclick);
+			viewport.removeEventListener('click', onclick, { capture: true });
 			viewport.removeEventListener('scroll', onscroll);
 			document.removeEventListener('pointerup', onpointerup);
 			document.removeEventListener('pointerup', scheduleCapture);
@@ -663,11 +717,15 @@
 		<CommentPopover
 			anchor={comment.anchor}
 			{bounds}
-			initial={comment.initial}
+			initial={comment.draft}
+			editing={comment.editing}
 			color={comment.color}
-			disabled={busy}
+			disabled={working}
+			saving={saving}
+			error={error}
 			onsave={saveComment}
 			oncancel={cancelComment}
+			onchange={(body) => { if (comment) comment.draft = body; }}
 			oncolor={changeCommentColor}
 			ondelete={commentNote ? deleteComment : undefined}
 		/>

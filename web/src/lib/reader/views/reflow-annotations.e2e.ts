@@ -368,6 +368,10 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await expect(sticky).toBeVisible();
 	await expect(sticky.locator('textarea')).toBeFocused();
 	await expect(page.getByRole('textbox', { name: 'Note in Markdown' })).toHaveCount(0);
+	for (const name of ['Bold', 'Italic', 'Underline', 'Strikethrough', 'Bullet List']) {
+		await expect(sticky.getByRole('button', { name, exact: true })).toBeVisible();
+	}
+	await expect(sticky.getByRole('button', { name: 'Save note', exact: true })).toBeVisible();
 	await sticky.locator('textarea').fill('A **linked** EPUB comment');
 	await sticky.getByRole('button', { name: 'Save note', exact: true }).click();
 	await expect.poll(() => state.notes.length).toBe(1);
@@ -389,6 +393,11 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	})).toBe(true);
 	await row.locator('.rp7-edit').click();
 	const details = page.getByRole('dialog');
+	// The detail pane renders the saved body, while the list excerpt above stays plain text.
+	const markdown = details.locator('.reader-markdown');
+	await expect(markdown.locator('strong')).toHaveText(['linked']);
+	await expect(markdown).toContainText('A linked EPUB comment');
+	expect(await markdown.innerText()).not.toContain('**');
 	await details.getByRole('combobox', { name: 'Highlight color', exact: true }).selectOption('green');
 	await expect.poll(() => state.highlights[0].color).toBe('green');
 	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(74, 222, 128)');

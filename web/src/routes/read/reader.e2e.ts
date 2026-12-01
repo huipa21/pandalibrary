@@ -439,7 +439,10 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await expect.poll(() => page.evaluate(() => (window as Window & { __readerDraws?: number }).__readerDraws ?? 0)).toBeGreaterThan(0);
 	if (await annotationsTab.getAttribute('aria-selected') !== 'true') await annotationsTab.click();
 	await highlight.locator('.rp7-edit').click();
-	await expect(page.getByRole('dialog').getByText(comment, { exact: true })).toBeVisible();
+	const noteCard = page.getByRole('dialog').locator('.reader-markdown');
+	await expect(noteCard.locator('strong')).toHaveText('Keep this');
+	expect(await noteCard.innerText()).not.toContain('**');
+	await expect(page.getByRole('dialog').locator('img, script, [onerror]')).toHaveCount(0);
 	await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Edited note');
 	await page.getByRole('button', { name: 'Save note' }).click();

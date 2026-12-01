@@ -303,12 +303,6 @@
 		};
 	});
 
-	function onSurfaceClick(event: MouseEvent) {
-		const marker = event.target instanceof Element ? event.target.closest<HTMLElement>('.pv-mark-comment') : null;
-		const id = marker?.dataset.annotationId;
-		if (id && tool !== 'insert') sidebar.reveal('mark', id);
-	}
-
 	onMount(() => {
 		readingMode = readReaderMode();
 		if (!surface) throw new Error('The reader surface is unavailable.');
@@ -326,10 +320,7 @@
 		let destroyed = false;
 		let unsubscribe: (() => void) | undefined;
 		let detachGestures: (() => void) | undefined;
-		const element = surface;
-		element.addEventListener('click', onSurfaceClick);
-		controller.setViewSave(persist);
-		void controller.attach(surface).then((reader) => {
+		controller.setViewSave(persist);		void controller.attach(surface).then((reader) => {
 			if (destroyed) return;
 			if (!(reader instanceof PdfViewerEngine)) throw new Error('The attached reader does not support PDF view controls.');
 			engine = reader;
@@ -347,7 +338,6 @@
 			destroyed = true;
 			closingView = true;
 			insetVersion += 1;
-			element.removeEventListener('click', onSurfaceClick);
 			sidebar.dispose();
 			unsubscribe?.();
 			detachGestures?.();

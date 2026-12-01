@@ -1,26 +1,50 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import Icon, { type IconName } from '#lib/bookview/Icon.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
-	import { NOTE_COLORS, NOTE_HEX, noteBackground, noteColor } from './annotations.js';
+	import { NOTE_COLORS, NOTE_HEX, noteBackground, noteColor, type NoteColor } from './annotations.js';
+	import { toggleBullets, toggleInline, type InlineFormat } from './note-format.js';
 
-	let { initial, color = 'yellow', disabled = false, onsave, oncancel, onchange, oncolor, ondelete }: {
+	let { initial, editing, color = 'yellow', disabled = false, saving = false, error = null,
+	onsave, oncancel, onchange, oncolor, ondelete }: {
 		initial: string;
+		/** Whether this note already exists; the dialog keeps one name for its whole lifetime. */
+		editing: boolean;
 		color?: string;
 		disabled?: boolean;
+		saving?: boolean;
+		error?: string | null;
 		onsave: (body: string) => void;
 		oncancel: (body: string) => void;
 		onchange?: (body: string) => void;
-		oncolor?: (color: (typeof NOTE_COLORS)[number]) => void;
+		oncolor?: (color: NoteColor) => void;
 		ondelete?: () => void;
 	} = $props();
+
 	// svelte-ignore state_referenced_locally
 	let body = $state(initial);
+	// Snapshot of the prop as last consumed, so an external `initial` change reaches the textarea
+	// without overwriting what the reader is typing.
+	// svelte-ignore state_referenced_locally
+	let consumed = initial;
+	let selectionStart = $state(0);
+	let selectionEnd = $state(0);
+	let paletteOpen = $state(false);
+
 	let textarea: HTMLTextAreaElement;
 	let root: HTMLDivElement;
+	let paletteRow: HTMLDivElement | undefined = $state();
+	let paletteTrigger: HTMLButtonElement | undefined = $state();
+	/** Element that owned focus when the palette opened; it gets focus back when the row closes. */
+	let paletteReturnFocus: HTMLElement | null = null;
+	let composing = false;
+	let applying = false;
+
+	const paletteId = $props.id();
 	const current = $derived(noteColor(color));
 	const background = $derived(noteBackground(color));
-	const colorLabels: Record<(typeof NOTE_COLORS)[number], () => string> = {
+	const colorLabels: Record<NoteColor, () => string> = {
 		yellow: () => m['rp3.yellow'](),
 		green: () => m['rp3.green'](),
 		blue: () => m['rp3.blue'](),
@@ -28,18 +52,154 @@
 		orange: () => m['rp3.orange'](),
 		purple: () => m['rp3.purple']()
 	};
+	const formats: readonly { kind: InlineFormat | 'bullets'; icon: IconName; label: () => string }[] = [
+		{ kind: 'bold', icon: 'bold', label: m['reader.note.bold'] },
+		{ kind: 'italic', icon: 'italic', label: m['reader.note.italic'] },
+		{ kind: 'underline', icon: 'underline', label: m['reader.note.underline'] },
+		{ kind: 'strikethrough', icon: 'strikethrough', label: m['reader.note.strikethrough'] },
+		{ kind: 'bullets', icon: 'list', label: m['reader.note.bullets'] }
+	];
+	/** A marker is active when toggling it at the current selection would remove one. */
+	const pressed = $derived.by(() => {
+		const active = (kind: InlineFormat | 'bullets'): boolean => {
+			const next = kind === 'bullets'
+				? toggleBullets(body, selectionStart, selectionEnd)
+				: toggleInline(body, selectionStart, selectionEnd, kind);
+			return next.value.length < body.length;
+		};
+		return new Set(formats.filter((format) => active(format.kind)).map((format) => format.kind));
+	});
 
-	onMount(() => textarea.focus({ preventScroll: true }));
+	$effect(() => {
+		if (initial !== consumed) {
+			consumed = initial;
+			body = initial;
+		}
+	});
 
-	function onkeydown(event: KeyboardEvent) {
+	onMount(() => {
+		textarea.focus({ preventScroll: true });
+		syncSelection();
+	});
+
+	function syncSelection() {
+		if (!textarea) return;
+		selectionStart = textarea.selectionStart;
+		selectionEnd = textarea.selectionEnd;
+	}
+
+	function oninput() {
+		if (!textarea) return;
+		const value = textarea.value;
+		body = value;
+		syncSelection();
+		if (!composing && !applying) onchange?.(value);
+	}
+
+	function oncompositionstart() {
+		composing = true;
+	}
+
+	function oncompositionend() {
+		composing = false;
+		syncSelection();
+	}
+
+	function togglePalette() {
+		if (disabled || saving) return;
+		if (paletteOpen) {
+			closePalette();
+			return;
+		}
+		paletteReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		paletteOpen = true;
+	}
+
+	function closePalette() {
+		paletteOpen = false;
+		const target = paletteReturnFocus;
+		paletteReturnFocus = null;
+		target?.focus();
+	}
+
+	function chooseColor(option: NoteColor) {
+		if (option !== current) oncolor?.(option);
+		paletteOpen = false;
+		paletteReturnFocus = null;
+		// Picking a colour is a formatting step, not a dismissal: the caret must stay in the note so
+		// the reader can keep typing, and typing must continue where it stopped.
+		if (!textarea) return;
+		textarea.focus({ preventScroll: true });
+		textarea.setSelectionRange(selectionStart, selectionEnd);
+	}
+
+	function applyFormat(kind: InlineFormat | 'bullets') {
+		if (disabled || saving || composing || !textarea) return;
+		const next = kind === 'bullets'
+			? toggleBullets(textarea.value, textarea.selectionStart, textarea.selectionEnd)
+			: toggleInline(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
+
+		// Replace the field through the native editing command so Ctrl/Cmd+Z undoes one format step.
+		// Selecting the whole value scrolls the field, so the reader's scroll position is restored last.
+		const scrollTop = textarea.scrollTop;
+		applying = true;
+		textarea.focus({ preventScroll: true });
+		textarea.setSelectionRange(0, textarea.value.length);
+		let inserted = false;
+		try {
+			inserted = document.execCommand('insertText', false, next.value);
+		} catch {
+			inserted = false;
+		}
+		if (!inserted) {
+			textarea.value = next.value;
+			textarea.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		applying = false;
+		body = next.value;
+		textarea.setSelectionRange(next.selectionStart, next.selectionEnd);
+		textarea.scrollTop = scrollTop;
+		syncSelection();
+		onchange?.(next.value);
+	}
+
+	/** Palette rows are one composite widget: arrows wrap, Home/End jump, Escape closes only the row. */
+	function movePaletteFocus(event: KeyboardEvent): boolean {
+		if (!paletteOpen || !paletteRow || !(event.target instanceof Node)) return false;
+		const onTrigger = event.target === paletteTrigger;
+		if (!onTrigger && !paletteRow.contains(event.target)) return false;
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();
-			if (!disabled) oncancel(body);
+			closePalette();
+			return true;
+		}
+		const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+			: event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+		if (step === 0 && event.key !== 'Home' && event.key !== 'End') return false;
+		const options = [...paletteRow.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')];
+		if (options.length === 0) return false;
+		const checked = options.findIndex((option) => option.getAttribute('aria-checked') === 'true');
+		const index = options.indexOf(document.activeElement as HTMLButtonElement);
+		const next = event.key === 'Home' ? 0
+			: event.key === 'End' ? options.length - 1
+			: onTrigger ? Math.max(checked, 0)
+			: (Math.max(index, 0) + step + options.length) % options.length;
+		event.preventDefault();
+		options[next].focus();
+		return true;
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (paletteOpen && movePaletteFocus(event)) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			oncancel(body);
 		} else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
 			event.stopPropagation();
-			if (!disabled && body.trim()) onsave(body);
+			if (!disabled && !saving && body.trim()) onsave(body);
 		} else if (event.key === 'Tab') {
 			const next = nextTrappedFocus(focusableWithin(root), document.activeElement, event.shiftKey);
 			if (next) { event.preventDefault(); next.focus(); }
@@ -53,38 +213,122 @@
 	style:--note-bg={background}
 	role="dialog"
 	tabindex="-1"
-	aria-label={initial ? m['pv8.edit_comment']() : m['pv8.add_comment']()}
+	aria-label={editing ? m['pv8.edit_comment']() : m['pv8.add_comment']()}
 	{onkeydown}
 >
-	<textarea
-		bind:this={textarea}
-		bind:value={body}
-		aria-label={m['pv8.comment']()}
-		readonly={disabled}
-		oninput={(event) => onchange?.(event.currentTarget.value)}
-	></textarea>
-	<div class="sticky-note-colors" role="group" aria-label={m['reader.note.color']()}>
-		{#each NOTE_COLORS as option (option)}
+	<div class="sticky-note-header">
+		<button
+			bind:this={paletteTrigger}
+			type="button"
+			class="sticky-note-action"
+			aria-label={m['reader.note.color']()}
+			aria-expanded={paletteOpen}
+			aria-controls={paletteOpen ? paletteId : undefined}
+			title={m['reader.note.color']()}
+			disabled={disabled || saving}
+			onclick={togglePalette}
+		>
+			<Icon name="palette" class="size-[18px]" />
+		</button>
+		{#if ondelete}
 			<button
 				type="button"
-				class="swatch"
-				class:selected={option === current}
-				aria-pressed={option === current}
-				aria-label={colorLabels[option]()}
-				title={colorLabels[option]()}
-				{disabled}
-				onclick={() => oncolor?.(option)}
+				class="sticky-note-action"
+				aria-label={m['reader.note.delete']()}
+				title={m['reader.note.delete']()}
+				disabled={disabled || saving}
+				onclick={ondelete}
 			>
-				<span class="swatch-dot" style:background-color={NOTE_HEX[option]} aria-hidden="true"></span>
+				<Icon name="trash" class="size-[18px]" />
 			</button>
-		{/each}
-	</div>
-	<div class="sticky-note-actions">
-		{#if ondelete}
-			<button type="button" class="delete" {disabled} onclick={ondelete}>{m['reader.note.delete']()}</button>
 		{/if}
-		<button type="button" {disabled} onclick={() => oncancel(body)}>{m['reader.note.cancel']()}</button>
-		<button type="button" class="save" disabled={disabled || !body.trim()} onclick={() => onsave(body)}>{m['reader.note.save']()}</button>
+		<button
+			type="button"
+			class="sticky-note-action"
+			aria-label={m['reader.note.cancel']()}
+			title={m['reader.note.close']()}
+			onclick={() => oncancel(body)}
+		>
+			<Icon name="x" class="size-[18px]" />
+		</button>
+	</div>
+
+	{#if paletteOpen}
+		<div
+			bind:this={paletteRow}
+			id={paletteId}
+			class="sticky-note-palette"
+			role="radiogroup"
+			aria-label={m['reader.note.color']()}
+		>
+			{#each NOTE_COLORS as option (option)}
+				<button
+					type="button"
+					class="sticky-note-swatch"
+					role="radio"
+					aria-checked={option === current}
+					aria-label={colorLabels[option]()}
+					title={colorLabels[option]()}
+					tabindex={option === current ? 0 : -1}
+					disabled={disabled || saving}
+					onmousedown={(event) => event.preventDefault()}
+					onclick={() => chooseColor(option)}
+				>
+					<span class="sticky-note-swatch-dot" style:background-color={NOTE_HEX[option]} aria-hidden="true">
+						{#if option === current}<Icon name="check" class="size-3" />{/if}
+					</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
+
+	<div class="sticky-note-content">
+		<textarea
+			bind:this={textarea}
+			bind:value={body}
+			class="sticky-note-input"
+			aria-label={m['pv8.comment']()}
+			readonly={disabled || saving}
+			{oninput}
+			onselect={syncSelection}
+			onkeyup={syncSelection}
+			onclick={syncSelection}
+			oncompositionstart={oncompositionstart}
+			oncompositionend={oncompositionend}
+		></textarea>
+	</div>
+
+	{#if error}
+		<p class="sticky-note-error" role="alert">{error}</p>
+	{/if}
+
+	<div class="sticky-note-footer">
+		<div class="sticky-note-tools" role="group" aria-label={m['reader.note.formatting']()}>
+			{#each formats as format (format.kind)}
+				<button
+					type="button"
+					class="sticky-note-action"
+					aria-label={format.label()}
+					aria-pressed={pressed.has(format.kind)}
+					title={format.label()}
+					disabled={disabled || saving}
+					onmousedown={(event) => event.preventDefault()}
+					onclick={() => applyFormat(format.kind)}
+				>
+					<Icon name={format.icon} class="size-[18px]" />
+				</button>
+			{/each}
+		</div>
+		<button
+			type="button"
+			class="sticky-note-save"
+			aria-label={saving ? m['reader.note.saving']() : m['reader.note.save']()}
+			title={saving ? m['reader.note.saving']() : m['reader.note.save']()}
+			disabled={disabled || saving || !body.trim()}
+			onclick={() => onsave(body)}
+		>
+			<Icon name="save" class="size-[18px]" />
+		</button>
 	</div>
 </div>
 
@@ -92,58 +336,116 @@
 	.sticky-note {
 		--note-bg: #fff3af;
 		box-sizing: border-box;
-		width: min(22rem, calc(100vw - 32px));
+		display: flex;
+		flex-direction: column;
+		width: 100%;
 		max-width: 100%;
-		padding: 16px;
-		border: 1px solid color-mix(in oklab, var(--note-bg) 55%, #6b5a1d);
 		border-radius: 2px 2px 14px 2px;
 		background: var(--note-bg);
 		color: #493d1b;
-		color: contrast-color(var(--note-bg));
 		box-shadow: 0 8px 22px rgb(0 0 0 / 18%);
-		font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+		font-size: 14px;
+		line-height: 1.5;
 	}
-	textarea {
+	.sticky-note-header {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		align-self: flex-end;
+		margin-inline-start: auto;
+		padding: 6px 8px;
+	}
+	.sticky-note-palette { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
+	.sticky-note-content { display: block; }
+	.sticky-note-input {
 		box-sizing: border-box;
 		display: block;
 		width: 100%;
 		min-height: 9rem;
-		max-height: 50vh;
-		padding: 8px;
+		max-height: 40vh;
+		padding: 0 16px;
 		resize: vertical;
-		border: 1px solid transparent;
-		border-radius: 2px;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+		outline: none;
+		color: #493d1b;
+		font: inherit;
+		line-height: 1.5;
+	}
+	.sticky-note .sticky-note-input:focus-visible {
+		outline: 2px solid color-mix(in oklab, #493d1b 65%, transparent);
+		outline-offset: -2px;
+	}
+	.sticky-note-error { margin: 0; padding: 0 16px 8px; color: #b91c1c; font-size: 0.75rem; }
+	.sticky-note-footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
+	.sticky-note-tools { display: flex; align-items: center; gap: 2px; margin-inline-end: auto; }
+	.sticky-note-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 30px;
+		height: 30px;
+		padding: 0;
+		border: 0;
+		border-radius: 8px;
 		background: transparent;
 		color: inherit;
 		font: inherit;
+		cursor: pointer;
 	}
-	textarea:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
-	.sticky-note-colors { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-	.swatch {
+	.sticky-note-action:hover:not(:disabled) { background: rgb(0 0 0 / 6%); }
+	.sticky-note-action[aria-pressed='true'] { background: color-mix(in oklab, #493d1b 14%, transparent); }
+	.sticky-note-action:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+	.sticky-note-action:disabled { opacity: 0.4; cursor: default; }
+	.sticky-note-swatch {
 		display: grid;
 		place-items: center;
-		width: 28px;
-		height: 28px;
+		width: 30px;
+		height: 30px;
 		padding: 0;
-		border: 1px solid color-mix(in oklab, currentColor 45%, transparent);
+		border: 0;
 		border-radius: 999px;
 		background: transparent;
 		cursor: pointer;
 	}
-	.swatch-dot {
+	.sticky-note-swatch:hover:not(:disabled) { background: rgb(0 0 0 / 6%); }
+	.sticky-note-swatch:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+	.sticky-note-swatch:disabled { opacity: 0.4; cursor: default; }
+	.sticky-note-swatch-dot {
+		display: grid;
+		place-items: center;
 		width: 18px;
 		height: 18px;
-		border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
 		border-radius: 999px;
+		/* Pastel on pastel: the ring keeps even the note's own colour visible on the card. */
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 45%);
+		color: #493d1b;
 		/* A colour swatch conveys meaning only through colour, so keep it in forced colours mode. */
 		forced-color-adjust: none;
 	}
-	.swatch.selected { outline: 2px solid currentColor; outline-offset: 1px; }
-	.swatch:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-	.sticky-note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-	button { min-height: 32px; padding: 4px 12px; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-	button.delete { margin-right: auto; }
-	button.save { background: color-mix(in oklab, currentColor 88%, transparent); color: var(--note-bg); border-color: transparent; }
-	button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-	button:disabled { opacity: 0.5; cursor: default; }
+	.sticky-note-swatch[aria-checked='true'] .sticky-note-swatch-dot {
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 45%), 0 0 0 2px color-mix(in oklab, #493d1b 45%, transparent);
+	}
+	.sticky-note-save {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 30px;
+		height: 30px;
+		padding: 0;
+		border: 0;
+		border-radius: 8px;
+		background: color-mix(in oklab, #493d1b 90%, transparent);
+		color: var(--note-bg);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.sticky-note-save:hover:not(:disabled) { background: color-mix(in oklab, #493d1b 100%, transparent); }
+	.sticky-note-save:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+	.sticky-note-save:disabled { opacity: 0.4; cursor: default; }
 </style>

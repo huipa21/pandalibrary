@@ -386,6 +386,14 @@ for (const theme of ['light', 'dark']) {
 		await page.locator('.reader-pdf-highlight').first().click();
 		await expect(markToolbar(page)).toBeVisible();
 		expect(await violations('[data-testid="pv8-mark-toolbar"]')).toEqual([]);
+		await markToolbar(page).getByRole('button', { name: 'Add comment', exact: true }).click();
+		const note = page.getByTestId('pv8-comment');
+		await expect(page.getByRole('dialog', { name: 'Add comment', exact: true })).toBeVisible();
+		await expect(note).toBeVisible();
+		expect(await violations('[data-testid="pv8-comment"]')).toEqual([]);
+		await note.getByRole('button', { name: 'Note color', exact: true }).click();
+		await expect(note.getByRole('radiogroup', { name: 'Note color', exact: true })).toBeVisible();
+		expect(await violations('[data-testid="pv8-comment"]')).toEqual([]);
 	});
 }
 
@@ -395,8 +403,22 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
 	const popover = page.getByRole('dialog', { name: 'Add comment', exact: true });
 	await expect(popover).toBeVisible();
-	await popover.getByRole('textbox').fill('A **useful** comment');
-	await expect(popover.locator('textarea')).toHaveValue('A **useful** comment');
+	// Header: colour and cancel, but no delete for a comment that was never saved.
+	await expect(popover.getByRole('button', { name: 'Note color', exact: true })).toBeVisible();
+	await expect(popover.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+	await expect(popover.getByRole('button', { name: 'Delete note', exact: true })).toHaveCount(0);
+	for (const name of ['Bold', 'Italic', 'Underline', 'Strikethrough', 'Bullet List']) {
+		await expect(popover.getByRole('button', { name, exact: true })).toBeVisible();
+	}
+	const editor = popover.locator('textarea');
+	await expect(editor).toBeFocused();
+	await expect(popover.getByRole('button', { name: 'Save note', exact: true })).toBeDisabled();
+	await editor.fill('A **useful** comment');
+	await expect(editor).toHaveValue('A **useful** comment');
+	// Typing must not rename the dialog: its name depends on whether the note already exists.
+	await expect(popover).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true })).toHaveCount(0);
+	await expect(popover.getByRole('button', { name: 'Save note', exact: true })).toBeEnabled();
 	await expect(popover.locator('.cm-editor, .reader-note-preview')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('sticky-note-comment.png') });
 	await popover.getByRole('button', { name: 'Save note' }).click();
@@ -407,11 +429,13 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	await expect(marker).toBeVisible();
 	await expect(marker.locator('svg')).toHaveCount(1);
 	await marker.click();
-	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
-	await expect(editor.getByRole('textbox')).toHaveValue('A **useful** comment');
-	await expect(editor.locator('.cm-editor, .reader-note-preview')).toHaveCount(0);
-	await editor.getByRole('button', { name: 'Cancel' }).click();
-	await expect(editor).toHaveCount(0);
+	const reopened = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(reopened.getByRole('textbox')).toHaveValue('A **useful** comment');
+	await expect(reopened.locator('.cm-editor, .reader-note-preview')).toHaveCount(0);
+	// A saved note owns a row, so the header offers deletion as well.
+	await expect(reopened.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
+	await reopened.getByRole('button', { name: 'Cancel' }).click();
+	await expect(reopened).toHaveCount(0);
 
 	await page.locator('#reader-surface').focus();
 	await page.keyboard.press('End');
@@ -425,6 +449,45 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	const second = highlightPushes(state)[1];
 	await expect.poll(() => state.pushes.some((row) => row.entity === 'highlights' && row.op === 'delete' && row.id === second.id)).toBe(true);
 	await expect(pageTwo).toHaveCount(0);
+});
+
+test('sticky note palette recolours a new comment and the format toggles wrap the selection', async ({ page }) => {
+	const state = await setup(page);
+	await selectText(page, 'First PDF page text');
+	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	const note = page.getByRole('dialog', { name: 'Add comment', exact: true });
+	await expect(note).toBeVisible();
+	await expect(note).toHaveCSS('background-color', 'rgb(255, 243, 175)');
+	await note.getByRole('button', { name: 'Note color', exact: true }).click();
+	const palette = note.getByRole('radiogroup', { name: 'Note color', exact: true });
+	await expect(palette).toBeVisible();
+	await expect(palette.getByRole('radio')).toHaveCount(6);
+	for (const name of ['Yellow', 'Green', 'Blue', 'Pink', 'Orange', 'Purple']) {
+		await expect(palette.getByRole('radio', { name, exact: true })).toBeVisible();
+	}
+	await expect(palette.getByRole('radio', { name: 'Yellow', exact: true })).toHaveAttribute('aria-checked', 'true');
+	await expect(palette.getByRole('radio', { name: 'Green', exact: true })).toHaveAttribute('aria-checked', 'false');
+	await palette.getByRole('radio', { name: 'Green', exact: true }).click();
+	await expect(palette).toHaveCount(0);
+	await expect(note).toHaveCSS('background-color', 'rgb(217, 242, 208)');
+
+	const editor = note.locator('textarea');
+	await editor.fill('hello');
+	await editor.press('ControlOrMeta+a');
+	await note.getByRole('button', { name: 'Bold', exact: true }).click();
+	await expect(editor).toHaveValue('**hello**');
+	await expect(note.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await editor.press('End');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('item');
+	await expect(editor).toHaveValue('**hello**\nitem');
+	await note.getByRole('button', { name: 'Bullet List', exact: true }).click();
+	await expect(editor).toHaveValue('**hello**\n- item');
+	await note.getByRole('button', { name: 'Save note', exact: true }).click();
+	await expect(note).toHaveCount(0);
+	await expect.poll(() => state.pushes.find((row) => row.entity === 'notes')?.data).toMatchObject({
+		highlight_id: highlightPushes(state)[0].id, color: 'green', body_md: '**hello**\n- item'
+	});
 });
 
 test('bookmark pushes the selection label and position', async ({ page }) => {
@@ -554,11 +617,15 @@ for (const theme of ['light', 'dark']) {
 		await page.screenshot({ path: test.info().outputPath(`mark-toolbar-${theme}.png`) });
 		await markToolbar(page).getByRole('button', { name: 'Add comment', exact: true }).click();
 		const comment = page.getByRole('dialog', { name: 'Add comment', exact: true });
-		const editor = comment.getByRole('textbox');
+		const editor = comment.locator('textarea');
 		await editor.fill('A **readable** comment');
 		await expect(editor).toHaveValue('A **readable** comment');
 		await expect(comment.locator('.cm-editor, .reader-note-preview')).toHaveCount(0);
 		await expect(editor).toHaveCSS('color', 'rgb(73, 61, 27)');
+		await expect(comment.getByRole('button', { name: 'Note color', exact: true })).toBeVisible();
+		for (const name of ['Bold', 'Italic', 'Underline', 'Strikethrough', 'Bullet List']) {
+			await expect(comment.getByRole('button', { name, exact: true })).toBeVisible();
+		}
 	});
 }
 

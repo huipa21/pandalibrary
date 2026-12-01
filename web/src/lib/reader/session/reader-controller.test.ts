@@ -692,6 +692,38 @@ describe('reader controller PDF extensions', () => {
 		controller.dispose();
 	});
 
+	it('reports note save and delete outcomes as booleans', async () => {
+		let events: ReaderEvents;
+		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
+			events = next;
+			return {
+				open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+				destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
+				goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } }))
+			};
+		});
+		const controller = createReaderController(params);
+		await controller.retry();
+		vi.stubGlobal('document', { hidden: true });
+		await controller.attach({} as HTMLElement);
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 1 } });
+		expect(await controller.saveNote({ id: 'blank', highlightId: mark!.id, body: '   ', original: '', editing: false })).toBe(false);
+		expect(await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Comment', original: '', editing: false })).toBe(true);
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Save failed'));
+		expect(await controller.saveNote({ id: 'failed', highlightId: mark!.id, body: 'Comment', original: '', editing: false })).toBe(false);
+		vi.mocked(confirmAction).mockResolvedValue(false);
+		expect(await controller.deleteNote(controller.notes[0])).toBe(false);
+		expect(controller.notes).toHaveLength(1);
+		vi.mocked(confirmAction).mockResolvedValue(true);
+		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Delete failed'));
+		expect(await controller.deleteNote(controller.notes[0])).toBe(false);
+		expect(await controller.deleteNote(controller.notes[0])).toBe(true);
+		expect(controller.notes).toEqual([]);
+		log.mockRestore();
+		controller.dispose();
+	});
+
 	it('passes highlight styles through creation and updates', async () => {
 		let events: ReaderEvents;
 		const reader = {
