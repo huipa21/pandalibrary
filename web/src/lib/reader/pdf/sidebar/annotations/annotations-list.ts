@@ -2,7 +2,7 @@ import { marked, type Token, type Tokens } from 'marked';
 import { decodeHTML } from 'entities';
 import { buildMarks, foldText } from '#lib/bookview/highlights/highlights-model.js';
 import * as m from '#lib/paraglide/messages.js';
-import { resolveMarkColor } from '../../../annotations.js';
+import { noteBackground, resolveMarkColor } from '../../../annotations.js';
 import {
 	isCfiLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect, type Note, type PageAnnotation
 } from '../../../types.js';
@@ -18,20 +18,26 @@ interface EntryBase {
 	commentExcerpt: string;
 }
 
-export type AnnotationEntry = EntryBase & (
-	| {
-		kind: 'mark';
-		row: Highlight;
-		notes: Note[];
-		swatch: { kind: 'mark'; style: HighlightStyle; hex: string };
-	}
-	| {
-		kind: 'text' | 'ink' | 'image';
-		row: PageAnnotation;
-		notes: [];
-		swatch: { kind: 'text' | 'ink' | 'image' };
-	}
+/** A highlight row, with or without attached comments. */
+export type MarkEntry = EntryBase & {
+	row: Highlight;
+	notes: Note[];
+} & (
+	| { kind: 'mark'; swatch: { kind: 'mark'; style: HighlightStyle; hex: string } }
+	| { kind: 'comment'; swatch: { kind: 'comment'; hex: string } }
 );
+
+export type AnnotationEntry = MarkEntry | (EntryBase & {
+	kind: 'text' | 'ink' | 'image';
+	row: PageAnnotation;
+	notes: [];
+	swatch: { kind: 'text' | 'ink' | 'image' };
+});
+
+/** Both mark kinds own a Highlight row; only page kinds may reach the page-annotation APIs. */
+export function isMarkEntry(entry: AnnotationEntry): entry is MarkEntry {
+	return entry.kind === 'mark' || entry.kind === 'comment';
+}
 
 /** Collapse whitespace and truncate by Unicode code point, including the ellipsis. */
 export function excerpt(value: string, limit = 160): string {
@@ -86,7 +92,7 @@ export function filterEntries(entries: readonly AnnotationEntry[], query: string
 	const search = foldText(query.trim());
 	if (!search) return [...entries];
 	return entries.filter((entry) => {
-		const content = entry.kind === 'mark'
+		const content = isMarkEntry(entry)
 			? `${entry.row.text}\n${entry.notes.map((note) => `${note.body_md}\n${tokenText(marked.lexer(note.body_md))}`).join('\n')}`
 			: entry.row.kind === 'text' ? entry.row.data.text : entry.excerpt;
 		return foldText(content).includes(search);
@@ -122,14 +128,17 @@ export function buildAnnotationList(input: {
 	for (const row of buildMarks(input.highlights, input.notes)) {
 		const locator = isPdfLocator(row.locator) ? row.locator : null;
 		const rect = locator?.rects?.[0];
-		add({
-			id: row.id, kind: 'mark', row, page: locator?.page ?? null, y: rect?.y ?? 0, rect,
+		const fields = {
+			id: row.id, row, page: locator?.page ?? null, y: rect?.y ?? 0, rect,
 			createdAt: row.created_at, updatedAt: row.updated_at, excerpt: excerpt(row.text),
 			notes: row.notes, commentExcerpt: row.notes[0]
 				? input.locatorType === 'cfi' ? excerpt(row.notes[0].body_md) : markdownExcerpt(row.notes[0].body_md)
-				: '',
-			swatch: { kind: 'mark', style: row.style ?? 'highlight', hex: resolveMarkColor(row.color) }
-		});
+				: ''
+		};
+		// A highlight carrying a comment is one comment entry: the note tint replaces the mark colour.
+		add(row.notes.length
+			? { ...fields, kind: 'comment', swatch: { kind: 'comment', hex: noteBackground(row.notes[0].color) } }
+			: { ...fields, kind: 'mark', swatch: { kind: 'mark', style: row.style ?? 'highlight', hex: resolveMarkColor(row.color) } });
 	}
 	for (const row of input.pageAnnotations) {
 		if (row.deleted_at) continue;

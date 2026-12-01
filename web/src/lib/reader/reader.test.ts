@@ -152,7 +152,7 @@ describe('reader settings and annotations', () => {
 		expect(highlight).toMatchObject({
 			entity: 'highlights',
 			op: 'upsert',
-			data: { book_id: 7, book_file_id: 3, text: selection.text, position: 0.25, color: 'blue' }
+			data: { book_id: 7, book_file_id: 3, text: selection.text, position: 0.25, color: 'blue', chapter: null }
 		});
 		expect('id' in highlight && highlight.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 		const note = makeNote(7, '**Markdown**', 'highlight');
@@ -160,6 +160,10 @@ describe('reader settings and annotations', () => {
 		expect(() => makeNote(7, '中'.repeat(21846), 'highlight')).toThrow();
 		expect(() => makeNote(7, 'comment', '')).toThrow('A comment must be attached to a highlight.');
 		expect(() => makeHighlight(7, 3, { ...selection, text: '中'.repeat(11000) }, 'yellow')).toThrow();
+		expect(makeHighlight(7, 3, { ...selection, chapter: 'Part One' }, 'yellow').data.chapter).toBe('Part One');
+		const capped = String(makeHighlight(7, 3, { ...selection, chapter: '中'.repeat(200) }, 'yellow').data.chapter);
+		expect(new TextEncoder().encode(capped).length).toBeLessThanOrEqual(512);
+		expect(capped).toBe('中'.repeat(170));
 		expect(deleteAnnotation('notes', 'id')).toMatchObject({ entity: 'notes', id: 'id', op: 'delete', data: {} });
 	});
 

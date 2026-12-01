@@ -448,15 +448,14 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await page.getByRole('button', { name: 'Save note' }).click();
 	await expect.poll(() => state.notes.find((note) => note.highlight_id !== null)?.body_md).toBe('Edited note');
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
-	// Deleting a note asks for confirmation. Dispatch the click directly: the spec's
-	// confirmation locator handler would otherwise intercept a normal click.
+	// Deleting the last comment asks for confirmation and takes the whole annotation with it.
+	// Dispatch the click directly: the spec's confirmation locator handler would otherwise intercept it.
 	await page.locator('#app-confirmation').getByRole('button', { name: 'Confirm', exact: true }).dispatchEvent('click');
-	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'notes' && mutation.op === 'delete').length).toBe(1);
-	await expect.poll(() => state.notes.length).toBe(0);
-	await page.getByRole('button', { name: 'Close annotation details' }).click();
-	await highlight.locator('[data-rp7-delete]').click();
-	await highlight.locator('[data-rp7-delete]').click();
+	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
 	await expect.poll(() => state.highlights.length).toBe(0);
+	await expect.poll(() => state.notes.length).toBe(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(highlight).toHaveCount(0);
 	expect(await page.evaluate(() => (window as Window & { __noteAttack?: boolean }).__noteAttack)).toBeUndefined();
 	expect(externalScriptRequests).toBe(0);
 });

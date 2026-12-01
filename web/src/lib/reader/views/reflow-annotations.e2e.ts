@@ -384,7 +384,9 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await expect(row).toHaveCount(1);
 	await expect(row.locator('.rp7-comment')).toHaveText('A **linked** EPUB comment');
 	await expect(row.locator('strong')).toHaveCount(0);
-	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
+	// A highlight carrying a comment is one Comment row tinted by its sticky note, not by the mark colour.
+	await expect(row.locator('.rp7-swatch')).toHaveClass(/rp7-note-swatch/);
+	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(255, 243, 175)');
 	await expect(row).toHaveCSS('height', '56px');
 	expect(await row.evaluate((element) => {
 		const edit = element.querySelector('.rp7-edit')!;
@@ -400,7 +402,8 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	expect(await markdown.innerText()).not.toContain('**');
 	await details.getByRole('combobox', { name: 'Highlight color', exact: true }).selectOption('green');
 	await expect.poll(() => state.highlights[0].color).toBe('green');
-	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(74, 222, 128)');
+	// The mark colour still changes on the annotation, but the Comment row keeps its note tint.
+	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(255, 243, 175)');
 	await details.getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('dialog').locator('textarea').fill('Edited **plain** comment');
 	await page.getByRole('dialog').getByRole('button', { name: 'Save note', exact: true }).click();
@@ -428,18 +431,16 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await openAnnotations(page);
 	await row.locator('.rp7-edit').click();
 	await confirmInApp(page, () => page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click());
-	await expect.poll(() => state.notes.length).toBe(0);
-	await page.getByRole('button', { name: 'Close annotation details', exact: true }).click();
-	await expect(row.locator('.rp7-comment')).toHaveText('');
-	await row.locator('[data-rp7-delete]').click();
-	await row.locator('[data-rp7-delete]').click();
+	// Deleting the last comment removes the annotation instead of leaving a bare highlight behind.
 	await expect.poll(() => state.highlights.length).toBe(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(row).toHaveCount(0);
 	await selectPassage(page);
 	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	await openAnnotations(page);
 	await expect(page.locator('.rp7-excerpt')).toHaveText(passage);
+	await expect(page.locator('.rp7-swatch')).toHaveClass(/rp7-fill/);
 	await expectNoAnnotationCreationControls(page);
 });
 

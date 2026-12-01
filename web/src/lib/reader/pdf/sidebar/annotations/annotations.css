@@ -44,6 +44,8 @@
 .rp7-swatch { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
 .rp7-fill { box-sizing: border-box; border: 1px solid rgb(0 0 0 / 25%); border-radius: 3px; }
 .rp7-line { border-radius: 2px; background: #fff; }
+/* Comment rows show the sticky-note tint with the message glyph; the mark colour must not leak in. */
+.rp7-note-swatch { background-color: var(--rp7-note-bg); color: contrast-color(var(--rp7-note-bg)); }
 .rp7-stamp, .rp7-excerpt, .rp7-comment, .rp7-page { overflow: hidden; font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .rp7-stamp { font-variant-numeric: tabular-nums; }
 .rp7-excerpt { grid-column: 3 / 5; }

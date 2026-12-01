@@ -25,12 +25,16 @@ type OutlineTitleNode = { title?: string | null; items?: readonly OutlineTitleNo
 
 const OUTLINE_CONCURRENCY = 8;
 const outlineCache = new Map<string, Promise<OutlineNode[]>>();
+const flatCache = new Map<string, FlatOutlineNode[]>();
 const IMAGE_FILE_EXTENSION = /\.(?:avif|bmp|gif|heic|heif|jpe?g|jfif|png|svg|tiff?|webp)\s*$/i;
 const IMAGE_LABEL = /^(?:image|img|scan(?:ned)?|photo|picture|pic|snapshot|screenshot|frame|dscn?|pxl|gopr|dji|file|document|doc|page|p|untitled)(?:[\s._#()\[\]-]*(?:(?:no|nr|number|of)\.?|#)?[\s._#()\[\]-]*\d+)*[\s._#()\[\]-]*$/i;
 const CJK_IMAGE_LABEL = /^(?:图片|图像|影像|照片|扫描件?|扫描|截图)[\s._#()\[\]-]*\d*[\s._#()\[\]-]*(?:页|张)?$/;
 
+/** Fallback heading for an outline node with no usable label. Never stored as a chapter. */
+export const OUTLINE_UNTITLED = 'Untitled';
+
 export function outlineTitle(title: string): string {
-	return title.trim().slice(0, 300).trimEnd() || 'Untitled';
+	return title.trim().slice(0, 300).trimEnd() || OUTLINE_UNTITLED;
 }
 
 /** Image filenames and scanner-generated labels are not a useful table of contents. */
@@ -115,6 +119,49 @@ export async function loadOutline(pdf: PDFDocumentProxy, signal?: AbortSignal): 
 		});
 	}
 	return waitForAbort(pending, signal);
+}
+
+/**
+ * Loads the outline through the shared fingerprint cache and memoises its flattened form, so
+ * `sectionTitleAt` can answer synchronously afterwards. Rejects like `loadOutline`.
+ */
+export async function warmOutlineIndex(
+	pdf: PDFDocumentProxy,
+	signal?: AbortSignal
+): Promise<readonly FlatOutlineNode[]> {
+	const fingerprint = pdf.fingerprints[0];
+	const outline = await loadOutline(pdf, signal);
+	if (!fingerprint) return [];
+	let flat = flatCache.get(fingerprint);
+	if (!flat) {
+		flat = flattenOutline(outline);
+		flatCache.set(fingerprint, flat);
+	}
+	return flat;
+}
+
+/** Flattened outline cached by `warmOutlineIndex`, or null while the document is not indexed. */
+export function outlineIndex(pdf: PDFDocumentProxy): readonly FlatOutlineNode[] | null {
+	const fingerprint = pdf.fingerprints[0];
+	return fingerprint ? flatCache.get(fingerprint) ?? null : null;
+}
+
+/**
+ * Title of the outline section that contains a position, or null without a warmed index.
+ * Nodes carry offset 0 until `resolveOutlineOffset` runs, so this resolves to the deepest,
+ * latest node whose page is at or before the selection page; several entries on one page
+ * therefore resolve to the deepest child, which is correct for scanned PDFs.
+ */
+export function sectionTitleAt(
+	index: readonly OutlineNode[] | null,
+	page: number,
+	offset: number
+): string | null {
+	const node = index ? currentNode(index, page, offset) : null;
+	if (!node) return null;
+	const title = outlineTitle(node.title);
+	// A blank heading is not a chapter: let callers fall back to their localized untitled label.
+	return title === OUTLINE_UNTITLED ? null : title;
 }
 
 async function buildOutline(pdf: PDFDocumentProxy): Promise<OutlineNode[]> {

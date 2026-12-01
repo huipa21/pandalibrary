@@ -147,6 +147,26 @@ describe('groupByChapter', () => {
 		]);
 		expect(groupByChapter([])).toEqual([]);
 	});
+
+	it('falls back to a resolver for marks without a chapter, without overriding a stored one', () => {
+		const resolve = (mark: Mark) => (mark.book_file_id === 70 ? 'Chapter One' : 'Chapter Two');
+		const groups = groupByChapter([
+			mark('a', { chapter: null }),
+			mark('b', { chapter: 'Stored' }),
+			mark('c', { chapter: null, book_file_id: 71 }),
+			mark('d', { chapter: '   ' })
+		], 'Untitled section', resolve);
+		expect(groups.map((group) => [group.chapter, group.untitled, group.marks.map((m) => m.id)])).toEqual([
+			['Chapter One', false, ['a', 'd']],
+			['Stored', false, ['b']],
+			['Chapter Two', false, ['c']]
+		]);
+	});
+
+	it('keeps the untitled section when the resolver returns nothing', () => {
+		const groups = groupByChapter([mark('a', { chapter: null })], 'Untitled section', () => '   ');
+		expect(groups).toMatchObject([{ chapter: 'Untitled section', untitled: true }]);
+	});
 });
 
 describe('colorCounts and colorTone', () => {
@@ -230,6 +250,14 @@ describe('markStats', () => {
 		const stats = markStats([], now);
 		expect(stats).toMatchObject({ total: 0, chapters: 0, byColor: [], byFormat: [], busiestWeek: null });
 		expect(stats.weeks.every((week) => week.count === 0)).toBe(true);
+	});
+
+	it('counts chapters through the same resolver as the visible groups', () => {
+		const marks = [mark('a', { chapter: null }), mark('b', { chapter: null }), mark('c', { chapter: 'One' })];
+		const resolve = (item: Mark) => (item.id === 'b' ? 'Two' : 'One');
+		expect(markStats(marks, now).chapters).toBe(2);
+		expect(markStats(marks, now, [], [], resolve).chapters).toBe(groupByChapter(marks, 'Untitled section', resolve).length);
+		expect(markStats(marks, now, [], [], resolve).chapters).toBe(2);
 	});
 
 	it('computes ISO week starts and parses them back', () => {

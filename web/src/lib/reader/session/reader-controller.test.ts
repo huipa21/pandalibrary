@@ -768,4 +768,27 @@ describe('reader controller PDF extensions', () => {
 		}));
 		controller.dispose();
 	});
+
+	it('keeps the chosen chapter on the optimistic highlight and bookmark rows', async () => {
+		let events: ReaderEvents;
+		const reader = {
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } })),
+			previous: vi.fn(), next: vi.fn()
+		};
+		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => { events = next; return reader; });
+		const controller = createReaderController(params);
+		await controller.retry();
+		vi.stubGlobal('document', { hidden: true });
+		await controller.attach({} as HTMLElement);
+
+		await controller.addHighlight({ text: 'Text', fraction: 0, locator: { type: 'pdf', page: 2 }, chapter: 'Part One' }, 'yellow');
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ chapter: 'Part One' }) }));
+		expect(controller.highlights[0]).toMatchObject({ chapter: 'Part One' });
+
+		await controller.addBookmark({ label: 'Here', at: { fraction: 0, locator: { type: 'pdf', page: 2 }, chapter: 'Part One' } });
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({ entity: 'bookmarks', data: expect.objectContaining({ chapter: 'Part One' }) }));
+		expect(controller.bookmarks[0]).toMatchObject({ label: 'Here', chapter: 'Part One' });
+		controller.dispose();
+	});
 });

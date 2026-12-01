@@ -14,7 +14,7 @@
 	import { renderNoteMarkdown } from '../../../markdown.js';
 	import ColorPalette from '../../marks/ColorPalette.svelte';
 	import { strokePath } from '../../insert/ink.js';
-	import type { AnnotationEntry } from './annotations-list.js';
+	import { isMarkEntry, type AnnotationEntry } from './annotations-list.js';
 	import { entryLabel, markColorName } from './labels.js';
 	import DeleteButton from './DeleteButton.svelte';
 
@@ -71,7 +71,7 @@
 		if (!note) return;
 		noteSaving = true;
 		try {
-			if (await guard() && await ondeleteNote(note)) draft = null;
+			if (await guard() && await removeNote(note)) draft = null;
 		} finally {
 			noteSaving = false;
 		}
@@ -87,7 +87,7 @@
 		}
 	}
 	async function saveText() {
-		if (!textDraft || entry.kind === 'mark' || entry.row.kind !== 'text' || !textDraft.text.trim()) return;
+		if (!textDraft || isMarkEntry(entry) || entry.row.kind !== 'text' || !textDraft.text.trim()) return;
 		if (await controller.updatePageAnnotation(entry.row, { kind: 'text', data: { ...textDraft } })) textDraft = null;
 	}
 	const markStyles: { value: HighlightStyle; label: () => string }[] = [
@@ -99,7 +99,10 @@
 		? m['rp7.title_other']({ kind: entryLabel(entry) })
 		: m['rp7.title']({ kind: entryLabel(entry), page: entry.page }));
 	const color = $derived(entry.kind === 'mark' ? entry.swatch.hex
-		: entry.row.kind === 'text' || entry.row.kind === 'ink' ? entry.row.data.color : null);
+		: entry.kind === 'comment' ? null
+			: entry.row.kind === 'text' || entry.row.kind === 'ink' ? entry.row.data.color : null);
+	/** The first comment of a comment entry, whose tint labels the row instead of the mark colour. */
+	const noteTint = $derived(entry.kind === 'comment' ? entry.notes[0] : null);
 	const imageHash = $derived(entry.kind === 'image' && entry.row.kind === 'image' ? entry.row.data.asset : null);
 
 	function fullStamp(value: string) {
@@ -110,8 +113,8 @@
 		const unregister = registerGuard(guard);
 		dialog?.showModal();
 		closeButton?.focus();
-		if (editComments && entry.kind === 'mark' && !readonly) editNote(entry.notes[0]);
-		else if (editComments && entry.kind !== 'mark' && entry.row.kind === 'text' && !readonly) {
+		if (editComments && isMarkEntry(entry) && !readonly) editNote(entry.notes[0]);
+		else if (editComments && !isMarkEntry(entry) && entry.row.kind === 'text' && !readonly) {
 			textDraft = { ...entry.row.data };
 			textOriginal = JSON.stringify(textDraft);
 			void tick().then(() => dialog?.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true }));
@@ -168,8 +171,19 @@
 	async function jump() {
 		if (await onjump(entry)) onclose(false, false);
 	}
-	async function remove() {
-		if (await ondelete(entry)) onclose(false, false);
+	async function remove(): Promise<boolean> {
+		if (!await ondelete(entry)) return false;
+		onclose(false, false);
+		return true;
+	}
+	/** The last comment of an entry deletes the whole annotation, so no bare highlight row survives. */
+	async function removeNote(note: Note): Promise<boolean> {
+		if (entry.kind !== 'comment' || entry.notes.length > 1) {
+			await ondeleteNote(note);
+			return true;
+		}
+		if (!await confirmAction(m['reader.annotations.delete_highlight_confirm']())) return false;
+		return await remove();
 	}
 </script>
 
@@ -196,19 +210,21 @@
 			</div>
 		{/if}
 		<dl class="rp7-metadata">
-			{#if color}
+			{#if noteTint}
+				<div><dt>{m['rp7.note_color']()}</dt><dd><span class="rp7-color-chip" style:background-color={noteBackground(noteTint.color)}></span>{markColorName(noteColor(noteTint.color))}</dd></div>
+			{:else if color}
 				<div><dt>{m['rp7.color']()}</dt><dd><span class="rp7-color-chip" style:background-color={color}></span>{markColorName(color)}</dd></div>
 			{/if}
 			<div><dt>{m['rp7.created']()}</dt><dd><time datetime={entry.createdAt} title={entry.createdAt}>{fullStamp(entry.createdAt)}</time></dd></div>
 			<div><dt>{m['rp7.updated']()}</dt><dd><time datetime={entry.updatedAt} title={entry.updatedAt}>{fullStamp(entry.updatedAt)}</time></dd></div>
 		</dl>
-		{#if entry.kind === 'mark'}
+		{#if isMarkEntry(entry)}
 			<blockquote class="rp7-quote">{entry.row.text}</blockquote>
 			{#if editComments && !readonly}
-				<ColorPalette value={highlightColor(entry.row.color)} label={m['reader.annotations.color']()} disabled={controller.busy} onpick={(color) => { if (entry.kind === 'mark') void controller.updateHighlight(entry.row, { color }); }} />
+				<ColorPalette value={highlightColor(entry.row.color)} label={m['reader.annotations.color']()} disabled={controller.busy} onpick={(color) => { if (isMarkEntry(entry)) void controller.updateHighlight(entry.row, { color }); }} />
 				<div class="my-3 flex flex-wrap gap-2" role="group" aria-label={m['pv8.style']()}>
 					{#each markStyles as style}
-						<button type="button" class="rp7-footer-button" aria-pressed={(entry.row.style ?? 'highlight') === style.value} disabled={controller.busy} onclick={() => { if (entry.kind === 'mark') void controller.updateHighlight(entry.row, { style: style.value }); }}>{style.label()}</button>
+						<button type="button" class="rp7-footer-button" aria-pressed={(entry.row.style ?? 'highlight') === style.value} disabled={controller.busy} onclick={() => { if (isMarkEntry(entry)) void controller.updateHighlight(entry.row, { style: style.value }); }}>{style.label()}</button>
 					{/each}
 				</div>
 			{/if}
@@ -256,7 +272,7 @@
 				/>
 			{/if}
 		{/if}
-		{#if entry.kind === 'mark'}
+		{#if isMarkEntry(entry)}
 			<section aria-labelledby="rp7-comments-title" class="rp7-dialog-comments">
 				<h3 id="rp7-comments-title">{m['rp7.comments']()}</h3>
 				{#each entry.notes as note (note.id)}
@@ -265,7 +281,7 @@
 						{#if !readonly}
 							<div class="mt-2 flex gap-3 text-xs">
 								<button type="button" disabled={controller.busy} onclick={() => editNote(note)}>{m['reader.note.edit']()}</button>
-								<button type="button" disabled={controller.busy} onclick={async () => { if (await guard() && await ondeleteNote(note) && draft?.id === note.id) draft = null; }}>{m['reader.annotations.delete']()}</button>
+								<button type="button" disabled={controller.busy} onclick={async () => { if (await guard() && await removeNote(note) && draft?.id === note.id) draft = null; }}>{m['reader.annotations.delete']()}</button>
 							</div>
 						{/if}
 					</div>
@@ -283,7 +299,7 @@
 	<footer class="rp7-dialog-footer">
 		{#if !readonly}
 			<button type="button" class="rp7-footer-button" disabled={controller.busy} onclick={jump}>{m['rp7.go_to_page']()}</button>
-			<DeleteButton excerpt={entry.excerpt || entryLabel(entry)} busy={controller.busy} ondelete={remove} icon={false} />
+			<DeleteButton excerpt={entry.excerpt || entryLabel(entry)} busy={controller.busy} ondelete={async () => { await remove(); }} icon={false} />
 		{/if}
 	</footer>
 </dialog>

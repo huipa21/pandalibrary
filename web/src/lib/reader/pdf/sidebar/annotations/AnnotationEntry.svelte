@@ -23,7 +23,8 @@
 	const stamp = $derived(formatDisplayDateTime(entry.createdAt));
 	const icon = $derived<IconName>(entry.kind === 'mark'
 		? entry.swatch.style === 'underline' ? 'underline' : entry.swatch.style === 'strikeout' ? 'strikethrough' : 'highlighter'
-		: entry.kind === 'text' ? 'type' : entry.kind === 'ink' ? 'pen' : 'image');
+		: entry.kind === 'comment' ? 'message'
+			: entry.kind === 'text' ? 'type' : entry.kind === 'ink' ? 'pen' : 'image');
 </script>
 
 <li
@@ -48,8 +49,10 @@
 			class="rp7-swatch"
 			class:rp7-fill={entry.kind === 'mark' && entry.swatch.style === 'highlight'}
 			class:rp7-line={entry.kind === 'mark' && entry.swatch.style !== 'highlight'}
+			class:rp7-note-swatch={entry.kind === 'comment'}
 			style:background-color={entry.kind === 'mark' && entry.swatch.style === 'highlight' ? entry.swatch.hex : undefined}
 			style:color={entry.kind === 'mark' && entry.swatch.style !== 'highlight' ? entry.swatch.hex : undefined}
+			style:--rp7-note-bg={entry.kind === 'comment' ? entry.swatch.hex : undefined}
 			aria-hidden="true"
 		>
 			{#if entry.kind !== 'mark' || entry.swatch.style !== 'highlight'}<Icon name={icon} class="size-4" />{/if}

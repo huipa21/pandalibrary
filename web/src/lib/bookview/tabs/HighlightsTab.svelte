@@ -6,8 +6,9 @@
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { requestNotesExport, saveBlob } from '#lib/notes/export.js';
+	import type { BookFile } from '#lib/catalog/types.js';
 	import { getBookState } from '#lib/reader/api.js';
-	import type { BookState, Highlight, HighlightStyle, Note } from '#lib/reader/types.js';
+	import { isPdfLocator, type BookState, type Highlight, type HighlightStyle, type Note } from '#lib/reader/types.js';
 	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
 	import KindFilter from '#lib/notes/KindFilter.svelte';
 	import { annotationKindFilter } from '#lib/notes/entry.js';
@@ -29,8 +30,10 @@
 		markStats,
 		parseMarkSort,
 		sortMarks,
+		type Mark,
 		type MarkSort
 	} from '../highlights/highlights-model.js';
+	import { derivePdfChapterTitles, titleForPage, type SectionTitles } from '../highlights/pdf-sections.js';
 
 	const COMPACT_KEY = 'pandalibrary.bookview.highlights.compact';
 	const context = getBookContext();
@@ -52,6 +55,7 @@
 	let exportMessage = $state('');
 	let exportError = $state('');
 	let now = $state(new Date());
+	let sectionTitles = $state<Record<number, SectionTitles>>({});
 	let requestVersion = 0;
 
 	const bookId = $derived(context.bookId);
@@ -62,11 +66,18 @@
 	const kind = $derived(annotationKindFilter(page.url.searchParams.get('kind')));
 	const untitled = $derived(m['bv9.untitled']());
 
+	/** Chapter name for a mark stored without one, read from the PDF outline of its file. */
+	const sectionResolver = (mark: Mark): string | null => {
+		const titles = mark.book_file_id === null ? undefined : sectionTitles[mark.book_file_id];
+		if (!titles || !isPdfLocator(mark.locator)) return null;
+		return titleForPage(titles, mark.locator.page);
+	};
+
 	const marks = $derived(buildMarks(highlights, notes));
 	const readingOrder = $derived(sortMarks(marks, 'reading'));
-	const allChapters = $derived(groupByChapter(readingOrder, untitled));
+	const allChapters = $derived(groupByChapter(readingOrder, untitled, sectionResolver));
 	const chapterIds = $derived(new Map(allChapters.map((group, index) => [chapterKey(group), `highlights-chapter-${index}`])));
-	const stats = $derived(markStats(marks, now, files, otherAnnotations));
+	const stats = $derived(markStats(marks, now, files, otherAnnotations, sectionResolver));
 	const total = $derived(marks.length + otherAnnotations.length);
 	const notesCount = $derived(marks.filter((mark) => mark.notes.length > 0).length + otherAnnotations.filter((item) => item.kind === 'comment').length);
 	const colorOptions = $derived(colorCounts(marks));
@@ -75,7 +86,7 @@
 	), sort));
 	const visibleOther = $derived(filterBookAnnotations(otherAnnotations, { query, kind, colors, styles, notesOnly, sort }));
 	const shown = $derived(visible.length + visibleOther.length);
-	const groups = $derived(groupByChapter(visible, untitled));
+	const groups = $derived(groupByChapter(visible, untitled, sectionResolver));
 	const filtered = $derived(query !== '' || colors.size > 0 || styles.size > 0 || notesOnly || kind !== '');
 	const offline = $derived(context.offline || !online);
 
@@ -128,6 +139,43 @@
 		void bookId;
 		void book;
 		untrack(() => void load());
+	});
+
+	/** PDF files whose visible marks have no chapter yet and whose outline is still unknown. */
+	function pdfSectionTargets(
+		id: number | null,
+		marks: readonly Mark[],
+		bookFiles: readonly BookFile[],
+		resolved: Record<number, SectionTitles>
+	): BookFile[] {
+		if (id === null) return [];
+		const pending = new Set<number>();
+		for (const mark of marks) {
+			if (mark.chapter?.trim()) continue;
+			if (mark.book_file_id === null || resolved[mark.book_file_id]) continue;
+			if (!isPdfLocator(mark.locator)) continue;
+			pending.add(mark.book_file_id);
+		}
+		return bookFiles.filter((file) => pending.has(file.id) && file.format.toLowerCase() === 'pdf');
+	}
+
+	// Legacy PDF highlights carry no chapter; label them from the outline, one file at a
+	// time. A failed or empty outline leaves them in the untitled section.
+	$effect(() => {
+		const id = bookId;
+		const allMarks = marks;
+		const bookFiles = files;
+		const targets = untrack(() => pdfSectionTargets(id, allMarks, bookFiles, sectionTitles));
+		if (id === null || targets.length === 0) return;
+		const controller = new AbortController();
+		void (async () => {
+			for (const file of targets) {
+				const titles = await derivePdfChapterTitles(id, file, { signal: controller.signal });
+				if (controller.signal.aborted) return;
+				sectionTitles = { ...sectionTitles, [file.id]: titles };
+			}
+		})();
+		return () => controller.abort();
 	});
 
 	onMount(() => {

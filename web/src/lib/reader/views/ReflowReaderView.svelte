@@ -11,7 +11,7 @@
 	import StickyNote from '#lib/reader/StickyNote.svelte';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import VirtualList from '#lib/reader/pdf/sidebar/annotations/VirtualList.svelte';
-	import { buildAnnotationList, filterEntries, type AnnotationEntry } from '#lib/reader/pdf/sidebar/annotations/annotations-list.js';
+	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry } from '#lib/reader/pdf/sidebar/annotations/annotations-list.js';
 	import { VIRTUAL_THRESHOLD } from '#lib/reader/pdf/sidebar/annotations/virtual-window.js';
 	import '#lib/reader/pdf/sidebar/annotations/annotations.css';
 	import SearchPanel from '#lib/reader/SearchPanel.svelte';
@@ -230,7 +230,7 @@
 		if (!note) return;
 		noteSaving = true;
 		try {
-			if (!await controller.deleteNote(note)) return;
+			if (!await deleteNoteOrAnnotation(note)) return;
 			draft = null;
 			createdCommentMark = null;
 			restoreNoteFocus();
@@ -262,7 +262,7 @@
 		void tick().then(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); });
 	}
 	async function jumpAnnotation(entry: AnnotationEntry): Promise<boolean> {
-		if (entry.kind !== 'mark') {
+		if (!isMarkEntry(entry)) {
 			if (entry.row.book_file_id !== controller.file?.id || entry.row.locator.type !== 'cfi' || !engine) return false;
 			try {
 				await engine.goTo(entry.row.locator);
@@ -279,11 +279,30 @@
 		return true;
 	}
 	async function removeAnnotation(entry: AnnotationEntry): Promise<boolean> {
-		if (entry.kind !== 'mark') return !!await controller.removePageAnnotation(entry.row);
+		if (!isMarkEntry(entry)) return !!await controller.removePageAnnotation(entry.row);
 		if (!await canOpenNote()) return false;
 		const removed = !!await controller.removeHighlight(entry.row, { confirm: false });
 		if (removed && detail?.id === entry.id) closeDetail();
 		return removed;
+	}
+	/** The last comment of an entry deletes the whole annotation, so no bare highlight row survives. */
+	async function removeDetailNote(note: Note): Promise<void> {
+		const entry = detailEntry;
+		if (!entry || !isMarkEntry(entry)) return;
+		if (!await deleteNoteOrAnnotation(note)) return;
+		if (!controller.highlights.some((row) => row.id === entry.row.id && !row.deleted_at)) closeDetail();
+	}
+
+	/** Deleting the last comment removes its highlight too; other comments only drop their note row. */
+	async function deleteNoteOrAnnotation(note: Note): Promise<boolean> {
+		const siblings = controller.notes.filter((row) =>
+			row.highlight_id === note.highlight_id && !row.deleted_at && row.id !== note.id);
+		const highlight = controller.highlights.find((row) => row.id === note.highlight_id && !row.deleted_at);
+		if (highlight && siblings.length === 0) {
+			if (!await confirmAction(m['reader.annotations.delete_highlight_confirm']())) return false;
+			return !!await controller.removeHighlight(highlight, { confirm: false });
+		}
+		return await controller.deleteNote(note);
 	}
 	function editBookmark(bookmark: Bookmark) {
 		bookmarkDraft = { id: bookmark.id, label: bookmark.label, original: bookmark.label, editing: true };
@@ -506,7 +525,7 @@
 				{/if}
 			{/snippet}
 		</ReaderSidebar>
-		{#if detail && detailEntry?.kind === 'mark' && !draft}
+		{#if detail && detailEntry && isMarkEntry(detailEntry) && !draft}
 			<div bind:this={detailHost} class="reader-annotation-detail" role="dialog" tabindex="-1" aria-label={m['reader.annotations.edit']()}
 				onkeydown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDetail(); } }}>
 				<header class="flex items-center justify-between gap-3">
@@ -518,7 +537,7 @@
 					<label class="block space-y-1">
 						<span>{m['reader.annotations.color']()}</span>
 						<select class="reader-action" aria-label={m['reader.annotations.color']()} value={highlightColor(detailEntry.row.color)} disabled={controller.busy}
-							onchange={(event) => { if (detailEntry?.kind === 'mark') void controller.updateHighlight(detailEntry.row, { color: event.currentTarget.value }); }}>
+							onchange={(event) => { if (detailEntry && isMarkEntry(detailEntry)) void controller.updateHighlight(detailEntry.row, { color: event.currentTarget.value }); }}>
 							{#if !HIGHLIGHT_COLORS.includes(highlightColor(detailEntry.row.color) as HighlightColor)}
 								<option value={highlightColor(detailEntry.row.color)}>{detailEntry.row.color}</option>
 							{/if}
@@ -533,7 +552,7 @@
 						{#if !detail.readonly}
 							<div class="flex gap-3">
 								<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id, note)}>{m['reader.annotations.edit']()}</button>
-								<button class="reader-action" disabled={controller.busy} onclick={() => controller.deleteNote(note)}>{m['reader.annotations.delete']()}</button>
+								<button class="reader-action" disabled={controller.busy} onclick={() => void removeDetailNote(note)}>{m['reader.annotations.delete']()}</button>
 							</div>
 						{/if}
 					</div>

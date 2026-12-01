@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon, { type IconName } from '#lib/bookview/Icon.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { NOTE_COLORS, NOTE_HEX, noteBackground, noteColor, type NoteColor } from './annotations.js';
+	import { renderNoteMarkdown } from './markdown.js';
 	import { toggleBullets, toggleInline, type InlineFormat } from './note-format.js';
 
 	let { initial, editing, color = 'yellow', disabled = false, saving = false, error = null,
@@ -31,8 +32,10 @@
 	let selectionStart = $state(0);
 	let selectionEnd = $state(0);
 	let paletteOpen = $state(false);
+	/** Markdown stays the stored format: preview only renders it, the textarea is the editor. */
+	let mode = $state<'write' | 'preview'>('write');
 
-	let textarea: HTMLTextAreaElement;
+	let textarea = $state<HTMLTextAreaElement>();
 	let root: HTMLDivElement;
 	let paletteRow: HTMLDivElement | undefined = $state();
 	let paletteTrigger: HTMLButtonElement | undefined = $state();
@@ -78,6 +81,8 @@
 	});
 
 	onMount(() => {
+		// Preview unmounts the field, so every textarea access has to tolerate it being absent.
+		if (!textarea) return;
 		textarea.focus({ preventScroll: true });
 		syncSelection();
 	});
@@ -105,6 +110,26 @@
 		syncSelection();
 	}
 
+	/** Formatting is a write-mode action: the field comes back focused with the caret it had. */
+	async function showWrite() {
+		if (mode === 'write') return;
+		mode = 'write';
+		await tick();
+		if (!textarea) return;
+		textarea.focus({ preventScroll: true });
+		textarea.setSelectionRange(selectionStart, selectionEnd);
+		syncSelection();
+	}
+
+	function showPreview() {
+		// Remember the caret before the field unmounts, so switching back lands where the reader left it.
+		if (textarea) {
+			selectionStart = textarea.selectionStart;
+			selectionEnd = textarea.selectionEnd;
+		}
+		mode = 'preview';
+	}
+
 	function togglePalette() {
 		if (disabled || saving) return;
 		if (paletteOpen) {
@@ -128,13 +153,18 @@
 		paletteReturnFocus = null;
 		// Picking a colour is a formatting step, not a dismissal: the caret must stay in the note so
 		// the reader can keep typing, and typing must continue where it stopped.
-		if (!textarea) return;
+		if (!textarea) {
+			paletteTrigger?.focus({ preventScroll: true });
+			return;
+		}
 		textarea.focus({ preventScroll: true });
 		textarea.setSelectionRange(selectionStart, selectionEnd);
 	}
 
-	function applyFormat(kind: InlineFormat | 'bullets') {
-		if (disabled || saving || composing || !textarea) return;
+	async function applyFormat(kind: InlineFormat | 'bullets') {
+		if (disabled || saving || composing) return;
+		if (mode !== 'write') await showWrite();
+		if (!textarea) return;
 		const next = kind === 'bullets'
 			? toggleBullets(textarea.value, textarea.selectionStart, textarea.selectionEnd)
 			: toggleInline(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
@@ -282,20 +312,47 @@
 		</div>
 	{/if}
 
+	<div class="sticky-note-modes">
+		<button
+			type="button"
+			class="sticky-note-mode"
+			aria-pressed={mode === 'write'}
+			onclick={() => void showWrite()}
+		>{m['reader.note.write']()}</button>
+		<button
+			type="button"
+			class="sticky-note-mode"
+			aria-pressed={mode === 'preview'}
+			onclick={showPreview}
+		>{m['reader.note.preview']()}</button>
+	</div>
+
 	<div class="sticky-note-content">
-		<textarea
-			bind:this={textarea}
-			bind:value={body}
-			class="sticky-note-input"
-			aria-label={m['pv8.comment']()}
-			readonly={disabled || saving}
-			{oninput}
-			onselect={syncSelection}
-			onkeyup={syncSelection}
-			onclick={syncSelection}
-			oncompositionstart={oncompositionstart}
-			oncompositionend={oncompositionend}
-		></textarea>
+		{#if mode === 'write'}
+			<textarea
+				bind:this={textarea}
+				bind:value={body}
+				class="sticky-note-input"
+				aria-label={m['pv8.comment']()}
+				readonly={disabled || saving}
+				{oninput}
+				onselect={syncSelection}
+				onkeyup={syncSelection}
+				onclick={syncSelection}
+				oncompositionstart={oncompositionstart}
+				oncompositionend={oncompositionend}
+			></textarea>
+		{:else}
+			<!-- Focusable so a long preview scrolls with the keyboard; axe requires scrollable regions to be reachable. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div class="sticky-note-preview" tabindex="0">
+				{#if body.trim()}
+					{@html renderNoteMarkdown(body)}
+				{:else}
+					<p class="sticky-note-preview-empty">{m['reader.note.empty_preview']()}</p>
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	{#if error}
@@ -313,7 +370,7 @@
 					title={format.label()}
 					disabled={disabled || saving}
 					onmousedown={(event) => event.preventDefault()}
-					onclick={() => applyFormat(format.kind)}
+					onclick={() => void applyFormat(format.kind)}
 				>
 					<Icon name={format.icon} class="size-[18px]" />
 				</button>
@@ -356,6 +413,21 @@
 		padding: 6px 8px;
 	}
 	.sticky-note-palette { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
+	.sticky-note-modes { display: flex; gap: 2px; padding: 0 8px 6px; }
+	.sticky-note-mode {
+		padding: 2px 10px;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-size: 0.75rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.sticky-note-mode:hover { background: rgb(0 0 0 / 6%); }
+	.sticky-note-mode[aria-pressed='true'] { background: color-mix(in oklab, #493d1b 14%, transparent); }
+	.sticky-note-mode:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 	.sticky-note-content { display: block; }
 	.sticky-note-input {
 		box-sizing: border-box;
@@ -374,9 +446,58 @@
 		font: inherit;
 		line-height: 1.5;
 	}
+	/* The app shell paints a dark ring on every focused field. On the note card that reads as a black
+	   border, so the field keeps its paper colour and shows focus as a faint tint of its own ink. */
+	.sticky-note .sticky-note-input:focus,
 	.sticky-note .sticky-note-input:focus-visible {
-		outline: 2px solid color-mix(in oklab, #493d1b 65%, transparent);
-		outline-offset: -2px;
+		border: 0;
+		outline: none;
+		box-shadow: inset 0 0 0 2px color-mix(in oklab, #493d1b 60%, transparent);
+	}
+	.sticky-note-preview {
+		box-sizing: border-box;
+		min-height: 9rem;
+		max-height: 40vh;
+		overflow: auto;
+		padding: 0 16px;
+		color: #493d1b;
+		font: inherit;
+		overflow-wrap: anywhere;
+	}
+	.sticky-note-preview:focus-visible {
+		outline: none;
+		box-shadow: inset 0 0 0 2px color-mix(in oklab, #493d1b 60%, transparent);
+	}
+	.sticky-note-preview :global(h1),
+	.sticky-note-preview :global(h2),
+	.sticky-note-preview :global(h3),
+	.sticky-note-preview :global(h4),
+	.sticky-note-preview :global(h5),
+	.sticky-note-preview :global(h6) {
+		margin: 0.5rem 0 0.25rem;
+		font-size: 1em;
+		font-weight: 700;
+	}
+	.sticky-note-preview :global(p) { margin: 0.35rem 0; }
+	.sticky-note-preview :global(p:first-child) { margin-top: 0; }
+	.sticky-note-preview :global(ul),
+	.sticky-note-preview :global(ol) { margin: 0.35rem 0; padding-inline-start: 1.25rem; }
+	.sticky-note-preview :global(ul) { list-style: disc outside; }
+	.sticky-note-preview :global(ol) { list-style: decimal outside; }
+	.sticky-note-preview :global(li) { margin: 0.1rem 0; }
+	.sticky-note-preview :global(strong) { font-weight: 600; }
+	.sticky-note-preview :global(u) { text-decoration: underline; text-underline-offset: 2px; }
+	.sticky-note-preview :global(s),
+	.sticky-note-preview :global(del) { text-decoration: line-through; }
+	.sticky-note-preview :global(code) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875em; }
+	.sticky-note-preview :global(blockquote) {
+		margin: 0.35rem 0;
+		padding-inline-start: 0.6rem;
+		border-inline-start: 2px solid color-mix(in oklab, #493d1b 35%, transparent);
+	}
+	.sticky-note-preview-empty {
+		margin: 0;
+		color: color-mix(in oklab, #493d1b 70%, transparent);
 	}
 	.sticky-note-error { margin: 0; padding: 0 16px 8px; color: #b91c1c; font-size: 0.75rem; }
 	.sticky-note-footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }

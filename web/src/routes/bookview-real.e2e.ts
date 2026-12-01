@@ -333,7 +333,7 @@ test('book view works end to end against the real server', async ({ page, browse
 		await expect(list.getByRole('listitem')).toHaveCount(3);
 		await expect(list.locator('.reader-markdown strong')).toHaveText('seeded');
 		const closing = list.getByRole('listitem').filter({ hasText: 'Second PDF page text' });
-		await closing.getByRole('link', { name: 'Open' }).click();
+		await closing.getByRole('link', { name: 'Open this highlight in the reader' }).click();
 		await expect(page).toHaveURL(new RegExp(`/read/${data.pdf.id}/${data.pdf.file.id}\\?highlight=`));
 		await openedPdf(page, 2, 'Second PDF page text');
 		await expect(pdfPageBox(page)).toHaveValue('2');

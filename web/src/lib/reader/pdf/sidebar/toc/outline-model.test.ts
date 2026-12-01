@@ -7,9 +7,12 @@ import {
 	isImageNameTitle,
 	isImageOnlyOutline,
 	loadOutline,
+	outlineIndex,
 	outlineTitle,
 	resolveOutlineOffset,
 	safeOutlineUrl,
+	sectionTitleAt,
+	warmOutlineIndex,
 	type OutlineNode
 } from './outline-model';
 import { outlinePdfFixture } from './outline-fixture';
@@ -154,5 +157,43 @@ describe('outline model', () => {
 			{ id: 'one', parentId: null, depth: 0 },
 			{ id: 'one.two', parentId: 'one', depth: 1 }
 		]);
+	});
+
+	it('resolves the section title between chapters and before the first entry', () => {
+		const flat = flattenOutline([node('One', 1, 0, 0), node('Two', 3, 0, 0)]);
+
+		expect(sectionTitleAt(flat, 1, 0)).toBe('One');
+		expect(sectionTitleAt(flat, 2, 0.5)).toBe('One');
+		expect(sectionTitleAt(flat, 0, 0)).toBeNull();
+		expect(sectionTitleAt(null, 1, 0)).toBeNull();
+		expect(sectionTitleAt([], 1, 0)).toBeNull();
+	});
+
+	it('prefers the deepest entry when several share a page', () => {
+		const tree = [node('Part', 2, 0, 0)];
+		tree[0].children.push(node('Section', 2, 0, 1));
+		tree[0].children[0].children.push(node('Detail', 2, 0, 2));
+
+		expect(sectionTitleAt(flattenOutline(tree), 2, 0)).toBe('Detail');
+	});
+
+	it('serves section titles from the warmed outline index', async () => {
+		const pdf = await openPdf(outlinePdfFixture());
+		expect(outlineIndex(pdf)).toBeNull();
+
+		const flat = await warmOutlineIndex(pdf);
+		expect(outlineIndex(pdf)).toBe(flat);
+		expect(sectionTitleAt(flat, 1, 0)).toBe('Opening');
+		expect(sectionTitleAt(flat, 2, 0)).toBe('Middle');
+		expect(sectionTitleAt(flat, 3, 0)).toBe('Part Two');
+		expect(sectionTitleAt(flat, 4, 0)).toBe('Part Two');
+	});
+
+	it('indexes an outline without entries as an empty index', async () => {
+		const pdf = await openPdf(pdfFixture());
+
+		expect(await warmOutlineIndex(pdf)).toEqual([]);
+		expect(outlineIndex(pdf)).toEqual([]);
+		expect(sectionTitleAt(outlineIndex(pdf), 1, 0)).toBeNull();
 	});
 });

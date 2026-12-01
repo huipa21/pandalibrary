@@ -111,15 +111,16 @@ test.beforeEach(async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 });
 
-test('style badges and filters distinguish legacy, underline and strikeout marks and show inserted text', async ({ page }) => {
+test('type pills and filters distinguish legacy, underline and strikeout marks and show inserted text', async ({ page }) => {
 	await mockApi(page, {
 		highlights: [highlights[0], { ...highlights[1], style: 'underline' }, { ...highlights[2], style: 'strikeout' }],
 		notes: [],
 		page_annotations: [textInsert]
 	});
 	await open(page);
-	await expect(items(page).nth(1).getByText('Underline', { exact: true })).toBeVisible();
-	await expect(items(page).nth(2).getByText('Strikeout', { exact: true })).toBeVisible();
+	await expect(items(page).nth(0).getByTestId('highlight-kind')).toHaveText('Highlight');
+	await expect(items(page).nth(1).getByTestId('highlight-kind')).toHaveText('Underline');
+	await expect(items(page).nth(2).getByTestId('highlight-kind')).toHaveText('Strikeout');
 	await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Inserted 中文');
 	await page.getByRole('button', { name: 'Filters', exact: true }).click();
 	await page.getByRole('checkbox', { name: 'Underline', exact: true }).check();
@@ -129,6 +130,20 @@ test('style badges and filters distinguish legacy, underline and strikeout marks
 	await page.getByRole('checkbox', { name: 'Highlight', exact: true }).check();
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).first()).toContainText('It was a bright cold day');
+});
+
+test('each row carries one type pill beside the format pill', async ({ page }) => {
+	await mockApi(page);
+	await open(page);
+	const row = (id: string) => list(page).locator(`[data-highlight-id="${id}"]`);
+	await expect(list(page).getByTestId('highlight-kind')).toHaveCount(7);
+	await expect(row('h2').getByTestId('highlight-kind')).toHaveText('Highlight');
+	// The pill shows the stored lowercase format; CSS uppercases it for display.
+	await expect(row('h2').getByText(/^epub$/i)).toBeVisible();
+	await expect(row('h3').getByTestId('highlight-kind')).toHaveText('Highlight');
+	await expect(row('h3').getByText(/^pdf$/i)).toBeVisible();
+	await expect(row('h1').getByTestId('highlight-kind')).toHaveText('Comment');
+	await expect(row('h4').getByTestId('highlight-kind')).toHaveText('Comment');
 });
 
 test('hex colours use their swatches, preset labels and palette-ordered filters', async ({ page }) => {
@@ -290,14 +305,17 @@ test('Export downloads this book through the notes export', async ({ page }) => 
 	await expect(page.getByText('Downloaded Marked Book.md')).toBeVisible();
 });
 
-test('Open links to the reader with ?highlight= and is hidden for missing files', async ({ page }) => {
+test('rows link to the reader with ?highlight= and carry no link for missing files', async ({ page }) => {
 	await mockApi(page);
 	await open(page);
+	const rowLink = { name: 'Open this highlight in the reader' };
 	const first = items(page).filter({ hasText: 'It was a bright cold day' });
-	await expect(first.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/read/${BOOK_ID}/50?highlight=h1`);
-	await expect(items(page).filter({ hasText: 'Café society' }).getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/read/${BOOK_ID}/51?highlight=h3`);
-	await expect(items(page).filter({ hasText: 'Nothing was your own' }).getByRole('link', { name: 'Open' })).toHaveCount(0);
-	await first.getByRole('link', { name: 'Open' }).click();
+	await expect(first.getByRole('link', rowLink)).toHaveAttribute('href', `/read/${BOOK_ID}/50?highlight=h1`);
+	await expect(items(page).filter({ hasText: 'Café society' }).getByRole('link', rowLink)).toHaveAttribute('href', `/read/${BOOK_ID}/51?highlight=h3`);
+	await expect(items(page).filter({ hasText: 'Nothing was your own' }).getByRole('link', rowLink)).toHaveCount(0);
+	// Note cards sit above the stretched link so their text stays selectable, so click the row's
+	// top-left corner where only the link overlay is present.
+	await first.getByRole('link', rowLink).click({ position: { x: 8, y: 8 } });
 	await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}/50\\?highlight=h1$`));
 });
 

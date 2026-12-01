@@ -100,11 +100,19 @@ export function chapterKey(group: Pick<ChapterGroup, 'chapter' | 'untitled'>): s
 	return group.untitled ? 'untitled' : `c:${group.chapter}`;
 }
 
-/** Groups by chapter in order of first appearance; a missing chapter becomes the untitled section. */
-export function groupByChapter(marks: readonly Mark[], untitled = DEFAULT_UNTITLED): ChapterGroup[] {
+/**
+ * Groups by chapter in order of first appearance; a missing chapter becomes the untitled
+ * section. `resolve` supplies a chapter name for marks stored without one (legacy PDF
+ * highlights), and never overrides a chapter the mark already carries.
+ */
+export function groupByChapter(
+	marks: readonly Mark[],
+	untitled = DEFAULT_UNTITLED,
+	resolve?: (mark: Mark) => string | null
+): ChapterGroup[] {
 	const groups = new Map<string, ChapterGroup>();
 	for (const mark of marks) {
-		const name = mark.chapter?.trim() ?? '';
+		const name = mark.chapter?.trim() || resolve?.(mark)?.trim() || '';
 		const key = name ? `c:${name}` : 'untitled';
 		let group = groups.get(key);
 		if (!group) {
@@ -173,7 +181,8 @@ export function markStats(
 	marks: readonly Mark[],
 	now: Date = new Date(),
 	files: readonly Pick<BookFile, 'id' | 'format'>[] = [],
-	other: readonly { created_at: string; book_file_id?: number }[] = []
+	other: readonly { created_at: string; book_file_id?: number }[] = [],
+	resolve?: (mark: Mark) => string | null
 ): MarkStats {
 	const annotations = [...marks, ...other];
 	const formats = new Map(files.map((file) => [file.id, file.format.toLowerCase()]));
@@ -205,7 +214,7 @@ export function markStats(
 
 	return {
 		total: annotations.length,
-		chapters: groupByChapter(marks).length,
+		chapters: groupByChapter(marks, DEFAULT_UNTITLED, resolve).length,
 		byColor: colorCounts(marks),
 		byFormat,
 		weeks,

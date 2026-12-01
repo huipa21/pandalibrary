@@ -22,6 +22,18 @@ export function colorName(color: string): string {
 	return Object.hasOwn(COLOR_NAMES, key) ? COLOR_NAMES[key]() : color;
 }
 
+const STYLE_NAMES: Record<string, () => string> = {
+	highlight: m['pv10.highlight'],
+	underline: m['pv10.underline'],
+	strikeout: m['pv10.strikeout']
+};
+
+/** One type label per mark: a mark carrying notes reads as a comment, otherwise its style. */
+export function typeLabel(style: string | undefined, noteCount: number): string {
+	if (noteCount > 0) return m['notes.kind.note']();
+	return style !== undefined && Object.hasOwn(STYLE_NAMES, style) ? STYLE_NAMES[style]() : m['pv10.highlight']();
+}
+
 export function formatLabel(format: string): string {
 	return format === UNKNOWN_FORMAT ? m['bv9.format_unknown']() : format.toUpperCase();
 }

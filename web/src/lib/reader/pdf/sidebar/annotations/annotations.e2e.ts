@@ -123,8 +123,12 @@ test('shows compact rows for every annotation kind, without categories or bookma
 	await expect(drawer.locator('.rp7-content > .rp7-list > [data-panel-entry]')).toHaveCount(6);
 	await expect(entry(page, 4).locator('.rp7-swatch')).toHaveClass(/rp7-fill/);
 	await expect(entry(page, 4).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
-	await expect(entry(page, 1).locator('.rp7-swatch')).toHaveClass(/rp7-line/);
-	await expect(entry(page, 1).locator('.rp7-swatch')).toHaveCSS('color', 'rgb(0, 0, 0)');
+	// A highlighted passage carrying comments is one Comment row tinted by its first note.
+	await expect(entry(page, 1)).toHaveAttribute('data-panel-kind', 'comment');
+	await expect(entry(page, 1).locator('.rp7-swatch')).toHaveClass(/rp7-note-swatch/);
+	await expect(entry(page, 1).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(255, 243, 175)');
+	await expect(entry(page, 1).locator('.rp7-swatch')).not.toHaveClass(/rp7-line/);
+	await expect(entry(page, 2).locator('.rp7-swatch')).toHaveClass(/rp7-line/);
 	await expect(entry(page, 2).locator('.rp7-swatch')).toHaveCSS('color', 'rgb(244, 114, 182)');
 	await expect(entry(page, 31)).toContainText('Inserted 中文 text');
 	await expect(entry(page, 32)).toContainText('Drawing');
@@ -243,9 +247,10 @@ test('dialog shows full text and renders sanitized note markdown, traps focus, e
 	await expand(page, 1).click();
 	const dialog = detail(page);
 	await expect(dialog).toBeVisible();
-	await expect(dialog.getByRole('heading', { name: 'Underline · p. 1' })).toBeVisible();
+	await expect(dialog.getByRole('heading', { name: 'Comment · p. 1' })).toBeVisible();
 	await expect(dialog.locator('blockquote')).toHaveText(fullText);
-	await expect(dialog.getByText('Black', { exact: true })).toBeVisible();
+	await expect(dialog.getByText('Note Color', { exact: true })).toBeVisible();
+	await expect(dialog.getByText('Yellow', { exact: true })).toBeVisible();
 	const cards = dialog.locator('[data-note-id]');
 	await expect(cards).toHaveCount(2);
 	// Note bodies render as sanitized markdown: formatting is real, tags and images never survive.
@@ -307,6 +312,34 @@ test('closing a dialog protects an unsaved comment draft', async ({ page }) => {
 	await confirmInApp(page, () => page.keyboard.press('Escape'));
 	await expect(detail(page)).toHaveCount(0);
 	await expect(expand(page, 1)).toBeFocused();
+});
+
+test('cancelling a comment delete keeps the annotation and its note', async ({ page }) => {
+	const state = await setup(page);
+	await page.removeLocatorHandler(page.locator('#app-confirmation'));
+	// A mark with one comment: deleting it would take the highlight too, so cancelling keeps both.
+	await expand(page, 4).click();
+	await detail(page).getByRole('button', { name: 'Add comment' }).click();
+	await detail(page).getByRole('textbox').fill('Keep **me**');
+	await detail(page).getByRole('button', { name: 'Save note' }).click();
+	await expect(entry(page, 4)).toHaveAttribute('data-panel-kind', 'comment');
+	await confirmInApp(page, () => detail(page).locator('[data-note-id]').getByRole('button', { name: 'Delete', exact: true }).click(), false, (message) => {
+		expect(message).toBe('Delete this highlight and its attached notes?');
+	});
+	await expect(entry(page, 4).locator('.rp7-comment')).toHaveText('Keep me');
+	await expect(detail(page).locator('[data-note-id]')).toHaveCount(1);
+
+	// With a second comment the delete is a plain note delete, whose cancel leaves both rows alone.
+	await detail(page).getByRole('button', { name: 'Add comment' }).click();
+	await detail(page).getByRole('textbox').fill('Second **comment**');
+	await detail(page).getByRole('button', { name: 'Save note' }).click();
+	await expect(detail(page).locator('[data-note-id]')).toHaveCount(2);
+	await confirmInApp(page, () => detail(page).locator('[data-note-id]').first().getByRole('button', { name: 'Delete', exact: true }).click(), false, (message) => {
+		expect(message).toBe('Delete this note?');
+	});
+	await expect(entry(page, 4).locator('.rp7-comment')).toHaveText('Keep me');
+	await expect(detail(page).locator('[data-note-id]')).toHaveCount(2);
+	expect(state.pushes.some((row) => row.op === 'delete')).toBe(false);
 });
 
 test('dialog previews text, ink and image, and retries an unavailable image', async ({ page }) => {

@@ -5,7 +5,7 @@
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { isPdfLocator, type Note } from '../../../types.js';
 	import { getPdfReaderContext } from '../../context.js';
-	import { buildAnnotationList, filterEntries, type AnnotationEntry } from './annotations-list.js';
+	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry } from './annotations-list.js';
 	import { VIRTUAL_THRESHOLD } from './virtual-window.js';
 	import AnnotationDialog from './AnnotationDialog.svelte';
 	import VirtualList from './VirtualList.svelte';
@@ -35,10 +35,13 @@
 	const entries = $derived(filterEntries(list.entries, query));
 	const other = $derived(filterEntries(list.otherFile, query));
 	const virtual = $derived(entries.length + other.length > VIRTUAL_THRESHOLD);
-	const dialogEntry = $derived(selected
-		? [...list.entries, ...list.otherFile].find((entry) =>
-			entry.id === selected?.entry.id && entry.kind === selected.entry.kind) ?? selected.entry
-		: null);
+	const dialogEntry = $derived.by(() => {
+		const current = selected;
+		if (!current) return null;
+		// A comment entry flips back to a bare highlight when its last note goes, so match the row family.
+		return [...list.entries, ...list.otherFile].find((entry) =>
+			entry.id === current.entry.id && isMarkEntry(entry) === isMarkEntry(current.entry)) ?? current.entry;
+	});
 
 	function registerGuard(guard: DraftGuard) {
 		guards.add(guard);
@@ -54,7 +57,7 @@
 			paint(context) {
 				context.layer.style.pointerEvents = 'none';
 				if (flashed?.page !== context.page) return;
-				const rects = flashed.kind === 'mark' && isPdfLocator(flashed.row.locator)
+				const rects = isMarkEntry(flashed) && isPdfLocator(flashed.row.locator)
 					? flashed.row.locator.rects : flashed.rect ? [flashed.rect] : undefined;
 				for (const rect of rects?.length ? rects : [{ x: 0.02, y: 0.02, width: 0.96, height: 0.96 }]) {
 					const outline = document.createElement('div');
@@ -114,7 +117,7 @@
 	}
 	async function remove(entry: AnnotationEntry): Promise<boolean> {
 		if (!await canDiscard()) return false;
-		if (entry.kind === 'mark') {
+		if (isMarkEntry(entry)) {
 			if (await controller.removeHighlight(entry.row, { confirm: false })) {
 				offerUndo({ kind: 'mark', row: entry.row, notes: entry.notes });
 				return true;
@@ -162,9 +165,9 @@
 		const target = ctx.sidebar.target;
 		if (!target || target.seq === handledReveal || !ctx.sidebar.open || ctx.sidebar.tab !== 'annotations') return;
 		const matches = (entry: AnnotationEntry) => target.kind === 'note'
-			? entry.kind === 'mark' && entry.notes.some((note) => note.id === target.id)
-			: target.kind === 'mark' ? entry.kind === 'mark' && entry.id === target.id
-				: target.kind === 'insert' && entry.kind !== 'mark' && entry.id === target.id;
+			? isMarkEntry(entry) && entry.notes.some((note) => note.id === target.id)
+			: target.kind === 'mark' ? isMarkEntry(entry) && entry.id === target.id
+				: target.kind === 'insert' && !isMarkEntry(entry) && entry.id === target.id;
 		const current = list.entries.find(matches);
 		const fromOther = current ? undefined : list.otherFile.find(matches);
 		const found = current ?? fromOther;

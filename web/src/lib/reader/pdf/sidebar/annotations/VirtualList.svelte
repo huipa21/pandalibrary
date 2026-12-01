@@ -97,7 +97,7 @@
 	{#if range.start}
 		<li aria-hidden="true" role="presentation" style:height={`${range.start * ANNOTATION_ROW_HEIGHT}px`}></li>
 	{/if}
-	{#each visible as entry, offset (`${entry.kind}:${entry.id}`)}
+	{#each visible as entry, offset (entry.id)}
 		<AnnotationRow
 			{entry}
 			index={range.start + offset}

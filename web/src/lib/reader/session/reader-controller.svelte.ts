@@ -8,7 +8,7 @@ import { getBook } from '#lib/catalog/api.js';
 import type { Book, BookFile } from '#lib/catalog/types.js';
 import { createReader, readerFormat } from '#lib/reader/index.js';
 import { deviceId, getBookState, getSettings, SyncError, validatedBookFileUrl } from '#lib/reader/api.js';
-import { annotationForReader, deleteAnnotation, highlightColor, isMarkColor, makeHighlight, makeNote, noteColor, type MarkColor } from '#lib/reader/annotations.js';
+import { annotationForReader, chapterTitle, deleteAnnotation, highlightColor, isMarkColor, makeHighlight, makeNote, noteColor, type MarkColor } from '#lib/reader/annotations.js';
 import { bookmarkForPosition, deleteBookmark, makeBookmark, updateBookmarkLabel } from '#lib/reader/bookmarks.js';
 import { fraction, progressMutation, restorePosition } from '#lib/reader/progress.js';
 import { ReadingSessions, SessionWriter } from '#lib/reader/sessions.js';
@@ -595,7 +595,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			const now = new Date(mutation.updated_at).toISOString();
 			const highlight: Highlight = {
 				id: mutation.id, book_id: book.id, book_file_id: file.id, locator: chosen.locator,
-				position: chosen.fraction, text: chosen.text, color: highlightColor(color), style, chapter: null,
+				position: chosen.fraction, text: chosen.text, color: highlightColor(color), style, chapter: chapterTitle(chosen.chapter),
 				created_at: now, updated_at: now, deleted_at: null, rev: 0
 			};
 			highlights = [...highlights, highlight];
@@ -763,16 +763,17 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		try {
 			const existing = bookmarks.find((bm) => bm.id === id);
 			if (editing && !existing) throw new Error('The bookmark is no longer available.');
+			const chapter = chapterTitle(savedLocation.chapter);
 			const mutation = existing
 				? updateBookmarkLabel(existing, label)
-				: makeBookmark(book.id, file.id, savedLocation, label, id);
+				: makeBookmark(book.id, file.id, savedLocation, label, id, chapter);
 			const result = await saveMutation(mutation);
 			const now = new Date(mutation.updated_at).toISOString();
 			const bookmark: Bookmark = existing
 				? { ...existing, label, updated_at: now }
 				: {
 					id, book_id: book.id, book_file_id: file.id, locator: savedLocation.locator,
-					position: savedLocation.fraction, label, chapter: null,
+					position: savedLocation.fraction, label, chapter,
 					created_at: now, updated_at: now, deleted_at: null, rev: 0
 				};
 			bookmarks = existing ? bookmarks.map((item) => item.id === bookmark.id ? bookmark : item) : [...bookmarks, bookmark];

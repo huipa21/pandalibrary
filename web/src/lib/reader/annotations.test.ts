@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	annotationForReader, DEFAULT_NOTE_COLOR, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
+	annotationForReader, chapterTitle, DEFAULT_NOTE_COLOR, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
 	makeHighlight, makeNote, markInk, MARK_PRESETS, NOTE_COLORS, NOTE_HEX, noteBackground, noteColor, resolveMarkColor
 } from './annotations.js';
 import type { Highlight, ReaderSelection } from './types.js';
@@ -46,6 +46,23 @@ describe('mark colours', () => {
 		};
 		expect(annotationForReader(row, 2, 'pdf')?.color).toBe('#FF0000');
 		expect(annotationForReader({ ...row, color: 'unknown' }, 2, 'pdf')?.color).toBe('unknown');
+	});
+
+	describe('chapter titles', () => {
+		it('stores the chapter of the selection and null when it has none', () => {
+			expect(makeHighlight(1, 2, { ...selection, chapter: 'Chapter One' }, 'yellow').data.chapter).toBe('Chapter One');
+			expect(makeHighlight(1, 2, selection, 'yellow').data.chapter).toBeNull();
+			expect(makeHighlight(1, 2, { ...selection, chapter: '' }, 'yellow').data.chapter).toBeNull();
+		});
+
+		it('caps an oversized multi-byte chapter at 512 bytes on a code-point boundary', () => {
+			const stored = String(makeHighlight(1, 2, { ...selection, chapter: '中'.repeat(200) }, 'yellow').data.chapter);
+
+			expect(new TextEncoder().encode(stored).length).toBeLessThanOrEqual(512);
+			expect(stored).toBe('中'.repeat(170));
+			expect(chapterTitle('Short')).toBe('Short');
+			expect(chapterTitle(undefined)).toBeNull();
+		});
 	});
 });
 

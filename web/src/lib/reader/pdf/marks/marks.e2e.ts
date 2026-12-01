@@ -394,6 +394,10 @@ for (const theme of ['light', 'dark']) {
 		await note.getByRole('button', { name: 'Note color', exact: true }).click();
 		await expect(note.getByRole('radiogroup', { name: 'Note color', exact: true })).toBeVisible();
 		expect(await violations('[data-testid="pv8-comment"]')).toEqual([]);
+		await note.locator('textarea').fill('An **axe** checked note');
+		await note.getByRole('button', { name: 'Preview', exact: true }).click();
+		await expect(note.locator('.sticky-note-preview')).toBeVisible();
+		expect(await violations('[data-testid="pv8-comment"]')).toEqual([]);
 	});
 }
 
@@ -412,6 +416,10 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	}
 	const editor = popover.locator('textarea');
 	await expect(editor).toBeFocused();
+	// The editor opens in write mode; preview stays one toggle away and never replaces the stored Markdown.
+	await expect(popover.getByRole('button', { name: 'Write', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(popover.getByRole('button', { name: 'Preview', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect(popover.locator('.sticky-note-preview')).toHaveCount(0);
 	await expect(popover.getByRole('button', { name: 'Save note', exact: true })).toBeDisabled();
 	await editor.fill('A **useful** comment');
 	await expect(editor).toHaveValue('A **useful** comment');
@@ -419,7 +427,7 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	await expect(popover).toBeVisible();
 	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true })).toHaveCount(0);
 	await expect(popover.getByRole('button', { name: 'Save note', exact: true })).toBeEnabled();
-	await expect(popover.locator('.cm-editor, .reader-note-preview')).toHaveCount(0);
+	await expect(popover.locator('.cm-editor, .reader-note-preview, .sticky-note-preview')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('sticky-note-comment.png') });
 	await popover.getByRole('button', { name: 'Save note' }).click();
 	await expect(popover).toHaveCount(0);
@@ -431,7 +439,7 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	await marker.click();
 	const reopened = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(reopened.getByRole('textbox')).toHaveValue('A **useful** comment');
-	await expect(reopened.locator('.cm-editor, .reader-note-preview')).toHaveCount(0);
+	await expect(reopened.locator('.cm-editor, .reader-note-preview, .sticky-note-preview')).toHaveCount(0);
 	// A saved note owns a row, so the header offers deletion as well.
 	await expect(reopened.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
 	await reopened.getByRole('button', { name: 'Cancel' }).click();
@@ -449,6 +457,69 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	const second = highlightPushes(state)[1];
 	await expect.poll(() => state.pushes.some((row) => row.entity === 'highlights' && row.op === 'delete' && row.id === second.id)).toBe(true);
 	await expect(pageTwo).toHaveCount(0);
+});
+
+test('note preview renders the Markdown and Write hands the same source back to the field', async ({ page }) => {
+	const state = await setup(page);
+	await selectText(page, 'First PDF page text');
+	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	const note = page.getByRole('dialog', { name: 'Add comment', exact: true });
+	const editor = note.locator('textarea');
+	const write = note.getByRole('button', { name: 'Write', exact: true });
+	const preview = note.getByRole('button', { name: 'Preview', exact: true });
+	const rendered = note.locator('.sticky-note-preview');
+	await expect(editor).toBeFocused();
+	// Issue 3: a focused note field shows no dark ring, only the note's own paper colour.
+	await expect(note).toHaveCSS('background-color', 'rgb(255, 243, 175)');
+	await expect(editor).toHaveCSS('outline-style', 'none');
+	await expect(editor).toHaveCSS('border-top-width', '0px');
+
+	await editor.fill('A **bold** and ~~struck~~ note');
+	await preview.click();
+	await expect(preview).toHaveAttribute('aria-pressed', 'true');
+	await expect(write).toHaveAttribute('aria-pressed', 'false');
+	await expect(editor).toHaveCount(0);
+	await expect(rendered).toHaveCSS('color', 'rgb(73, 61, 27)');
+	await expect(rendered.locator('strong')).toHaveText('bold');
+	await expect(rendered.locator('s, del')).toHaveText('struck');
+	// Rendering is a view only: the stored body stays Markdown.
+	await expect(note).not.toContainText('**bold**');
+	await write.click();
+	await expect(write).toHaveAttribute('aria-pressed', 'true');
+	await expect(editor).toBeFocused();
+	await expect(editor).toHaveValue('A **bold** and ~~struck~~ note');
+
+	// An empty note previews as instructions rather than as a blank card.
+	await editor.fill('');
+	await preview.click();
+	await expect(rendered).toContainText('Nothing to preview yet.');
+	await expect(note.getByRole('button', { name: 'Save note', exact: true })).toBeDisabled();
+
+	// A format button is a write-mode action: it returns to the field and applies to the selection.
+	await write.click();
+	await editor.fill('hello');
+	await page.keyboard.press('ControlOrMeta+a');
+	await preview.click();
+	await note.getByRole('button', { name: 'Bold', exact: true }).click();
+	await expect(write).toHaveAttribute('aria-pressed', 'true');
+	await expect(editor).toBeFocused();
+	await expect(editor).toHaveValue('**hello**');
+
+	// Save keeps working from preview, and the note is stored as Markdown.
+	await preview.click();
+	await page.keyboard.press('ControlOrMeta+Enter');
+	await expect(note).toHaveCount(0);
+	await expect.poll(() => state.pushes.find((row) => row.entity === 'notes')?.data).toMatchObject({
+		highlight_id: highlightPushes(state)[0].id, body_md: '**hello**'
+	});
+
+	// Cancel works from preview too, on an already saved note.
+	await page.locator('.pv-mark-comment').first().click();
+	const reopened = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await reopened.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(reopened.getByRole('button', { name: 'Write', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await page.keyboard.press('Escape');
+	await expect(reopened).toHaveCount(0);
 });
 
 test('sticky note palette recolours a new comment and the format toggles wrap the selection', async ({ page }) => {
@@ -620,8 +691,12 @@ for (const theme of ['light', 'dark']) {
 		const editor = comment.locator('textarea');
 		await editor.fill('A **readable** comment');
 		await expect(editor).toHaveValue('A **readable** comment');
-		await expect(comment.locator('.cm-editor, .reader-note-preview')).toHaveCount(0);
+		await expect(comment.locator('.cm-editor, .reader-note-preview, .sticky-note-preview')).toHaveCount(0);
 		await expect(editor).toHaveCSS('color', 'rgb(73, 61, 27)');
+		// Focus must not paint a ring in either theme: the card keeps its pastel colour.
+		await expect(editor).toHaveCSS('outline-style', 'none');
+		await expect(comment.getByRole('button', { name: 'Write', exact: true })).toHaveAttribute('aria-pressed', 'true');
+		await expect(comment.getByRole('button', { name: 'Preview', exact: true })).toHaveAttribute('aria-pressed', 'false');
 		await expect(comment.getByRole('button', { name: 'Note color', exact: true })).toBeVisible();
 		for (const name of ['Bold', 'Italic', 'Underline', 'Strikethrough', 'Bullet List']) {
 			await expect(comment.getByRole('button', { name, exact: true })).toBeVisible();

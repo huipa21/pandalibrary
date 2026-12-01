@@ -3,7 +3,7 @@
 	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
 	import { noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
-	import type { Highlight, HighlightStyle, ReaderSelection } from '../../types.js';
+	import type { Highlight, HighlightStyle, Note, ReaderSelection } from '../../types.js';
 	import type { NormalizedRect } from '../types.js';
 	import { beginFlowSelection, finishFlowSelection, flowSelectionAnchor, updateFlowSelection, type FlowSession } from '../ocr/flow-selection.js';
 	import { getPdfReaderContext } from '../context.js';
@@ -14,6 +14,7 @@
 	import { intersects, unionRect, type RectLike } from './floating.js';
 	import { capturePdfSelection, type PdfSelection, type PdfSelectionPart } from './selection.js';
 	import { changedPages, textMarkPainter, textMarks } from './text-mark-painter.js';
+	import { outlineIndex, sectionTitleAt, warmOutlineIndex } from '../sidebar/toc/outline-model.js';
 	import { wireOcr, type OcrWiring } from './ocr-wiring.js';
 	import { markColors } from './mark-colors.svelte.js';
 	import SelectionToolbar from './SelectionToolbar.svelte';
@@ -115,6 +116,19 @@
 
 	$effect(() => {
 		if (markColors.storageError) ctx.announce(m['pv5.preference_error']());
+	});
+
+	$effect(() => {
+		// Reading the current file keeps this reactive: a different document on the same engine
+		// instance must warm its own outline before the next mark stores a chapter.
+		void controller.file?.id;
+		const pdf = engine.pdf;
+		if (!pdf) return;
+		const abort = new AbortController();
+		// Warm the outline index so `readerSelection` can resolve the section title synchronously.
+		// A missing or unreadable outline only costs the chapter label, never the mark itself.
+		void warmOutlineIndex(pdf, abort.signal).catch(() => {});
+		return () => abort.abort();
 	});
 
 	const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -229,10 +243,13 @@
 
 	function readerSelection(part: PdfSelectionPart): ReaderSelection {
 		const offset = Math.min(...part.rects.map((rect) => rect.y));
+		const pdf = engine.pdf;
+		const chapter = pdf ? sectionTitleAt(outlineIndex(pdf), part.page, offset) : null;
 		return {
 			text: part.text,
 			fraction: toFraction(part.page, offset, engine.state.pageCount),
-			locator: { type: 'pdf', page: part.page, rects: part.rects }
+			locator: { type: 'pdf', page: part.page, rects: part.rects },
+			...(chapter ? { chapter } : {})
 		};
 	}
 
@@ -391,13 +408,25 @@
 			saving = true;
 			try {
 				await idle();
-				if (await controller.deleteNote(note) !== true) return;
+				if (await deleteCommentEntry(note) !== true) return;
 				comment = null;
 				focusViewport();
 			} finally {
 				saving = false;
 			}
 		});
+	}
+
+	/**
+	 * The last comment of an annotation deletes the annotation with it, so deleting the note
+	 * cannot leave a bare highlight behind. Other comments only remove their own note row.
+	 */
+	async function deleteCommentEntry(note: Note): Promise<boolean> {
+		const siblings = controller.notes.filter((row) =>
+			row.highlight_id === note.highlight_id && !row.deleted_at && row.id !== note.id);
+		const highlight = controller.highlights.find((row) => row.id === note.highlight_id && !row.deleted_at);
+		if (highlight && siblings.length === 0) return await controller.removeHighlight(highlight) === true;
+		return await controller.deleteNote(note);
 	}
 
 	function cancelComment(body: string) {

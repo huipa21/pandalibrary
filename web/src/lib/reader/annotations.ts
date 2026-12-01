@@ -100,6 +100,25 @@ function bytes(value: string): number {
 	return new TextEncoder().encode(value).length;
 }
 
+/** The backend rejects a chapter title above 512 bytes (`internal/reading/service.go`). */
+const CHAPTER_MAX_BYTES = 512;
+
+/** Truncates on a code-point boundary so a multi-byte character is never split. */
+export function chapterTitle(value: string | null | undefined): string | null {
+	const trimmed = value?.trim();
+	if (!trimmed) return null;
+	if (bytes(trimmed) <= CHAPTER_MAX_BYTES) return trimmed;
+	let end = 0;
+	let used = 0;
+	for (const point of trimmed) {
+		const size = bytes(point);
+		if (used + size > CHAPTER_MAX_BYTES) break;
+		used += size;
+		end += point.length;
+	}
+	return end ? trimmed.slice(0, end).trimEnd() || null : null;
+}
+
 export function annotationForReader(
 	highlight: Highlight,
 	fileId: number,
@@ -144,7 +163,7 @@ export function makeHighlight(
 			text: selection.text,
 			color: color.toLowerCase(),
 			style,
-			chapter: existing?.chapter ?? null
+			chapter: chapterTitle(selection.chapter || existing?.chapter)
 		}
 	};
 }
