@@ -16,6 +16,19 @@ export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
 	purple: '#a78bfa'
 };
 
+/** Sticky-note tints. `yellow` is the default for a freshly created comment. */
+export const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange', 'purple'] as const;
+export type NoteColor = (typeof NOTE_COLORS)[number];
+export const NOTE_HEX: Record<NoteColor, string> = {
+	yellow: '#fff3af',
+	green: '#d9f2d0',
+	blue: '#dbe7ff',
+	pink: '#ffdce8',
+	orange: '#ffe3c4',
+	purple: '#e9e0ff'
+};
+export const DEFAULT_NOTE_COLOR: NoteColor = 'yellow';
+
 export type MarkColor = string;
 export const MARK_PRESETS = [
 	{ value: 'yellow', name: 'rp3.yellow' },
@@ -37,6 +50,21 @@ export const MARK_PRESETS = [
 ] as const;
 
 const HEX_COLOR = /^#[\da-f]{6}$/i;
+
+export function isNoteColor(value: unknown): value is NoteColor {
+	return NOTE_COLORS.some((color) => color === value);
+}
+
+/** Preset name stored on the note; unknown values fall back to the default tint. */
+export function noteColor(value?: string | null): NoteColor {
+	const color = (value ?? '').toLowerCase();
+	return isNoteColor(color) ? color : DEFAULT_NOTE_COLOR;
+}
+
+export function noteBackground(value: string | null | undefined): string {
+	const color = noteColor(value);
+	return NOTE_HEX[color];
+}
 
 export function isMarkColor(value: unknown): value is MarkColor {
 	return typeof value === 'string' &&
@@ -121,15 +149,16 @@ export function makeHighlight(
 	};
 }
 
-export function makeNote(bookId: number, body: string, highlightId: string, id = uuidv7()): Mutation {
+export function makeNote(bookId: number, body: string, highlightId: string, id = uuidv7(), color: string = DEFAULT_NOTE_COLOR): Mutation {
 	if (!highlightId) throw new Error('A comment must be attached to a highlight.');
 	if (bytes(body) > 64 * 1024) throw new Error('Note exceeds the server limit.');
+	if (!isMarkColor(color.toLowerCase())) throw new Error('Invalid note color.');
 	return {
 		entity: 'notes',
 		id,
 		op: 'upsert',
 		updated_at: Date.now(),
-		data: { book_id: bookId, highlight_id: highlightId, body_md: body }
+		data: { book_id: bookId, highlight_id: highlightId, body_md: body, color: color.toLowerCase() }
 	};
 }
 

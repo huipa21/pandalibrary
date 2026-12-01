@@ -130,6 +130,8 @@ function validNote(value: unknown): value is Note {
 	return isRecord(value) && validRevision(value) && typeof value.id === 'string' && value.id.length > 0 &&
 		typeof value.book_id === 'number' && Number.isSafeInteger(value.book_id) && value.book_id > 0 &&
 		nullableString(value.highlight_id) && typeof value.body_md === 'string' &&
+		// Optional so responses from a server without note colours still validate.
+		(value.color === undefined || typeof value.color === 'string') &&
 		typeof value.created_at === 'string' && nullableString(value.deleted_at);
 }
 

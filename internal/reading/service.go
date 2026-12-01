@@ -23,11 +23,13 @@ var (
 )
 
 const (
-	maxPushMutations = 500
-	maxSettingBytes  = 64 << 10
-	maxLocatorBytes  = 16 << 10
-	maxNoteBytes     = 64 << 10
-	maxHighlightText = 32 << 10
+	maxPushMutations  = 500
+	maxSettingBytes   = 64 << 10
+	maxLocatorBytes   = 16 << 10
+	maxNoteBytes      = 64 << 10
+	maxNoteColorBytes = 32
+	defaultNoteColor  = "yellow"
+	maxHighlightText  = 32 << 10
 )
 
 // Service owns reading-state persistence and synchronization.
@@ -137,7 +139,7 @@ func toHighlight(row sqlc.Highlight) Highlight {
 func toNote(row sqlc.Note) Note {
 	return Note{
 		ID: row.ID, BookID: row.BookID, HighlightID: nullableString(row.HighlightID),
-		Body: row.BodyMd, CreatedAt: timestamp(row.CreatedAt), UpdatedAt: timestamp(row.UpdatedAt),
+		Body: row.BodyMd, Color: row.Color, CreatedAt: timestamp(row.CreatedAt), UpdatedAt: timestamp(row.UpdatedAt),
 		DeletedAt: nullableTime(row.DeletedAt), Rev: row.Rev,
 	}
 }
@@ -359,6 +361,7 @@ type noteData struct {
 	BookID      int64   `json:"book_id"`
 	HighlightID *string `json:"highlight_id"`
 	Body        string  `json:"body_md"`
+	Color       *string `json:"color"`
 	CreatedAt   *int64  `json:"created_at"`
 }
 
@@ -868,6 +871,16 @@ func (s *Service) applyMutation(
 		if data.BookID < 1 || len(data.Body) > maxNoteBytes || !utf8.ValidString(data.Body) {
 			return reject("note fields are invalid")
 		}
+		color := defaultNoteColor
+		if exists {
+			color = existing.Color
+		}
+		if data.Color != nil {
+			color = strings.TrimSpace(*data.Color)
+		}
+		if color == "" || len(color) > maxNoteColorBytes {
+			return reject("note color is invalid")
+		}
 		if data.HighlightID == nil {
 			return reject("notes must be attached to a highlight")
 		}
@@ -909,7 +922,7 @@ func (s *Service) applyMutation(
 		}
 		rows, err := q.ReadingUpsertNote(ctx, sqlc.ReadingUpsertNoteParams{
 			ID: id, UserID: viewer.UserID, BookID: data.BookID, IsAdmin: adminFlag(viewer),
-			HighlightID: nullableStringInput(data.HighlightID), BodyMd: data.Body,
+			HighlightID: nullableStringInput(data.HighlightID), BodyMd: data.Body, Color: color,
 			CreatedAt: createdAt, UpdatedAt: updatedAt, Rev: rev,
 		})
 		if err != nil {
@@ -1247,7 +1260,7 @@ func (s *Service) deleteNote(
 	}
 	rows, err := q.ReadingUpsertNote(ctx, sqlc.ReadingUpsertNoteParams{
 		ID: note.ID, UserID: viewer.UserID, BookID: note.BookID, IsAdmin: adminFlag(viewer),
-		HighlightID: note.HighlightID, BodyMd: note.BodyMd, CreatedAt: note.CreatedAt,
+		HighlightID: note.HighlightID, BodyMd: note.BodyMd, Color: note.Color, CreatedAt: note.CreatedAt,
 		UpdatedAt: updatedAt, DeletedAt: sql.NullInt64{Int64: updatedAt, Valid: true}, Rev: rev,
 	})
 	if err != nil {

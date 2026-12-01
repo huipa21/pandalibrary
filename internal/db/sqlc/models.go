@@ -223,6 +223,42 @@ type DictionaryProvider struct {
 	UpdatedAt int64
 }
 
+type DictionaryWord struct {
+	ID            int64
+	UserID        int64
+	BookID        int64
+	Text          string
+	TextKey       string
+	Kind          string
+	LookupCount   int64
+	Status        string
+	BookFileID    sql.NullInt64
+	Locator       string
+	Fraction      float64
+	Chapter       string
+	FirstLookedAt int64
+	LastLookedAt  int64
+	UpdatedAt     int64
+}
+
+type DictionaryWordEntry struct {
+	ID                int64
+	WordID            int64
+	EntryKey          string
+	FromLang          string
+	ToLang            string
+	Source            string
+	SourceName        string
+	Headword          string
+	Reading           string
+	PartOfSpeech      string
+	Definitions       string
+	HiddenDefinitions string
+	AudioUrl          string
+	MatchKind         string
+	LastSeenAt        int64
+}
+
 type Highlight struct {
 	Seq        int64
 	ID         string
@@ -319,6 +355,7 @@ type Note struct {
 	DeletedAt   sql.NullInt64
 	Rev         int64
 	Purged      int64
+	Color       string
 }
 
 type NotesFt struct {

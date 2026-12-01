@@ -108,6 +108,8 @@ export interface Note {
 	book_id: number;
 	highlight_id: string | null;
 	body_md: string;
+	/** Sticky-note tint preset; absent on legacy rows and treated as `yellow`. */
+	color?: string;
 	created_at: string;
 	updated_at: string;
 	deleted_at: string | null;

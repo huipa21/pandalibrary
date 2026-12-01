@@ -195,9 +195,9 @@ WHERE highlights.user_id = excluded.user_id AND excluded.updated_at > highlights
 
 -- name: ReadingUpsertNote :execrows
 INSERT INTO notes (
-    id, user_id, book_id, highlight_id, body_md, created_at, updated_at, deleted_at, rev
+    id, user_id, book_id, highlight_id, body_md, color, created_at, updated_at, deleted_at, rev
 )
-SELECT sqlc.arg(id), sqlc.arg(user_id), b.id, sqlc.narg(highlight_id), sqlc.arg(body_md),
+SELECT sqlc.arg(id), sqlc.arg(user_id), b.id, sqlc.narg(highlight_id), sqlc.arg(body_md), sqlc.arg(color),
        sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(deleted_at), sqlc.arg(rev)
 FROM active_books b
 WHERE b.id = sqlc.arg(book_id)
@@ -210,7 +210,7 @@ AND NOT EXISTS (
 )
 ON CONFLICT (id) DO UPDATE SET
     book_id = excluded.book_id, highlight_id = excluded.highlight_id,
-    body_md = excluded.body_md, updated_at = excluded.updated_at,
+    body_md = excluded.body_md, color = excluded.color, updated_at = excluded.updated_at,
     deleted_at = excluded.deleted_at, rev = excluded.rev
 WHERE notes.user_id = excluded.user_id AND excluded.updated_at > notes.updated_at;
 

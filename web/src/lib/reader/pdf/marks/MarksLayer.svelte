@@ -33,6 +33,8 @@
 		noteId: string;
 		initial: string;
 		editing: boolean;
+		/** Sticky-note tint chosen for this comment. */
+		color: string;
 		/** Marks created by the Comment action; removed again when it is cancelled empty. */
 		created: Highlight[];
 		anchor: RectLike;
@@ -43,6 +45,7 @@
 	let wordbookChosen = $state.raw<ReaderSelection | null>(null);
 	let markTarget = $state<{ id: string; anchor: RectLike } | null>(null);
 	let comment = $state<CommentTarget | null>(null);
+	const commentNote = $derived(comment ? controller.notes.find((note) => note.id === comment?.noteId) ?? null : null);
 	let lookup = $state.raw<{ text: string; anchor: RectLike; kind: WordKind; source: LookupSource } | null>(null);
 	let toast = $state<{ message: string; undo: () => void } | null>(null);
 	let working = $state(false);
@@ -300,7 +303,7 @@
 			if (!created) return;
 			clearSelection();
 			comment = {
-				highlightId: created[0].id, noteId: uuidv7(), initial: '', editing: false, created,
+				highlightId: created[0].id, noteId: uuidv7(), initial: '', editing: false, color: 'yellow', created,
 				anchor: markAnchor(created[0].id) ?? chosen.anchor
 			};
 		});
@@ -322,7 +325,7 @@
 	function openComment(highlightId: string, anchor: RectLike) {
 		const note = liveNote(highlightId);
 		markTarget = null;
-		comment = { highlightId, noteId: note?.id ?? uuidv7(), initial: note?.body_md ?? '', editing: !!note, created: [], anchor };
+		comment = { highlightId, noteId: note?.id ?? uuidv7(), initial: note?.body_md ?? '', editing: !!note, color: note?.color ?? 'yellow', created: [], anchor };
 	}
 
 	function saveComment(body: string) {
@@ -331,12 +334,31 @@
 		void run(async () => {
 			await idle();
 			const saved = await controller.saveNote({
-				id: target.noteId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing
+				id: target.noteId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing, color: target.color
 			});
 			if (!saved) return;
 			comment = null;
 			ctx.announce(m['pv8.comment_saved']());
 			focusViewport();
+		});
+	}
+
+	function changeCommentColor(color: string) {
+		const target = comment;
+		if (!target) return;
+		target.color = color;
+		const note = controller.notes.find((row) => row.id === target.noteId);
+		if (note) void controller.updateNoteColor(note, color);
+	}
+
+	function deleteComment() {
+		const note = commentNote;
+		if (!note) return;
+		comment = null;
+		focusViewport();
+		void run(async () => {
+			await idle();
+			await controller.deleteNote(note);
 		});
 	}
 
@@ -642,9 +664,12 @@
 			anchor={comment.anchor}
 			{bounds}
 			initial={comment.initial}
+			color={comment.color}
 			disabled={busy}
 			onsave={saveComment}
 			oncancel={cancelComment}
+			oncolor={changeCommentColor}
+			ondelete={commentNote ? deleteComment : undefined}
 		/>
 	{/key}
 {/if}

@@ -26,6 +26,14 @@ function nullableText(data: SyncMutation['data'], key: string): string | null {
 	throw new OfflineStorageError(`Invalid queued ${key}.`);
 }
 
+/** Optional field: queued mutations from an older client omit note colours. */
+function optionalText(data: SyncMutation['data'], key: string): string | null {
+	const value = data[key];
+	if (value === undefined || value === null) return null;
+	if (typeof value === 'string') return value;
+	throw new OfflineStorageError(`Invalid queued ${key}.`);
+}
+
 function nullableNumber(data: SyncMutation['data'], key: string): number | null {
 	const value = data[key];
 	if (value === null || (typeof value === 'number' && Number.isFinite(value))) return value;
@@ -237,6 +245,7 @@ export function replayMutations(
 					book_id: bookId,
 					highlight_id: nullableText(data, 'highlight_id'),
 					body_md: text(data, 'body_md'),
+					color: optionalText(data, 'color') ?? previous?.color ?? 'yellow',
 					created_at: previous?.created_at ?? updatedAt,
 					updated_at: updatedAt,
 					deleted_at: null,

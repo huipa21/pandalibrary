@@ -59,6 +59,7 @@ type Note struct {
 	BookID      int64      `json:"book_id"`
 	HighlightID *string    `json:"highlight_id"`
 	Body        string     `json:"body_md"`
+	Color       string     `json:"color"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	DeletedAt   *time.Time `json:"deleted_at"`

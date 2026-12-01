@@ -454,3 +454,53 @@ func TestIdenticalSettingReplayAcknowledgesWithoutNewRevision(t *testing.T) {
 		t.Fatalf("other user's setting = %+v, %v", otherSettings, err)
 	}
 }
+
+func TestNoteColorDefaultsUpdatesAndValidation(t *testing.T) {
+	fixture := newReadingFixture(t)
+	ctx := context.Background()
+	viewer := Viewer{UserID: 2}
+	highlightID := "018f0f7e-7b00-7000-8000-0000000000c1"
+	noteID := "018f0f7e-7b00-7000-8000-0000000000c2"
+	clock := int64(1300)
+	push := func(note string, want string) Note {
+		t.Helper()
+		clock += 10
+		result, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
+			mutation("notes", noteID, "", "upsert", note, clock),
+		}})
+		if err != nil || result.Results[0].Status != want {
+			t.Fatalf("note push %q = %+v, %v", note, result, err)
+		}
+		state, err := fixture.service.GetBookState(ctx, viewer, 101)
+		if err != nil || len(state.Notes) != 1 {
+			t.Fatalf("book state = %+v, %v", state, err)
+		}
+		return state.Notes[0]
+	}
+	seed, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
+		mutation("highlights", highlightID, "", "upsert",
+			`{"book_id":101,"locator":{"cfi":"c"},"position":0.5,"text":"colour highlight","color":"yellow"}`, 1200),
+		mutation("notes", noteID, "", "upsert",
+			`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note"}`, 1250),
+	}})
+	if err != nil || seed.Results[1].Status != "applied" {
+		t.Fatalf("seed = %+v, %v", seed, err)
+	}
+	state, err := fixture.service.GetBookState(ctx, viewer, 101)
+	if err != nil || len(state.Notes) != 1 || state.Notes[0].Color != "yellow" {
+		t.Fatalf("default note colour = %+v, %v", state.Notes, err)
+	}
+
+	green := push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note","color":"green"}`, "applied")
+	if green.Color != "green" {
+		t.Fatalf("note colour after update = %q", green.Color)
+	}
+	// A body-only update from an older client keeps the stored tint.
+	kept := push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note edited"}`, "applied")
+	if kept.Color != "green" || kept.Body != "tinted note edited" {
+		t.Fatalf("note after body edit = %+v", kept)
+	}
+	push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note","color":"`+
+		"0123456789012345678901234567890123"+`"}`, "rejected")
+	push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note","color":""}`, "rejected")
+}

@@ -8,7 +8,7 @@ import { getBook } from '#lib/catalog/api.js';
 import type { Book, BookFile } from '#lib/catalog/types.js';
 import { createReader, readerFormat } from '#lib/reader/index.js';
 import { deviceId, getBookState, getSettings, SyncError, validatedBookFileUrl } from '#lib/reader/api.js';
-import { annotationForReader, deleteAnnotation, highlightColor, isMarkColor, makeHighlight, makeNote, type MarkColor } from '#lib/reader/annotations.js';
+import { annotationForReader, deleteAnnotation, highlightColor, isMarkColor, makeHighlight, makeNote, noteColor, type MarkColor } from '#lib/reader/annotations.js';
 import { bookmarkForPosition, deleteBookmark, makeBookmark, updateBookmarkLabel } from '#lib/reader/bookmarks.js';
 import { fraction, progressMutation, restorePosition } from '#lib/reader/progress.js';
 import { ReadingSessions, SessionWriter } from '#lib/reader/sessions.js';
@@ -40,6 +40,8 @@ export interface NoteDraft {
 	body: string;
 	original: string;
 	editing: boolean;
+	/** Sticky-note tint preset; defaults to the existing note colour or yellow. */
+	color?: string;
 }
 
 export interface BookmarkDraft {
@@ -690,13 +692,13 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		busy = true;
 		actionError = '';
 		try {
-			const mutation = makeNote(book.id, current.body, current.highlightId, current.id);
+			const mutation = makeNote(book.id, current.body, current.highlightId, current.id, noteColor(current.color));
 			await saveMutation(mutation);
 			const existing = notes.find((note) => note.id === current.id);
 			const now = new Date(mutation.updated_at).toISOString();
 			const note: Note = {
 				id: current.id, book_id: book.id, highlight_id: current.highlightId, body_md: current.body,
-				created_at: existing?.created_at ?? now, updated_at: now, deleted_at: null, rev: existing?.rev ?? 0
+				color: noteColor(current.color), created_at: existing?.created_at ?? now, updated_at: now, deleted_at: null, rev: existing?.rev ?? 0
 			};
 			notes = existing ? notes.map((item) => item.id === note.id ? note : item) : [...notes, note];
 			await refreshCommentMarker(note.highlight_id);
@@ -721,6 +723,29 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			return true;
 		} catch (error) {
 			reportActionError(error);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function changeNoteColor(note: Note, color: string) {
+		if (!book || busy || !isMarkColor(color)) return false;
+		const highlightId = note.highlight_id;
+		if (!highlightId) throw new Error('A comment must stay attached to a highlight.');
+		const current = notes.find((item) => item.id === note.id) ?? note;
+		const next = noteColor(color);
+		if (next === noteColor(current.color)) return true;
+		busy = true;
+		actionError = '';
+		try {
+			const mutation = makeNote(book.id, current.body_md, highlightId, current.id, next);
+			await saveMutation(mutation);
+			const now = new Date(mutation.updated_at).toISOString();
+			notes = notes.map((item) => item.id === current.id ? { ...item, color: next, updated_at: now } : item);
+			return true;
+		} catch (error) {
+			reportActionError(error);
+			return false;
 		} finally {
 			busy = false;
 		}
@@ -815,7 +840,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 				});
 				highlights = [...highlights.filter((item) => item.id !== h.id), { ...h, deleted_at: null }];
 				for (const note of entry.notes) {
-					await saveMutation(makeNote(book.id, note.body_md, h.id, note.id));
+					await saveMutation(makeNote(book.id, note.body_md, h.id, note.id, note.color));
 					notes = [...notes.filter((item) => item.id !== note.id), { ...note, deleted_at: null }];
 				}
 				const annotation = annotationForReader(h, file.id, format, notes);
@@ -825,7 +850,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 				bookmarks = [...bookmarks.filter((item) => item.id !== row.id), { ...entry.row, deleted_at: null }];
 			} else if (entry.kind === 'note') {
 				if (!entry.row.highlight_id) throw new Error('Cannot restore a comment without a highlight.');
-				await saveMutation(makeNote(book.id, entry.row.body_md, entry.row.highlight_id, row.id));
+				await saveMutation(makeNote(book.id, entry.row.body_md, entry.row.highlight_id, row.id, entry.row.color));
 				notes = [...notes.filter((item) => item.id !== row.id), { ...entry.row, deleted_at: null }];
 				await refreshCommentMarker(entry.row.highlight_id);
 			} else {
@@ -1184,6 +1209,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		retry: () => { const p = params(); return openBook(p.bookId, p.fileId, p.bookmarkId, p.highlightId, p.annotationId, p.contextLocator, p.contextFraction, p.localHash); },
 		updateHighlight: changeHighlight,
 		deleteNote: removeNote,
+		updateNoteColor: changeNoteColor,
 		addBookmark: (input: { label: string; id?: string; at?: Relocation }) => saveBookmark({ id: input.id ?? uuidv7(), label: input.label, original: '', editing: false }, input.at ?? null),
 		updateBookmark: (bookmark: Bookmark, input: { label: string }) => saveBookmark({ id: bookmark.id, label: input.label, original: bookmark.label, editing: true }),
 		relocate

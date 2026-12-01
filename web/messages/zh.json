@@ -1080,6 +1080,8 @@
 	"reader.note.preview": "预览",
 	"reader.note.empty_preview": "暂无预览内容。",
 	"reader.note.save": "保存笔记",
+	"reader.note.color": "笔记颜色",
+	"reader.note.delete": "删除笔记",
 	"reader.note.cancel": "取消",
 	"reader.note.discard_confirm": "放弃尚未保存的笔记？",
 	"offline.status.offline": "当前离线。更改已保存在此设备上，重新连接后将同步。",

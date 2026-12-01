@@ -334,7 +334,7 @@ func (q *Queries) ReadingGetOwnedHighlight(ctx context.Context, arg ReadingGetOw
 }
 
 const readingGetOwnedNote = `-- name: ReadingGetOwnedNote :one
-SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged FROM notes n
+SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged, n.color FROM notes n
 JOIN active_books b ON b.id = n.book_id
 WHERE n.id = ?1 AND n.user_id = ?2
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
@@ -364,6 +364,7 @@ func (q *Queries) ReadingGetOwnedNote(ctx context.Context, arg ReadingGetOwnedNo
 		&i.DeletedAt,
 		&i.Rev,
 		&i.Purged,
+		&i.Color,
 	)
 	return i, err
 }
@@ -899,7 +900,7 @@ func (q *Queries) ReadingListHighlights(ctx context.Context, arg ReadingListHigh
 }
 
 const readingListNotes = `-- name: ReadingListNotes :many
-SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged FROM notes n
+SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged, n.color FROM notes n
 JOIN active_books b ON b.id = n.book_id
 WHERE n.user_id = ?1 AND n.book_id = ?2
 AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
@@ -941,6 +942,7 @@ func (q *Queries) ReadingListNotes(ctx context.Context, arg ReadingListNotesPara
 			&i.DeletedAt,
 			&i.Rev,
 			&i.Purged,
+			&i.Color,
 		); err != nil {
 			return nil, err
 		}
@@ -1337,7 +1339,7 @@ func (q *Queries) ReadingPullHighlights(ctx context.Context, arg ReadingPullHigh
 }
 
 const readingPullNotes = `-- name: ReadingPullNotes :many
-SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged FROM notes n JOIN active_books b ON b.id = n.book_id
+SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged, n.color FROM notes n JOIN active_books b ON b.id = n.book_id
 WHERE n.user_id = ?1 AND n.rev > ?2 AND n.rev <= ?3
 AND n.highlight_id IS NOT NULL
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
@@ -1380,6 +1382,7 @@ func (q *Queries) ReadingPullNotes(ctx context.Context, arg ReadingPullNotesPara
 			&i.DeletedAt,
 			&i.Rev,
 			&i.Purged,
+			&i.Color,
 		); err != nil {
 			return nil, err
 		}
@@ -2138,13 +2141,13 @@ func (q *Queries) ReadingUpsertHighlight(ctx context.Context, arg ReadingUpsertH
 
 const readingUpsertNote = `-- name: ReadingUpsertNote :execrows
 INSERT INTO notes (
-    id, user_id, book_id, highlight_id, body_md, created_at, updated_at, deleted_at, rev
+    id, user_id, book_id, highlight_id, body_md, color, created_at, updated_at, deleted_at, rev
 )
-SELECT ?1, ?2, b.id, ?3, ?4,
-       ?5, ?6, ?7, ?8
+SELECT ?1, ?2, b.id, ?3, ?4, ?5,
+       ?6, ?7, ?8, ?9
 FROM active_books b
-WHERE b.id = ?9
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?10 AS INTEGER) = 1 OR EXISTS (
+WHERE b.id = ?10
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?11 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
@@ -2153,7 +2156,7 @@ AND NOT EXISTS (
 )
 ON CONFLICT (id) DO UPDATE SET
     book_id = excluded.book_id, highlight_id = excluded.highlight_id,
-    body_md = excluded.body_md, updated_at = excluded.updated_at,
+    body_md = excluded.body_md, color = excluded.color, updated_at = excluded.updated_at,
     deleted_at = excluded.deleted_at, rev = excluded.rev
 WHERE notes.user_id = excluded.user_id AND excluded.updated_at > notes.updated_at
 `
@@ -2163,6 +2166,7 @@ type ReadingUpsertNoteParams struct {
 	UserID      int64
 	HighlightID sql.NullString
 	BodyMd      string
+	Color       string
 	CreatedAt   int64
 	UpdatedAt   int64
 	DeletedAt   sql.NullInt64
@@ -2177,6 +2181,7 @@ func (q *Queries) ReadingUpsertNote(ctx context.Context, arg ReadingUpsertNotePa
 		arg.UserID,
 		arg.HighlightID,
 		arg.BodyMd,
+		arg.Color,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.DeletedAt,

@@ -1080,6 +1080,8 @@
 	"reader.note.preview": "Preview",
 	"reader.note.empty_preview": "Nothing to preview yet.",
 	"reader.note.save": "Save note",
+	"reader.note.color": "Note color",
+	"reader.note.delete": "Delete note",
 	"reader.note.cancel": "Cancel",
 	"reader.note.discard_confirm": "Discard the unsaved note?",
 	"offline.status.offline": "Offline. Changes are saved on this device and will sync after reconnecting.",

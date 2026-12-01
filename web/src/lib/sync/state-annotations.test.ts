@@ -88,3 +88,25 @@ describe('offline annotation replay', () => {
 		expect(result.state.page_annotations?.map((item) => item.id)).toEqual([page.id, samePosition.id, later.id]);
 	});
 });
+
+describe('offline note colour replay', () => {
+	const note = {
+		id: '018f0f7e-7b00-7000-8000-00000000000a', book_id: 21, highlight_id: 'highlight',
+		body_md: 'Saved', color: 'yellow', created_at: iso, updated_at: iso, deleted_at: null, rev: 1
+	};
+	const edit = (at: number, data: Record<string, unknown>): OutboxEntry => ({
+		account: 1, sequence: 1, status: 'pending',
+		mutation: {
+			entity: 'notes', id: note.id, op: 'upsert', updated_at: at,
+			data: { book_id: 21, highlight_id: 'highlight', body_md: 'Saved', ...data }
+		}
+	});
+
+	it('keeps an offline colour-only edit and preserves the tint when a queued body edit omits it', () => {
+		const base = { ...empty, notes: [note] };
+		expect(replayMutations(21, base, [], [edit(now + 1, { color: 'green' })]).state.notes)
+			.toMatchObject([{ color: 'green', body_md: 'Saved' }]);
+		expect(replayMutations(21, base, [], [edit(now + 1, {})]).state.notes)
+			.toMatchObject([{ color: 'yellow' }]);
+	});
+});

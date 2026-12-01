@@ -4,7 +4,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
-	import { annotationForReader, highlightColor, HIGHLIGHT_COLORS, type HighlightColor } from '#lib/reader/annotations.js';
+	import { annotationForReader, highlightColor, HIGHLIGHT_COLORS, noteBackground, noteColor, type HighlightColor, type NoteColor } from '#lib/reader/annotations.js';
 	import { bookmarkForPosition } from '#lib/reader/bookmarks.js';
 	import { bookmarkExcerpt } from '#lib/reader/foliate-bookmarks.js';
 	import StickyNote from '#lib/reader/StickyNote.svelte';
@@ -142,7 +142,7 @@
 		if (!await canOpenNote()) return;
 		noteTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		createdCommentMark = null;
-		draft = { id: note?.id ?? uuidv7(), highlightId, body: note?.body_md ?? '', original: note?.body_md ?? '', editing: !!note };
+		draft = { id: note?.id ?? uuidv7(), highlightId, body: note?.body_md ?? '', original: note?.body_md ?? '', editing: !!note, color: noteColor(note?.color) };
 	}
 	function canOpenNote() {
 		const body = stickyHost?.querySelector('textarea')?.value ?? draft?.body;
@@ -151,7 +151,7 @@
 	function commentOnSelection(highlightId: string) {
 		noteTrigger = surface ?? null;
 		createdCommentMark = highlightId;
-		draft = { id: uuidv7(), highlightId, body: '', original: '', editing: false };
+		draft = { id: uuidv7(), highlightId, body: '', original: '', editing: false, color: noteColor() };
 	}
 	function toggleReadingMode() {
 		readingMode = !readingMode;
@@ -207,6 +207,24 @@
 			const target = noteTrigger?.isConnected ? noteTrigger : detailHost?.querySelector('button') ?? surface;
 			target?.focus({ preventScroll: true });
 		});
+	}
+	async function changeDraftColor(color: NoteColor) {
+		if (!draft) return;
+		const note = controller.notes.find((row) => row.id === draft?.id);
+		if (note) {
+			if (await controller.updateNoteColor(note, color)) draft.color = color;
+			return;
+		}
+		draft.color = color;
+	}
+	async function deleteDraftNote() {
+		const note = draft && controller.notes.find((row) => row.id === draft?.id);
+		if (!note) return;
+		if (await controller.deleteNote(note)) {
+			draft = null;
+			createdCommentMark = null;
+			restoreNoteFocus();
+		}
 	}
 	async function saveNote(body: string) {
 		if (draft && await controller.saveNote({ ...draft, body })) {
@@ -493,7 +511,7 @@
 					<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id)}>{m['reader.annotations.attach_note']()}</button>
 				{/if}
 				{#each detailEntry.notes as note (note.id)}
-					<div class="space-y-2">
+					<div class="rp7-note-card space-y-2" style:--note-bg={noteBackground(note.color)} data-note-id={note.id}>
 						<p class="whitespace-pre-wrap break-words">{note.body_md}</p>
 						{#if !detail.readonly}
 							<div class="flex gap-3">
@@ -508,7 +526,7 @@
 		{#if draft}
 			<div class="reader-sticky-popup" bind:this={stickyHost}>
 				{#key draft.id}
-					<StickyNote initial={draft.original} disabled={controller.busy} onchange={(body) => { if (draft) draft.body = body; }} onsave={saveNote} oncancel={cancelNote} />
+					<StickyNote initial={draft.original} color={draft.color} disabled={controller.busy} onchange={(body) => { if (draft) draft.body = body; }} onsave={saveNote} oncancel={cancelNote} oncolor={(color) => void changeDraftColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} />
 				{/key}
 			</div>
 		{/if}

@@ -10,7 +10,7 @@
 	import type { HighlightStyle, Note, TextData } from '../../../types.js';
 	import type { NoteDraft, ReaderController } from '../../../session/reader-controller.svelte.js';
 	import StickyNote from '../../../StickyNote.svelte';
-	import { highlightColor } from '../../../annotations.js';
+	import { highlightColor, noteBackground, noteColor, type NoteColor } from '../../../annotations.js';
 	import ColorPalette from '../../marks/ColorPalette.svelte';
 	import { strokePath } from '../../insert/ink.js';
 	import type { AnnotationEntry } from './annotations-list.js';
@@ -46,8 +46,22 @@
 		if (!await guard()) return;
 		draft = {
 			id: note?.id ?? uuidv7(), highlightId: entry.id, body: note?.body_md ?? '',
-			original: note?.body_md ?? '', editing: !!note
+			original: note?.body_md ?? '', editing: !!note, color: noteColor(note?.color)
 		};
+	}
+	async function changeNoteColor(color: NoteColor) {
+		if (!draft) return;
+		const note = controller.notes.find((row) => row.id === draft?.id);
+		if (note) {
+			if (await controller.updateNoteColor(note, color)) draft.color = color;
+			return;
+		}
+		draft.color = color;
+	}
+	async function deleteDraftNote() {
+		const note = draft && controller.notes.find((row) => row.id === draft?.id);
+		if (!note) return;
+		if (await guard() && await ondeleteNote(note)) draft = null;
 	}
 	async function saveNote(body: string) {
 		if (!draft) return;
@@ -228,7 +242,7 @@
 			<section aria-labelledby="rp7-comments-title" class="rp7-dialog-comments">
 				<h3 id="rp7-comments-title">{m['rp7.comments']()}</h3>
 				{#each entry.notes as note (note.id)}
-					<div class="my-3 rounded-sm border border-[#dfcf7b] bg-[#fff3af] p-3 text-[#493d1b]" data-note-id={note.id}>
+					<div class="rp7-note-card my-3" style:--note-bg={noteBackground(note.color)} data-note-id={note.id}>
 						<p class="whitespace-pre-wrap break-words text-sm">{note.body_md}</p>
 						{#if !readonly}
 							<div class="mt-2 flex gap-3 text-xs">
@@ -240,7 +254,7 @@
 				{/each}
 				{#if draft}
 					{#key draft.id}
-						<StickyNote initial={draft.body} disabled={controller.busy} onchange={(body) => { if (draft) draft.body = body; }} onsave={(body) => { void saveNote(body); }} oncancel={async (body) => { if (draft) draft.body = body; if (await guard()) draft = null; }} />
+						<StickyNote initial={draft.body} color={draft.color} disabled={controller.busy} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={async (body) => { if (draft) draft.body = body; if (await guard()) draft = null; }} />
 					{/key}
 				{:else if !readonly}
 					<button type="button" class="rp7-link" disabled={controller.busy} onclick={() => editNote()}>{m['rp7.add_comment']()}</button>

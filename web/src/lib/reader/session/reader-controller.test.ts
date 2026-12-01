@@ -666,8 +666,17 @@ describe('reader controller PDF extensions', () => {
 		const mark = await controller.addHighlight({ text: 'Passage', fraction: 0, locator }, 'yellow');
 		expect(mark).toBeTruthy();
 		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: false }));
-		await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Plain **text**', original: '', editing: false });
+		await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Plain **text**', original: '', editing: false, color: 'blue' });
 		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: true }));
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'notes', data: expect.objectContaining({ color: 'blue' })
+		}));
+		expect(controller.notes[0]).toMatchObject({ color: 'blue' });
+		expect(await controller.updateNoteColor(controller.notes[0], 'green')).toBe(true);
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'notes', data: expect.objectContaining({ color: 'green', body_md: 'Plain **text**' })
+		}));
+		expect(controller.notes[0]).toMatchObject({ color: 'green' });
 		await controller.updateHighlight(mark!, { color: 'blue' });
 		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: true, color: 'blue' }));
 		const note = controller.notes[0];

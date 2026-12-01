@@ -325,7 +325,7 @@ function matchesSavedState(mutation: SyncMutation, row: StoredRow): boolean {
 		case 'notes':
 			return row.value.deleted_at === null && matchesData(data, {
 				book_id: row.value.book_id, highlight_id: row.value.highlight_id, body_md: row.value.body_md
-			}, { created_at: Date.parse(row.value.created_at) });
+			}, { created_at: Date.parse(row.value.created_at), color: row.value.color ?? 'yellow' });
 	}
 }
 

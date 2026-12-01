@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-	annotationForReader, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
-	makeHighlight, markInk, MARK_PRESETS, resolveMarkColor
+	annotationForReader, DEFAULT_NOTE_COLOR, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
+	makeHighlight, makeNote, markInk, MARK_PRESETS, NOTE_COLORS, NOTE_HEX, noteBackground, noteColor, resolveMarkColor
 } from './annotations.js';
 import type { Highlight, ReaderSelection } from './types.js';
 
@@ -46,5 +46,29 @@ describe('mark colours', () => {
 		};
 		expect(annotationForReader(row, 2, 'pdf')?.color).toBe('#FF0000');
 		expect(annotationForReader({ ...row, color: 'unknown' }, 2, 'pdf')?.color).toBe('unknown');
+	});
+});
+
+describe('note colours', () => {
+	it('stores the chosen sticky-note tint and defaults to yellow', () => {
+		expect(makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009'))
+			.toMatchObject({ entity: 'notes', data: { color: 'yellow' } });
+		expect(makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009', 'GREEN'))
+			.toMatchObject({ data: { color: 'green' } });
+		expect(makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009', '#FACC15'))
+			.toMatchObject({ data: { color: '#facc15' } });
+		expect(() => makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009', 'chartreuse'))
+			.toThrow('Invalid note color.');
+	});
+
+	it('resolves preset names to sticker tints and falls back for legacy rows', () => {
+		for (const color of NOTE_COLORS) {
+			expect(noteColor(color)).toBe(color);
+			expect(noteBackground(color)).toBe(NOTE_HEX[color]);
+		}
+		expect(noteColor()).toBe(DEFAULT_NOTE_COLOR);
+		expect(noteColor(null)).toBe(DEFAULT_NOTE_COLOR);
+		expect(noteColor('chartreuse')).toBe(DEFAULT_NOTE_COLOR);
+		expect(noteBackground('#ff0000')).toBe(NOTE_HEX[DEFAULT_NOTE_COLOR]);
 	});
 });
