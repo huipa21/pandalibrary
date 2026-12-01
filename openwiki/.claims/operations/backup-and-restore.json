@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d53c4fb93ab7dae005958a426a7bbd6c28bfe33a9c829145496fb1cb1fbff4c5",
+  "claims": [
+    {
+      "id": "claim_6d06666857fc4e3b9543e09f45a399d7",
+      "statement": "The data lock lives at backups/.application.lock, is created 0600 after verifying the backups directory is a real directory, and takes an exclusive OS file lock; failure reports that the data directory is in use by another process.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/lock.go#L13-L35",
+          "version": "repo-lines-v1:sha256:1dd41c1e17390c73e24bc4d74a622aa6eccb131f25057dbd6827007e5498dd59:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwYjhhMDNkZjA1MDJmZTlmOWFlMjgwNjY1YmJhMzI5MWNhYWY4YmIxZjQ3ZDgwYmUyNTZmNjdiMWI1ZDk0NTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkZTJiZWQzMmZiZmRmODQ1MjUxM2I2OTllZjNkOGIxZDA5NWM1M2U0ZWNhN2I1NTE4MWUyNGVhYjAyYzU4MTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0OGQzYzYyNTczOTA1M2JjNjA5NzdkOWFjODA3NGVkMTVlNTMxOTVmZmEzMjkyZWFhYmY1ZmRlMjY3ODM2M2EifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_78494c35a7eb4f499007e6ee6da7c350",
+      "statement": "Full-data archives are bounded to 16 GiB compressed, 64 GiB expanded, 16 GiB per file, and 100000 entries, with a 32 MiB manifest, and their roots are files, covers, assets, tmp, bookheap, and drop.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L36-L51",
+          "version": "repo-lines-v1:sha256:2af5faa766482c19076300ca906c0aadfb4d9e5bf1b50b15260e63ba873e2c28:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZDk4NmIwZGY3ZTljNDdhYTc4MmIwNjYwOTQ2OWJjOGVlY2E0NzYxMmI4MzhjZjgyOWRkYTRiY2RkZDMzMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYmU1MDdhYzA4ZGU4ZjI4MjBlNjc3ZmEyZWE5NzJkMzljMTM3MDAxNDQ0MDQ0NjVhMTExNTVhMzhmZDkzN2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJiODlkZDlkODQzOGU2ZWU3OWU0YWVlNzU1YTEyZjU3ZGMzZjZkNmUyZGIxNDgxYzQ1MjFiMzFjNjA5MDI5YjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlmNjE4YTM5MDVlOWFjYTUyZDZiNzg2NGY3NjQyNjQzNTQxZWQ5Mjg1Mjc5NDAwNjdjMWQ0NTZjN2NlNmY4ZmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_465468d426394d159c06d055b141e862",
+      "statement": "Creating a backup serializes on a mutex, takes the exclusive snapshot gate when configured, and snapshots the database with VACUUM INTO.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L244-L268",
+          "version": "repo-lines-v1:sha256:afd7178a545268dc9faeb92d26ab86f27293bf5343c13535f410844bc239f26d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyZGViMDA2ZTM4MDViYmExZDIxMTE3OWRlYTkxOTNhMzVjZTIxYjJjODhkNzhiY2Q4MzAyNmVhMzVhYThkYjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmODRhNjczYmU0MDNmOTM4ZWQ1ZGU2OTgyNDY3OGVkMDA5NGU5ZTFmMTE4NWE1YmY0ZTVhZGRjNjI1NTE1ZWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE2MzcxYzZhMTE3NmVkZTQ2ZWE2MzdjNjgxZjhlZWZhNGY5NmNmNWQ4MDU5NWIyMzIxYjY3YjRmODc1YWMzNjMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7111ac22bdf941f6be0ace4a7e98c624",
+      "statement": "Each archived file is opened through an os.Root, compared with os.SameFile before copying, and re-stat'ed afterwards; any size or modification-time change aborts the backup instead of writing a torn archive.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L273-L300",
+          "version": "repo-lines-v1:sha256:7fe3c788dc489ca116b5a0404496a4130c72bb1a730c751dcfc9762dee2f6b02:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMWU3NTRjNTE5ZjQ1MDQ3NDQwZWY0YTE1MzNhMzg5NjM5YTQwMDgwZWMxYWYwZjJhMDJiNDViZDk5YTdhZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyNWZiYTliZDI2MmQ2ZmIzZmU3MmIxNTU3YWZmMmRmMzM4ODljMWM0MjNjMDIzNTliZmYzNTVmYzAzZDk3ZWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVhYjE3MjUxMmI0MzJmMmM0ZWEyNjliNTVmMzA4MTg5ZjExYzI1NmNiNzEzMDgxMTMxMzdhYTZhN2I5ZTY4ZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0MWNhOTE4ZmZlM2U1YTBiNzhkMjIxYWRmNTk3YTFmY2Q4OGIwMWMzNGZmZDE4MWU5Y2RmMTZmODFjYWE2ZjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_10305c1933564f1887fbcec9ebb3f381",
+      "statement": "A new archive is validated end to end before it is renamed into its final full-<timestamp>-<token>.tar.gz.age name, so a partial or unverifiable backup never appears as a saved backup.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L390-L404",
+          "version": "repo-lines-v1:sha256:ce6e5dc365085d7b2b32dbb728da10b796ceb7d7a13dc5472e6867fcb5701c69:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyNGZjMWE0ZWViZGZlNjQ0YTM3ZDg5Njc1ZDg5NGFkNzI1YjI3MmRjNDBhZmQ3M2E0MGQ2Yzk2ZmMzMWIwMjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhOWYyMjc4MmQ1OGJjMTI4NjE0NjU0M2IwYThmZjU0NzlhMzI3NmZiOWEzYzM1NGZmMDA4MjRlMWQyMTQ1YjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwYjQ4MGFiNTA5MDdmODFlZTZhNDgzNDc3MzEzY2JkODgxMjQ1ODUzZDU1ZjU0YTVmNDk0NmEwYjg3Y2E4ZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRmNTQ1NDQ2ZDE3OWQ2Y2Q4ZDE2NWUyMWVjNzFkNzNjMjZlODU2MThhN2E5ZTRkOTZiZDQ3MmY2NDZiYmZhYjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a72b4930a37d43938d6e7fb47890bd72",
+      "statement": "Backups are age-encrypted with an scrypt recipient; passphrases must be at least 12 runes and at most 1024 bytes, and the same ErrPassphrase sentinel covers missing, too short, or incorrect passphrases.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/encryption.go#L16-L58",
+          "version": "repo-lines-v1:sha256:68954af000d5cff42d7af78ede409231db9fce1782b215ee1701a3ce3d5b4f13:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZDk4NmIwZGY3ZTljNDdhYTc4MmIwNjYwOTQ2OWJjOGVlY2E0NzYxMmI4MzhjZjgyOWRkYTRiY2RkZDMzMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlNzQ5ZTVjZjYyMmM3NDU1ZTM3MTgwNTRjZTcwMmRiM2I2ZjYwNjc5YjljZmNhMGU2OGE3NWQwY2U5ZTcyYzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI1YmExNTgwOTcyYWNlNGY0OGRjNzg0N2RlNmZjMGY2NmZmNjNiN2RmYmY3NDc4OTgxMjVkODczZDg5YmE0MmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_49d88df4120b4541aac20bb19f76bc8b",
+      "statement": "Decryption sniffs the age header so plaintext legacy .tar.gz archives still restore, and encryption detection is exposed separately for upload UX.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/encryption.go#L61-L109",
+          "version": "repo-lines-v1:sha256:20ce517f2f06e551a23574b5135b15583c5e4b17b13efc04311469abe0e12fa7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5NDM5NGNmZDRmOWNiYjEyZDM5ZmYyNjNlMTdlYzliZDgzY2Y0N2IwMGQ1NGNmOTIzYzdmMGI2MDI3YWRlZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ4OWFjMDBjNDBhZWY5ZjhlOWNlYjAyMzBiNWYwNWUwODc1ODQyNTZhODA4NDMzYjI3ODk2MGVlZWMxMDE2MGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cdc471a394c349038fca9d03238002ac",
+      "statement": "Validation enforces safe relative paths limited to the database, manifest, and six known roots, rejects duplicate and case-colliding names, permits only regular files, directories, and path/mtime PAX records, and enforces per-file and total size limits.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L531-L600",
+          "version": "repo-lines-v1:sha256:e6bc9ae32886b9a488d3e3c65791165f7985793b442680bd755a8f40a56f58b9:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NzNhNTJjMTAyYjI5ZWY2N2IxODYyNTdkZmUwYmNmMWY5MGRiYzg3NzA3YTczZDcyNWMyYmVlYTgwZDZiYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2ODA2ZjE1NWM1YWMxYWUyNzIyY2EwNmYyYWM5Y2FkY2I4ODFiOTEyM2NiNjI0YTNjMTA0NzViNDQ0OWRjMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNjU5NzA4NjNkNTgxM2JmOTcwYjAyZTM0YjU1YTIxMDIyZmY5MWZiYjM3NjAwYmM5ZjZhNzY2NzkwZWVkMjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUxYWY1MzBlYzc2Yjk4OWIwZDI2ZjYzNTQ3OGU0Yjk0YjZkYjdlZmJhMTI0YTc5ZDU0ZmJmYTA3NmRlMjI1ZGIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c19602ed03814f2e87c2385ed44f7474",
+      "statement": "Validation requires the gzip footer and zero tar padding to be consumed with no trailing compressed data, and requires the actual size/hash map to equal the manifest exactly.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L637-L660",
+          "version": "repo-lines-v1:sha256:cdbf91e48fd4540c04ca3d0276a989eb0a774f426009ecc7c7bdb3551636d44b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzMWE3OGUxMTNiMGRmYjQzYzFiYTRkOTdjYzA5ZjkzNGY3YzM3M2RkM2RjMTgzODgxOTMyY2E1YjUwYTE1ODMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjExNDA4OGM2YzQ2ZmUxODk3MDkxMGE5NWY4YmYzNTM1MzJmZGM3MjJhZTFhYmI1NTFiN2NiMzU2NzY5YjBmNjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRjOTdkYjQyNjA2YmY0Njc5MjI2MDlhZjUyZGUwODA3MjMwMDVlOWIxNmEyYzRhNTg5ZGMxMDg1NzAwMTk4OTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f1b7b24a9e81484c87a347ead4168be6",
+      "statement": "The extracted database is opened immutable and read-only, must pass PRAGMA integrity_check, must return no rows from PRAGMA foreign_key_check, and must match the running binary's schema version exactly.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L666-L705",
+          "version": "repo-lines-v1:sha256:5d6dd3af68976769f49aad51499fd44371b6d87318bb98a075668a5a893d5ffd:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjMzcxMWQwOWYxNzZkMDU3ODc0MWM0MzY1M2U5NTE3YzFiNjYxZWRlYTMzNjliZWEwZjU2NTBhMDk1ZDg4NjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjMWNhMjc5OTQzZjkwMzBlOGE1YzVhN2M2YTQ2NDBjNTdmZThiNjhiNDI1MTNiYTFjMmJhMjY0ZjJlYTA3MzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExYTE3YjdlYmZkZDI0YmRjYmY2ZWQxYWRjYzgxNDFiYjg2NGY4MWY1YjI3ZmI0ZGY0NDkwZWFkYWE1NzkyNTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1ca53d9a978742feb8fc47d8968d1af6",
+      "statement": "Validation additionally requires every referenced book file, cover, and annotation asset blob path to exist in the archive, so a database-only archive is rejected.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L705-L735",
+          "version": "repo-lines-v1:sha256:30acc91084679477da90549d3ee97e6548a22ecd03d49b7d5eedc0c2462bb9cd:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjMWNhMjc5OTQzZjkwMzBlOGE1YzVhN2M2YTQ2NDBjNTdmZThiNjhiNDI1MTNiYTFjMmJhMjY0ZjJlYTA3MzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlNGU3OGQyZWI2ODNlODRmYTlkMTEzZDI2ZTM5MTNiMjI1NjgyYTQwZTRiNDE4MTc1OGNlMjQ3ZTUzZmJlODAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4ZjFkNmQwNjRmZDFiNzc3ZDRmMWE0NDBlZTlmODgxZDQxODkzNTYwYmNiMzBhZjUwMDFjN2M0MzA1MGIwZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIxYWMwOGMyZjM4ZDcwNmU5N2MzNjg4YWM3YjM4NmU5ODI3ZDc1ZWYwNzRmOTJiOWQ3MjY4Zjc4OGMwYWIxODUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_054a8728724f45d8ab153972b55e8885",
+      "statement": "The application wraps requests so everything except /api/v1/admin/backups takes a read lock on the snapshot gate, letting the backup route itself acquire the exclusive lock without deadlocking.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/app.go#L288-L300",
+          "version": "repo-lines-v1:sha256:55d98e2d36a11de6f3dc6b141f5d3e8b96deecf10abb0da87df726c638a6632a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxOTMzOGRlNDY0ZjMyYjIzZDllNjYxYjI0Yzk0MWI0ZjY0YjlhNGZhMDczYjg5MjdmNWVkNjc2N2QyMzA4MmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlMzVlMTUzYTk2MGY5OTY4ZWMwNGE1ZWVjZWY1YjQyMmFlNzc2OWNkYTIzMmUzMzA3Y2E5MDU1YmVjZDUxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyOWY1OTNmZDQ0NTMyMzg4NTYzZWI0MmFhMDFhM2U5NDY1OWY2MDEzNzljNDEwMzEzNTE1YmYwMDFiZGMwODUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ac52c05dab0446f082ea42a1bada0ec3",
+      "statement": "Backup admin routes list archives, create one, download a named archive, and stage a restore upload, all behind an admin session.",
+      "evidence": [
+        {
+          "resource": "repo://internal/httpapi/backups.go#L30-L38",
+          "version": "repo-lines-v1:sha256:e242f1b0d2413808fd3f188278f8670ec9fd890961fd8eb3e1d4385d144a0397:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTAwNWMxYTE4NjAyODAyMjE5NjJkNDZhMjk5N2ZiZmI2YTQzMWQ2M2RjOTI5OWI1MWQ4OWQ4NDQ3YTI0MDZjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2M4Yzc2N2ZmNzVhNmQwZDJmYmMwY2QzODBjYjJmNmNjZWEyM2JmZTJlMGVmZDMyYzVlZDg5NmEyODNjMjRjMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjU4OTVjN2Y4NzBjNzdhNTM4NDg1Mjk1MjIxNmFjZjA3ZmMwNTE1YTRiMzU5NGFmMzg0ODhjODQ1MTRlNjkxNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1b2795ba660c46e89d2b320fe0ff930d",
+      "statement": "Staging a restore copies the upload under a compressed size limit, decrypts it when age-encrypted, re-limits the expanded archive, validates it, and only then renames it to backups/.pending-restore.tar.gz; an already pending restore is refused with ErrPending.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/backup.go#L424-L495",
+          "version": "repo-lines-v1:sha256:9370cd3fdafabab8cd61734b48d77acac606ca0d37e3aaeae47756ab73b6d4b2:eyJzZWxlY3RlZExpbmVDb3VudCI6NzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0NmZmMmE4Y2Y1ZmNmNjZkYmYyMWFjMDE3YTgzZGE3NThmMjM0YWM3ODdhMjhkODQ3ZDA5NzM1NWRlMmM0MWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMxMWVlZjc5NzdmNmJiOGM4YjA3YTU1NTAxMGQ1NWMzODc5NWRhYWVmZDk4YWE4OTc5N2Y3OTQ5ZTZkNDQ1OTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRhYzlmMGI4MmM2OWM1MjNiYTk0YzQyMDEzMWU2MTY4Y2FkYjhiYzEyMTUzNmE1Nzk5NWE5ZGZkNjNjMzg2NjIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ee371f9f9ffd4583b266e3170d20f1e2",
+      "statement": "The restore command requires --file, --data-dir, and --confirm, optionally reads the passphrase from a file, takes the data lock, stages and validates the archive, and prints that a restart with the same data, drop, and bookheap configuration is required.",
+      "evidence": [
+        {
+          "resource": "repo://cmd/pandalibrary/main.go#L338-L390",
+          "version": "repo-lines-v1:sha256:a96303a76c534de67ce84f2210cc2130fa3ba1569a2cb981f2a9a27e8ec008fe:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3Y2UzMGRmNmFhYWJjYTBmZmY4MjFhNmIyZWQ0ZDdmNzY1YWFlZjQ0YTFlZWM0YTE1YmNkZDI5NTVlMGVlNTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwMzRjZDE3MGIzODE2MTM2YmM2YzBhZmI5OWU2OWM1MDE0NDc3ZTNkYTJhOGFkODhkODIzZWVlNTZkNjk5MWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAzMjNmZThkZTc3MDg3MTI5MjQ4NTQ4M2MwNTU1MTRlM2NhZDc5OGEzYjZlMTJlMGUzMTEzN2E1YjkyMjA3YWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU0MDQyZjYwMDAwZDhiNjg1NmQ1OWMyMDQ1YjRmMDY2MWRjNWFkOWU3MWZjYTMwNTlkYzdiNzM3MzM0MGZjODQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dbdad7bb08734e2ab7ad95f35a8224a9",
+      "statement": "ApplyPending runs with the data lock held before SQLite or any worker opens data: it recovers any existing journal first, returns when no pending archive exists, and validates the archive before touching live paths.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/restore.go#L30-L70",
+          "version": "repo-lines-v1:sha256:707ab422872bb102ee706dca65bb230409402683fe4600a0530fdc5b81e307ba:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1MjZkYzQ4ZWMwOTEyYWI1ZjA3ZGU3MTIxZjE1NjY1OGJiMjRjNjc3NzVjNjE0MzY5YzhjOWEyMWMxNDM3MDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxNjFjZmIwNDk2ODY2N2Y0N2E0NjY0ODFjZGRhYjYyMjZkYTdlZjZlM2FiMTEwODc5ZTE0Y2UzMTgzOGJmMTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyMDNiODhiMjY1OGMwZmVkYzc1NmMxOGY1MTliMzVlYjRiNzNjZDQ0MTJlMDY1NDVkYmMzODkxZGY0ZjdkZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRmMjI4ZWI1MTAxMmI5NzFhM2E0MzVlOWUxOWFhNDU4ZTE2ZTk4M2I5NzJiMDAwNjZmMmU5NzFmOGZmYmY4YjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_068e2ecf736f4f478252c13418f3d4c4",
+      "statement": "Restore builds one replacement per target (database, WAL, SHM, journal, and the six roots) with new and old sibling names, creates and verifies parents for same-filesystem renames, refuses symlink targets, and fsyncs the journal before any live path moves.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/restore.go#L70-L120",
+          "version": "repo-lines-v1:sha256:0ee9ae244c814d5617559c532e7c3b831aa478e3106fddea83f803e1abbc37ac:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxNjFjZmIwNDk2ODY2N2Y0N2E0NjY0ODFjZGRhYjYyMjZkYTdlZjZlM2FiMTEwODc5ZTE0Y2UzMTgzOGJmMTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwNTlkMDY4MjcyMjhkYTgwZjI0NjVlM2MzY2MwN2I2YjM4NzNmZDQ5NzgyNjc3MTIwMzk1OWFlMDc5ODYyM2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwMmViOTA1YzhjNGE5NTY2YWNlOTYxNjA5YmY5Y2E1YmE5NGE3MzA2M2ZjNTEzZDA1NmJjZGIyMTZiMDhmMGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcxMjI3Y2E5ZjQ1NmY5ZWZkY2QxMTUxNjQ0Mjg5OTJjM2MxMmM2OTdmYjdlMWEzMmM0ODhjY2MwNjE5NDEyMjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3408e09879ef4713b8aa8d01b1734b1c",
+      "statement": "Each target is swapped by renaming the live path to its old sibling, fsyncing the parent, renaming the new sibling into place, and fsyncing again, after which the journal is marked committed so recovery rolls forward.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/restore.go#L120-L150",
+          "version": "repo-lines-v1:sha256:93a3972f8c60b1debbe2e09d51930d5752130d5d4f48e231b4796ecc7407ff6b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwNTlkMDY4MjcyMjhkYTgwZjI0NjVlM2MzY2MwN2I2YjM4NzNmZDQ5NzgyNjc3MTIwMzk1OWFlMDc5ODYyM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhMjllMzAzNTE0MzgyYzkxMzM4ZTQ0ZDRjMGRiZmZlNDBmOWQ5OWI4Y2QxMzM4MWYzNDliMDI3ZDBhODAwY2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAzZmNlZWM5ZGYxOGQzMTkyZDFiNGIzNjUxMTc3YzgxZTEzZTUxYTRhNzFiYjRlZDQ3NDEyZjEyNmIyYTFmYWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlNzM4MDEzZjZhYzRmOTFmNzlhNzQxY2I3MGYxYTQzMjRlNjM1YjQxY2ZkYTZjOWY4ZDI3YjNiMjVjYTg2YWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d75a475da5044d80b690b98a5394f80b",
+      "statement": "Recovery is directional: an uncommitted journal rolls back by restoring old siblings (or removing targets that did not previously exist), while a committed journal rolls forward by dropping the pending archive and deleting all siblings, and the on-disk journal decides the outcome.",
+      "evidence": [
+        {
+          "resource": "repo://internal/backup/restore.go#L170-L200",
+          "version": "repo-lines-v1:sha256:f6d58945e434ff079b319c039c35f474c6d2bbfc3fcc9b5aa86ce7a0662f74d5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwYzFkZThmMDg2MTMxOWRlMWM5NzcwOWQzMjRjZWViOGE0NmYxNzRkMTdiM2NmMDdlZmI1NDBhNjIxYmM4ODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmZWRhYTMwYTczYzJlYWQ0ZWY0MTM5Y2ZhNTFkOTU4MTQxZDAwYzg0MmU2ZDgxNmRhZjJkZjE1Y2Q4YTkyNDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFmZWRhYTMwYTczYzJlYWQ0ZWY0MTM5Y2ZhNTFkOTU4MTQxZDAwYzg0MmU2ZDgxNmRhZjJkZjE1Y2Q4YTkyNDYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_37ad726c94db453e976719146fc14722",
+      "statement": "The daily backup job writes backups/maintenance-<timestamp>-<nonce>.db via VACUUM INTO to a temp file, rejects empty or non-regular output, runs PRAGMA quick_check, fsyncs, and publishes by hard link so an existing file is never overwritten.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L459-L545",
+          "version": "repo-lines-v1:sha256:6ee5941c8f4c8429477fe0250d0d01f51bde0777638aa6ec07fd9f94b8bfa9c7:eyJzZWxlY3RlZExpbmVDb3VudCI6ODcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU4OTdlMGU5NjEyZDdhYjQyNzg1OTZiYWEyZTM4YTFlMTk2ZGRlMTc4MTg2NmEzYTYxNTc1YjE5ODM3MTM0MDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYTFkNzkxNDgwOWUzNDk5ZDQ1NzNlOGJmZTU4MjZhZTA4MmVhMmUyYTE0ZGI3Y2MxNDE3MjU3N2M2YTczNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ1ZjYzYTkwNDcyZmMwOWE1MjIyMDU3ZTNlODY5N2U4MmJhNzFlMjc5NTczNDFkZDU0NGQ2YTg0YTdjNWQ1MjMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_91dc220786604c5e90979b8637dfe0bf",
+      "statement": "Maintenance snapshot pruning keeps the newest seven maintenance-*.db files by modification time and ignores other files in the backups directory.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L582-L620",
+          "version": "repo-lines-v1:sha256:8d6219af22846ceef4ef5db5ea10f26b08914cb70794d2aac4b54f583188cd3d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkZWJkN2JjNTlmZTYzY2ViYTExNjhhMzljMGE3MzE5N2EyMGIwOTNjM2I5YmRlYzVkZjZkZWM1YzFjZjgyNTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyOThjM2JiNWYxZWRlZGJhODQzOTFjYjA5YzExOTQyOTM5ZTcyNjFlMmVjNDY5ZjNkMzQ4NGZkNmNkN2ZjNWUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

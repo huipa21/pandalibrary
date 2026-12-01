@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:df701e4d535ee03bc000660e06a8e74a62ea43c1cbd90daf5142a194f8ff5208",
+  "claims": [
+    {
+      "id": "claim_ce7fad2d6a624914a69ca92c160a1b1f",
+      "statement": "The Taskfile defines build (web build then CGO_ENABLED=0 go build), lint (go vet plus staticcheck), and test (go test ./...) as the standard Go-side gates.",
+      "evidence": [
+        {
+          "resource": "repo://Taskfile.yml#L4-L20",
+          "version": "repo-lines-v1:sha256:1a1e210a5cc30863b13cedfb37465d90a8fedc678753b6d2b42efa6f43b5014c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlZTNjNjBkYjI1M2NiY2VhNzI0YWFkZDkxOGViOTQ2NjRmN2M2N2U3ODRmNzk2Zjc4NGNmMTAyMjA3ZDI2YmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwMjZjYjdkYmI0MzU3MGM1ZmEyYjI5ZDVhYzk4Zjg3MDJhZWU1Yjg5OGNiODg2NDM1ZDI3NTYzODgzNDk1MjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFiZmYxMjAzY2RiZjFmMTIyZGZmOGI3MjZhNDEzMDBlMjAwNDk5OWM4NDI1NDg1MGIxYWU3M2I4MTk5MDc2NjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3N2U1NGQzNDNkZTcyZjc4MDQ1NWQ5NjM0NTljYTNjYzJkNzBjYzU1MGM1NzZhYTk0YTczODdiZjBkMmYyYzkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_19c3fc3a67c14f5d8e9070296be6c7b6",
+      "statement": "Frontend gates are pnpm --dir web check (Paraglide compile, svelte-kit sync, svelte-check), pnpm --dir web test (vitest run), and pnpm --dir web build; Playwright is exposed separately as test:e2e plus parallel, reader, saturation, and OCR scripts.",
+      "evidence": [
+        {
+          "resource": "repo://Taskfile.yml#L50-L63",
+          "version": "repo-lines-v1:sha256:79e05e5fd0836997abb14d80ffa4f64b26fb6ff9a3a9e8ae180c7a5bd6c2b13a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3NTgzMDk2MWZlOTZlNDdiYTMwY2I5N2ZlMjU1ZGE0YjdmNWRlZmY0MjU0NGFkZjg2OWNjNDYyMTk3M2I2NzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5MzIzNTE4ODRjMGJkOTRlZGE4MGYwYzcwMmJjYTM2OTQzNTM5YjY5ZDIxODFmMjZjNTVmNzFjZjE4MWEyZjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3ZTI4MzllZDhlNTBiZmIyZTEyZWEwMTA5Yzc3ZTFjNzQ1NGQ1ZWUwODEyODhlOGRkOWRlOWUzYjZhOTRiYzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://web/package.json#L11-L23",
+          "version": "repo-lines-v1:sha256:2d85c6120a41926d915b2ae01be89a95fbb8119eaa09a1c142a1f60cfbdf5dbc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhYTczYWQ1MGVhZjMyOWVhZjI3M2M4NDk2ZGZmNDU5Y2ZmZTEzYzU3ZjQ4NTRkZDM0NjY4MzdjNjNmZGFhMjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlNTAzMjQ5NjI1NjU2ODVhNTljMzk3NWUxYTU0MjRhODE3NWJhNDBmN2RmYTNhMDk2NTc5MTliMjFjZDkyNmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhZTMzM2Y4NzNlNDdhMTE1NGFhYjM4Y2M0M2MwNWVkYTk3NDExNGI4YWRkODViNDE4YjRkNzNmMzk4ZDczZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEzMDExNjZjN2RkNTM4OWJkZjc4ZjNmNjFjN2EyMjJlZGI5MjIwZjlkY2E0ODdjNDAxNmVlZjJmMDY5YzBjY2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8ae237ebd85b4da780e610ec49b91d63",
+      "statement": "sqlc generation and diff checks are exposed as tasks, and migration operations wrap the binary's migrate status, up, down-to, new, and sum subcommands.",
+      "evidence": [
+        {
+          "resource": "repo://Taskfile.yml#L22-L48",
+          "version": "repo-lines-v1:sha256:5f63edd44e773a8a03364fadac4378c2fbdba94c2d9089205040cbc08607e3e5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwZTAwMTUwNDUyNGYzMzVjOTBlMDc0ZTRkNzExNDYxNWVhMTk1ZTI4ZTQ4M2ZlNDBjOWFmNDkzZTZiMjg4M2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzODM0ZTllZmEwNGMwY2VmNWI0MTZhZTZiMzQ1MmRmZWQ5M2JkMjQzZGFmMGVhZWY2OTg2N2VlNjE5MDgzMmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM2MzBlYmQ0YmJjMzY1YmQ4Njk4NWIyODg2YTI1YjIyOTRhZmZlZjQwNTRhMDI5NTY5YTM3YmMxZDhmMTRjZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjMWFmYjg4NjljY2M3MzA5YjJlYzlhZWE4NmMzZjIxMDQ0NzNjNGZjZDQyNjM2NTlmZmZkNzhlMmU4OTYzMWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4140df1e6fac440ea54a84e0c269491f",
+      "statement": "Vitest runs in a node environment over src/**/*.{test,spec}.{js,ts} with expect.requireAssertions enabled, so a test without assertions fails.",
+      "evidence": [
+        {
+          "resource": "repo://web/vite.config.ts#L60-L64",
+          "version": "repo-lines-v1:sha256:293186cfd208e3c7f270a706348b683a840a23702358ad995d20d25da9946526:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2M1OWJjMjc0NGUxOGEwZWJmZThhODMxMWI1ZWI2MGQ2ZTlhNTg5YWFmZTRjYWYwYjJmZWU4NzJhZTE5MzliYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjRlZmM0OTQxOGQyNmRjZjEyOWIyMmE2YWEyMTEwOGNlZWMzNzY3N2EzMmQwOGU5ZDVmZWUzNWRkYTY2YmI5ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzk2MWE0NDM1NjIwZGQ3ZGZjYzM3Y2ExMzI5NDNlYjg4NGRhYTlhNmE2NDNiYmVkZjIyYzc1ZTQwMThhZjY1NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWJhMWIyMWI0MWY5NzgxOTYwOTNmN2I5MmM2YTQ4ZDdiNDEwZDI2NjVmZjRjNTY1Nzc4MmEzMTc1Y2ZmMzhmZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7f23f85d920449b9afff51e4d1f80bbe",
+      "statement": "HTTP tests build handlers with a package testRouter helper that opens an in-memory SQLite database and supplies an fstest.MapFS with a minimal index.html and _app assets, so middleware, SPA fallback, and status codes are exercised together.",
+      "evidence": [
+        {
+          "resource": "repo://internal/httpapi/routes_test.go#L28-L45",
+          "version": "repo-lines-v1:sha256:cc6611bbcd3b03ee3dd37df68bc84a4d2fd527194a33df966433728452c11f18:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlMWI0OWRjNzJmNjMyNjNkYzRmODFkZDIxZGYzZWRiZmU2NWU5NjVlN2FmMjhjNDM4OGFmMjc0NThlZTYwY2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlMWI0OWRjNzJmNjMyNjNkYzRmODFkZDIxZGYzZWRiZmU2NWU5NjVlN2FmMjhjNDM4OGFmMjc0NThlZTYwY2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA2MDU2MzRiYzk4NWI5ZDNiNTA1YzM5YWQ5YzZmMzMxMmY5M2M5YmM5ZmU3ZTAxYjRjY2NiYjFjMTQ2YWM2ZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyM2VkOTc0MjE0ZjRhNzA0MTQ5NDM0Y2I3ZWIzNDU4MjNmMTRmOGJmYjdiZWZmYzFlNzQ4NGJjZmU1MWExYTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f829b43fca554ce78de4018becc9efbb",
+      "statement": "Migration tests use temporary directories and fstest filesystems, asserting checksum and version validation, up/down/up cycles, data-preserving upgrades, and backup behavior.",
+      "evidence": [
+        {
+          "resource": "repo://internal/db/migrations/migrations_test.go#L19-L131",
+          "version": "repo-lines-v1:sha256:015f1875a318699027dc6b9d18d75dccf344a155a0db6865f3b1f41fd32a18f4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3ZTAwNjU1MjA5NzdiY2QzOTlhMjliOGViMDdjZGIyZDNjNjI2NTVhNTJkZDhhNGE1NjA4OTFlMTg4ZmFkNDA5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIyOTg5ODU3YzA5NTdkZmEwYTJmZWMwYjIxNjdkZTEyZGM2MmIyYzcxMTZmMjIxNDliZTdmZDczY2E3NzY4NWMzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJhNTM2ZjQ1NGJjOTJjYWI1MGY3OWMwNjBkMGY1NTFiOThhNDk4YzBkOGYzYWVmNGZmZDNjZGQyY2VmZjIxZTkxIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIzZWY2Mjg0MzI1OWQzNTgyZjFiMzcxNTJmNGM0OTEzZjllNzJmZDI5MGZlMTMxMjE0YzI0YTcwYmU2MWViZDY4In0"
+        },
+        {
+          "resource": "repo://internal/db/migrations/migrations_test.go#L689-L717",
+          "version": "repo-lines-v1:sha256:8ed854acb9de5135a0da0ee7a9182a346e9f70930f789c8ce067daa0a8fc9cae:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViNWM5NWU4YTU0OGQ3NTliNTUxOTljOGU2OTZhZGNiYWMwZTAyNzM4ODE5MzZhN2VkNGI5YmE5NzAwNjRhNTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1Mjc5NzMxZTA4ZTc1NTY1MWZiYjA0MTAyYWE3NTcyMjU5MzYxZWY4N2RmOTMyMzUzYTA3ODA0ODIzNDU3YzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNkNjFhYTZmZDFkZjRkYzc5NWUwMzEzYzFlNGU4ZjE2NTA1Y2UxZGQxZDQyOGNmZDlhZmEyNjczZWU5ZjdmMTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_36b290fa7da54ac189f9ce8b92aefeba",
+      "statement": "Playwright runs either against a preview server with mocked API routes or, when PANDA_E2E_BINARY is set, against the real binary on an allocated free port with a per-run UUID, temporary data directory, and globalSetup that scrapes the setup token.",
+      "evidence": [
+        {
+          "resource": "repo://web/playwright.config.ts#L1-L33",
+          "version": "repo-lines-v1:sha256:6170c1ec89d5cd7c60b3145173f672247ef062cbcddda60098e3427dcc3da4e6:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyNjY5NDU0MDFmYmZiMzk2YTU1ZWVkZDBkMzczOTEyZGQxMmI2YTM4ZDU2MGNjYjdkYmY0NWYxMjZhZjVmMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVjNjk3MjViZDhmNTk5YTg4YWRjODMyYmE4OTI1ZTk0OGU4M2YwNGMxZWZjOTY5MzBjMzY4MjNhMWQzM2U4ODgifQ"
+        },
+        {
+          "resource": "repo://web/playwright.config.ts#L35-L53",
+          "version": "repo-lines-v1:sha256:efe4045db0d7da1a992927e5a107d6488be7587b5a94a612807acfbeffaa3a36:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyY2VjYjE0NGE0NmY1ZGNmMTJhNjE2OWZjZWVkNzY5NWU4Mjk0YjA5MGRlNzZmMzY2MWNkZDAyNDkzMDAxNDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2MjE3OTY2NGVkNzc5NzU3Y2M2YzA3OWNhMTIwMTVhNzQzYTYyZGZjYTFjNGE2YWVlYmI2YmFhNGE4OGI1MDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJhNWFmZDNlMTIzY2Q5N2EzY2I2Y2U3YWZhYWMzMzhhMWNkYWY1NjUwYzAzNWU4ODI4MDc1ODc0YzM3MDY2YzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEwODVjNjEyNGY0YjI5ZTdmMWExMTJiZGU1ZTFjYWE5ZTQ3Y2RmN2RkYTkxNjI1N2ViMTcyYzVmM2NhMDcyODQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c965cb538aab4b5287f539532d56b56c",
+      "statement": "The E2E gate uses zero retries, 60-second expect/action/navigation timeouts, a 180-second test timeout, blocked service workers, a seeded account-language storage state, and the NetworkServiceInProcess Chromium flag.",
+      "evidence": [
+        {
+          "resource": "repo://web/playwright.config.ts#L54-L78",
+          "version": "repo-lines-v1:sha256:a22069ee53d7bbe128e554225d7d2a42e9358565a71494f99049438814dc061d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmNDVmNTU2ZDIzOTVhN2UyZjU1YjI3MjAyYTk1OWMzZTBiZjg3ZDhiNjQ0NTRhOTMyZWM2ZTJmNzcyMjY5ZjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1YTk5NGVmNzMyNjI0MDA0ZGY0YTNkM2E5YjBiM2M3ZjQ2YWE0ZDI3MDIyNGMwODkxOGYyMDdjZWRlMWNiNTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU5ZjY4MDEzNDdjYmIxZDJiMTYyZWIzN2FiOTQ3ODdiOWU0NDNhZGQ3ZmUwOTMwY2I2YmQ1OTQ4NmZlZGY2Y2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY2ZjViNDBiMTU4NDU3ZDE3ODY0ZjIxNzkwNzg2ZGQ1YTJlY2RiNjRiNjZhNjUxZjc4OGQ0ZTI1Y2QzMzAzZDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3bd5c990121346f0a47938bc9dd17ca7",
+      "statement": "Three configs partition the suite: a two-worker parallel config excluding reader specs and OCR, a one-worker reader config limited to reader paths, and a separate one-worker OCR config.",
+      "evidence": [
+        {
+          "resource": "repo://web/playwright.parallel.config.ts#L1-L9",
+          "version": "repo-lines-v1:sha256:acb6c7afb24d18a0a8509d7bc8538b37bb85d991ad1d48e60d1232d1d30d87af:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDI2Njk0NTQwMWZiZmIzOTZhNTVlZWRkMGQzNzM5MTJkZDEyYjZhMzhkNTYwY2NiN2RiZjQ1ZjEyNmFmNWYzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZmNWI0MGIxNTg0NTdkMTc4NjRmMjE3OTA3ODZkZDVhMmVjZGI2NGI2NmE2NTFmNzg4ZDRlMjVjZDMzMDNkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://web/playwright.reader.config.ts#L1-L10",
+          "version": "repo-lines-v1:sha256:870a3d2e7bd4cbad66cb71b42bf8e660c36a52bfeb0852da80ea819c27e611a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyNjY5NDU0MDFmYmZiMzk2YTU1ZWVkZDBkMzczOTEyZGQxMmI2YTM4ZDU2MGNjYjdkYmY0NWYxMjZhZjVmMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZjViNDBiMTU4NDU3ZDE3ODY0ZjIxNzkwNzg2ZGQ1YTJlY2RiNjRiNjZhNjUxZjc4OGQ0ZTI1Y2QzMzAzZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://web/src/lib/reader/pdf/ocr/playwright.config.ts#L1-L8",
+          "version": "repo-lines-v1:sha256:258052a9ae52bcc2067aac2783a137fa974a922672f91d9e333768bafcea664f:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDI2Njk0NTQwMWZiZmIzOTZhNTVlZWRkMGQzNzM5MTJkZDEyYjZhMzhkNTYwY2NiN2RiZjQ1ZjEyNmFmNWYzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZmNWI0MGIxNTg0NTdkMTc4NjRmMjE3OTA3ODZkZDVhMmVjZGI2NGI2NmE2NTFmNzg4ZDRlMjVjZDMzMDNkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_87701aa6883348c68e78e0b8b21943cd",
+      "statement": "Real-server E2E setup spawns the binary with a temporary data directory on loopback, disables drop polling, enables auto-migration and migration backups, and redacts tokens and passwords from captured logs.",
+      "evidence": [
+        {
+          "resource": "repo://web/scripts/e2e-server.mjs#L1-L45",
+          "version": "repo-lines-v1:sha256:a8d5bc997388b74e4d6aa38ace7ee8483de520928372d993a688dd8c752db60a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmMDhiZTEzNmVkYzU2ZGIyNzM5ZWRmMjZjYjQyNTIzNzQzNjEyOTk1OTJkYTI1MWQ0M2Q4ZWUzOTkzZTAxZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlMzJkODU5NWIwMDk0MThjMTk4NjFlMGQ3ZWExM2FmYTczNzk1ZjQzODdlMzA5MzE5MDk5NDY2MDE4ZmIyNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY2N2MwY2NmMTgyNTRjMTc5YzU3MmVmNjM3NGJiMzcyODk0MDdmODE4MTNmMzhlMDUxNDcyNzJiZjRjYzQ5MjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0a80d0640bc54928b5c6e072c19ac86d",
+      "statement": "Real-server specs share helpers that sign in an integration administrator (completing /setup with the scraped token when required) and generate UUIDv7 identifiers or assert applied sync pushes.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/real-auth.ts#L1-L22",
+          "version": "repo-lines-v1:sha256:ed69e8b7512516bfcce2b7b3275df270b4681a049403223e56ef52f4b3252658:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyYjViNTQ0MWIyZGFjODE2NThmMWFmOGEyYTQxOGYwZGI2NzkyZWM1MTM2NGU0NzllZjMyY2M1Zjg1NjU4OTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE3YTk3MjA1NzRlODA0Y2UxYWQyNTM3NDg5Y2Q2ZDEwM2E2Y2U5NGE5OWJiYjY1ZDcxOWFmZjlkNmM2MTM1OGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        },
+        {
+          "resource": "repo://web/src/lib/real-fixtures.ts#L1-L18",
+          "version": "repo-lines-v1:sha256:ea9855f134c34a5f5389ff130e9bc33da013d4240ced8f2cc3c4e54bfb32bd44:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzN2Y5YWVhZjlhMmM2YzU5NWVjMTNmMTFiYmYyYWU4Y2FhZDczZWEwMmM3ZmI3NmNjNTZmMTA5YTg3MGRiNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_987d0d2f513a45ce897def08b62ced8d",
+      "statement": "Mock-mode specs install one route handler over /api/v1 that enumerates expected endpoints, so an un-stubbed API call fails loudly rather than silently.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/routes/menu-layout.e2e.ts#L11-L40",
+          "version": "repo-lines-v1:sha256:3d597baa6b5f2dcb806edb74af6c07d6429783958d07f8487c1e594d04c58002:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxOWU5OWNjNGNmMmI4OGQxNmYyYzc4NDNhNDFmMjk5OTEwMjY0YTQ3NjI2YjVjNWQ5Yjc0ZTdjMDhmN2ExNDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVkYWY2YWYzNjcyMWU1N2QwZDJlN2FhYmMwNTNjNjgwZjg4MTRkODc5OTIxZjJlNzY5NWZkMDgyYWE1YzNjYTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlNmFkN2IxMDk3MTg5OGYwYzYwM2NlZGEwNDhkMWMzOWJkNDFlYmFiYzFhYjBmMTM1YzNhNjkzODVmM2JlMTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bacbdac670f54c00b49e7e372de1663e",
+      "statement": "Build provenance resolution requires the source directory to be the Git top level, reads HEAD commit and committer timestamp, computes a boolean dirty state from git status, re-verifies HEAD did not change, and rejects a release tag that does not point at HEAD.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/provenance.mjs#L30-L49",
+          "version": "repo-lines-v1:sha256:fbadc430b574043cb71845ee7783e5931aed288b7b337a1a5454933250b2e39c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhZWRkNmY1YWQ0ZjBiOTZkNjJkMjM0ZDU3MjRiNDBkYThhNzVkMDc3NTEwNjZmNGE1Y2Q1YzUyZTcxZWQ0MTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJmNjk0MWRiOWNlZGUxYWMwZGExMjAwNGMxNDUyYmJmNTM3ZTBjNTkyMmIyMWFkZDIzYmJiMDNjOTMxZWZmOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk3NDQyMWU5MzI2Mjg0MThjMDdmNGM4MzQ4YjJhY2E4MzZhMmNkMDZkZjY5M2FlODY5YjFhZDczNzYyZWY2M2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b373d79487914fdea795e9b5c09c6341",
+      "statement": "The binary build script rebuilds the web app first because web/build is embedded, then validates the stamp with checkstamp and builds with trimpath, buildvcs disabled, and provenance linker flags.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/build-binary.mjs#L5-L20",
+          "version": "repo-lines-v1:sha256:f022cda3f75e8455017e2c2b026768a7fffd8e6b6529f91775f80a0fe5ffbd23:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjZGE0MzIzZDljZmI1MmI1MjAyYmVlMjkyMTlmYjk1ZDdjNWM5YjBjYWZlNzJhZjA1ZmNkZDRhZDEzYWRhNTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJmMGY1ZWExMjBkMmNhZTFmN2YxODhkZTNjMWIzZjc2NTkwMzc3Njc4ZGQ5MWM3ZmI1YTViZjUzMjlkYTc5Y2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwMGNmYTYyYmJkNjVmYjM3MTFkOThhNTJkNTBlNzc5OTZiYWI0Zjc3ZmU1OTQzMjRkZjJkM2QzZTYxZGI1N2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_652f535c5d8945f880a11e9f2693b5ae",
+      "statement": "Provenance tooling tests exercise clean, dirty, tagged, and shallow checkouts, shared stamp arguments for Go and Docker, container engine selection, and wrapper option validation.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/build.test.mjs#L34-L106",
+          "version": "repo-lines-v1:sha256:40f75388eed4dc9d91711b9428c1cd0e74c03d8c0d32a8a2e444bcb68ec03cbf:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjOTkwZjczMGMzNmJkOWM1Zjc1NjBmN2Y4NzI3NjI1NDUzMjFkODNlYzdlMDQwMzM3OWNhZWRkYjUwMDhlOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2MjRjNDcwMWEzZjdlYmM0ODQ0OTI0ZWFmMTAxZGQ2ODRmMmE2MzhhNGIxN2M1MTJkNDc1MWYxYjBjOTdlMDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQwY2M5YjdjMDUxMmY2ZTViOTQ4ZmMwNWEzNTBjNTBmYjNhMDI0NGU0NGRlNzlmYTkyMjM0MDIxNzc0OTg2OGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4MjM2ZjQ3ZTExNjUzZWI3NGRmMTljMzA2MWIxZmQ0YWYyNjlmNDRhYzExN2I2NDljMmZlZmJkYTUxNWVmMzAifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

@@ -1,0 +1,288 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:15583153bcee36fd90aef4abe3dd6cec2430f174959bbee42c44ed5b7b33b034",
+  "claims": [
+    {
+      "id": "claim_9804fdcf266c4188b20ed6940e782bb4",
+      "statement": "Imports come from three sources: uploads bound to a library with admin-supplied public/private visibility, drop-folder files routed to the default library at the root or a library by slug subdirectory, and bookheap assignments.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L170-L200",
+          "version": "repo-lines-v1:sha256:2931e5c834cfa23498f3532d6c735a7f577df6b38007a2f8224f766e2b852823:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmYjJhMTljODQxNjRmNTU1OTY5OWY2NTU0YWNmMzM5MjgzYzE0OTMxN2RhNjJkNWY4N2U0MDE4NTM0OTQ3NzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3YTQ5NGU4ZGU4YjQ0ZGYwOTIwMjYxZjc5MjJlYjU4NTg1OTNmMTBmMzIwODI3ZDQxYjQ2NmI4ZDA2ZDAwN2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRhZDA1YTI2MDJiYzUzMjdlZDJiOTVkMDI4M2NlNTM4NTA2MTY3NmM0M2U2YTJhMzRmY2ZhYTJlZTAzYjhiMTkifQ"
+        },
+        {
+          "resource": "repo://internal/importer/service.go#L201-L230",
+          "version": "repo-lines-v1:sha256:a7490c70136458950c0f323b2f6ccb1562ae827864d2c09a587e3f27496cdd10:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmZDVhMjEzNTZiNDQ1YWU0MDY3ZjAzZDExOTlmYzdhOTg0YTI4YmZmMmVkYThmOGNkYjg2YzdiOTMxMjM4NmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4NTk2YTMyYTgwNWU1ZjgzZjk1YWM3YTRmNjA3M2E4YWY0ZjJkM2RmZGUyYmQ3M2QxMWYxMmQ5MTdkODNkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkMWJmMDFmZTI0NmZhYTdiMzM0M2YzNGM3MzdjNWJlNjQ2OWI3MDczMTQxNDBlYTRiNTRlZjA3MGVlMjYyNGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVhNGEzZWUyOGY2ODFkYTMxNjE3ZjNhMGU0NzEyNTYyNWE2YzU1M2Y2YWVjYjgwMTRhMTdkOTZjMTA4YmYxN2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e685db2409484a83b652ad6591323365",
+      "statement": "Filename validation rejects empty names, names over 255 bytes, invalid UTF-8, separators and reserved characters, leading or trailing whitespace, trailing dots, and control characters.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L135-L144",
+          "version": "repo-lines-v1:sha256:7c1d1259cc6bbb28107662001b77d98c838cac57919c6e2ee4efe4b1870b528d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhYjAxNmNmMTQ2NjllZDBmNzU2OWYyMTk1YmQ0ZmNiMmE0YTRiMGViNzAyZTMwNGMwMGM1MTk4ZWI2Y2UwMDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU3MGE4YjhhZDA2NDIxODY1N2YyMjA1NDExNTgzNDkzNzkwNWU3YTk0MWExYmIxZjU5NDAwOTg2MzQ5MTBkMWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRiOWI4MjEwOTg3YTA5NzcyODljNWZmYWI5ODQxMTVkYjQ2YTcxODJhODQ4Yzg5YWZhYWE0NzM4NTNmOWQzZGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f9c1ddd9590c42928933a884eef386d7",
+      "statement": "Staging limits the reader to the configured maximum plus one byte so oversize uploads are detected, and an oversized result returns ErrTooLarge while removing the staged file.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L146-L165",
+          "version": "repo-lines-v1:sha256:61d5be8322957832bdfe4302a100506a5fb2ab7699793d5b5ac13a5bcfcc39b8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQxZmNiZTM0ZTY1MzlmNTBjODVhM2JkYTgyYTkyZWZhZDQ5M2M4ZGU3M2MwYzAxNjBmOGZhNTE4Mjc4ZGRlNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkMTdjMzQ3YWQ1Yjc3YTJhNzE1ZmY3ZWE4MWNiZjg5ZmZlYWU3ZDZiZjM4N2U3ZDEyMTIxZDFjMTY3ODBkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU2ODNkMDhkN2ZhNDRiNmRkZTZiZjYwMTQyZjM3NWQxM2NmNmJiNjRiZWQwMjY2OGYxZDJmYzk4MDNiNDc0MDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlNWI4YWI0NjRlNGQyYTliOWU5ODAxODI1MjU3OTZjZjYyYmUzZGYzNjJlYjQ5MDMwODJiYjQyZmMzMjkyNWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_19d8868fd32a45c6adfd3ac39127bd99",
+      "statement": "Format detection reads a 4 KiB prefix and identifies PDF by %PDF-, MOBI by the BOOKMOBI marker at offset 60, ZIP containers by PK signature, and FB2 by XML root probing, rejecting inputs above the size caps.",
+      "evidence": [
+        {
+          "resource": "repo://internal/extract/sniff.go#L21-L60",
+          "version": "repo-lines-v1:sha256:bed2b5d5b34bbdd7ff2aa7b72cc3dc9b1445a42e7f28ce4c03884b1f37af7975:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1YTQ0MGQwYTdiYWEzNTFhNzMwYjA5MjJjNTc5OTk5NzgwYTA0Y2FkYTE1YTMyMTk1ZjUzYzA5ODg2ZWU1OTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzNGJlMjU5M2U5NWY5ZDYyYTU2ZTcxNmM4MzcyZDViM2Y3MzMyMzkwZDJhYTNkOTlmNTQyYWU5NDlkZjZlMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiNTQ0NzE4ZTk4ZGYxMTQ4MWQzNjBiZjZmZWIwZTVmYmIyNzY4ZTI0Zjc5NDlhNWI1Y2FhZTViOWY0YTZlZTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f6ef33aa117843a194831c9be1fd720b",
+      "statement": "MOBI detection validates the Palm database record table and offsets, checks the MOBI header, and distinguishes AZW3 from MOBI using the version and a 1 MiB KF8 boundary probe.",
+      "evidence": [
+        {
+          "resource": "repo://internal/extract/sniff.go#L62-L125",
+          "version": "repo-lines-v1:sha256:24262f0a1c5359c45177dd34986e48037aa7f33a9d5bfb95267fb11c4224f45d:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhMjdhODA2NmU4NTA2M2U0OGJlMTk5N2EyOTljOWQ2MTliMWZjMjNlNmVkYjI3NDkxMjkwNjAwYmM0ZWY1YmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZjNjViYTIzYWQxYWU1M2U4MDk0MTUxODkzODYyZGZmMzA0MjlmMWJmZTk1NjAxZmE3YWFlODMwOGQwZjFmOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2OWMxY2ExMGIzN2JlYWFhYTJlYzNjNDZhZDk4NWNhZjY2ODI1MTdjNGM5NTdlNzI2YjVmODkwMDZlYjA4OTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_031043c286be40938ec238983d97e62a",
+      "statement": "The extract registry rejects duplicate or invalid registrations and runs each extractor in a goroutine under a 10-second default timeout with panic recovery, reporting ErrTimeout, ErrExtractorPanic, or ErrNotRegistered.",
+      "evidence": [
+        {
+          "resource": "repo://internal/extract/registry.go#L13-L34",
+          "version": "repo-lines-v1:sha256:e206c7dfaa76f0f0af7cba9638666b3b8126d91af640706e811bc17f5b2d09c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2NmY0YmFhZjIwODQ0MWY4OTFmNjFjYmE1YTllOGE4NjIxNzk4ZmVhZTRkMjNhYjFhMmFlNmM1NmU0MjkxZDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNkZTEzZTZjNGEwY2Y5NGI1NzdlMmQ0MjJlZDg0YTA3ZWM1ZDgzODc0MTY0NjU3YjEyMGZkY2RlYjljZWIzNmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI5N2YzYjFkZmNhNDJhNjdmMzA4NmIyYzU2Yjc1NGI1MmNjZWU0MDMxYjAxZTJlMzQ3YzZiYmVhODFiZDFhMzEifQ"
+        },
+        {
+          "resource": "repo://internal/extract/registry.go#L36-L93",
+          "version": "repo-lines-v1:sha256:eb5a1db132df8369fe723f2df4565cbea895640838d5e7b05881e8561d210422:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkOGNlNDQ2Yzg3NmY1YWY3YjUyZTU0NzQzMDg2NjE1M2QzY2VhMTIxOGNmZDJmYTFkMTNlZmU2Y2VjZTlhODciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE3MjEzZjg3MDdkZTc3ZDQxZGY3MTFiODY5ZjFjNTA1ODUyYWQ3ZWU2YmJlODdjNWI5YzFiZDZhNzRlMTcyNjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d2d2fb40fd6e4d9cb500f94c39a1b9b9",
+      "statement": "The default importer registry registers epub, pdf, mobi, fb2, and cbz extractors.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L124-L133",
+          "version": "repo-lines-v1:sha256:c33ad65ea49d102e7c110c62e8cbf8ab764cb6443d8ec5e4a05b37c60f0c459f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxOWE5ZDIzMjI2NWU3YTRlMjFiNWI5NzRhY2M4NWVkZmFiOGQ0NDljNjQzZjkyZmIxYjRlYmE2ZDgyNzI0OTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI1MDgyMGY5OWFkYjczMTEyZTE0YzFmOTNhMzZkMGI3YTc2M2MwNGIzYTdmMWM3N2E1NDdlNGMzMjIwZTA3MDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjYzYyYWFiOWQ0NTMyZDE5ZmNiYjA3MTgwOWUxMzIxYzg4NzgyMjg5MWUxMmVmMmYwZDQ3NmYzOGNhNjcwNTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e0658aa99a964101bbab53f8197352a0",
+      "statement": "Each import job has a manifest at tmp/imports/<id>.json written 0600 with an fsync before the job can run, and manifests are read back with a 16 KiB limit and Windows path normalization.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L348-L357",
+          "version": "repo-lines-v1:sha256:46072796aefee8a1c2006135ec97db6308fc20a7b4e11384e1b046b8da40a7e6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiZjI1MmU1MWIxMTRiOTY3YzZiNTE1ZDRhN2U5MzdjNGUyMDJhYjQ1MjNjZjMzMjcwMTY5YTk0MTgxMmExODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU3OGZjY2RmYjM2YzUyZTEyNThhMjQ3MmM4ODQwNGZiMDdlZjA5YTM4MGE3OGFlNWFhZGViNDNjZWJkNmUxNzMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b2c722fae05f4a0a931b9c2743387dc9",
+      "statement": "Import workers claim one pending job at a time and hold the snapshot gate's read lock for the claim, processing, and release cycle, sleeping one second when no job is available.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L312-L340",
+          "version": "repo-lines-v1:sha256:5f7ae1d88d9af58db65f03be915234d8c753cfd6efdd07c7e9b1bb3ea482ed18:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmMDYwOWU2YjM2MGZjYzljODA3OWE3YmU4YmFhODBjZDY3ZjI2ZDAwNmE5NDJmYjc4NzNlNmE0MDQzMTA5NWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmOTcxYzc1YmUzMzljZmNkZTc0OTFjY2FkMTI0YzFkMjgwOGZjZGFlMjhkMDk1ZGM1NjgxNzdjZTFiZTVlNzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmZDAwNTI0ODQ1ZmFhZDIyYTUwYjNmY2ZlZGU3ZTRjZDQ4MmEzNjc2ZmQ4MDFmNDE3OTJiZTAwMTU1NmE4ZDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NGQ4NDE2NjhmOTFjMTU2ZjZjODVlMDJhNmU3OGJlOGVmYTllZTA1NmMwNTAxNTE0OGIxNzViY2M4N2JkM2EifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5d526d295cb74f25bbcf51f886c968a6",
+      "statement": "Before doing real work the pipeline runs an early duplicate check in its own transaction and finishes the job as duplicate with the existing book id, publishing nothing.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/pipeline.go#L42-L60",
+          "version": "repo-lines-v1:sha256:05472485a25d1a0d00e9ce00e8fa5045f9bf4fb41777107dd5d46669d61fc410:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiZjcxMWJhYzM4Njg4NjRiMTkxODAzZjYxYmM2ODFjYTg2ZmYxNjdiZDU0M2FlMjg5MjVjNzc0NzEwN2E0ZTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1NWJhODE4NWRjZWJmMzg1YjYzNzNkNzJhYTg1YWQwODgzNjc5ODhiZWZiMDU5ZTRjNGRkMzE3N2FmZTU1Y2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE2NjJjMDU4NmI0M2Y0NTc3OTJiZDdjMmZiYTJiMWQ2OGUzYTIyZWQ5MmI4MzJhZDNlNjg3ZWM4NTA3ZGYyYzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE3NjQ4ZDBhYTJiY2NmOWVlNThjZDZhNGUzYzI4ZjFlMmM2ZDE3YTA4OGZlM2I0MWI5Njk3OTc3YjFlMDZjY2UifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_450a7040e672417896408a47500dbd9b",
+      "statement": "The staged file is snuffed and extracted for metadata, and any extracted cover is normalized and published before the catalog transaction; a cover failure fails the import.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/pipeline.go#L60-L90",
+          "version": "repo-lines-v1:sha256:5aa76ea45dc69f88a11ba27f78f917fecb40f12d6d3043641d109e675fc83610:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1NWJhODE4NWRjZWJmMzg1YjYzNzNkNzJhYTg1YWQwODgzNjc5ODhiZWZiMDU5ZTRjNGRkMzE3N2FmZTU1Y2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5ZWIxOGY3Y2I0NmQ5YmVjYTdjN2NiMmYzZGRmNGFkZTdiNTY1Y2FjZjdhYzczN2FiZmRkNmFmNzllYzFiNTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0NjI1ZGRkNjgwMmE5YTAyMmRmOTRmNTMyMzAzYTQ1YmE3ZWQ5ZWZkMGNmMDUwNDMwOTEyNmUxMTFkMDEwZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY2NDdhMmIyZDBiOTIyMWE5MDk2NDkzNDVhNzg5NzcwYTViZDE5YWUzNmU0NDEyMGUwODc3NjU2ZTgwYjY0NmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1f85ced719d42d38d784f82285f9fbb",
+      "statement": "After publishing the book blob (skipped in metadata-only mode), a second transaction re-checks duplicates, creates the book, inserts the file row, reindexes search, runs the source hook inside the same transaction, and marks the job imported.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/pipeline.go#L90-L131",
+          "version": "repo-lines-v1:sha256:da684dca2962464bc808c15eb25dc617cb9787792c1739ba8ecf63ce2b53b655:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5ZWIxOGY3Y2I0NmQ5YmVjYTdjN2NiMmYzZGRmNGFkZTdiNTY1Y2FjZjdhYzczN2FiZmRkNmFmNzllYzFiNTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwYzMyMTgyMDBjOWIzNmQ1ZjYyNDA5NDM1YmQ5YWE2N2VjNDZiZGJkZTA1NjIxMWU5OThjYmVlZThjNjc3N2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE0ZTBjYWNkMTQyNWRjNGE3MjRkNGI4ZWRiNWExN2ZjZTllMzlhODc1OTI0N2ZhYmQ1NmVkMDgyOTdkN2JlOTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwMjQwNGUyM2VhM2FiMDEzYjE2NjQyMTc4N2U3NjE3NjcwNjk5ZTViMmE0OWM4NTI5OTE3MGNhMzhjN2ZmMWQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5c7eb9ee4bf6461f93e4b7840b8a6647",
+      "statement": "Book creation derives a title from metadata or the filename, records populated field sources with the uploading user, creates series, authors with roles and positions, tags, and page count as applicable.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/pipeline.go#L157-L220",
+          "version": "repo-lines-v1:sha256:9cdc0636620a7f2b9d7d8ecac71cc8eb830b2622cfe5d61653f545c0314a837c:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZlOTU3MTY3ZmE1NDgxZjM2NzBlM2FiYmU4MDkzNjUxYWNlMjdkMmM4MjMxZjk3Y2FmOTBhNDVmZWIwNDA5MjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjMTU0Y2RhZWY4MmJhMzM4NjZhZjgzYTBmYjQ2Mjc3MDlmZGUwYWRmNmIzNWVjZTE2MzU1ZjQ1N2Y1NWVkNzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxYTQ3MDhhYmQ4MzYxNmE4NjE5ZGE1ZWU0MDBjZTZlNWFiNWRiMjFhZGI3YzViM2JiMGI4NDVkMTY5MzgyMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA2ZTA2NzBjZjg1MTg3NWQ2YTg4OTVmYWMwNWI4Y2VkMWI4YWI3Njk2NTU0OTlmNDMzNzk1YzVlMGEzYWMzNjgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5a297b4e216f4ec48a5bf47042a90741",
+      "statement": "Extracted identifiers are normalized to uuid, doi, asin, googlebooks, and other supported schemes, while ISBNs and unsupported schemes are dropped instead of failing the import.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/pipeline.go#L300-L334",
+          "version": "repo-lines-v1:sha256:1b06af8539b3b03fec749b86903be5549757c2e5804bb3e3ccfef1951002caf5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlYmVjMDgxOTA3NzAyMzVkOGZhMWM3YzZjN2NhNWJmOTcwYTM5MjFlMzhiZDc0MDZiYzViMzQ4ODRlNThjY2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlM2YyN2VmZDg5YWI3ZjY4NTE4NWQxMjAyZDhlOTlmMjA3YTkxMTFiNWZiMWE3ZTJkNTY4YThlMDE0YWY3M2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ded9ab478ec145afac57fae9f0ee461d",
+      "statement": "Import failures are recorded with sanitized errors that replace the data and drop directory paths with placeholders, strip control characters, and truncate to 2048 bytes.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L396-L412",
+          "version": "repo-lines-v1:sha256:6fcbba925cadbcad7511783e3b6e04656d09c325be09bbb6c152bc1e01dce77f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5Y2EzZDJiNTlhMTg5M2UzY2U4MmI5MzQ0NDA4NjNhZTg0MzQxNTljY2FiMDlkNzlmNDkyOGFlNzUyYmI3OGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MTAzMzY2ODgyMGQ2M2M5YTYyMWU4YmVkNjRhYjc2ZDI1MjlhZGQ4MWRmNTU2MDg2MzhhZTdlZTBiMWIzMDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkZGJjOTc0ZjViNzVjNTU1YmExMGU4NWEyNzk2NDg2ZGYxMmE0MThmYWU1NjhjOGZlZTQ3MWExYzlkN2NlNzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA1MDE0YTNmZDI2MmIzNjc2YTA3M2VhNzhmMTNkMDFiODljZjgyOTQzYzEyZjc1MmZkZjQyNGRhOTQ0Mzg0OGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2b7c197811834a4db655b36f5dab9493",
+      "statement": "Drop cleanup deletes the drop file after a successful import, and archives failed or duplicate sources into drop/.failed or drop/.duplicates with a job-id prefix, writing a .error.txt sidecar for failures.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/watcher.go#L301-L348",
+          "version": "repo-lines-v1:sha256:cd3f26e68c6010cb391be44eb02b18c39908786b69c8e59e7b939d076267dcfc:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2MmIwMzM1ZGM4MTc4NmU5MjAxMDIyNzk5OWQyYTRlMTI5ODcwZDc5NTU4NDZjZDhhYzBlNjgyYTczYzg4NjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2ODA2ZjE1NWM1YWMxYWUyNzIyY2EwNmYyYWM5Y2FkY2I4ODFiOTEyM2NiNjI0YTNjMTA0NzViNDQ0OWRjMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMzEwZjZmYjlhMGIwMTY5YzU4NmZmMDNhZDRkYWYzMjY4ZmU2ZTljZTc1ODBkZTJhNDE1ODU5OGY0MTAxYmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY4NjQ2NjYxMWZhM2U4NDM0ZDE1NjAzYmRkZmFkYjkxNGNlYjU2YzQwOWMzZTY2NDgzZjdiMGIzZjJjNmNjMzIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_782f8ffaaf7a46278408aa15d035b269",
+      "statement": "Drop cleanup refuses to touch a file whose size or modification time changed and reports preserving the replaced drop source instead of removing it.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/watcher.go#L300-L306",
+          "version": "repo-lines-v1:sha256:fcbd0b113a941cf63077f3faef79627ef4fc7e9a2aa221d93f05cbc943dc5d43:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzVkNzcwODkwMjIwNDk3MDMxMDY5ZDA0NzE2OTBmNThkZDk5YzE1ZTI4ZTViNWZiYmExMmJmY2ZmMzQxZDU3NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWYwOGMwZTc5YzdmMDlhZmRlZjQ4Yjk5MTQ5OTBkMGFhYzMxNDA2MGYyMGQ2OGUzMGJiMzBkMWI4ZTliZmRjNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjE1NTc4YTM3M2Q2OTNlOWJkNmEzZGZlM2U5YmRlZTg2NGE2ODEzYjI3N2M3YmMwZTlmZTY4NjJiNDE1OTZkZSJ9"
+        },
+        {
+          "resource": "repo://internal/importer/watcher.go#L331-L336",
+          "version": "repo-lines-v1:sha256:8458d3d27da2a23b9aa4c45825622b43902fa2f735a74d8fb05b61855195bc4d:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODI4MDYzMDJiODU0OTExYjg5NWU1ZDBhNWQ5OWY3YmMzZTFkOGUyZGEwYTdiZGYyNWVkNzE4NjM0NjM0ODAxNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGQ5MTc4MzFkNTgzM2FmNGFjZmM3ODc5MzBjMDk0MTI4MzRjMTc1YTFiNTY1NzZkMzEwMGEzNDY1OTEyYjIyOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTVlMTA2NDk0NmM4ZTcwMTBkYjA4MjhiZjcxODlkYmUxYTA5YTExNDliYTYwZWU1MWVhY2NhMmQ5NjUwNGQ3ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDc2MWUyODYzZjg0MzEzMzM2Zjc1NzU3ODEzMTU0YjliMTQwY2Y4ZjIxZGVhMDI3OGJiN2MxODNiNTljODJlMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_db237b867abb4171a84b0b1be08e2e0a",
+      "statement": "A drop candidate must remain unchanged for a 3-second stability window, re-checked on a 250 ms ticker, before it is queued; the watcher falls back to polling when fsnotify is unavailable and requires PANDA_DROP_POLL to be set in that case.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/watcher.go#L19-L24",
+          "version": "repo-lines-v1:sha256:02f03225d730ba57a3c79d2626a966bd938e017d3a4f6529372d9c6b459848ff:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTc4ZGNlMjkxMTIzYzYwMGUzZmY4ZGMyZWNhYjE1NDMwNGVkOWNkNzU5MzI2ZGFiYTdjMTA5ZWVkOWQyZjA5MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGZkMGQ3MDZmYjU3OWNhNjViZTUzMGFjZTE0Mjc2NjE1ODM5NjhhZTBhOGVlMjVkMzVkOGFhMmY3ZmQ2MGU3MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTkxODZkMmNiZThhZTFmYjc2YjI1NzJiNTI1MzU4Mjc3YjliMzNjMGMyNmU2MGM1MGZjZTFkZjAwMzViYjliYSJ9"
+        },
+        {
+          "resource": "repo://internal/importer/watcher.go#L55-L80",
+          "version": "repo-lines-v1:sha256:1713c32126215d9fba307c509743810ed71e824413c1e4b2ea1a4448ccccbd28:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMDI4YWY4MTk0MGFkZmNjNjYzMjMzMjkwODk4ZGYzNDBjZmI5ZmI0NzFhZDU3OTBjMTQ1OGZmNGQxM2M1YzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2Zjk1NGFjNzc3MTk3YzI0MTYwYTNkZWMxMmQzNGRjMDIxMmU5MDQwZjc0YmM1YmM4NGYwY2RkNzZhMDhhOWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0YmQ2ZjdkYmZmN2QzMWFkYjcwOWVmMzBkZWNlZmE3ZjQxZWU4YTU4MzdkYjdlYmNkY2Y1NmU3OWE4MmYyN2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjYThhYmQ1MWY5NzcxNGFiY2ExYzZiMzk2OGFiMjAwOWE0Mjk1YmE5ZTQ4ZTcwMzQ3NWE1MjA0NDNiOWY5NWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bc7a17d450dd4e88bbd5c409a81cd588",
+      "statement": "Hidden files, part/crdownload/tmp files, and non-regular files are ignored, symlinked subdirectories are refused, traversal is confined to an os.Root, and only two path segments are allowed.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/watcher.go#L208-L238",
+          "version": "repo-lines-v1:sha256:6453402149468e5a642afb0dd1166ba14e36b5c67a554ce457cbe6789b26232f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlMTg4ZWFiMzZhZjVjYmVlOTE4MDUwNWMxOTQ0ZWFkZDFkMGFiYWRjYTA5MTljMmIwYTJiMDBhZTQyM2I2MmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU5NmM5N2Y5ZTQ3YTcwN2MyMGEwMTU2MjBmOTU5ZmQ3MjI4MGI0OTQyMmQ2MzE4ZWI0NzA4Njg2YjllYjJjMTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxZDBlZjg0NjA4ZDY4ZjgxZWIzM2NiZTM3MTg0MDI2OWFhMzA2ODNmMzljNGQ2MWZiZWEwNWZmZTkyYjczNjMifQ"
+        },
+        {
+          "resource": "repo://internal/importer/watcher.go#L26-L34",
+          "version": "repo-lines-v1:sha256:c1e6dee61a99194541075fdf7d21ca36a509d598462d2fe26f32a1465e1babad:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWUxNDdjNDQxMjk1ZGRhOTE3YWU3N2UyYjM1MDU0YWU2Y2Y5ODQ1NTY2MjM3ZGVjNjQ0MjQ4NmVkYWFjNWQzOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTMzZjliOGNkZjQwY2QxN2YyNzk0MzVlMjY5YWJmMWIxMGU4ZTRkMjAxMjZjOGQ3NDg3NTNmMjEzNmY3ZGRkYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2Q4NTQxNTkyMmFmMThkZTYzMzUzY2E5YmU2ZmJiYmE5NGJlYzk5MGYxMWVjNWE1YTVmNTgxN2I3Y2YyYTA3MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmI4YmVhZmU3MDdmMzg4Y2RhNGY0OGUzYzJjNjE4OTk4NzVjOTM4ZGM5Y2I1ZjRjNjZhZDA4MTNmZTk4Nzk5NyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6c3ed878733a4df193771286fc837232",
+      "statement": "Drop queueing compares the drop file with os.SameFile before and after staging plus size and modification time, discarding the attempt if the source changed mid-copy.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/watcher.go#L250-L296",
+          "version": "repo-lines-v1:sha256:d46bbce02ef7e457aedf2be97a289bb69772a908c5bdfa2ec6636fc41d62125a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmOGZhOGVjOWM3ZjE4OTQwZGZlYWZjMjYxNDA1YmQwOGFkOThkZjdiZjBjZjBjNGY3MDc1Yjc4MTc4ZmRjZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYTFkNzkxNDgwOWUzNDk5ZDQ1NzNlOGJmZTU4MjZhZTA4MmVhMmUyYTE0ZGI3Y2MxNDE3MjU3N2M2YTczNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjMGZjMGRiZDUxY2ZjZDRkYWJlYjUzNTJjMWQ3ZGU3NjU1ODljOTA3ZmJmNjczYmEwMDVlNTljODE3YjNmOWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVmMDhjMGU3OWM3ZjA5YWZkZWY0OGI5OTE0OTkwZDBhYWMzMTQwNjBmMjBkNjhlMzBiYjMwZDFiOGU5YmZkYzYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0d7cd7dc589040c9b08b6561b235afb5",
+      "statement": "Hooks are supported only for the bookheap source, must be registered before start, and define Started, Imported (inside the catalog transaction), Finished, and Recover, with a 30-second timeout.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/hook.go#L15-L26",
+          "version": "repo-lines-v1:sha256:9a8eed59c4bc7ca4a77f7c68f80594ec0060d15a609c24e106030758ea0e3c96:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhZmJhMDUyN2MzOTUzYzRiNmUwZTViNTczOWJhODM2MTJmODA1M2JjZGM5NDY2NzMwMTkzY2QxZDU5MGI0MDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczN2U0YmY4ZmM2YTIxZGI0YTM0ZWM4NTIwZGQ4YTYwODQ3ZjUyNjUzNGM2MDBlNjVjMzQwYTQzN2M5YzgzM2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVjYjRlM2ZjMGIwMjc4NDM2Mjk3YTc2MjBhYTk1ZWNlOTM5YTYzNGJkNGEyMjY0ZjllM2EwMDY4YzQ4NGZjZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA2ZDYzMjVkNjBjMjJkZDkwNjM4NDQwMDdiNzNkMjQxZmE2MDAwZDA0MTJiMTUwNTdjYTM0NDM3NTRhZDY4NmUifQ"
+        },
+        {
+          "resource": "repo://internal/importer/hook.go#L28-L40",
+          "version": "repo-lines-v1:sha256:11a196710c756d3be0a74d6801a1f13007c67642b73f6ca7732fe5b9f0c1267f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlN2IwMjcyY2E3ZmEwNGM4NjE3YTI0YTc2YTg5Y2QwYmJjNDQzOTZiNDZiYWNmNzY2YjkxNGRjY2FiMDdjZTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmZDIzMDZiZDdmNmIyNzk2NGQ0N2VlYWJiNzVlYTQ4YzJjMDg2NDc4NTczZWI0NTM0Mzc2MWI4ODk1MDQ3MDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI0NzAzMDk5NjFjZjI0OGE1ODczY2JmNGNiMDI1NGRlZDc5MDBlNDg2NDBhNDg2NWNjN2VhM2Q3ODkzNDhkMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkYWFmMWE2ODFjMWY1N2JhMTE1ZTgxMTJiZmYxNzE4NWIwMzIzOWFhMjFkYmJiYWIxNGRmMjgxMTcxOTBiOTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d567e6c27f2a45b5ba493b07187df849",
+      "statement": "Bookheap scanning skips unchanged files by size and modification time, defers files inside the settle window as in progress, and classifies new or changed files as ready, invalid, or duplicate with the duplicate target recorded.",
+      "evidence": [
+        {
+          "resource": "repo://internal/bookheap/scan.go#L212-L260",
+          "version": "repo-lines-v1:sha256:43f253b97e122b3c823f2a785a60d2c99697e932a9c6dfb239be0543ef9e5ba5:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0N2NmNmE5Y2JiNTA1YWM4YjVkOTk0ODI0MDQ5NmFlNzZkYmVkNmJjZWYxOWQ5Nzk5NmExNTU1MmRmZTZkODQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2ZWJjYmMwZDhlNjdiYTkzMGJlZTA2NmQzYzgyNmE4ZDk1ZmY4NDQyYjliMjE5ZTlhZWY2Mjg1YTlmNGY5OWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5MGU2NWJlNWY3ZjIzMzM4OTNhZGViYzZhODQwMDgxYmU5MjI4MWI2YjZiMWE4YWI0MzU0M2ViNzE1Zjk2YzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkYjg0NjBlNzQ3M2NmMDQ5NjA3ZTkzOTEzNzFhOGNkZmNkNjlmZDY0ZjI1OWEzODAwNzY4NGM5MTEyYTU1NTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d4480d60a66542bdbe1d4512971bda16",
+      "statement": "Bookheap upload deduplication checks both catalog library files and other heap items, returning a DuplicateError with exactly one of book id or item id.",
+      "evidence": [
+        {
+          "resource": "repo://internal/bookheap/upload.go#L251-L276",
+          "version": "repo-lines-v1:sha256:b69cea7d72888a401d96bc84c18d98f034935b4b3b378d00ea28ee28b00e1689:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmNWZmODFhYjUyNWFmOGEwZGFhNDYwMDdjZTVkZGVmNWRmN2U3ODI0MTIwMjNmZGI4Y2MxOTI0ODljZjg4NmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ4ZjNmMWM5MGRhNmU0ZjM3ZWNhYTQyZTEyNjRmOTVhYTE0NDBiYmQ1YzIxNmNjOTU5ZDZhMDdkZDAwZWZmMDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmODcxYjFlOTg0NzJmZTNhZGI3NjZjYTA3ZmM4YjAyMDVlODdkMjJjYjhmMzE5M2JlNDBjMmEyMTA0N2JhZTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f617afa3e4994a2b8e2f11be848856da",
+      "statement": "Bookheap items carry the statuses ready, duplicate, invalid, queued, importing, and failed.",
+      "evidence": [
+        {
+          "resource": "repo://internal/bookheap/scan.go#L1-L15",
+          "version": "repo-lines-v1:sha256:cd6e7886f29869bbc0218b046fda376bb90e22451d812cc0a79fe9beda3127a9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEyZmI2NGM2MmE5MTM2YmYwOGVhY2ZmZGY1Nzk2MmQzZWI0NmQ4NzVlYWQzMjY4YzhmNmZiOWI2MTNjZDA0MDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4YTcyOGNmYTE2NTY0OGJkYTFlYzE2YzY0MTA4MDNjY2ZlZTE4MDFmNWZmZDFhYWQyYjcwN2IwYjNhNDVmNmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAyZDhmNmNkM2U1OTI0MjUxMTM4Mjk4NTkzODgwYmM2NTVkOGQ0YjIyYmUxOTg2NjY5MjMwN2EwMTVhYjJlMDgifQ"
+        },
+        {
+          "resource": "repo://internal/bookheap/service.go#L48-L58",
+          "version": "repo-lines-v1:sha256:8e43041907cb04abd32a0c95435b14b931c715d70bf455b2456edaba95347aa0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImViMDZiNmEzYmRjZDQxODkwNjhhZThkZDVmY2UzZjcwOGRhM2FmMWE5Y2NlNGQyYjFkZDg3ODkzNTFmODYzZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk0NTY3Y2RlMzI1MGY3NTlhYjgzYTAwNDYxNTRkMWUyNzQ1MzdmNDNkZDA0OWYwODBkYjU3Nzg4NjU5NmE0MjIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0f744dbdc1c544668c85aca1e39549e9",
+      "statement": "Bookheap assignment takes ids, a target library, and optional shelves, returning one result per id so skipped items are reported individually rather than failing the batch.",
+      "evidence": [
+        {
+          "resource": "repo://internal/bookheap/assign.go#L78-L142",
+          "version": "repo-lines-v1:sha256:d2f771aef59b66cf1b8f1bc2dee74d11dbb3c509bc0ab3a50ee0b3f17462ae2f:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyOWU0MGU1ZTQ1N2Y5ZGY0ZTRkMmY2ODdlNmMxMTIzOGU0NDE0NjU1MmM2OTdmZWFiZTc4ZTcxY2I4ODAwNmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlmNTUzOWYyMmFmMjY0NjIyZmI4MTJlMmY0YTJlMzkyNWU0ZGIwOTgwNjkxZDMyNTJjN2VjNDk3OWMzMzMyMGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmOTRhOTIyN2NkNmUzMTJiN2ExZDUxYWIwNDk2YzUyMDFkNzdmMjIyMmI1N2NmMDliZGQ2M2I2YTliYzcyYzAifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

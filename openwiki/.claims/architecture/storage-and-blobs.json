@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7676a6792366c6f11f49d3411028132df43a11bef00c02bcef2a3f89011b73cf",
+  "claims": [
+    {
+      "id": "claim_430563b12df74e159fa1e9b7f256292e",
+      "statement": "Blob paths are derived only from a validated 64-character lowercase SHA-256 digest and a whitelisted format or media type, sharded by the first two hex characters: files/<shard>/<hash>.<format>, covers/<shard>/<hash>.jpg with a -w400.jpg thumbnail, and assets/<shard>/<hash>.<ext>.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blobstore/assets.go#L31-L47",
+          "version": "repo-lines-v1:sha256:319403b87063c5e370989868ad483c964cc1a5e30cffac92fa8b2791131ed74a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3MTE2NjA5NzJhNmQ1OWExNjQxMDY0MWRiYTRjYTc3NTFkNjNjMWU2ZTQ3YjY0MjU5YzgzMmIwMjQ1Yjg4MDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyNTI1MzFhOWMyN2JiMmM3NDdhY2U1MDY1YTdmOGIyNDk2MTNiMzFkMTE4OTE2M2MyYjU4Njg5YmQ1NGE3ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkZThkZGFmNmFhZTA3ZWM2MTc2ZmViNDAyNWNiM2I4NWM3ZGVjMDEwYTFhYzVhZWViNjc3YjExYTIxMjNkOTAifQ"
+        },
+        {
+          "resource": "repo://internal/blobstore/store.go#L94-L114",
+          "version": "repo-lines-v1:sha256:f34345090164e0df429e1a4723108ebd608e8583e55cbb52da2762161e135b2b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzZGM3MGE2MTJmNzFlODIzOGRmZTdlMjM4Zjk4YmY5ZmIyYjUyYWZjNzgyYWUxNTA4NzhjMzdkMzZlYjhkNDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJkYmMxZGI5NDY5ZTcyMWY5OGI0OTc1OTI3ZmRhYTUyMjkzYTlmYWI0ZmFmMzY4OTA2ZjAwNjdmM2ViN2ZiNWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1NzdmZDIzNGZhODlkNDc5YjNjOGMwNjNlYWEyMmEwZWFhNWQ1NWY2NmNmN2Y3NDM5NzdiMWZkNGE0NjkxYTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_790d3c74f69042e1bdd51ab456b7a833",
+      "statement": "All blob reads go through os.OpenInRoot against the data root and reject any file that is not a regular file, confining access to the data directory.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blobstore/store.go#L117-L148",
+          "version": "repo-lines-v1:sha256:14e0b44fa67e0cff489e2d9d8e90dde81ddbeb9b77a273256f2d4ec2f41f1039:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkOWZhNTQ2YTY0MDdhMmQwMjNmNDc3ODlhNzgyZDU2MDM4OGNmZGU4MmI5NDI5M2ZiN2NhMTBkMTZlMGZmZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkMWZiY2MwNjRiZTQxMGY4NTZiYTg5MmE3ODY3MjQ5ZGRhMzZjMzY4NTVlNDc2NWZiY2M0YWE2MTljNTdkNjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1M2UzYmE0NWZkZGFmZWE1NDIyOGVhODhkNzNiNzNhNTI0YmJiMTAyNTcwYzVkNzE2YjI0M2FlNDZkZDk1NzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_367359744c6d4bfa8a292eec532d07c8",
+      "statement": "StageBook writes uploads to tmp/book-<32-hex-token> while computing the full SHA-256 and the KOReader partial MD5 (first 1 KiB plus up to 11 exponentially spaced samples) in one pass, then syncs the file and rejects empty content.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blobstore/write.go#L39-L127",
+          "version": "repo-lines-v1:sha256:238eb16acc18440132778a564595980dfdc2023bc8c365efc2373eed8446ca7e:eyJzZWxlY3RlZExpbmVDb3VudCI6ODksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1MTg0ZDcxN2Q2NGQ1YmVmZGRjY2YyNDYzZjNiNDY2OTk5Y2M0Zjg4OTczOWIzYWNiNzlkMjkwNzg0YzBjMzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE4ZTE5Yzc5MTQ5YmNjMzcxMjI5Zjg0ZjVmY2YwNjNlYTNhZGFmODhjZDU0ZjBiNmU1ZTMwNGJmNDMyNGJjNTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dc1964c60b6c4706ab7bbf63ea7cb175",
+      "statement": "PublishBook re-verifies the staged file's size and digest and hard-links it into its final blob path under the publication lock; if the destination already exists it re-hashes and compares rather than overwriting, and differing content is an error.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blobstore/write.go#L131-L190",
+          "version": "repo-lines-v1:sha256:c045f207d4ce6f08efe50c6d2d8c081ef09a6f79f048a9d9f04130b1b1e8b0ad:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4YjFiMjkwM2ZlNzE1ZmVlODhjNmYxNThlMzIzNmM5ZDA5Y2E3MzUzYzY2OTc1NDFkMmZhMjUyZWNhMTBkNWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkNjJmNDc0YjY4ZjgwN2Y0ZjRiZjMyMjhkNjJiOWEyYTMwZTU1N2Q5YWEwMjgwZTIzZTUyNGVjOTA4ZjhhYmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bf8f8f7fd1114f80841c739d942cc927",
+      "statement": "A single-permit publication lock serializes publication with orphan removal, and PublishCover verifies the full JPEG matches its hash key, publishes full plus thumbnail variants atomically, and refreshes their modification times to restart the orphan grace window.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blobstore/store.go#L150-L194",
+          "version": "repo-lines-v1:sha256:d026610164555aada810b13348f348c835e97e3f314bde28e24ff4d5790783a4:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5OWE2ODk3NWQ1NjEzY2I2NmUwZTdlNDZjYzRiMTVhZWI0NTI0N2JlMTIwNzU3YzViNjg5YzAzYjI0ZTZhMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVhMGQ1NjAwYzQwNWYxNDIzZTFkZjdkMmU1ZjVlMTFkMmZhNWU2MTBmNjYxZGY1YjQ0MGJlNjExNDI4MTA3Y2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkZTY5OTFiMjBlMzIxZWNiMGQxYTA5NzkzYTZjZDdjZmI1MDI3MjY2OGFmZjU4OTVjMWQyYTkyMWQyZDg2ZWQifQ"
+        },
+        {
+          "resource": "repo://internal/blobstore/store.go#L30-L42",
+          "version": "repo-lines-v1:sha256:7e926222a9d2343a0634be817c8d45f168a022caf11c3ff4b5de5a486b6e2edb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4ODk0OTZiMTJlOGUzYzAxNDQ2YTEwZGM2NDBlM2NkYjdkZDU0OTM0MTUxOThmOWRmOWY5ZDQ4ZDYwZGZlNGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiMWMyN2E4MzRmNmMyZTA1YWZmZDY5MGFlMmNmYzE1OTUyY2E0YjM3OGZlYmMxZDI4ODhhMzgwOTYyNGUyMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkMTRiMzFjMWJhMTQ2NDkxMWU5NDRjM2E0NGM2ZWVmN2FmZmRiNDgzYzMwZDZlODA0NTE3OWIyYTU1ZDQxYjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_258d322625e7444cae5f0b42c11ec3d9",
+      "statement": "Cover normalization accepts JPEG, PNG, GIF, and WebP up to 20 MiB and 20 million pixels, produces full (long edge at most 1200 px) and 400 px JPEG variants at quality 85, composites transparency onto white, and never upscales.",
+      "evidence": [
+        {
+          "resource": "repo://internal/covers/covers.go#L22-L120",
+          "version": "repo-lines-v1:sha256:178f8f6d0e73242fca2be8930959da0fc312b471b4a54a2f5dfc183e1143eb8b:eyJzZWxlY3RlZExpbmVDb3VudCI6OTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZDk4NmIwZGY3ZTljNDdhYTc4MmIwNjYwOTQ2OWJjOGVlY2E0NzYxMmI4MzhjZjgyOWRkYTRiY2RkZDMzMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAxYjBmMDIzMTJkMTAwM2NkOTk3MTVmNDhjOGZmZGM4NDQwYWYwNzdmOGYyYjBlODg5YjcxYjljOGUyMDYxZDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9b04dfab530644179c064d4b5fb534eb",
+      "statement": "Annotation image uploads are capped at 5 MiB, restricted to PNG/JPEG/WebP with matching content sniffing, limited to 8192 px per side, stored without re-encoding, and published under the asset lock before the per-user ownership row is inserted.",
+      "evidence": [
+        {
+          "resource": "repo://internal/annotations/assets.go#L25-L94",
+          "version": "repo-lines-v1:sha256:3bd1543e2264d7c907fdb712f662d021006929d3dabd933b39228e2286f2d4f6:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlNWNiMTIxZjAwNDg4ZmUyMzM5YjgxOTZkZWRhNzg4ZDY1YjEzNTBjZDM2NWQ3YjYwYTY4OTk3NDBkMDRlZmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhNTU0MmNmYTNjMmI1ZjY0OGVlZjUxODgxZDhiZTY1M2VjNzkwNWM5YjAyYTgyZTFmMzc4M2YwNjk0YTFmZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViM2UxMDVmNmQ1Yjk2ZDUzZTEwNDQ0ZjIxOWFkNTM4OTdkZmUwYjUzMjRiODA2MzAwZDZiYWM4OWZmNzI4NmUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e5bc1cf4645346918bf135681765c562",
+      "statement": "Reading an annotation asset requires an ownership row for the requesting user, so a valid hash alone does not grant access.",
+      "evidence": [
+        {
+          "resource": "repo://internal/annotations/assets.go#L96-L113",
+          "version": "repo-lines-v1:sha256:758288049c27dd109bf6f33cd64ae8afdd73d77d1b2edbbed78e28feed5eefb1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjZDIxMzA0ZWUxMGEyMWViNjI2NjNmZWUxNWFkM2M0ZTAwODI1YmFhNjJkYzViY2NlYTFiZTRmNWY5MmMyOTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyOGU5ZWUyOTcyMTIxOTE0OTViNWYwZTI1MmEzY2U4M2ZjNmQ2MGY1MDliNWJlNjUxMzhlNTJkNjgxNjgzNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlNzQ4M2UzMDEzMmZiZDQ2MzZjMzQ1NTM1Mzk1MWVhMzRiYjJkOGIzYWRmNDIxZGRiYjIxMWQ1ZDdjZmNkMDgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d57f1869b8b741c2a0eaf7465a3faa68",
+      "statement": "Annotation asset cleanup deletes unused ownership rows older than 24 hours in batches of 100 (up to ten batches per run) and removes the blob only when no other user owns it.",
+      "evidence": [
+        {
+          "resource": "repo://internal/annotations/assets.go#L115-L150",
+          "version": "repo-lines-v1:sha256:59655bdc87e71be6217261f20583d776b60d2b2cad36d90a87ee17dd709752bf:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmYTczMWJlZDc0MjcwYWQ3MzIzNDhhNzc5ODNlOWZiMDA4NjNkNWViYWMzN2JhZDQwY2IwNGY3ZGMwNmMxNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYTFkNzkxNDgwOWUzNDk5ZDQ1NzNlOGJmZTU4MjZhZTA4MmVhMmUyYTE0ZGI3Y2MxNDE3MjU3N2M2YTczNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhN2ZlNGUxYjdhMDVjYjQ2OTYzMjRmMjU3ODI1YTMxZGNiMjUyZjQ3ZTEzMjlmZGM0ZWEzMzUyZjE0N2IwMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        },
+        {
+          "resource": "repo://internal/db/queries/assets.sql#L12-L24",
+          "version": "repo-lines-v1:sha256:824e55147f1a8249e83af5f4a83f4984d6e54a96f818c463f451fd9f96f15723:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjODI2MzdiOTRiNjA1MTFhYjk1MTdjMzYxZDBmY2NkYzAwZDZkMzljNzllYTVhZDc2OGFiZjNkYmVlY2QyYjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkZTc1ZGUzMzU2YzQyYjE0YzBmZmQyYzU4Y2ViZGUwOTcyMWU3ODU3NTIyNjllNjA4OGM2MjUyNTNhYjU2YzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ4Y2NlZmJhMDgzZTUzNWY4ZmQxNjA0MWFkYzc4ZjI3YTc5ZmI2ZjViNjFmZDI1NGU2NDFjNDA5ZjViOTYxN2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2380562c29914cffba37c0a4f49060a1",
+      "statement": "Library ownership belongs to catalog book records while blob paths are library-independent, so moving a book between libraries changes rows only and shared content-addressed blobs stay in place.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blobstore/doc.go#L1-L4",
+          "version": "repo-lines-v1:sha256:1f686b08fcdcfabf89c6b3256ca213813b5ea37ad4a46b3196cd416ad4196541:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNThmMmNjMjZmNGMzNDM1ZjViOTcxOWI4ZGRhZTA3ZDA4OGY0NTVmODNjNjc1MjI2ZmM3ZjU3OWYwY2U4NzNjYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTBmODNkMDQxMWIyODc0NmJlODdkN2Q1ZDRjMjRhMGFkZjc0NmI3Yzg5NzRjNjA1NzkzZWRlMjJmNTVlMDAwMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://internal/catalog/doc.go#L1-L4",
+          "version": "repo-lines-v1:sha256:f285dee75ef2ec50e2217757fd752fe3d0a1db16ca596cb623fba2daea9c3ca4:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjMwYzgxMDNkNjBlZTcxODYxM2EzMWFiYjU1ZmU1OGE2MzRkZDdmMzFmN2I1N2MxNmMwODE0NmY1ZGQ3N2NkYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWFjZTRmYmQwMmZkYjg1ZjIyOGEzNjljZWJlMDQzNmEzMmUyNTM3MTNiOTllMzRjZjRkM2M1ZmNhMGM1NmJkYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d1d9354f545e48149d5be854d2152cd0",
+      "statement": "The orphan sweep scans only files, covers, and assets, skips a category whose resolved path overlaps the drop directory or a guarded directory such as the bookheap, and uses a 24-hour modification-time grace cutoff.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L640-L690",
+          "version": "repo-lines-v1:sha256:77199dcaec8c4ac9ae88f0b4c40a7475dc92bdf1241532aacee2a81fe5f34dab:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0NDU4ODE5ZjIwOGQ2YjlhN2MzMDI3Mjc0M2ZiZTEyYWEzOWI5MDY2YjRjYzg2MDgwYTkwZmRkOWVkYjFmNWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYTFkNzkxNDgwOWUzNDk5ZDQ1NzNlOGJmZTU4MjZhZTA4MmVhMmUyYTE0ZGI3Y2MxNDE3MjU3N2M2YTczNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYzYThlMjI3MzA4ZjlkYTY1OGQxYjE0NjIyZjBlZGY2OWQzNzkyZTllYjE4Mjk4YTExZTFlNmM4OWViYWI4OTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyMWMwZmM2NTUxOTEzODliNmE1MWFiMjI5ZGNhZTNmYTYyMGE4ODJhM2RkNmQ1ZTc2ZWNlODliZTFiZjVhYmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_93b821d619c649fbb15c345f2d2c9c88",
+      "statement": "Orphan candidates are re-checked inside a write transaction against book_files, book cover hashes, annotation assets, bookheap covers, and pending or processing import jobs, and are deleted only under the publication lock.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L845-L903",
+          "version": "repo-lines-v1:sha256:eff03acb2f310d94833ce4a927e10a47dd31f2b8baeec1828f1faf1cac4447e6:eyJzZWxlY3RlZExpbmVDb3VudCI6NTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1NWRlMDE1NzJjYjY1YTE5YTFiYWQ0NjEzZjQ3Y2RiNzQzNjEzNzM3ZmViNmEwMmFlZTUzNzUyYzZjY2IyMGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4NjQzYjBhMGY0ZjE2YzhjZDU4MjFhMDYzYjhlZTEzNTBhODA2MzZiMThkYjA3NThmNWZiMTM0NTFlMGRlZGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU1YTE2NjAyY2QyYzRiMWVkMWY5NDdiMTFjZjdmYTlmZWUzMmYyMTJjYTg0ZDQ2OGE4ZTI5NmRhZWFiN2QxZjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad4fb822a9a8413fa0ef2933fc11d850",
+      "statement": "Orphan sweeping is bounded per run to at most 1000 removed candidates and 100 000 scanned entries, and only two-hex shard directories with hash-prefix-matching filenames are considered.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L33-L36",
+          "version": "repo-lines-v1:sha256:f71876b805fa70ac1868c99af825099ed68400c4a7519b0b8bdfc87ab69ddbab:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZkMjZmMDdmNTE4Yjg1Nzk4MGMyZDk1MmI4MjRlMjhiYTgxNTNkNjA3OWI0ZjZkMWJkNGRiZTUwZWZiMTViNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDBiOGZmZDQ1MDVlYzhiMzAxMjVlMDQzMTMyNGM5NmZhYWMwYzZjODVjZmMyM2UyY2ExMmZhY2QwNjg3MWFiZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzg1ZGM0NWM2ODU4ZjJiYjY4NDI3MjhiYzNiZGY3MzY5ODk2NjE1MzA1NjZlZjIzOWRmOWYxNzJmN2YwNTk0OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDBjODk4YjRhZDJjZGNlMmM3ZWI2NmI4M2I0ZmY3Mzk4ZjY1OTc0ZTliMjA1YTlmYjI5ZmZkNzJhMTM3N2RjNCJ9"
+        },
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L780-L800",
+          "version": "repo-lines-v1:sha256:c451982ef5c813ebf63110b68cbbe42d420f0e8afbd0f739c10ef7db3226bd6d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhOTEzNDc5YzU0MjY0NDkxNTNlNWMwYjQ0YjQ3NDAzN2IxNDhmYzAxYmY0MjhkM2QyZmRhNGVmYmFlYjZlZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkZTIyMGNlNTFmMmQ0MGE2NzI2ZDk1ODRjMjE2NDk2M2ZjNDk3NGE4NTA2NTNjZmFiOGU4MGJhNzk4YzAyYWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMzYTg5ZTg0NzhiMTUxOWNmYWM1MGFhNjNlNTllMjVlZWNhYzgwYzQyZDZkMDNhZmM3NTk2YjkzYzA5MzI5NDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjMjA2OWNkYTI1OGQzMzMyNDI3ZDllMGJjNTJjZWIzZmI2NzhlNTkyNDNiZWM0ZTU2Nzg2M2FlNjQzZGJiMzkifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

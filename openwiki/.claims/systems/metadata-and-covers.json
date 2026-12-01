@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c2b3a7870898ca14db10ee7505bbd6c4660aaf6f2ef59ccfe4127df47476b2d5",
+  "claims": [
+    {
+      "id": "claim_29dad17787034a8b9216155cfa996455",
+      "statement": "Nine metadata providers are code-defined with fixed base origins (openlibrary, googlebooks, neodb, hardcover, crossref, openbd, douban, goodreads, amazon), and adapters are constructed by name rather than from arbitrary configuration.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/network.go#L18-L27",
+          "version": "repo-lines-v1:sha256:1db3dafecf6a12a8979fb9cc1228c68aff0230a7ed5f7925bd85849e5fe31f7d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzYWFhOTE2MzU3MDJjOTkyMDRiYzJkMDNkYTYxN2E4MmJmYmVjNTg2M2UxYzI5ODI1MDA4MTU3YWJmZmM3Y2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZiY2QxMmU0YzA0YjUwMGE1OTk0YmI2ODAxZjI1YzkzNDg4ODg4MzdjOWY4ZjNkYjIxZjc2ZmMzM2FmYzBlNDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4MGIzMzA2ZGEzOWQ1ZGZhMjk0ZGIwZmE0ZDE1ODQ1OWZjZDQ1YjVjMDc2NjdmODMwMmJmNTJiYzgzZGQxYzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9ef4e12b8b77469ab0f50b5f3654bd22",
+      "statement": "Provider base URLs must be bare HTTPS origins with no path, query, fragment, userinfo, or unusual host characters; only neodb accepts an operator-supplied instance URL.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/network.go#L85-L120",
+          "version": "repo-lines-v1:sha256:54e285388da3fd6a28b70c31170b6f6252636d3fe3ba8dc3773c7eef967b4260:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwZDZmNmIxYjk3N2U5MjVkYjIyYjkwMjNjOTI3MGU4YmEyMzUxYmQ2YjU4YmQzY2IxYzc0MTU2YTlhMzU5MGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM4ODYwZDJlMzkzNjYxMDA5MmUyZDFjODUwZGRmZDY2ZTQyZTQ0NzUyMDMxM2U5MGRjZDQ3NDRmODVjYjY2MWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM4MDMyNGYxMzQ4MDdjZDQyMGRhNWY3ODlkMjlkZDk0MTA3OThkNzVkYTlhNjEyOWJlMDkwZGRkYTNmMWZkNWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_330a450684da4977bf1738f30245b597",
+      "statement": "Request validation requires HTTPS on port 443, rejects userinfo, fragments, opaque URLs and control characters, and for non-cover requests requires the provider origin or a declared redirect host.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/network.go#L121-L155",
+          "version": "repo-lines-v1:sha256:d5bcb2d66f38aaa9eb70fb6ddec2d7e6023549a2818d58842a7ad7d136fcecae:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1MjBlMDhkZWRmN2ZiNzEzODhhMTQzYWZmMmFjZGM3YjgzNjE5OTQyMTBkNGNiMzI3MjQ2M2I3ODllM2YwMzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmZTE0MzRmNTY3MzcwYzg2ZWQyNWNmMDI5Yzk0ZTlmMWViYWRjYzQzNjdhN2FiZWM1Njk4OTU1MmExN2I2YzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNjU5NzA4NjNkNTgxM2JmOTcwYjAyZTM0YjU1YTIxMDIyZmY5MWZiYjM3NjAwYmM5ZjZhNzY2NzkwZWVkMjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzYWNkMTljZjJjMjdjOTY2YWZkZjBhNWFkMjQxOTQ5NGE3ZjhhMGYwMDcyMDE4ZDczNzJkNGVkYTE0MDkzNjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_84615e240d7241658c794d192ffdc8c9",
+      "statement": "Cover downloads are restricted to a per-provider cover host allow-list such as covers.openlibrary.org, the imgN.doubanio.com family, and m.media-amazon.com.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/network.go#L40-L70",
+          "version": "repo-lines-v1:sha256:4d090447628faf185e91af150692563b965c1851479d5683500e6c281aca78da:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxOTU1N2Y4Mzk0ZmNhNjRlZTEwZjJmYzgxNjU0NTNlNjQ2MTUwMGQ3YTNhMGU2YmY1NWMwMzE3NzZmN2JiMDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMjc0OTdhNWVkZDcwYmRjMTk4NTBmNTc0MWJiMzJhM2I3ZmYyZjg5NTI3MjUwMDQ4YmQxNTRkYzQ3MDljMjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzYTQ0YTdlNTg3NzYxZjU4ZjBmYzdhY2MwNzhjYzcwZTNiODc2MGM2MzA1ZGYzNjMyOGNkMGU1YzA2Nzk1MjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a65545730e254773ad4a998e91e4fbee",
+      "statement": "Dialing resolves the host, rejects the request if any resolved address is not globally routable unicast, and then dials the validated IP rather than the hostname to defeat DNS rebinding.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/network.go#L157-L178",
+          "version": "repo-lines-v1:sha256:68d9bca2ddb5038da548b1673c5e3fb6761d8c0b526f24964c3f9585dbc0eff6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0NWM0Zjc3OGQ4NzFhMmFkZGRiZmEwYTAyZGU1Y2ZjMmI2OThhYzgwNTZlYzE3Yzk1MDA5M2EzOWIxYmMzMjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5Yjk3YWE1YTk1ZDczNDE3NTMwNzU2NGJmOThiMWNkNzE3NmZkNzAzN2MyOTVjZTA5ZDk3NjNmYThhZjdjZGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU5ZTVjNzUxNmZmYWMzZmYzYzY0ZjdhNjJmNjU0YjZmMmQ4ZWU0Njg3Zjc1ZDc4NTkyOGUyNTEwMjgzMDY5NTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI2MmI0YmExOTVhZTlmNDM4NWM2ZjkyMjNmNzc1Y2JiN2MxZTIxOWE0MDU3MjEwMTA3YzY2OTNhMjc5ZDczM2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d620b72ce4aa4c50b7df0b472d95b45a",
+      "statement": "The provider HTTP client disables proxies and keep-alives, uses 4-second dial and TLS handshakes, a 5-second response header timeout, an 8-second overall timeout, and re-validates each of at most five redirects.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/network.go#L180-L232",
+          "version": "repo-lines-v1:sha256:926aba159c89b3e453ea39decfd25bfc68239ad0e3d9c8ae919755c0e903bc87:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkYTFjZjQwODY1OTA5OWY3YjgxZDg5YTQxNzgxODdiZTdhM2I5ODc5N2Q3YzVhOTlkZmE0NGY4NzU2Y2I5YjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ3NDc0MGZmYTM5YTc1M2FlZGZhYTNmMTg0MGNlMjVmMTgwYzM3ZTgyNGFlOTc0ZGMyNzhiYjE2MzFiZmMxMDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI2N2I4NWU2MDNkMDdjZWFkYjU3NTBmMmUxMjkyMmQ0MDc5OTkyYmUyYTQ4NzE5MjNkNDhhODEzMjFkZTJmM2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d3e050239024489ca3f3578d27eb1f60",
+      "statement": "Each provider is limited by a one-token-per-second bucket whose wait honors the context deadline, and configuration locks are acquired with 10 ms retries under the caller's context.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/service.go#L36-L50",
+          "version": "repo-lines-v1:sha256:5bd806f7f2a780fd73e232fc00ced289eac7b5deede0aefc9c632fc7a6328ed2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRiZTIwYWY3Y2JmOTJkYTFhOGFmMDc5NGJhNmM4ZTM2Zjc4Yzk0Y2Y4ODk4YTVhZWUxZmQ1MWM0NDQyYmYxNDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdhNjU3NjZmMjJjZGE3MDRlZDFjNDc1MDUyMGY3ODM2MmNiZmNjOGE3MmQzZTAzY2E4ZTY5N2JmYzg5YTZhZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhjZDdiYTI5ZGQ2NTkyOTRjYTUyMzQ3NDk5OTM4Yzc1M2M0NmQ2NGViMjZiMDNkNDQ5Yzc2MjdlY2EwYzZkM2IifQ"
+        },
+        {
+          "resource": "repo://internal/metadata/service.go#L53-L89",
+          "version": "repo-lines-v1:sha256:9abab93681a78a69aa2be517ee95d9593cb4238757329e6694527b87c44454da:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1Njg3YjYzZDc3ZDc2NTFlNThiYzI1MTZlZWE0ZDg3ODllN2M0OThkYTQwNWI2YjJhYjViOGRkNmU4NjRhNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2MTU4YjZkMzZlMzM2MjdiNjkzOTUwZDMxYWJhOTBiYmJjNDEwNWE4OTU1YjNiYzRhYTdjNzU2ZTdkMmI5ZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFjN2IzOGM4Y2QzOGMzOTk4OTFlMjQxYWIzYTg5MzQ4MGE5OWI3OTYxMTI4ZTNlNTkwMTYyM2E1Zjg0NWZhMDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1MDkyMjZjODJkYzZkYTM1MDQxM2YxOGY2N2MxZmFjMmYxYTgyZDI3OTgwMGU4NDQ3MWRmZjc5YjgyMTkwNzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_92660e5257da440599bb82f0b3f23708",
+      "statement": "Lookup derives its query from ISBN-13, then ISBN-10, otherwise title plus first author role plus language, validates custom queries to 256 runes per field with no control characters and a known-provider filter, and runs under an 8-second budget.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/service.go#L373-L460",
+          "version": "repo-lines-v1:sha256:0d36049fb08b9b6f7a32d4b4728f9b12090dda920c08e9213f54f0f20c505889:eyJzZWxlY3RlZExpbmVDb3VudCI6ODgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5MjVjODg3ODI3NGE2N2NjYTJhZTI2MTU3Y2M2YjQ3ZDg2OTgxYTU5MTMxNGU3ZjEzZjI1ODA4MzU1NGYyZjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlYzA5YmZkYjAxYTI1MGNjNWFhMmMwYWRiMWIxNWExYTQ0NWQxNTM5ZWY5NjcxZWE1NzhmNGQwNWZkZGQ2YmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkYWQ3MTczYjNmZTQ3ZmEyNWI3NDliMmExOGI2YzIzOWJlOTNiY2E2NDI4NDI4ZTBiYTAyYTdlZDMwOTljMDcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_da9070cf02934988a0296b5097351eea",
+      "statement": "Lookups read and write a per-provider cache keyed by book ID and normalized query hash, with 30-day TTL for results, 7 days for empty results, and 10 minutes for failures, and each provider call is capped at 7 seconds.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/service.go#L500-L541",
+          "version": "repo-lines-v1:sha256:c93dff92ba049a6c592fe03b189eb9eeff7bccedbe0ac0a6c0c8200f31e4092a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4Yzc5YzY5MTJlNzg3OGVmM2E3ZDZhMTIxYmY5MjM0MTg1N2ZjMDlhZGM3YjdjMTVkMDJjMDJhMTQ0NWFiZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjczYjNiOTk1ZWIzODVmY2UxNjdhMzk3YjUzNmVkMzU5OGY0MGU1OWZkNTE5ZmM2ZjQ1N2I3YTg1OWVlNDk0M2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyNzlmNTA4MTJmODE4NzJiZGRmNzVjM2ZiZGRkZTlmYzJkY2E5MzBmZDhlZWFiZTFlNjBjMjczYjA3YjU0NjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6cdda6720160497fb7dfaad121325b06",
+      "statement": "The cache carries a schema version, and configuration changes clear that provider's cache inside the update transaction.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/service.go#L30-L31",
+          "version": "repo-lines-v1:sha256:ce98f7b33f74330f12d5deba77303905fc6bd634d63e5f923838b8e0703eee22:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWY2ZjM1NTRjNWEzODliNWI0ZmE5ZWU5N2VlODEyZDY5NWNhNWQzZjMxYWZlMmVlZGZlMTUyN2JmZTliZjBjNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGZkYmNhMTEzYzdlMzUzOTc0ZDI1ZDA4ODFkMjVmNGUyMDliZDdiYTNhNjdhZDMwOWMxOGE1NzdhODE0NWVkOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDc3YWUxMDQ1ZmRmMmJjNTgyZWQ4YWQ3ZGFlZWY1NGRkMmI0ZGEwMmUxZjJjM2ZmOTY5MjhkMDk5NTI4ZTY3NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTIxNjZiNmQ2OTYwMTAwYzg1NTExNDFiNTkyNDNlN2ZlN2QzNzIwZGI4NTk1YTQ0MjVhYWQwN2E2OTI4NWQzZCJ9"
+        },
+        {
+          "resource": "repo://internal/metadata/service.go#L346-L360",
+          "version": "repo-lines-v1:sha256:5f9de131baf3b50ec35736b9455b67338d55cfad7322dfb3587b7dbb9dc0789a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0MDdkNTc2Y2I0ODZjMjA0NWQyOGZmNmJlMWUxMjE1MDI1ZjIwMzNiYzYyNmM3YmViMDA1NmVkMWQ2YTcxNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhYjIyYzMxMTA4Yjk5Nzk0NDE5NGRiZDg0NTk2MTUwNzljOTQ1NjE5OTI5NmI3N2Y5ODc4Nzk4MjZhMThkY2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e550e187e23f4266a8705c391c878147",
+      "statement": "Apply requires admin plus visibility, validates that the request key belongs to the book and that 1-17 fields were selected, and maps each selection to a catalog patch field.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/apply.go#L16-L45",
+          "version": "repo-lines-v1:sha256:02b672e5be24df1fc259d49a544504ca061bc21635fc84b30f58079d58b5d5ed:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyNjI4NmNmY2Y4ZTQ4NjVmZjdhY2QwNjMxZTYwY2ZlYzI3NWYzYjA1YWYzZDRjYjJhMmI5MDkwMTQ4ZTRkNjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkMGZmMTJlZTg5MDMzZjFmZmI0ZmNhYzE5MDU4NzQ3N2M1MjlkOTVkMmJhM2JjOWNlNjdmZTc3M2U4ZDdkMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRjZTk2MjU5MWYwNjdkM2E0YjlkODM4YjQ1MTc0NjMzMDYwNTIxYWU1ZDg0ODM4NTcwMTQzY2M4ZjRiYmQ2ZGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_97a94c148e22409e90b0f0e32b9136c2",
+      "statement": "Applying ratings replaces only the selected provider's rating row and keeps other providers' rows, sorted by provider name.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/apply.go#L108-L130",
+          "version": "repo-lines-v1:sha256:cffe09413e6c7c47ba7f5f9cdf0cade83fed7acc984f431adcf01ba1e91ab209:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhNWY4OTI0YWRmNWFhYTUxNzZlYWU5YWE5Yjk3MjY0ZjIwMjNhMTM0NGM4MGY3ODQ4MTA5OTE0NmI5OGQwMTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2OTc3NDAxN2RlNzg4ZTAzNzU3MjkwMDY2NzEzYTRmY2MyOTE5YjFmYmRiYWUyNDRjY2E2YWNhZjg5OGU5ZjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b7bd375b454a4769ba7b031085f85245",
+      "statement": "Cover download validates the candidate URL against the cover policy, rejects responses over the cover size limit, and normalizes the image through the covers package.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/apply.go#L155-L195",
+          "version": "repo-lines-v1:sha256:ba5901055208e150ba1dea38ff9f28b70e6844978f9447fde472da68742e861a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhZGExODRiZjA3OGI5NjZlZDE3ZThmMWI0NWZhY2YxZjQ3MDZhOTFkYTc5MTVlMWI1MjFmMDFjNTY4ODVjODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c79dcc30320f4ff9a97c0ce58e9ee14c",
+      "statement": "Lookup failures are reported as a code plus a fixed message, using provider_error by default, timeout for deadline expiry, and the adapter's own code otherwise.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/providers.go#L2263-L2273",
+          "version": "repo-lines-v1:sha256:36506e947071645c681ab8f93439a9f128ede18d0716ef90bac64830b7b74854:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0ZDZjY2MxNTgyMzEzMzFiNWEzN2FiMGRjNGNiN2EzNTI4OWRmOTVhZDk1MWQ3ZWJlYjQ3NTAxNmIxMzBkMDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRiMmY0YzkxOTdlZGM0Y2M0ZWY2ODdjYzQ4YmFiNTUwYTk5NDQwODM1NjE0YTBmYTQ1ZWVmMTA5ZWJhNDUzYmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4e92701737bb4aa6a644de0886d6adc9",
+      "statement": "Provider settings are listed as enabled, priority, base URL, and has_token only, never returning the stored token.",
+      "evidence": [
+        {
+          "resource": "repo://internal/metadata/service.go#L112-L130",
+          "version": "repo-lines-v1:sha256:daaf95566cb2e600b6420703c1222ecb7e552916e1b94974af5cbb723f8a6965:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhZjkwYTQ5YWVlZDQzMzMwMjRjNjhmMDQ5OTc5OTEwYzYyNzE4MThhMTQwNWE1OGNmOGY0M2FjMjQ1NDhmNTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhNzA5NDM5MGEyN2IxYzNkMWFjZDk2ZDFmZWM4ZjI0OWVkMWUxYjdjNTViNGNjZmMxM2Q1ZGI0YTFlMGUwNDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRjMTE4OGExYTQ0ODQ2NWY3YjZlOGM4ZGQ5YjYzOWM0OTQ1YTk1YmFiYTRkOWQ4NTVjMjQ5NjEzOWE1ZDE4YjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0YmY2NjgxMzZhMTBjZWMxMTJkZGJlZTg4M2Q1MzBiNTFlMDQ1NWZkNzg0MGQ4YjMzMDBkYWI3MGRhYTBiZjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_21dfb77ffc10459a8888b738ab01087e",
+      "statement": "Applying metadata requires admin plus visibility and an explicit provenance map, and manual edits override provider-selected values field by field.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/metadata.go#L33-L70",
+          "version": "repo-lines-v1:sha256:1dbb170e0fe483888e8dddb73a3ec1e11c1f5343323a1ba96828e31f4e22cec0:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5ZDRkNzE1ZWI3Y2RkMDcyNzRkNDA4YTFjMmU0YzEyNjIzZjU3MDk2ZDNiZjc5OWQ5Zjc0MTMzMzE2NmY4NzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5OTc3Yjk5ZjliOTgwMzUzZjAyODBhODdiMGYyNGI5ZGYzMGQ1M2QwNDc0NGM1YWU0YTI5NTNlNjliMjlkYTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1YzAyZWIyMmFhNGM5NGY1YmY1MjQxMjU2YTc0MmNlMGM2M2M3MzAzOTQ3MTdjYjgyNWNmYTdhMTJhYjQ3NWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e2f2dbc4ed2a460bb64ffdff98798993",
+      "statement": "Per-field provenance is stored in book_field_sources, recording which provider and reference supplied each field and who chose it.",
+      "evidence": [
+        {
+          "resource": "repo://internal/db/migrations/00001_init.sql#L173-L190",
+          "version": "repo-lines-v1:sha256:e537993ad167068ef9d043254df6da69d05472fa02db359b10fd94aacf04c357:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmYjNhYzBkNDE4OWVmYjU4MjI1MzEzOWUxZDUxZDk4NzZkZjlmY2Y1M2FmZDZhZDkzZmFiYjY3ODA5YTY4M2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkNTA1NTFkMTZmNzc1ODNjMDE4N2ZjZmI3MGU3MmM1Yjk0ODI0OWYwMmM5ODVmNGJjZTJkZDI3NzNiNjZhMjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJkODJkMjhlODQ0NWIzMmM5MDE1N2ZjNzU4OWY1ZGM0MDUyM2VjOWM1MTc2ZjMyNDcxZTQ3OGFiNDA2MjMzNWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkYjQ0ODY5NDIwNDA4YThmOTdiYjg4NDhlM2MxY2YyYjgzYzRiODI2MTM1NTE2ZGY1OGQ4ODFhM2Y0ZDQxZGMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

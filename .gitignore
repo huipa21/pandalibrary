@@ -16,3 +16,6 @@
 
 # Local agent session state
 /.pi/
+
+# OpenWiki transient run state (the wiki itself stays tracked)
+/openwiki/.run.json

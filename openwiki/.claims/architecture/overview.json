@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:9079fd289079618bfbc43e8405054c754be82f74a2a8575964bbf4ade1c54d09",
+  "claims": [
+    {
+      "id": "claim_feba0c70f38c43a2b6dffb651f4e831f",
+      "statement": "The single binary dispatches on its first argument into serve, healthcheck, version, user create|reset-password, migrate status|up|down-to|new|sum, and restore, defaulting to serve when no subcommand is given.",
+      "evidence": [
+        {
+          "resource": "repo://cmd/pandalibrary/main.go#L35-L58",
+          "version": "repo-lines-v1:sha256:a670ec5a1ba3149686a1edc45dfdae49da5a73de6dce33ca8625da3dbc661be1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFlN2I1MGViMTRhZDlmOTkxZThhZjc5ZGU4ZjBmNGM3ZjRjYTEwMWQ0ZTFmNmJhMmY2YTVlZWMxY2RkMGFmY2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY3NzY1MTM2ZGRjOWU5NThmZDQ3MmZkMTI1MmFhMjJjYzc2NjJmZmU5M2M3NzBjMDc5ZjA5NjMwMmVjMjU1YzMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e3e6bd128406464e836932819e0a6ab6",
+      "statement": "serve parses configuration, builds a JSON slog logger, and converts SIGINT and SIGTERM into context cancellation that drives application shutdown.",
+      "evidence": [
+        {
+          "resource": "repo://cmd/pandalibrary/main.go#L75-L88",
+          "version": "repo-lines-v1:sha256:cf282699d3a2e2036e46e62c0042fc9e116a0029497cef18b8a5b59ef547e428:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlMWI0OWRjNzJmNjMyNjNkYzRmODFkZDIxZGYzZWRiZmU2NWU5NjVlN2FmMjhjNDM4OGFmMjc0NThlZTYwY2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhMTI5YzA0ZmNiYTk5YTM5ZmVhM2EyNmYxZjJjZGYzODUwMGM3YTA3YTUwZmYyODg1YjYyMDllMDA4ZThiOWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRjNjNlNTE1NjI1NDk3ZmQwOTJlY2M2NzI3MzUxNzRiNjE0NDkxNTEzMGQxN2E5YTkwOTY1MzFiMjQ5MGRiZDkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_10c4f6df61984ad5876039dfad6d53f1",
+      "statement": "Application construction acquires the data-directory lock, applies any staged restore, creates the runtime directory set (data, files, covers, assets, tmp, backups, drop, bookheap), and re-validates the bookheap path after directories exist.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/app.go#L60-L98",
+          "version": "repo-lines-v1:sha256:5913604804ef43f2171caf131ef8d23482a11ed36b36323d29efa85371369419:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRiZDJmYmExYmM1ZGExZWNkYzZjODZmN2I5NjUzOTQxNWJjYzk0ZjZjYjkyZDU1ZTVhMTYxN2Q1YmQ3MDAxYTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhOWQzZTA0MjUyOTllZDkyOWVjN2RhOTQzOWQzYmE1ZDBmOTA5Y2E1YjY3MTAzMTk3NGJlZDdkOWNlMDljMGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRiMWI1OGJkMmIxYjdlMzA4MTgxMDk1ZWM0OTE2YmYzMGNjNmZlMjNlNDcwYTVkYWQzMWNjMWIzMDJlOTQ2MjkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5bbb34cea18e47ea9c51b2dd99b5e294",
+      "statement": "Bookheap validation resolves symlinks and rejects a heap directory that equals or contains the data directory or overlaps the drop directory, files, covers, assets, tmp, or backups subdirectories.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/config.go#L133-L159",
+          "version": "repo-lines-v1:sha256:6e1f50d9f711d76ff6950ef8cf248e69f81dbf0ed2142ebf9d7cf04076a371e2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmNGRiZGVmZDg2NWU1ZjFlYzk4ZTFlNGE5OWE4MWY4NWI3MTJlMjdlOTFmODAxMWVjMTI2NWQzYzdlN2U0ZjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0ZWFmOGNmYWY4YzUyMGJhY2VhNDUyNjZhZjA2MWJmOGZmNDU4YmFmYzIwNTQ0ZGY0OTZhMjE2YmM5MDg5YmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRjOTYzZDRmNTg4OWI3YWNlYTg4MzA0MDQxOTc2MjVlZDFhYjUzZjdiZTBjNjg4N2YzNmJhYTcwZTdlNTNmYTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_186598f5ff2e4af78c641c74abd3bb63",
+      "statement": "Startup opens the writer/reader database pools and runs migrations before creating the scheduler, authentication service, blob store, and maintenance service, and it logs a one-time setup token only when no users exist.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/app.go#L100-L174",
+          "version": "repo-lines-v1:sha256:9e39ab6ba8abebbee8f255bb99bf238a5ec6e7401de6ec9b02ed6b1decaa6240:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5ODA2MTE0YjE0NDQxMDk4ZWEzYWY5Y2NiOGIyMDg1OTUzZThjMTgzYjczNzE5OGMxNTkzMzJjMjdlNzYyODciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAzZDFjODhkNDRiYWRmMzA1NzUyYWQyNTA5MmY0OWY5ZDZhZTMyNGQ4ZDcxYjYwMTYxYTQ2NzJkOTRlMWI5MjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMjJhZWIyM2M1NjE3N2M2YzAxODE3Mjc5ZGQxYTE3MzljNjdiNDQ0ZWIwZDgxMDU1ODYzNzg5MWI2MDMyOTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a08f5ee6bd1424aa82f1ef32ce25b15",
+      "statement": "Domain services are constructed in dependency order from explicit database and blob handles — catalog, metadata, reading, annotation assets, export, KOReader sync, search, stats, display, dictionary, wordbooks, words, OPDS, then importer and bookheap.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/app.go#L175-L252",
+          "version": "repo-lines-v1:sha256:a0163fe0793e7ae22acaecd7078add65ce013b46eb3dea40e9a9401f11a7f4a7:eyJzZWxlY3RlZExpbmVDb3VudCI6NzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJkZTJmMzI2MGM1ODYxZjRkOWQ3OTM0ODFlNjZhMjBmMjI0NzFhNzMxMTY2MWUwMDE1MTljZTJiN2U0ZTM3NTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEzOWMwNjg1N2JiNTJjMDQwYjEzYzMwZGQ0NDk5ZGNmMDE2NjZiYTc5NWM4MGE4NWEwYjA2NDQxOWRhYTQ0NDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwY2Q4MjcxMTYzZTA3ODRkYzFiY2QxYWM2MmU5MTNiMjNlYzhhOThhOWVjNjZkNzczMzkwNGYwZDZhNzFmZGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c3e2288019cc4db0bc3ca2b95e84c778",
+      "statement": "The router is built from one mount per domain, then wrapped so every request outside /api/v1/admin/backups takes a read lock on the snapshot gate, and readiness is set only after wiring succeeds.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/app.go#L253-L299",
+          "version": "repo-lines-v1:sha256:99ddbac68f932f08fa5b002bea8fdfe4079b1f61818f3c2ec3ce77fc26d94b4b:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyMzlmZTUyYjJmNDM3OTlkYmRmNzNlMTViZGM4YjEzM2ZlNzkwYjYwNjNmZmU0ZjNkZjg4ODk1MGUxNzE1NGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1MTg1ZDQ1MGRjNzliOTc2ZTI5YTdkNzdmOTk1YjBlYzJkZjY1OTA4YmFjODVlY2Q0NDU3Nzc1NTVkYTE2Y2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiNDYzOGMxZGI1NWMwNDQ2ZGJiYjYxNjQ4ZDIzYWQ5MGY2MGQ3MjJiNzM4NmZmNDQwZGQzYTkwNmZmMzg4ZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRmNTZjNjdmMjYwMjE5YzAzMGU2YjNmMDMxODhkZWQ5NDUzM2VjNGIzNzY0YmQzZDNlNDM3OTc0NTlmZDNlY2UifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5d31ef0471d041008b0a70b72dcce7d5",
+      "statement": "Serving starts the scheduler first, then the importer (which resumes interrupted jobs and starts the drop watcher plus two workers), and only then the HTTP server with 5s ReadHeaderTimeout and 60s IdleTimeout.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/app.go#L354-L370",
+          "version": "repo-lines-v1:sha256:fcf4b4ae8a77bcd45abadb6e5a388e43a0babef3c05cbd71a86c7479c6f931ff:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3MDY0MDNkNWIzNzcyOWM5ZDhhYmU1ZjZkN2I3ZTU2MWRmM2Y1ZjlmN2Q3ODNjN2QxY2UwMTFkMzlmZGEwYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MzIwYzE0ZjQwMTY4MjMyYjRjYjQxMTMxZGFjZTBmMWFjZGQ5MWU3NzFkMjA0ODhjZDU4ZjZkZmE0NDA0MzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyZWMyNTQ1OGQ4ZWIzNjQxMDc4ZDJkMDM1MjM3ZTNjNGMyMzAxMjA5MWQzMjhiY2E1MzhhNTE4MGMwNDMwMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY4NmY2NWZjMjAxODUwNzQxZWZkYjIwMDI5YTA4ZWU3OGViMGY1NGZhYjczZDEzNDQ2MmUwOTU2OGI3ZTY3NjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7dea852d1a954c4da5665f6741abfe2c",
+      "statement": "Shutdown clears readiness, drains HTTP for up to 10 seconds, then stops maintenance, importer, bookheap, and scheduler, followed by dictionary cache close, database close, and data-lock release; importer and bookheap stop before the database closes.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/app.go#L303-L328",
+          "version": "repo-lines-v1:sha256:260c27880820e022e4c1786f83c0f73caf40c35f0bb3a2e0ff5d3a98522b53fd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4MmM1MzA1YmU4MTU1MDgxZjY5MzAxMzNjNDA5NWFiNjg4MDI2ZWNhODY1OTJhOTg2NzVlNGRhMGE0MjY0OGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmNTZjNjdmMjYwMjE5YzAzMGU2YjNmMDMxODhkZWQ5NDUzM2VjNGIzNzY0YmQzZDNlNDM3OTc0NTlmZDNlY2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRiZTJjNzA1MGNjMjQ3NDdlOWE4YTdiYTJjNDc2ZTc4MGYxNGE1NmI3MDc4YWE5NmI5MzdiYzVhMzZkYmU4ZmEifQ"
+        },
+        {
+          "resource": "repo://internal/app/app.go#L371-L410",
+          "version": "repo-lines-v1:sha256:f755d0f036569bb36de847b51b4f7ad28aec73f726c2aeed7ba6639d322a0ceb:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4MzBkNTRhMGJmYjE5ZjFkZTRjYThhOTBiZjFjYmM5YTBhMzMzNDZlM2U0ZjFhMWU5MjYwOWNmZjc4ZGJiZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkOTU5YjVhM2FjNWE5ZTk3YWY0YzBiM2RmZjUzODY5MTRjMzhmMDM2ODcwMzI1NzY0YTdjNmY2ZjZmYmExYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYjhjMTc4MmQ4NDc1ZGYzMmMwMzAyNWEyNTRkM2NmNGJkM2IxZjc3YTU5MjBmNDVhYTY4NGY5NGIyMGQyYjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_450deb1710914cac96d77bceb0d65b4f",
+      "statement": "Maintenance job execution takes the snapshot gate's read lock, so maintenance never overlaps an exclusive full-data snapshot but can run alongside normal requests.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L261-L266",
+          "version": "repo-lines-v1:sha256:bd71ef2e32f458b70020c56182a4180ecef276014759d3f6ba1ff6846f28b29d:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzhkYTI1MzM4ZjEzMjRiYzc3ZmEwOTAyZDM5ZTY5YzllZmJkOTNkMjkyOWY3NTI0OTRjMjhjYjU2ODdlYTI2NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTA2M2JjZGVhMjg3N2Q4Y2M1MzYyYjhiNWU3Zjc0MTdjNmRkNTg4OGJiNmNlMGNhNzRhY2QxNjNlNWRiNWNjMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjBjYjNhMTU4YWY1YzM4NjI5NzczYmJiMGUwZGEyNjAxOTJmODYzNzU2M2NhOGQ4ODA3Y2JjYjI0ZmQ0NmVlMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjNmZDViYmQ3ODNlOTBiZWFkNmZlMTEzZmZlMmIyYzJhZTAzODFkNDc0Yjc2NGU0MzgwZDVmMjkyMTY4YWM5MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4e0406cbf4454ad6ac898381a98a5053",
+      "statement": "The scheduler requires all jobs to be registered before starting, rejects duplicate names and late registration, runs one goroutine per job on its own ticker, and Stop cancels and waits bounded by a context.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/scheduler.go#L36-L113",
+          "version": "repo-lines-v1:sha256:146ccf8e9cd32ed76d6dc27966a3d775bcedeb6fe37c97eafffee25f4f93388d:eyJzZWxlY3RlZExpbmVDb3VudCI6NzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5NDk4N2FjMzJiMjk4M2YxNjJmYmYyNjg0MDMzZjhjNDI2ZjVlZTgzNDhlNWQ5M2NhZDAxNTgzMGM5NGMzOGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5MGFiYzRlNDBjYWMyNTZjY2I3YzJlYzBiN2E1ZGQzZDE5M2I0YWRhMTlhMTVjMDg0YTZmNDY1MTdlMmM4NTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzOTRjZDY0ZDA0ZTA3OTNhM2E3ZDExOTA0YWExYzMxMWM3YzM3ZTljNGQ0NmQ4ZjgzOWNhZDhiNjczMzMxOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmOWJkMDg1N2I1NTFmMDAzYjAzNzFjZjFjY2IwODVlNDA4MWQwMmE0ZTUwZGE0NWVlN2Y5ODM4MzRmOWRkYmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4100e09631244d388d64d62a9dbad1ec",
+      "statement": "Maintenance registers its jobs with the scheduler in name order and refuses to register twice or after it has stopped.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L140-L168",
+          "version": "repo-lines-v1:sha256:894b3befbdea9daf65ad80459b8bccab98649510036f69a15457c2c12ce8d753:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4OTQ1MTIzYWQwM2IxMTY1ZGQ5YTNiZDllMDgyMWQ1YTI0ZDdmMDdhYWFjYjMxMzg1ZTQzOGYzZTBiNTVkMTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM1ZDEwZGM5MmRkMDQ2MjQ1NjE5NjNkN2MwNGJjMThiNTg3YjhjMDcwN2Q3ZjU0NjRiMGYzN2FiODc2MzZiMmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE5N2I5MTQ3ZDU4YjVhODRjY2EzN2IwNzhmNjQwZjFhYmEwYjlkZWE1NTBhOTc4OGI4M2ExNjY3ZDI1NTYwMWIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5ac0d6b1748f48a8b4439d4be6776f8c",
+      "statement": "Importer start resumes interrupted import rows, recovers manifests and hooks, then launches the drop watcher, two import workers, and a recovery worker for previously interrupted jobs.",
+      "evidence": [
+        {
+          "resource": "repo://internal/importer/service.go#L248-L289",
+          "version": "repo-lines-v1:sha256:6a996cda208ddc9760e058b5ed16f4a9476917017aedd71dc5d86c48c2d412b9:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzZTE5ZTQyMzc5ZDE1YTYzM2ZhZDU3NTI5NDU4NGNkODI3M2Y0N2I1ZDYyY2MxN2ZmZjM4YTY0N2YzMjk5ODciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlNzQyMmIxZDZlNWQ5Njc1NWZiZWQ3YWJjNzM4ZWQ3MDZiOWRhZjE5MTA3NWE0NDQ1ZDJmMWNiNzczNDM0OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFhOWM4MWZjMzAyMDBjODI3MzIxNGM0MGVhNjVmYTcyNjQ3NWM2ZmM3NmU5YjFiOWVhMDYxZTMyZGVmZWY0OWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f7da519a1184308bbb1edaa0dcc3572",
+      "statement": "Configuration flags override PANDA_* environment defaults and parsing rejects empty data directories, invalid listen addresses, sub-second non-zero drop poll intervals, malformed base URLs, invalid trusted origins or proxies, non-positive or overflowing upload limits, and non-boolean import flags.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/config.go#L35-L118",
+          "version": "repo-lines-v1:sha256:a9843600c9e035b681d3145789f921c84f9cfcc1033d57dd170346165a63cba1:eyJzZWxlY3RlZExpbmVDb3VudCI6ODQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3MTI2YzA5YWYyYjUxMGFmMzBlMTI4ZjJjMjVkMDRiZmNhZmNhYjc1NTlhYzI0YjJmMWY1YjJjYjVmYzVjOTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiM2IzNjIzMzk3MTJlMTg2ZGYzOGIxNzExZTZmYTEzZGJkMWMyNzkwOTM5YjAyNDBmOTExNTVlOWEwNzIyZGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI0N2ZjZDc1NWYzZTc0Y2E3MWFlNmMwNzYwMmZjYzk2MTg1MDFhZTZmMjAwMTdjMjFmZmVkZDBhMWFiNmIzODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAwYmIwZWJmNTYyOWJhYTNhOTYxNGMyZDk0NzBhMTVjYTU0MzBkNmU1MGQxYjg0MzM0MDc5Y2NlMDUzNTZmYmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_29b908ebd2ef4a54876b93926cc45018",
+      "statement": "The healthcheck command probes the loopback listener rather than the public base URL, rejects port 0, disables proxying, keep-alives, and redirects, and requires an HTTP 200.",
+      "evidence": [
+        {
+          "resource": "repo://internal/app/healthcheck.go#L14-L60",
+          "version": "repo-lines-v1:sha256:14527cadb5fc8bfc8c40b2c1828d63f0d56d520ab0edd18cacb411bc70d3d738:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhZmJhMDUyN2MzOTUzYzRiNmUwZTViNTczOWJhODM2MTJmODA1M2JjZGM5NDY2NzMwMTkzY2QxZDU5MGI0MDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhiOWVmNTM2NTRmNTdmOTEzZmE0NTQ4ODRhNzc4ZDE3NWI3ZjVmNGQ4MjAyOGE2NDBiMjM5OThmZTc0YjI5OWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_66fb6fb313d447ff957132982afa1441",
+      "statement": "The web build directory is embedded into the Go binary, so the served SPA ships with the server executable.",
+      "evidence": [
+        {
+          "resource": "repo://web/embed.go#L1-L6",
+          "version": "repo-lines-v1:sha256:8da13c0a748a0ec898233d07e34837f4eb21c0ac456620b66c50db6ccd499c51:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTYxY2EyNTY2N2NjNGQzNmQzMTM0MGJlNjc0OWM0NmUzNWI4MTk5MmY2OTYyOTU0ZTRkZTI0MmRjNGIxMTExNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmUzMWE2ZWRhZDc4MTNkNjdiMzJkNWU1OTlhOGYzM2I3Mjg0YWVhYTg2ODI1Nzg5Yzk2MGQ5MzE1MmU0NDJiZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

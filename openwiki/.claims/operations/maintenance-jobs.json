@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:497c8eb33ff7d06c08dfb328502a6729de4aaaedab3aa6fdee0e29e227cc0862",
+  "claims": [
+    {
+      "id": "claim_9895860b3e7341fba763def830ed0547",
+      "statement": "Scheduler registration rejects empty or duplicate names, non-positive intervals, nil functions, and any registration after the scheduler has started.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/scheduler.go#L36-L60",
+          "version": "repo-lines-v1:sha256:09286906b6f4bb6b05f8a8c7e6f0a46c7ef03fbb97932aab47acd006a15c9f5c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5NDk4N2FjMzJiMjk4M2YxNjJmYmYyNjg0MDMzZjhjNDI2ZjVlZTgzNDhlNWQ5M2NhZDAxNTgzMGM5NGMzOGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhM2VjYjU2MDhlZDBjM2RkMTY4MTEzMDc5MDNiODYzMzMzYjg2NDgzNDY3OTJjZDJiMjIzMmQ2NzhjYTM3YmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzOTRjZDY0ZDA0ZTA3OTNhM2E3ZDExOTA0YWExYzMxMWM3YzM3ZTljNGQ0NmQ4ZjgzOWNhZDhiNjczMzMxOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU4YTdkYWM4OGJjOWE5ODkzOTU2MzExYmZkZjNkYjQ0NGM1MTFlMzE5OTI3NGZhNTUwM2UxYWM1MTc2NzVhYTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f3b7ec9363748928fb2900f0433cf25",
+      "statement": "Starting the scheduler launches one goroutine per registered job, each running immediately and then on its own ticker, logging failures without stopping other jobs, and Stop cancels and waits under a context.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/scheduler.go#L62-L113",
+          "version": "repo-lines-v1:sha256:1aea6cde9b03c183d98540b7ab90f7f34ee40fd197228f504367b75f5b335550:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlYmM4NjIwMTVlYjA4ODY1Y2FmY2IyZThlNmYwYmVkN2IyZTNlNTMxZTViMjUxYWQ0NWNiYzY2OTU2OTEyZDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5MGFiYzRlNDBjYWMyNTZjY2I3YzJlYzBiN2E1ZGQzZDE5M2I0YWRhMTlhMTVjMDg0YTZmNDY1MTdlMmM4NTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1YzM0NmQ0MDAzODk3NWYxNmUzZDhmOWRjZDI0NDkwYWE3OThjODIxODYyMGNjOGVlYTllYmEyNjJjN2VhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmOWJkMDg1N2I1NTFmMDAzYjAzNzFjZjFjY2IwODVlNDA4MWQwMmE0ZTUwZGE0NWVlN2Y5ODM4MzRmOWRkYmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_29ea881c3ae5404eb58935f75ec2e7d2",
+      "statement": "The maintenance service pre-registers seven jobs at construction: annotation-assets-gc, cleanup-expired, backup, orphan-sweep, optimize, fts-check, and wal-checkpoint.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L96-L135",
+          "version": "repo-lines-v1:sha256:eec8d24911aa08480dd5c033d7e7949bb4d2392b3358312e854e4f424de0eeee:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczNmZhOGU4NTllMDk2MTZlZWUxZmY4NDZhZTgyMTYzN2FlNDExM2RjYWZkMzkwNWNhYjZmZTFhNGRhMDhjN2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQwNDYyZThlN2I5ZGFjNmUyZDAzY2ZiZWFjZGQ4YzMzODA1ZWQ4NjUwN2Q5ZjM5MTYyZDc1YWViZDM0OWZmYzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjOWU2Mjc1NmY1NDI2MjkxNzc2YTA0ZTM2YWNkZGQwYmMwNGJiYzNmNjA5MmYxMzkyZGZhYTdjM2MyNDA2YmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_97f8e8d889ba4110a7f5f389e7dafe8a",
+      "statement": "Registering maintenance jobs with the scheduler refuses a nil scheduler, a second registration, and a stopped service, and registers every job in name order.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L140-L167",
+          "version": "repo-lines-v1:sha256:192068fa9e3c46371c6106002ec516ec39de3bda19b26a963e13249bd49282ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4OTQ1MTIzYWQwM2IxMTY1ZGQ5YTNiZDllMDgyMWQ1YTI0ZDdmMDdhYWFjYjMxMzg1ZTQzOGYzZTBiNTVkMTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM1ZDEwZGM5MmRkMDQ2MjQ1NjE5NjNkN2MwNGJjMThiNTg3YjhjMDcwN2Q3ZjU0NjRiMGYzN2FiODc2MzZiMmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkyY2Y0MTJkZThlYmE2YzQyMTkzYzVkOTczMDZlYTQ4OTdkZTJmOGQzZTg1YmQ4Njk0MGZlODNiZWQ1YjQ5MDgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e1da507e790d458fb2daaa661b778db5",
+      "statement": "Jobs() reports each job's name, interval string, derived status, and last run record, sorted by name.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L168-L210",
+          "version": "repo-lines-v1:sha256:f7012f229ab8ba053c00d79746242a362c00587e4f00f753986c97c30c11869f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE3ZWFjMGY3Yzc4YmU1Y2YxZWQ5ZTI1ODA5NmUwYTYzZWRlZmM0NTMwMjI5ZTgyYmYzNGZlZWMyYjBkYmRkM2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY1ZTU3MGYzNGM2NzMwNzUzN2IxMDc2OTI4MzQyOWQ0Y2YxOGEyZTdjZTA0M2QwOTdlYTkzOGFmMTI2NjE1ZjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3NWVmNzljMGZiOTQzNzFhYjRlNjQxODYwODMzOTNiN2ZjNTRiMTQ0NDA3NjRlYTUyZjI0YWNmM2JjN2Q2YmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d4666c60f71f4616a585a850a60bf6ac",
+      "statement": "RunNow accepts an on-demand run and returns unknown-job, already-running, or stopped errors as ErrUnknownJob, ErrJobRunning, and ErrJobStopped.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L210-L243",
+          "version": "repo-lines-v1:sha256:9f9e76afca6261085cbcd0cdac74c66d06336d7c1e017016ce9a56554ddcdd03:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE3ZWFjMGY3Yzc4YmU1Y2YxZWQ5ZTI1ODA5NmUwYTYzZWRlZmM0NTMwMjI5ZTgyYmYzNGZlZWMyYjBkYmRkM2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1YTIwMTlkMzNmZTRiNzAxZjZhZmIwZjJmMTZkN2E3MzI5YzUyMDJiODE3NGY3N2Q1NWU3YjYwYzY0NTRkYTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwNzczN2ViYjE3NWE5Yjg2MzVmZWVlZTQyNTk4ZGY2MWIyMDQ1YTJmM2EyNDVhZDE5NGYzMmI1NzM1Y2M4ZmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkNDJmNDhmNGFlNmY3MzY5MmI5MjI0YzlhMTg3NDZiM2M0NWIzNzFjOTg5YjRmM2Q0NGNlMTZlMjVkZDAzM2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f32fa09feb3f49abb4de484e7bc2e3bf",
+      "statement": "Scheduled runs skip silently when the same job is already running, while manual runs are rejected with ErrJobRunning.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L245-L260",
+          "version": "repo-lines-v1:sha256:675f4ad971c9435aa3fe503b90615622b767c67e3055d05145400e60ce82a260:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5MGFiYzRlNDBjYWMyNTZjY2I3YzJlYzBiN2E1ZGQzZDE5M2I0YWRhMTlhMTVjMDg0YTZmNDY1MTdlMmM4NTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFjNmE2NmE1MWIxYjYzYmY2ZGI3ZGJiODVkNmJkODJkYTEzZTRhMTRjNjcxY2YwZDRjYTg3M2I4MDVhZjNiODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlYWE0OTBhYTU4OTA3MzVlZjQ1MWFiMWEyZWZhMzJlNTE2MjA3MDYxNjA4YjJkMjBjZTdhYjRiNDU0ZjA4OGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0307559329ed4d8f802b6eb465ed42d0",
+      "statement": "Every execution runs under the snapshot gate's read lock when configured, is bounded by a five-minute timeout, is cancelled when the service stops, and records accepted, running, then completed or error.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L261-L295",
+          "version": "repo-lines-v1:sha256:848259103f1a09b509e026b967223350bcd8cb205fbfc7bcdf33f83c52838f1f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4ZGEyNTMzOGYxMzI0YmM3N2ZhMDkwMmQzOWU2OWM5ZWZiZDkzZDI5MjlmNzUyNDk0YzI4Y2I1Njg3ZWEyNjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJiZTEwYmM0ZTc4ZjdjZjI0ZmZmZjg5YmEzYTE2ZDA4Yjg1NGJlMWMzMzM2MWRhOWE2YjA2NjdjZjI4OWQxYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwY2IzYTE1OGFmNWMzODYyOTc3M2JiYjBlMGRhMjYwMTkyZjg2Mzc1NjNjYThkODgwN2NiY2IyNGZkNDZlZTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjMDVlOWJiNGE5YjM1ODYzODg5MDMxYWVmZGY4ZWFlNzY4Njg0YjgwZGQ0ZjhiYThiYmVhYTE2M2EzYTQ2ZTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_707c7cb5e506451b990b2db82189cef1",
+      "statement": "The cleanup job deletes expired sessions and metadata cache rows, prunes old import jobs, and removes search entries for note and highlight tombstones older than 180 days plus bookmark tombstones not belonging to deleted books.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L330-L363",
+          "version": "repo-lines-v1:sha256:dae6224fe031e8c9afabf0168f2fadfac109bc5290097a594b7f57a9e967016d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjZTgwZDdmMTBlMTA5ODEyNTliMTA0NzUxN2Y0MDBiN2FkYTIzYzBkMzk3NTBkMTYxNDA1OWMwODdlOTNkY2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlhZGZjYTI2MmVjNmU0NTA0ZGU0NjRjNThlMDk4Yzg3MTlmYjlhOGQ4OWIzYTNhMmI5ZTY4ZmNhZDkwMmY3MzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlNDlmODIwZmU4MTExZTFmNzBhMTk1MmRhZjM4ZTRiZWNiOTMzNzM1NTM3NWRhNGJmNzhhMDVhNzk4MGY4MzMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_eddb1330d9e44c98830ba9165a158546",
+      "statement": "Import history pruning keeps the highest job id and skips any job whose manifest still exists under tmp/imports, preventing id reuse after purging.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L365-L395",
+          "version": "repo-lines-v1:sha256:dcd943d5c82249df2bc2ba6efb17367d6bcb60cef68ad34faaa33089e016df35:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NWI3NzFmNTRkMmExMjhmODY3MzMyZjFkN2YyOTkxMTk5MDdjNzQwMTNiODliYTRkZjEyYmM3NTY1MTllYTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkMmVkNWZkNWM3MDBmYzhkYmE4NTYzNmZlNjdlMDMwZGJhMjU4NzQyZmZjNjg3Y2M2OGJkMmFjZmQxNTY2OGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_457de8fffd934c38baefe850d37b8561",
+      "statement": "The checkpoint job runs PRAGMA wal_checkpoint(PASSIVE), the optimize job runs PRAGMA optimize, and the FTS check runs integrity-check on books_fts, highlights_fts, and notes_fts.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L405-L450",
+          "version": "repo-lines-v1:sha256:056249eb5295b2cd58c539e9b3b626e04a910aebfdc46ef1624cc5effaef8119:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUwYjFhMjRjODM0ZmUwODRmMmEyYTZjOTk0MDU2Mjk3ZjEwMjFhN2M5OWVkYzI4ZGQzM2I4MDQ4Njc2ZGU3NGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIyNzI5MmEyMjE0NTk2M2YxODVhNmI5OTM3MmExZmQ3ZDRkYmRmOWE4MGFhNGQ5ODY5NWYxOTA5MTU3ZDBiYzMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b480abc84e084135a13b3dc34a9c3d45",
+      "statement": "Job bounds are explicit constants: hourly cleanup, daily heavy jobs, five-minute WAL checkpoints, five-minute run timeout, 180-day tombstone retention, 30-day import retention, 24-hour orphan grace, seven backup snapshots, 1000 orphan candidates, and 100000 scanned entries.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L24-L37",
+          "version": "repo-lines-v1:sha256:e584986dc810d9235751adb7c2a49f959f82eb8f75dc8dd465d3d1763a5bcf35:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhZmJhMDUyN2MzOTUzYzRiNmUwZTViNTczOWJhODM2MTJmODA1M2JjZGM5NDY2NzMwMTkzY2QxZDU5MGI0MDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhZmJhMDUyN2MzOTUzYzRiNmUwZTViNTczOWJhODM2MTJmODA1M2JjZGM5NDY2NzMwMTkzY2QxZDU5MGI0MDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxOTJiNmEyMjZmNjk4MDQyMzQ3YWRiOWNlMDczYWEyMTk4ZDQ0MmJlOWFiYzVlMTI1ZmUwNDE4ZTgzODhiNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkNzBlMWNhOWRmNWRkOGIxYjkyYzNkZWE5YTc1ZjdmZmM4OWI5ZGMxNDAyMjE1Nzc1OWFiMGQ1MDFhOTlmOGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_14cdc8d679b546ecb3daf516b74927ed",
+      "statement": "GuardDirectory registers user-content directories that are absolutized and symlink-resolved, and the orphan sweep skips any storage root that overlaps the drop directory or a guarded directory.",
+      "evidence": [
+        {
+          "resource": "repo://internal/jobs/maintenance.go#L693-L720",
+          "version": "repo-lines-v1:sha256:78dbed31c4f9977be5764777f173494c622f82fd5aee33e4ad2afa0355f7fc31:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhMTgxM2RhYWU0ODdiZGY5MTY1MjAwZGY0OTMyZDk2OGE5ZDI5ZjRhNjQ4Y2I2MWUxOThlNGY4ZGMzOGZlNTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3ODE1N2MyNTcxODc2ZDE1YTVmODYwZGYyYTM4OTEyODZiZDVlYjZhYmEwZjkwODM3NGM3NTJiZThjYTA3ZmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6f99c988c7c7422a950250ca7ebf2e87",
+      "statement": "Maintenance routes list jobs and accept one job run behind an admin session with cookie protection, mapping unknown job to 404, already running to 409, and stopped service to 503, returning 202 with the accepted run record on success.",
+      "evidence": [
+        {
+          "resource": "repo://internal/httpapi/maintenance.go#L21-L50",
+          "version": "repo-lines-v1:sha256:bff873474414f6ca9cc25bb49a10717c43657c2c22a72f0abaa98179e40bdc4c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxMWJiZDBjNTc4OGUxYWE2ZGEyODFkNzhhMDJjNTlmZmM1ZTE2OTExNTYxM2U5OTk4MDcxMTg1ZTI3NTc0MjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3MDg3YWNjMmQ0MWU4ZmIxMGE1OTNlNGRmZGJiNjg3YWE2MDBlOWUwMGNkYTZlMTczNTgzZDUxYzcyYTQ5YzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdjZGY1ZmM4OGIxODBiMmZjMTg4NWM4MmVkNGZmODI0Njg5M2MyMGI0YTJmYzE2NzdhNjM1OTQ2MTc1ZmJjZjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

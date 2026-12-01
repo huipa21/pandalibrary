@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7682ae463bdff14f3c999ff0ec14640e54ff6f6ad7fd267b9f15d983dc63ca5d",
+  "claims": [
+    {
+      "id": "claim_1c4ef913194c4a80a0337bdddbf569b8",
+      "statement": "Every catalog list and count query applies the visibility predicate (public, owned by the viewer, or library-visible to an admin or a granted user) and excludes books on the viewer's hidden list.",
+      "evidence": [
+        {
+          "resource": "repo://internal/db/queries/catalog.sql#L1-L9",
+          "version": "repo-lines-v1:sha256:8e113c10bdd8e1b2671e1f9a9075f6c7271a944cd392edea62a0fc63830fb09b:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmU4NzcwNmM3MjBmMGQ5NTY3YTQ2MWY3MjJjOWNmNmFkNTU5NDhkNzFhMDFkN2I2ZDQ4Zjg0NjM2ZDI5M2Y5NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzQyY2RjOWJkYTU2OGEyZmE2YjdlZmJmYWY1MDdhMDBmZGFjYzNmMGY0MzA3NWVkOGM5ZWEzOGE4ZTA2ZGE2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTRlZDc2ZDBiY2ZiOTU4M2U4NDY0NzI3MjlhZWIyNzRjMTE5ZmMzYTJhODk0MWU5ZjMxYjMyYmM0MWUxMTI4NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_730393b86e7e40008b4190cd67295678",
+      "statement": "Book-level queries additionally allow library visibility only for admins or users with a matching library_access grant.",
+      "evidence": [
+        {
+          "resource": "repo://internal/db/queries/catalog.sql#L120-L128",
+          "version": "repo-lines-v1:sha256:9c5103607b3f6ac40cf4dd0f07ffafd4d6f03c4a3f20bfcaf4754d5b188110bb:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGY2NGRjNjVjM2Q2MGM0NjlkZDBjZmY0NGUzYmUyMDllZDM5ZTY5NzY2MTc0NmM5MTBlZDQyM2IwNGVlMTFkZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDk5NjdlYzFlZDM4MzZmOGViMTdhZmYxNzJiNWJmZWY3ZGU2MDQ4NWE0MzljNmNhMTFjNTkxZTE3NTU3MzlhZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDhmMDU1M2FhY2IwNDlhOWYxZTljYTZlZDRhNjBmYWQzNWQ5NzkyZGFiZThmYzA3NzQyMDE1NjJhZWM4OTVmMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmZlNzI0ODNkZmViOWUzNDQ5ZmJlZDFkYzI0ZTM4NjYwMDVlMjUzODc3YjA2ODJjZjk2ZDgzYjE2MzMzZmI4YSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4b605afcc5dd4ec4bffd20bb0ba36a3c",
+      "statement": "Book and bookheap visibility is constrained to public, private, or library, defaulting to library.",
+      "evidence": [
+        {
+          "resource": "repo://internal/db/migrations/00010_book_visibility.sql#L1-L6",
+          "version": "repo-lines-v1:sha256:b55d95324d389c281ea77fb0b113fe8990085bc2cebb2fdf988a7ba1d6986587:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDZmOWViYWQ4ODQ0MzQ4MDQ0ZDRhN2JhYmZmNDQwZDE1NDdkNjg3NDg4NDY3YjhlNDA2YzQ4ZmQ3NzFhY2ZkNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTk2YmJiZmYyODM1Y2Q4MTQ3YzhhMzU1NTJjOWJiNmM5N2NmNDczYTgwNmU5MmNhNWE5YTg3ZjI2Y2U3Y2ZmZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDQ4ZjI4Mjg0YzdjM2EzODczNmVlZmIyZTJkZDM1ZTQ1OGNhYjNhYzI4ZWVjMWNhN2IyZTU2ODU4OTMyZDI4OCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2bd73226616f4ac68b6a09d39221bc19",
+      "statement": "SetVisibility accepts only public or private, requires ownership (or an admin claiming an ownerless book), reports zero affected rows as forbidden or not-found, and invalidates the file cache.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/visibility.go#L9-L43",
+          "version": "repo-lines-v1:sha256:5f5ed01b507759b6863e8c5f87bc3cfdfe0014321b515423d099f5ed4a9f0a38:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmY2QzMjUwMGJjMDVhZmI3YmMxOGVhNGMyZGY1Yjg1YmU1ZmNhOTdhYjBiZGU5NmJjNWJiOGIyOGMwNDAzZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM4Njg1NDZlNmI3ZTEyMjFkODU0MGJiZDUyYzlmYzFlZGM0Mjg4ZWM1ZTVlYjRmOTAzOGIwYzAzZjdiYjM1MGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e6fb53d8b5134f9faa68e75d232dac42",
+      "statement": "Library reads go through a helper that applies the same admin-or-granted-user predicate as book queries.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/libraries.go#L62-L73",
+          "version": "repo-lines-v1:sha256:029377a6c87f09c4d87727a3fe79a86da5375d2e22add893b831f76d5d7ae799:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY2MDZmNGQyZTI2N2U2NDZlMGNiNmE1YTUzZjUyNDIwMjhkNGY1ZGE1YTVhZTNlMzI2ZDI2ZTU3MzQ0MDdkYTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlZDc1MTgxNjk0ODM2OWI3ZTJhYzUwNDZlODVlODMwYzE3ODkzZjk3YjBjMTNmOTcxNWRkYTBmMGJkYmQ3MzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyNDQ4NWM0ZjYyMDdjNzA0ZmEyOGMzZGVkNDk4MTExOTE5OTc0YWNhNThjYWVhODM2ZWUzYjk2MGNiMjkwNGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f4516f30302d41d1acdc6c2ea1af0ecd",
+      "statement": "Deleting a library is admin-only, refuses to delete the last library, and requires exactly one destination library containing all books when the library is not empty.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/libraries.go#L175-L235",
+          "version": "repo-lines-v1:sha256:f06bcaa47527aca3ebcff1eaa33b44f542126a9ca3dc6b8ab504b7680188166d:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhMjZlMTg0NmFhMjNlOGFhYWI5NmI2N2U3ZDcwYWZmNDRkZmM0ZWNiOGUwYzQ5ZmY5YzZkZThhYWMzODlkZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkYzc2MDIwYmFlNzA1NzdlNjRiMzMwZGNhODNmZGYyNGYzZDc1OTNhMDE1NGQ4YWJlYzZkYzYzZjU4OTdmZDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyODNlZGU3YTZiODE1OWY0ZDc1ZWQ4YjQwMzc3ZTFlOGUzOTlhY2M3ZTlhNWMyOWE5MWRhMmViN2I4MzdiZGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI0MDRmMTNiZGI1YjZjYjAxYWQ1ZjM2MGU0Yjk5NzExY2IxZWY4MzYyODk5MTQ3MzQ5ZjY5YzM3N2YyMDg2NmUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d5f4f29f278c4f2080b72fbab95f9e4f",
+      "statement": "If the library being deleted is the configured default, the default must be reconfigured to the destination inside the same transaction or deletion is refused.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/libraries.go#L235-L272",
+          "version": "repo-lines-v1:sha256:4d9c505b2f12ede0ca362f9e90a5311c01013cc5671ab3e844f968b0a71e6e81:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkYzc2MDIwYmFlNzA1NzdlNjRiMzMwZGNhODNmZGYyNGYzZDc1OTNhMDE1NGQ4YWJlYzZkYzYzZjU4OTdmZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwNzhkMjU0YTk5YzdhYzUxMmFmNTIzMDQyN2RhZTNmMDUyMmRlNzQyNTkzOTdkOGFlMDE1YTg2ZjI0MDFjYjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU1N2QzMTBlZTg3NWJiMGM2MDFkM2Y2YThhYjA5NDlkY2UwYTZjODZjMjI4YTMzNDhiNWE5ODhhMGEyYjcwZTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bb441766b3c94c5dbbafd1680b50fce5",
+      "statement": "Pagination cursors are base64url JSON capped at 4096 bytes, decoded with unknown fields rejected, and validated against version, list kind, viewer-and-filter scope, sort, and positional fields, so a cursor from another viewer or filter set is rejected.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/pagination.go#L12-L78",
+          "version": "repo-lines-v1:sha256:3cb38b0344def0d81be8a4bc7fc7381102e8f3e3c7165d507b8b4d485372f14f:eyJzZWxlY3RlZExpbmVDb3VudCI6NjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZDk4NmIwZGY3ZTljNDdhYTc4MmIwNjYwOTQ2OWJjOGVlY2E0NzYxMmI4MzhjZjgyOWRkYTRiY2RkZDMzMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkzNWUxMWVmNzczNGRiYmM5ZWFiNWYzMWY1ZWEzM2U3ZjIyOTg1NGI4ZDRkOWQ3ZWU4MWNiMzZhZjE1MmYxOTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_65298941c1f94a18978ade68c06cadaf",
+      "statement": "Page size defaults to 50 and must be between 1 and 100, and the scope string embeds the viewer id and admin flag.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/pagination.go#L12-L16",
+          "version": "repo-lines-v1:sha256:87370d93fbad13bb8915a2f8bf494d39216ea76bd9d544c1c06e70ea502c7604:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDBkOTg2YjBkZjdlOWM0N2FhNzgyYjA2NjA5NDY5YmM4ZWVjYTQ3NjEyYjgzOGNmODI5ZGRhNGJjZGRkMzMyOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmFmYmEwNTI3YzM5NTNjNGI2ZTBlNWI1NzM5YmE4MzYxMmY4MDUzYmNkYzk0NjY3MzAxOTNjZDFkNTkwYjQwOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTM1ZTExZWY3NzM0ZGJiYzllYWI1ZjMxZjVlYTMzZTdmMjI5ODU0YjhkNGQ5ZDdlZTgxY2IzNmFmMTUyZjE5NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjg0ZjdiMjBlNzU1ODhhMDIwMjgzMDg0OGU4OTA3YzkzNjgyZWNkYTk0M2ZlZWQ2YWQzOGE4N2IyMWI0MWIyMyJ9"
+        },
+        {
+          "resource": "repo://internal/catalog/pagination.go#L36-L46",
+          "version": "repo-lines-v1:sha256:fff411afd83d13ed735133473430705c494d4c744778e76f38960fb2c453ed4d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxZWNjNTk3NDlhNTk4NWY2MTBkNTAyODczNjUyZTVlYjNkMjI4NjE2ZGZiNzE4YWE2ODFiNmI1YjkwMDgyMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2OTVhMTYzMTZlOWY2ZmJiZDQzODY4Zjk4OTE1OGQyOWEyYjBmOTAyMWIyMDhlYTY1YzY5ZmYzMjZmMzQ3Y2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTUwYjZlNWUzNmYyMDY3Mjc5MTE4YmRjNWFhYzlhM2YwYmZlMDMwNGM4ZDhlZDA5NDIzNmYwYTI5MDYyMTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1YzlmNTQxMzMxYjRjMjVkZjA2MDNjMzEzYjRjYjExNTUyYTY1MDA1MDliODM1NDc4NTU0ZWIwNzQ2ZGEwNjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3d844c5aa2274053aae63936b1b7549a",
+      "statement": "ListBooks validates filters, supports title, added, and series sorts, rejects series sorting without a series filter, and fetches limit+1 rows to decide whether a next cursor exists.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/read.go#L120-L171",
+          "version": "repo-lines-v1:sha256:631274ace470948bee98f323f5e3d19f9a29b531e69a9d77d0744e8aa6012849:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5YmQyNjhiOWY1MTRkNTcwZjgyYmJjNWMzYzUwNzFlNDE4YTU1OWNiMmJmYThkYjM0Mzc4YzM2YjA1YmZiNGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk2ZGZjZDQ5ZmUwNDM3MDFhOGYyMmY1YjI4ODlhMzJkMTk5MTE3NzYzNzRiYWNmOTE5ZGVlZDcwZGMwOWRkNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg3NGY5NzgwNWQ3MzU4YWI1ODBhNWJmMzI0ZDgzMmVmNzI3NTc1MzdiMTlmYzZjZDQzN2QxMTI1YzRiNGIwYTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4fe5a05bb0a040379aa8e3974b7bb4b1",
+      "statement": "Shelves are private (with owner) or shared (without owner) with mode-specific unique name indexes, and shelf_books stores an ordering position plus who added the book.",
+      "evidence": [
+        {
+          "resource": "repo://internal/db/migrations/00001_init.sql#L214-L235",
+          "version": "repo-lines-v1:sha256:be82ea676cc7e4396684d4091e83a4317ff97eafd9d61ed1d60949a67a309e2d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1YjVkM2U4NmVkODkxOThjODU4MzY3YWYxMDFlZmRjZThiY2VhODVmOTZkNzllNDM1MmU5MmY3OGIxZjYxYjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiM2IxNTI4NGU4YzYyYTQ1ZmFiNGQ2Yzc4M2M2MmVkZGVkM2ZhNzZiNzkzMzAwNDllMDYxMzYzOGI5MTY5OTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ2NmE2MmUxMjNlMzYwY2EwNjVhNjgwZGRiYWRjOGE2NDhjODVhNGEzZDRlYWQ3YWQzOTkxMDYyNDU2ZmZkNmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxOTNjZjE0NmRmZTE4ZGFmMmIwOTVlZjA0MDE2NjgyMDViNWNhYzA2NjhmMDg2ZjQ0NTkzMWQ4NWU2ZjQxMTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_eb6d7be4bbb94daea39b20c01c2a4b50",
+      "statement": "Collections support up to 20 named rule groups with unique 1-100 character identifiers, each holding a normalized all/any rule set stored as JSON.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/collection_rules.go#L11-L45",
+          "version": "repo-lines-v1:sha256:068ceaa7232726b6ffadf8089ff734d8f6234da07d04b7674c1db355c52f35a6:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhZmJhMDUyN2MzOTUzYzRiNmUwZTViNTczOWJhODM2MTJmODA1M2JjZGM5NDY2NzMwMTkzY2QxZDU5MGI0MDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlMWI0OWRjNzJmNjMyNjNkYzRmODFkZDIxZGYzZWRiZmU2NWU5NjVlN2FmMjhjNDM4OGFmMjc0NThlZTYwY2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5ZTRkMDk3MTU1ZjE4NTU1MmQxYzdhYTg3ZjE2NjZiYTE4YjU2MzNkM2JhYTlmZGNmMjQ5MTFjMzFkYzc0NzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5OGNjOTk3MDcwYTI4NTNlYTQxZWViNDM3ZTMyYTNlY2ZjMDExZTZlOTQyMjU0YzU4MDRlMjgxODNiMjRhNzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_779e37cba8954708a2b7fcca10d0a4a7",
+      "statement": "Removing rule groups evaluates them for the acting viewer and inserts matching books as manual members, so books are not silently dropped and no other user's reading state is materialized.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/collection_rules.go#L47-L106",
+          "version": "repo-lines-v1:sha256:5fa199113b4fb234105e6b016729415e369a2d9b4503cb88ed6b3f55cd418af0:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5M2Y4MzMzNDE0ZGM0NThmNjMzNzk2M2ZjM2JmZGQzNzFhNmU5NzJlODdhYzdjNmQ4MjFmZTUwNjVhZmUxZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4eaf1888e3f8468ea96277def24fcfaa",
+      "statement": "Rule conditions validate against fixed format and reading-status allow-lists and a language-tag pattern, with a maximum of 20 conditions per rule set.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/shelf_rules.go#L15-L40",
+          "version": "repo-lines-v1:sha256:3925c077fb65323ccceecc086503d41cd9cd9c94dc63c6e2e14405f0a9ea1bcd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmMTg2ZjAyOGQwYmMyNmM3ZjliZjg5OGE1ZGE1ZDhjODRmNzVkYjY3NmZiMGYxNWVjMzBkMjlhNjdkNzU5YzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE2MWEwNWFmOGI5ZGE2MTMwMjk4YjIyMzA1OGJiMjNmN2IzNzFhNDg2ZDRhMzZjODFkM2E2MTk4NTNmMjk2NTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI4NDQxZDQxOWIzNWYwMzA2NGRhMTcxNjI5Yzc2M2U5Mzk3YTM3YjdkMDhiYTYwZjU2MTVlM2UyMGEzMTI3NGMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_728fccda169042c78e773893f55d4a39",
+      "statement": "Dashboard feeds support continue_reading, recently_added, read, unread, and want_to_read, default to 20 items, and paginate with the dashboard_books_v2 cursor kind scoped by section.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/dashboard.go#L12-L35",
+          "version": "repo-lines-v1:sha256:30e3f14f0688f461724e5454123cc887dce9b75d81a18440aeda86183f98b2ce:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0ZmJlNjc0YWUxZjE2ZjM3ODgyYThjMDBkY2ZiY2E4MDBmODY0MTM1OTE5YWUxZTAzODg0MTNiN2EzMzhiNjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2NWQ1MGMxNDFmMDY3M2E3YTJiOGNhNWY0ZTZlYWEwMzRkM2MyMmJlYjBkZjkwMDE0ZGE2MWM4MzM2NTFlNjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxM2ZhNDQxYTkxZWY3NzczNjY4NzcyZjE2YTgyYzQwMzMzZjUzZWVjNmJiMTc0NzEzN2IwZGFkODJjMDcwZDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyOTNmZTMxNDM4MDVkZWNhNGRmYjM4Y2M2MDVlYWY1MWViYWM3ZjQxMzE1MTdjMzEyYzk2MDg0OTNkYTgxMDMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3ac4cf04bc0a46f88f3e111d87282d0b",
+      "statement": "Reviews expose the viewer's own review plus a paginated list with author, body, timestamps, and a reply-free mine flag.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/reviews.go#L13-L36",
+          "version": "repo-lines-v1:sha256:493f000cdc241fc39fa7709414ae2b5a12b107d6fc7cceb81f086df7bcc7eb31:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5ZDRmYWFhNzZkZjQxZGRjYTA3N2MxZThmNTQzZTQ5MTFkMzUwY2RmYmQwNzdhZDZkZTk3OWRhOWMxYWQ3MTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNkMDRkYmFjYmIzOWI3NjBiM2RkNzUyZGJiNTZmMmE0NzBkYjBjMGVjZDMwMmYzOGViNjUzZDFlODY5MTYwODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMzZWFlMTljZDE4MjNjODE1MWM4MDAzMTMzZWEzNzM3ZDA2ODdkNTk0MDZmOGYyOTIxMWI5Nzc4MWMyN2RjOTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8c087d0ac09e42b797773c7211dca21e",
+      "statement": "Deleting a book is admin-only, removes its notes, highlights, and book FTS documents, then soft-deletes the row by setting deleted_at rather than removing data.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/books_write.go#L352-L393",
+          "version": "repo-lines-v1:sha256:7d533cbb74c7e3b3c6f7f99b339993aec49b06468b9fdd4f4575d242d232a3de:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMmFlMzViZTM4MmRjZGEzZDExN2NiYWYxYTE4YWRkZjYzMWI3ZDg4M2UyNWMwYTI0Mzg3MmViOGY0NTQyZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkNDMwNzc1OTlmMzcwZTkwMGQ0MmViNmE5Yjk5ZDMyNDFkNWY5ZGFkOTgxMDNmYjJhODk5NzBjMTZhMmQ4MjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA2YzYxY2UyZTJmYTIyYTM3ZmY1MTk0OWJlYTJjM2E2OWU1MmIwMmNhYjllN2I5ZDllYjgzMDc5NjA4ZWM0MTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f4dce03618d646508a4417a301376d4d",
+      "statement": "An active_books view exposes books where deleted_at is null, and catalog reads use that view instead of the books table.",
+      "evidence": [
+        {
+          "resource": "repo://internal/db/migrations/00019_trash.sql#L16-L20",
+          "version": "repo-lines-v1:sha256:38ffd8313867c6d73d16f53aee0c5d04d7fa720bb13c385133b6282df9baa305:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjYyOGU4YjBhYTQyOTdlMzZkY2IyZDY1OGUzYTdiNTMyNzVjNWJhY2JhMDYyZDRjMDg0YWZmNjYyYjBlNzBjMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYThiMjVlM2YyZDQ3OWM1NWM0YTI5ZDk4ZTY3MDUxZjIyYjkxYzI2MjJkYzI4YWMyZDY1YWRkZmY3YWU4MzIxZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODk0NzVmYWViM2UwNmNmOTM0ZDEyZWVkZjg4ZWI1MTY2N2RiYjY3YjI2MGUzNGMxMjg0ZDZiYWQ3Yjg5N2NmOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzI5OGQxNjg1NzVmYWUzODAyOTdkMjZhNTMxOTg5MWU5ZjEwYmRiMTlkNjQzMzE4Yjc4ZmFhMWVkMGE3YzgyOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_816364fc5501452da571e0d4b707a384",
+      "statement": "The catalog caches book-file metadata for 60 seconds in a 512-entry map keyed by viewer id, admin flag, book, file, and version, clearing the whole cache on catalog mutations.",
+      "evidence": [
+        {
+          "resource": "repo://internal/catalog/service.go#L36-L42",
+          "version": "repo-lines-v1:sha256:e2ba4b9954980f80679e4083b046e0b993b2b1e660f892ba29cced1b1463bb23:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjVmZTJjNjUzNWVkZGZlYzVhZmY0NmU1OGI4YmE5MzIwMjFhNGUyMTZhODkyMzBiMWI0ODNjYTZiYmVlNjdmNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDNiNmNkZmZjMTE5ZDVlZmFkZDdlYzdkYjU3YjA0OWIzNGYwZjE0NzRjNjA1ZTM2NWNlMGZmZDE5ZmUwOGI1MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTI3ZmNjYjVkNmUwZGY3OGI1M2I1YTQ1YmU1MmJiNmQzYWM4ZjRlMmY5MWNhMGM0OTg5OGI0ZDE4NmNkY2FmYSJ9"
+        },
+        {
+          "resource": "repo://internal/catalog/service.go#L64-L90",
+          "version": "repo-lines-v1:sha256:531e4770e9dd4bf911a5a23efd7d3bfebc1321eaaf3976b3c7b00b54049e0836:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIxODBhMGRmYmYwMzgwMzgzZTMxZDkxODA4Zjg0YWY1ZGE3NzVlZGNkYjQxZjBhOWRiMjY2OTdjNTVjODYxMjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUxYWU4YzAwNDc4Yzc2NGY1NWU2MWQ5NTQ2ZjNmZjJiNjZhMjk5OWY5OTAwYjhhOWVhNTZkMzgwMTRkNjBkMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU5MGYxZDFmZjkzNWY4OTMyYmQ3MjAzMmNhOTA1NTQyMjI3YjAxNmI1NWRkYWYwMDEzNjJmYWM3NjdiNjE1NjQifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

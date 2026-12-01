@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5b0e064a8eebafc14d46c63411343accc7888fd131cf83b1a247e35a71369af4",
+  "claims": [
+    {
+      "id": "claim_ab5a036a8b3d40cb9af3d964e9d3a9d2",
+      "statement": "Timezone parameters must be non-empty IANA names other than Local, at most 255 bytes, without surrounding whitespace, and must load from the bundled time/tzdata database or the request is invalid.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/service.go#L88-L100",
+          "version": "repo-lines-v1:sha256:80853ac793c3458543c67072733faeb45fc529a5880f401ab1e499d3059b9004:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlMTczNDc0Y2VjY2Q3ZWJjYzE3MjlmM2JlMGI4OTVjNTA2ODRmYTAzNWQzMTFkMmY0NzVlNWE5Yzc1NGRlYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxYjU2YzYwZGY2ZDU3ZjBjOTIyNGNhNDY0Y2I1OTY4MjEyNjExODU0OWRhN2M3MTMwYTE1YzI0YWRlMWM3ZGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyMjRkYWEyMWEwZDgyMGFhNjNjZjE5YTdjNGI5MzliZDdiMTU5MThjZGNjZDcwYTQzNDdlOGUxODI0ZTQ5MDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_67e7aaf5bddd4da58cb6bce349793579",
+      "statement": "Local midnight is computed by scanning zone transitions within 48 hours of the nominal midnight and choosing the earliest qualifying instant, which handles DST shifts, ambiguous midnights, and skipped dates.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/service.go#L102-L124",
+          "version": "repo-lines-v1:sha256:0df5d7986dee17649bc81a706f42305f4bf4738c3254b4f34014f34938abf257:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMTcxZTIxNDY4YjM4MTQ0MGUwNmNjMTA3NTgxZmU1ZTRhODA0NDkwNjJlNDlhM2YwMmFjOGRlYjkzNTQzZmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2NTU2MGQ1YWQ2MzM0NGU5Y2I4YTViYjliMzMxZDVlOTg5MDhjNzhmNDQyMjY5MTljYmE2M2VlOTRjNGE4ZGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk3Mzc5OTIyNjY1NGViZGE0Nzg2YWU5NWQ4Mjc5ZThjZmNhOGNmNDUyY2Q1NGNlZTIxNTkyYjQxNTU4MGY4NDYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_59e6e890fdf048539779c061fb1af6e7",
+      "statement": "Bounded limits are explicit: 366 days for dashboard ranges, 1000 books before the request fails, 20000 timezone intervals, a 10-second query timeout, and 200 years for all-history expansion.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/history.go#L19-L22",
+          "version": "repo-lines-v1:sha256:56fddbee1fdbcb9be38d4e3f59c791ea361cd44854b930e8471d244553f638c1:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDYwNmM1MTY0MWZiYzlhNmFlYzRhNzMzOTEyNmI5MDRlZmVlMWJjYjdlODc5NmRlZDcxZWFjNmY5Mzc3ODQzYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjg1OTRhY2I4MzRiZjQ3NGU1NzhkNzU2Y2I4NWUyNWQ0MzM0YTZkOGNkZTQwOTY2YzcwZGM5NDFkNzA2ZGNkYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2QwZjVmYjkyNzJhYzAxMDBlZTZhMTExYzUwMmVmMDdlY2M5Yjg4ZDQzZDJkYzljYTlhZTFhZGQ4OGU1YTdhMSJ9"
+        },
+        {
+          "resource": "repo://internal/stats/service.go#L19-L24",
+          "version": "repo-lines-v1:sha256:c5ee18c03531dbccc7a97861b03223f74616897481ea3d2f4f92d89ded2f2473:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDBkOTg2YjBkZjdlOWM0N2FhNzgyYjA2NjA5NDY5YmM4ZWVjYTQ3NjEyYjgzOGNmODI5ZGRhNGJjZGRkMzMyOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmFmYmEwNTI3YzM5NTNjNGI2ZTBlNWI1NzM5YmE4MzYxMmY4MDUzYmNkYzk0NjY3MzAxOTNjZDFkNTkwYjQwOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzJjNzQwOWNhNGJkZDU2NGFmNjNhYjUxNzAyZjVlMzAzNGQ3YThkMTcwZDNjMjhhMjU5MjMyZjg1OTc3ODhlNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2Q2MTc2NDdkNmJlMGRlYTkxODU3ZTI4NzhkZDFmNWU2N2I1YzFhYjUyZDkxYTNiZWUyZmY3YzkzNzI2YTQ1MSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4a05acb96c624a5ebb5f4d903733299d",
+      "statement": "History cursors carry the complete grouping key (version, year, timezone, user, admin flag, date, book, cycle, latest) and are bound to viewer, year, and timezone.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/history.go#L24-L36",
+          "version": "repo-lines-v1:sha256:ff4b2f3740c98fbe3fe5dbb71f5eeab2144c02bece4c5ed42ff226648f5086cd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI0NzVjMWRlZGU2YmIwNjRkOTNmNDMwYWMyOWFlZDg4MGVlZGVkZDRkZDMwYzY4OGJjY2MwNWQ2M2U1MTZiZjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU5OTBmNDU5YzE0OGMzYWViZTQ1ODkzMDM4MDg4MzkyODQwZjU2OWI3M2JkNTU4ODVlNmY1YjZiNTEzYmYyNzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1702de0a34a04981b6745f009933072e",
+      "statement": "History validates year between 1 and 9998 and limit between 1 and 100, and orders rows by date and latest session descending with book and cycle ascending.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/history.go#L40-L60",
+          "version": "repo-lines-v1:sha256:ba183c0d33535f39fc049a943a4185b5a6d591c4eef53dac6804bd47d5f514bb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3Mzg4ZjIyMGM3NmE5MWRjZTRhMzBiNzkxYjIyNjJjOTMxOTYxMWEzZDA0ODgwNzExNTQzZjMxNWE4NmIzZDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU5OTBmNDU5YzE0OGMzYWViZTQ1ODkzMDM4MDg4MzkyODQwZjU2OWI3M2JkNTU4ODVlNmY1YjZiNTEzYmYyNzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkYzA3MzhkZGRhYWQ1NTZmZWMyY2ZlMDIxMzRlNmNiODQ5ZTEyNjUzOTEyNjIwZDZiOTZhYmMxNTY4MWQ3NTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a1f2b658265420d994525ae1763223d",
+      "statement": "Recent dashboards accept only 7, 30, or 90 days and compute both the requested window and the immediately preceding window of the same length for deltas.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/recent.go#L20-L34",
+          "version": "repo-lines-v1:sha256:bf93e2110dceb958b73d5bb83d6c0695930cf93a09dcc980c2f8c319e9b9af27:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmZmUwZjNjYTI4Y2E4OTVmNjNkYTJlNDA3OWZkOTRmZGI5MjQ4ZmU3N2ViMzhmNmYyMDVlNDUxYjU1ZWU4YmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwNmUwZDc1MzhhMGZkZGY1MGYwZGZmOTE5MDk3NTcxYTI3NzJhOGNiMTczMzI3MDRmODFjODg4NzdjY2Q0NmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmNDBjOTM2NDk3YjQzYWFjOTIwMGY2M2ZiOGNlYzhiZGJlYzg3NWZmN2RhNWJhOWI5MTIxNzJlYTExOTU3M2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwOGEwZjkxODRkYTU5NTY1MTU0YzMwMmQ2OWUxODA0ZjY0ZTljYmE2YWI0OGEwNzE5ZTExZTM4ZDcxNTE1NGMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_80c12fff88e346b5b088b7d1b981167b",
+      "statement": "Finished milestones report active seconds and calendar days between start and finish dates, and are dropped when the day span is negative.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/recent_milestones.go#L58-L72",
+          "version": "repo-lines-v1:sha256:f4966526949c1760288ca3728d14c6130d4a67e7f0d0470c2a9414b61022cb80:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3Yjg1ZjMxOWZiZDIyYzI0MGRjMGEzOTk1NDI1Y2E5MTA4NDU1YTdlY2RmZjg5YmFkZGU3ZjkxYmJjNTY0NDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3ZTFjN2VhM2M3MDYyNDk5ZTcyMzQ1N2UzZTA2MzAyMmEzM2MwOWEwMDhlZGU3OGRhMmU4NTBhMGIwOWRjMjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkwNmQ2OTExMmE1MDBlZTdmMmFjZWM3OWNlOTkwMzc2NzAyNDhkZmE0ZDYyMWQxMDUwMGMwZDI4YjFiMzg4OGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlMWEwNWM0ODIwNzA1OWQ3MmI0MTU1OGJkZWQ5M2NkMGZiYmUxMDJmMjU0OTQ0NGIwNmNjMWVkOTQ2NjNmZTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_136159faf0e5429cbf04f362c9f3ff6e",
+      "statement": "Started milestones keep only the earliest start per book, and returned milestones keep only the latest return after a gap of at least 14 calendar days.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/recent_milestones.go#L74-L96",
+          "version": "repo-lines-v1:sha256:921a9753aa05107969fc6569fceedad04e73be7b16bafc4cf4d97430c88cea68:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYTU3MDgxMDUxZjQ2ODJhN2RiM2U1OTBiNGRkNTQxM2Q1M2RjOWEwMTU1MTI3NmRhY2I1MjFhN2UxZGI5YTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjViNjMwMGQyMjJkM2QyZjNkMWM3ZjAzYzZhYWQ1NDc3ZjkwZjc4MDM0ZGY2ZjA2ZWI1NTg2Y2E1MmUwZDMwYmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFlMzc0OWUzY2Q0OTkxZDEwY2I4MjZlZDhkMjEyMDE4MGJkMmIzMDEzOWVhYjk4YjE4MjM1OTM4NDZhOTRlNTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2a3497e77b0647ddb05581e441646f74",
+      "statement": "Progress milestones are emitted once per book at 25, 50, and 75 percent crossings, using the session start percentage as the baseline when no earlier session exists.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/recent_milestones.go#L118-L158",
+          "version": "repo-lines-v1:sha256:0ade45227ab22fe9b5fd04350ec601990f372a8f5378452818b7ba85770e0879:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhODI4MWQ2NTkwYTQwZTU3ZWM0OWRjMTJlMmYxNjUxZTcyOGM5YjllMzMyMWExMTA2N2RkMzk1NzBlMjhlYWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwYzhiZWM3NmI1NDczYjU5MGQyZDg5NWRhZGZlZTg4NTg1ODY0MTAwN2FlZmNlNjA2ZjNmMWFmYTA0MmY2OGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxZTViMDliODhkY2MzMjEyNzhiNmIwMGRiMzdhNDYwZTc3NTBlODczOTUxMjZjMTM0ZjJhZDc4ZmMwNDRhOTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE3NmJkMTIwNjBjMDc1Yjk4NDY0MTM5NzExNTljNmFhZjFlNGY5MDg3NzU0OTY0ODdhMTljNTUyZGEzZTA2NjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1e2c93c091541039879a98679778e88",
+      "statement": "The dashboard aggregate builds the empty calendar, runs all aggregations inside one read transaction, fails instead of truncating when more than 1000 books match, and computes streaks from full-history bounds.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/service.go#L142-L170",
+          "version": "repo-lines-v1:sha256:0b915aaaa57521ff05cb1ddebba0268ba9a3120bc5d3f5c8f464543a7dc47609:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliM2MzZjQzMWM3ODVhNjhjZjBlOGI1NWUwYmVjMmZjNGUzMWU3NGUwYWFmODE4MWVlY2FhNGUxYzAyZTdlNjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2MTM3OGEwNDMxNWYxOWI5MTM3ZDdkMmY0NmYyMDcwODFjZDY5MjE2YWYzOWZlODRiOWUwMmU5MGY5MTU3OWIifQ"
+        },
+        {
+          "resource": "repo://internal/stats/service.go#L230-L270",
+          "version": "repo-lines-v1:sha256:a0bd1b19cc5a4b00156726ee41ffdf50e3d998924ac428de7e69658cdffd5a55:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlNGU3OGQyZWI2ODNlODRmYTlkMTEzZDI2ZTM5MTNiMjI1NjgyYTQwZTRiNDE4MTc1OGNlMjQ3ZTUzZmJlODAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlMWI0OWRjNzJmNjMyNjNkYzRmODFkZDIxZGYzZWRiZmU2NWU5NjVlN2FmMjhjNDM4OGFmMjc0NThlZTYwY2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA0MWRhMGYzNjU1NjI2NjBmMGQzMzM1NDgyMjBjNmUwYjU2YWNjNGZmNDE4OGZlNTY3NjhhMzgxYzgzMGQ2ZTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2Njc5ZDRkYTQ5NjA3NTJhMWYxODA2Y2I5NTBjYjI4ZDM1NjU3N2M5MWUwNDgxODk4YmE5YmQ3NzhlNGUyZTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_af9799f1cc484597b5a9dd9b263ac1db",
+      "statement": "Timezone offsets are expanded into sorted intervals capped at 20000, passed to SQL as JSON so bucketing happens without per-row timezone math.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/service.go#L238-L262",
+          "version": "repo-lines-v1:sha256:26b7afff6289be8cb5b1cdfcdcf6ca68365e4b4c6cb90de74d3131e71438f876:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhODRjMjNmMzZmNDE4OWEzODY1YjQ3MWM3YmUwOGU4MjM2ZTA1ODIwMWZiMmQ1N2I2NGViOTljOTBkNmNkZWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhMmJjYmJmYzYxYzllYjg2NzZmNzQxNGQyZjE3ZjE3ZjU5MGRhYjZjY2EyMTU4OTk0MzI0YTMzODYzNzdjNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg2YzdiMmYyNmQyM2MzMjZiMjJjYmI1Yjk5MjhmOGIyNzI1NjVjYzgyZTJjMTEzNzFkMmZkYmY4YTQxYTVjMTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_607cdbe51fe446a0bea5fe5a70a9b6b2",
+      "statement": "The yearly reading view keeps daily activity, an hour-of-day bucket grid for 12 months times 24 hours, and completion counts in a single query and read snapshot.",
+      "evidence": [
+        {
+          "resource": "repo://internal/stats/reading.go#L20-L60",
+          "version": "repo-lines-v1:sha256:c27937dcb8c58159f6b42c62274c0a21b117b51d71aecf7ca40eb07c8851114e:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1NWFjODRmZTViNWQ2MjZlMTVjOGJhNTZkZjkwMmM1ZTJhNWEyMDI0MjkwNGM5ZjJhMTQxNzMwMDU3NDVhOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxMmZlZTJkYzg3NDZkMzA5YTAyOWFjY2Y3Y2IwODJjZGMxNTZkZWUwNmM3YmE1N2NhZGViM2U4MzA5YmFlZWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlMjY4OTUzZjIzMmQ5OTEzY2QzZDEyM2ZlNmIxZWRlYzkzNzZkY2ZkMzAzMjAzMWYyZWVlOTg0NzY0NzZkN2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFiOTVhN2M3OTIzOGRiOWE1ZmIyYzFhZDZhNDIxNTRiZWE1YmM2MWE4N2ZiNGFiMjNkZTg2OGMzMjdmYmI5NTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_551c9440bfe449e8aae8f6b062cdf267",
+      "statement": "Stats are exposed as session-authenticated routes for the dashboard range, history, per-book totals, yearly reading view, and recent windows.",
+      "evidence": [
+        {
+          "resource": "repo://internal/httpapi/stats.go#L23-L28",
+          "version": "repo-lines-v1:sha256:8836f4ee3a2a8445ef469fb4c965427f311046aff2bb21ba12a90f4b96877a56:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjJhYTM0YmE1NDA2NzY2YmI4ODdjOTM5MzVkY2Q5ZTA0MjlhYjRlZDUwZDU0ZjA3MTYxMDMyNGViOWZkNGVjZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI4YTFlZDA4MWZmOWRmMDdkYjU3MGI3NmFlZTcyNTEwN2RhMzRhZGNjMzk3NmUwZWI1YmZlZDY5YTk5OGY5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTEzZTBmOGM3MmU4MGQ0MjAzODc5Y2FjM2RhYTVkNjVjOTQ5MTU3MDEwN2RhZTkxZTIxYTI5NjgwZDBiZTI0YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjI5NjQwNzljM2M1YzgxNTIwZWYzM2EyYjlkMmUxNWExYjg0ZDcyODBkYjg1OTBkY2Q2NTc0N2UzZTAxMmE0MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c14959227e224c498953a95e8f08f030",
+      "statement": "Display defaults are stored in server_settings under display.defaults.v1 as a time zone (IANA or auto) plus date and time formats that are either checked presets or custom patterns capped at 64 characters.",
+      "evidence": [
+        {
+          "resource": "repo://internal/display/settings.go#L14-L40",
+          "version": "repo-lines-v1:sha256:69c454efee45671dfdbd357c15587ae59737fff852ab51d4670409424f76a309:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhZmJhMDUyN2MzOTUzYzRiNmUwZTViNTczOWJhODM2MTJmODA1M2JjZGM5NDY2NzMwMTkzY2QxZDU5MGI0MDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYzMzRmYzUwYzI3N2UwNThmZTQwNDhhYjI4Mjk3M2RhNTMzNDc4MjcxZjI1ODliYzVkMWYyODllMWUzNWQ2MDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3ODgxMzZlZDAyZDUyODU3OTUzNzc1ZTEwMjhlN2I4NzE0YzQwOTZmNTdjYmZkZjAyNmI3NDliYmNlYmU0ZGIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4720e1ddb54f4448a5cab7250a7812ae",
+      "statement": "Display settings validation rejects unknown presets and invalid values, and a stored value that later fails validation is reported as corrupt rather than silently replaced.",
+      "evidence": [
+        {
+          "resource": "repo://internal/display/settings.go#L44-L60",
+          "version": "repo-lines-v1:sha256:13be282fbe74e29b15fd14e2cdd34436eac195c3992fd1a3a27a67c85f6d7194:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxZDYzYTIwZDJlNWMyYWQ5YjY2OGVhY2M0MTJlMTY2ODI5ZDU4ODA4NjJhNTZlNjM5MDliYjE5MTliM2IwYzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5YTMzNDBjYjJlN2MzZGVhOGEyNzc5YjdiMTg3NTVlZjE2ZWU2ODcyNTJkNDc4NzExZjFjM2FjOGFiNGZkNDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3ODgxMzZlZDAyZDUyODU3OTUzNzc1ZTEwMjhlN2I4NzE0YzQwOTZmNTdjYmZkZjAyNmI3NDliYmNlYmU0ZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI4MDFjN2RlMmZmMzBlNzIzMTQwYWRmYmMyMzI0NWJmYzRmMzhmNjY1M2RkMTIwMWU1YTg2NjJkYjYwNjg4NGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f9e2b9064a2c4ddcaa18b721cf5618c6",
+      "statement": "Reading display defaults is public while replacing them requires an admin session.",
+      "evidence": [
+        {
+          "resource": "repo://internal/httpapi/display.go#L19-L29",
+          "version": "repo-lines-v1:sha256:4cdac266c077748cab6c13c3d07ac529992b7bce1b93152649ba1baebbe0721e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1NGUxYjQ0MjE3YmM4MTYyYzQ0YjJjYzg1OWZkM2MzM2ZkZTkwNTg1NWFiMGY4YWQ4OTUwNjZmOTkxNzE4ODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM2MjRjMzdiMGNiZTNkMTQ1NmMxMWJjMDE4N2RmZmQ4ODIxYzBkMDZkYzQxN2I4YjZlMWIwMTNmMjFkYTFlM2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY0N2U3ZmYzMWQyZGM2MGI2NDljYzY4ZjJjODM3ZmU3YWEyMzBlMjI4NDc5OTcxNTU0NzFjZjA2YjMwNjM2YmYifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}

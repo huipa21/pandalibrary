@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4719d4ffbdbe08e43b9fc95010d640bb81c3c9a4d156951d54fb4ef33f3a3c3b",
+  "claims": [
+    {
+      "id": "claim_9718b50379414a1b8603e3125e087438",
+      "statement": "Offline sync state lives in one IndexedDB database (pandalibrary-offline) with stores for metadata and cursor, downloaded books and files, an auto-increment outbox, and server-confirmed rows keyed by account, entity, and key.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/db.ts#L21-L25",
+          "version": "repo-lines-v1:sha256:bb8e7f041d42bc46f4269bced141358d11b6a5f14819057f4151791a835f990d:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGVjYmVmNGYzODAwZDE1MTUzYWQxYmJiNGY1N2NkYjc4NmFlZTEyNGI5ZmVjNjM2MjM1NzJkNDE2MmJlZGY5YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjYxOGNhYjgxYjU1M2YxNWYyNWJkNGUxNGMzMTNiYTFkMmVkYjhjMmRkODY5ODc4MmZmZDU5OTgzNDFhMzZmNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWViMTcyYmFhYmExNzBiYTg2Y2VkODgwMjAyMjg1MDEzMzVkNjU3N2U0MmIxNjIyOThmOWYxNTA0ZWY3ZWEzMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGE4MWU0MjFmNmYwNjhhYWE3MzdkMWY2Mzc3OGNkZTU0YmMwMzhlN2U4Mjc3MDkxNjA1NTRjNzI5ZDliODNjOCJ9"
+        },
+        {
+          "resource": "repo://web/src/lib/sync/db.ts#L48-L78",
+          "version": "repo-lines-v1:sha256:7480bccd36700afd70ae1eb4f45f9165758228bfcce54a0f6e7cb09fe72d4a56:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2YjliODdlZDg2MmI5NjhjNWQwOWViODZiMWFhN2M2OTBjZDcyZTMyZjg1MWUxNGRhZDE1ODgzMWRjMWVlYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMyOGM2ODhiNjBmOGNiMWRiNGNmZDMwOTRkOTliYzJmNWQwM2M2Y2ViZWNjNDFjMzU3NjM1ZGVkODkyMDIzZGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk4NzMyOGY1YjhmMTE4ZWViYTgzZGFkOTMwY2VhN2U5ZWQ1OTAyNmU3MWZiOGJjNDMxYTIzMGQ1OGY5OTk2NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_97868ad72e3847308ffa8d58da3c44d6",
+      "statement": "Local library files use a second database (pandalibrary-local-books) with a bindings store keyed by user id and sha256 and a queue store keyed by an auto-increment id.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/local-books/idb.ts#L1-L6",
+          "version": "repo-lines-v1:sha256:5ac6892de52d22f677c906d68379db935f73942c20b69ebc324f1d32624eecd2:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmJlNmIzYjkwODBhODBiZjk1MTk3NDcxOTFkNWJmNmVlMmRiOGRlOGRlYzQ5YTFhZGI0ZDIwZWQ1MmZlNTg3ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTE1MGIwMWEwZTM4ODllMzFlZDgzOWY0OThmMWRkZTIxNzk2NmE1NjkzNjY3MTM0OWUxN2IxYjgyZGZmZjQ3NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDY1MTEzMDcwNGFiNmFjMmRiMzFjNTdhNWE5NDBmNmU3MDM5ODBkNmExYzhlODAyOTNmZjc1NWUyOWU0NjEwMCJ9"
+        },
+        {
+          "resource": "repo://web/src/lib/local-books/idb.ts#L23-L32",
+          "version": "repo-lines-v1:sha256:ab5e1294d9d0e8d7ac8e3e737ef6aa6eb98de2cda5b5fcded080d547281dd2a6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwMGYxOTRlYjU0MGUxNzhhNzRlZWYyZjhlOThiMTc1ZTEyYmFiNGI4NTAyNWQzMDAwODdiNjlhODYxZWVkMDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhMjU2NzNlZWYyYTViMDRkYTNhZWE3NTU2ZWFjMzYwZGQ2MWI3YTljOTM4YWM3ZTBjNzhkNDJkNmFhNmZiYzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY1MTFmNjAyNWRjMDBlZGQyMWJhNzFlYmYzOTcxNTMyNDliZjdmYWJjZGI0ZWEzNTAxMmQxOTI4MzEwMjdkYTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMxZjY0Mjg0ODdhYzI4YmI1NWZmNmJmMTQyNGQ1NTM2M2UyZTU0MTZjMGFhZjNmNzI0NDJiOTU3ZDg4YmJkODgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fb6a16bca2b4438f9849606ce1e8af2b",
+      "statement": "Reader caches are separate IndexedDB databases (pandalibrary-ocr, pandalibrary-assets) plus Cache Storage entries for streamed ranges and rendered PDF pages, all cleared on sign-out.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/local-caches.ts#L1-L25",
+          "version": "repo-lines-v1:sha256:708133d80d2c28f91e8cca2b6c4c8b295b225ae0bfdff209a1e10e143a1f99d0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhM2E0MTdmYzUwYjMwZDA2MzM4OGFiMjBlZTM4ZTNhYjA2OWE4MWZjMTJlNjc5Mjg1YzNlZTVhMGQ5ZjY0MDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiZTU5ZGRjNzk1ZjY4Yjc1ODNhM2JhYjI0ODBkZGE5MmJiYTNlNjNiOWI5NDQ1OWEzNzAzOTcwNjAwZWQ3MTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f3cb613883ba4458a2148b7a5804f451",
+      "statement": "Activation verifies the session against /auth/me unless the caller already verified it, writes the active viewer, broadcasts the account over BroadcastChannel, and disables offline features when the Web Locks API is missing.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/client.ts#L119-L149",
+          "version": "repo-lines-v1:sha256:66982069bb7704c69e07c771f21f8d8dd759fdab9871d0b076d8332d1a482ad2:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjOWRjODQ4OTQ0OTI2YzY0YzkxZjY5N2NjM2EyNmVkMGM3NjE4ZTk0MWEwNWViY2QwOTM2N2U3ZTM1MDc1YjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRhY2VhNzgyMTI1MjM1ZDM2NjQ4OGNiZTY5OWYwMmRiN2I5ODViYWVhMzg3Y2U0OWIwOWU5YzVkMDkxNWNlMDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_714efcb7fdf543aa88d94412f474a0b0",
+      "statement": "Sign-out sets a localStorage signed-out flag, clears the active viewer and reader caches, and broadcasts the change, so a remembered offline session cannot outlive a real logout.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/client.ts#L151-L178",
+          "version": "repo-lines-v1:sha256:d87e554d98191d14fb95b64524f409e1306d62272e97d68dbbeef5a770409fd0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3ODkwNjg5MzU3ZWYzYzA2YTA3N2ExMTgxNDE1MjU0MjIwY2RmZmY0ODU2NGIwZGMzZTIyMjE0YmUxODJmYzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3ODZmY2NhNzU0NzgyMzMwMmIwNDYxOGVlYjg3ZTk2YjY0Yzg2OTBmNWI2YzM2YmNkZjQ2MGFhMzRmYThjYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ4NzM2NDcxN2MxNWQ1Mzc2YjMzOWI2MzZkNWMwMzBjYWM1YTFhMTlmMTM3OTRiNTRlNzMwZWQ0NmY2Nzc0OGIifQ"
+        },
+        {
+          "resource": "repo://web/src/lib/sync/client.ts#L65-L68",
+          "version": "repo-lines-v1:sha256:31c641d780a3a17d845c28140ab380384182ad8f6377b5b692951069790469d5:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODkwNjdiZTA4ZjBiOTdjMDJhMWYxOWRkMmNjZDBmODE2ODBlYmZlOTc5YzM1OWE3ZjY1NDIxMGMyY2UyZDdjNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGQ4Y2JjNWFjNzZmMmFhYzU0OTM2NTY1MTNkMTg5NzE5YmIzMjdkOGVmNzUxZTRmZjUxN2Y1MThkNjU1ZWQyYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmRjNTIxZmIzZjg5ZDY4MmRjMTJkN2Y3Zjk4MmJkYmRkYjE1ODdiMGExNmU5MGJhZjEwYjZkMzNjMDE3NjRiMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_db21b74f18c249a2a41de96b7ba2d057",
+      "statement": "A queued mutation names one of eight entities (user_books, reading_progress, highlights, bookmarks, page_annotations, notes, user_settings, reading_sessions), an upsert or delete operation, a JSON payload, a client timestamp, and either an id or a key, at sync schema version 2.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/types.ts#L5-L35",
+          "version": "repo-lines-v1:sha256:9c94ab2285b0af5aefbb1d476bd4005993f4ff604112e9265a99b7a3cd0c9502:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1NTY3NzU0ODIwMTU2NGViY2IzNzlkMjYwN2FlMTY2ZGY5YzQ3YzQ5ODk2ZDY2YzYwZmRlYWFkMTgwNzZiOTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxYmVlYzE4OWVhZWIzNjM1YzA3M2M5YjM0Y2EyNWM2ODM3ZWQxMWY5ZmI4MDEwYjQ2MGI2YTExYjNkMDFiYWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExNzk4YTZlZWQ4NzA0YWY1ZTdmODYzYmUxNWRmZDhmZTkwZjFiMmM1NGQ0NzRjNDgzOWViZmNlZjUzNTM5MzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgwNjBiZGIwZTRlNjVjODA2NThkZDIwZWEzNzU3OGFjOWQwOTMwNmFjOGFkYTIwNjZjZmE0ZjAwZWYwZmUwMjgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f22f5361324e4429aa508b7cc3e1b5aa",
+      "statement": "Queueing appends to the outbox, refreshes counters, requests background sync when available, and schedules a one-second debounced flush; synchronous saves report applied or queued and throw SyncError for stale or rejected results.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/client.ts#L255-L300",
+          "version": "repo-lines-v1:sha256:dcdd3bc4627d8c55d0eebd95dcfe9d56cff91ab3a6aa16c75d0414e099edb84e:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4NjUwOThmMGRhOWIxNGFjZDEyOTY4NzY0NDk2MjI3ZmRlNjIwMzk2YzVmNWY2YWU3YTg1M2M5Y2RjZDhiMDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyZTZjMTJjOWRjNDUxZGQxZGVmZDRiNGI5ZGZkMjZjZGY3ODI2ODNmOGNjMjQ1MWE0ZjI3NmJkMjNmMjJlYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmNDE3MmIyODhjZWExMWEzOWIxZDJlMTcyOTc0NDRhNTQ0MDBlOTRkYmIzYmFlODQxMDI2ZWRiYTc0MTJiNTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdhZTlhYmFmZDg4NjdlZmVhMmQ2ZTY5YzFmYTI2ZTczMjE4ZTE0ZmY2ZjQxNDQ3NGJlMmVkM2Y2ZDU3ZTkwYzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_966f23dc98114bfd86c451fe8d1ccb4e",
+      "statement": "A sync cycle pushes pending mutations in batches of at most 500 entries or about 1.9 MB, pulls afterwards when requested, and forces a pull when any push result was stale.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/engine.ts#L262-L286",
+          "version": "repo-lines-v1:sha256:4cf2c1e9418e65b6237d0c338a8fa7e96e260cc91878a60bdbf07d1f143cade5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlNWU2YmUxMzg2YmU2MTgwN2E3MmNlYTlmMGJhNjY5NzRhMjU0NjBkZDcxZTliYzc1MDE3YWVmNWVhYzRiYmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNlNGI3NjViM2I0ZjA3YWRhMDRkM2Q5NDU3MzA0MGUwNGYxNTllYWE0ZDg0NTg3OGZiZTcxNzVmNjY4MjU2NTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b28e3c86346d4581bbf48b57e5660516",
+      "statement": "A full pull is forced when the cursor is 0, the local sync schema is older than the current version, the last pull is 180 days old, or a stale entry has not yet been conflict-checked.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/engine.ts#L274-L283",
+          "version": "repo-lines-v1:sha256:2f2e0b638493bc8e967b709a3da4703776d055127f605f2b43707783e55af10e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViODI3YjY5OTQ0ODNmNjA2NzYyN2FiM2NkMjU1Zjg4YmM3ZDMyMWY5NjIxNmZmNDBkZmYyMDU3MWEyZDkzMWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyNTJiMWI3N2Q4YTI4MjAzZGU0NTE4N2Y2YzU4ZTBkM2Q3N2M3MmY3Y2Y3ZTlkODcxNzdkZjM5ZGMzMmM3NTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMyYWEyMjQ5MmUyZmExM2QyMGMwNTcyZTRiZjJiOTNjMzdiZjk0YjgyNGE4OTFkYjFhNDU4MzlmNWVhOThlZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI0MmVkOTg3OTU2YWZjMWRlZTQyNjI0OTMwMmZiYjRjMThjODhhMDBmZmM2MmNlNzc0NDg1M2I3NjYxYTNkYzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f1ed9ce33622487b9a460b1f7f3a01a3",
+      "statement": "Pull responses are validated before persistence: the cursor may not move backwards, every collection must be present, each row's revision must fall within the requested window, keys must be unique, and invalid rows raise SyncProtocolError.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/engine.ts#L184-L240",
+          "version": "repo-lines-v1:sha256:fc068014fa854f8893ef69709bc4d82f25117a695321084baafa7e08491d5e24:eyJzZWxlY3RlZExpbmVDb3VudCI6NTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyMjJmOThmNTYxZGIwMzlkMmI0YTZmZjVhZjYyNzUzMzFjMzcxOThkOWNiZjkyNjAwNTNmMDdhYjhiY2M0ZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhNzQ4NjRmNmE4OGZjMDk5ZDM4NTM5NTQ0OTMxODY5NzRkODYwMzc0MzdkMjUzYmMzNWYwNzM4M2QwYTk0OWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjMzgxNjczNjNiNDExMTFmYWJlNjZhZGUyMjJjNTI0MDA1MjU5Njg2YmFhZGViYmJjOTc0NWU4MmU5MWEzZjIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6f62833b1a4548bf853f3f860e9905ff",
+      "statement": "After a pull, applied entries are removed from the outbox, stale reading-session upserts are removed as append-only duplicates, and other stale entries are removed only when the pulled row proves the local intent is already satisfied, otherwise they are retained and marked conflict-checked on a full pull.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/db.ts#L332-L392",
+          "version": "repo-lines-v1:sha256:9e28c67789798162c85a52200c6222594eab4532fa3e178f23a7f5e106dcf297:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzMzQyN2VjMWExZjA2NWUxZWQ2ODQ1MGUwZWY1NmIyZjM2MjM5ZGU4N2I5ZWZjNjcwNTY3YmY5MTI3MjZiM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0MmZhOWNjNDY2MmVlZGNhYmQ4NWE1MzgzMTU4NmQ2ZWFiZWFhYjQ2OWY5MzlhNzhkNzBkNTI5NjcwMmUzOTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_37af547e7a8f49d08f1fa9c97de70e3e",
+      "statement": "The reader derives its visible state by replaying pending outbox mutations on top of confirmed server rows, skipping progress mutations older than the current progress timestamp and resolving page annotations with tombstones by maximum clock.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/state.ts#L56-L95",
+          "version": "repo-lines-v1:sha256:fd53d904fa7fe22d0f9069fb44b7184a32e39264bf88208f7d2648dc9af8ebdf:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0ODM3NDQyNTkzZWNhNTJjZDhiNmU3ZTcwYmU4N2ZlMzExNjgxYjIxYjZjY2Q5ZDVjZTkzYzhiY2E1NGZhZWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4MTZkMDBkNGNhOTVkNjJmOTk4YzNlMjM4NGY1YmRkMGUyMmYyNDBiNjlmM2Q0YzUzZjMxNzkwNmZlOThkNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE1ODMzODIxMWJkNmFkYTY3ZjEyODY4MDg4MWI0NmYwZjNjN2NjZGYxODAzMmFlOWU2ODg5MjhmMmMyZTQxNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhiYTlhMGNlNTZmOTZiNmVkMWU3MGE3YjY2MDcxZmE3Yjg4OWQ1ZWQzZGY2ZDJlZDEzN2E3YTNiZTRiOTUzODQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ebf5deeccf8f43d28c1214d0eea896ef",
+      "statement": "Catalog and reader reads go through an offline-aware layer that caches book detail on success, evicts cached copies on 403 or 404, and falls back to cached data only for network failures.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/library.ts#L62-L127",
+          "version": "repo-lines-v1:sha256:ef0fe607f610b32c003fa515a9d70e42af19e5518fb71987712212ac885e7256:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczMjJiOTQxZDIzOGM1ZmViNDJlMDE2ZWJmMmQ3NmRiNzdiMWIyMTkxMjcyM2RiMTg2OGEzNzdhZGRkMjhhMDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNjFiOTM2OTE1NjM5MjY3Y2QwMzBhNTk5OTdjYWVkOGRmMGEyOTlmMmNlZGY4ZTNjYTIxYzViNzg0MzY2ZTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyOWI2OWEyOTM1M2MwMGUyMGJjZGYwMmI5M2JiNzRjMjZhZjUyMWQ5NjliYzI2YjYyOWEzYzk4ZWY4ZWFiZDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e5b1baf10b33414d84aa6a1e63196f9d",
+      "statement": "Cover loading accepts only same-origin /api/v1/books/<id>/cover URLs, refuses redirects, and caches covers under 2 MiB; downloading for offline requires the file to belong to the book and requests persistent storage afterwards.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/library.ts#L129-L177",
+          "version": "repo-lines-v1:sha256:78b65ab0ffa60845140eaf776256aab8fec849c3c191a3ab9a08e760583bfa8f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmN2JiOWRiNmJjOGI1NDE0OGE4YWE2OGY5NGZhMzA5YzgwNTAwZDc4MGNlN2U2NmZkNTFhN2ZjZDBmNGY5YjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZiNzE0YTBlZjE1MTI4ZjY5MTMzYTgxNDZlYzMyN2YyNDkyOGQ0YmQxNDllYjY0M2JlYjAwNzViM2E5MDVlNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fe66d7c9876743c5a25db93bbff3f2d8",
+      "statement": "Local-file bindings validate the user id, 64-hex sha256, and book/file ids before storing a per-user mapping from file hash to catalog book.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/local-books/bindings.ts#L14-L45",
+          "version": "repo-lines-v1:sha256:57374da2330e73a785c0f63086bf373bde1519d419fc24a32e609f4be2d402dd:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZlMDhiOWM0ZTZmZDFhOWM4MzIwODgwZDBlMjJkOWI2YjBlMWI0YzE5MjU1OTQ1MzAzNmQ2NGRmMmZmOTY1MzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiNDAyYjViOGY1OTMyOThmYzJlNjMzNTAyOGQ5Y2E1NDM5OWM1ZDFkYWEzMGY5NGYzNmIyMTc2N2QwYjA1ZjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE4NTM5NDllNmIzMWNhNWNhMWM5YzljZmQ5YzExMmU2MjA1Nzc2NzBkYzIyODI5ODkyNDhhYTI4NDBiYzAzNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJmMzA5MGEyYTc0ZTYyMWE0YmU0M2YzZWQ0YWEzZGQ2NzU5ZTBlOWVkYmRlYjExYTU0NDM0OWEzNDJiY2UxOTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f2ea6cb702044f1ca52775b2f1953b2c",
+      "statement": "Local-file writes are flushed in creation order and stop at the first failure so later writes cannot overtake earlier ones, retrying on the next online event.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/local-books/queue.ts#L53-L80",
+          "version": "repo-lines-v1:sha256:8717d5e92315a913cd69508e0c75b42c98c250dd2f155943e9c35280ef2c73a9:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5Y2U2N2Y5MjcyZDZkMTAwNDNlOTFkZGI0ODNmYTJmNjkxOTM3NWEzOWM4NTdjY2NmZDhjMzFmZWNjYmQ4MjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBkZDgzYTlmYjUyN2Q5OGQ3ZGUyMmMxMmM3YzVjMDViODg0YWJjYmU1YTMyZmY5MTgxYTBiNjY4MjQ3YjNjZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyNGJlYmYxOTE1ZTIzZGY5OGNiZTQ0OGFhYmFhNzE4ZThiYWY0ODkwOTBiY2UwNGZkNzQ4MTY4NjUyYmYyODMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a3405df5a7b14ccc972cd35ea4be725b",
+      "statement": "Readers pull once on open and then every 60 seconds while visible and online, and the durable progress writer only requires local queueing on close rather than a server round trip.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/client.ts#L303-L355",
+          "version": "repo-lines-v1:sha256:d8b1ecf7ed693e28f4bd4926925eca1cd25027dbd55acc35572e80940ec350ff:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlY2FhNGM5YmZjNmZkMGMwMGFiNmM2NDY0ZDY1YjQ4M2VkZDU4Zjg5N2YyMThjYzcwODk4NGE4OWFkYWY2YTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhMDhmMmJiMjgxZTk3NDI5OGExZDI4ODI2NjJmZGY0ODMyMWY2YTI2YjU5ODY4M2I3MjRhMGQ0MGU5YjE3YzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_44dc7c68f0594acaab5eb6be81b511c7",
+      "statement": "An offlineStatus store exposes account, availability, connectivity, pending and issue counts, syncing state, and the last error, refreshed after every queue or sync operation.",
+      "evidence": [
+        {
+          "resource": "repo://web/src/lib/sync/client.ts#L184-L193",
+          "version": "repo-lines-v1:sha256:8b5006d94dd7be57c11f37cafc4682dda73eabe369364d8a0ec17453836a1d12:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1OTRiYjJiZDc4NDY4ODczZWU1NmE0YmRmMmIyOThkNDMyZWQwYTZhZjgzMzE2M2QzNTcwMzg4MWY2YmIyNzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUzMDFhMTg1M2E2ODliMDE1YWQ1MzY2ZDI4MWU2NWY4ZjU2Y2M2MjNmYmYzNWQ2NjJkMDY0OWE4ZWRkOWQ0NzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmMTlkOTAzMzBhN2E1MzczOTRhZjY0ZDhjYzY0NjI1YWVhOTRkYmIwZGRhNDQxMWQ3ZWQ4ZGYyNWZhYzZiMmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyMmQ2ZDcyZDNhZGQ5ZmU3ZWEyNTBhOWNiMWFhNGFlOWY3MWJiMGExYzAwOGEzMDUwOTE1NDRmYzJiODhlNjYifQ"
+        },
+        {
+          "resource": "repo://web/src/lib/sync/client.ts#L23-L31",
+          "version": "repo-lines-v1:sha256:9a7a85716341c803dd68cf01251d5560335959835033594cca0e1a790ff24dc3:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjc3ZGYzM2ZlMDZjZTFmYWQ3ZDQzMzZlNjJhOGE4YzE2NTE4NWQyZTg5OWUyNDIwMGE1MzMwODFlZWMyMjYyYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZmNWI0MGIxNTg0NTdkMTc4NjRmMjE3OTA3ODZkZDVhMmVjZGI2NGI2NmE2NTFmNzg4ZDRlMjVjZDMzMDNkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjBlMDk1OWQxMjU1OGI3M2U0MTc2N2U4MmM2YTkxMDlkMjdhNmYyZDJmZGFiZmY5YTIxMDQ0OGEyZWRlOGI4NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDdhYWQ0NzZjZmZhOWY0N2RkMDZlOWM5Y2Y1NGUwODQyNjM0MDg2M2I2YTllMjAzYTE5OTQ5MjEyYTdlNjFkOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_84819708140b4badbb697683d0f14f1e",
+      "statement": "Sync requests may name the target account in X-PandaLibrary-Account; a mismatched account is rejected with 409, a malformed value with 400, and repeated headers with 400.",
+      "evidence": [
+        {
+          "resource": "repo://internal/httpapi/reading.go#L21-L22",
+          "version": "repo-lines-v1:sha256:89679d9b49da5c16376e5d4d4ab4e8f01b1f33f2fc09c402c40503b485616192:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWJlNjU5ZjMyMWNhOWQxMjI5MzBiYzhlNjRiODM1NmNkNDY3NTQxMmIzNzE3ZDlmOGE1NmUzNzVlZmFhNmJiYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGVkZGFlZmRlOTIwZWFmZjllZDNiMjU3YzgyZjJmZWQxNjliMWUwMjNjYzlhOWM5NGJkNzVkMDUzOGUxNWViZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDQ2ZGVhZDk1ODUxYTNhZThkMTYzODE5YzNkOGZlNmY4Y2IzZDNjZjhlNzVhMDk5MjljN2U2ZmVkMGU5N2I1ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2ZhMDcyNWZmNjIzNDA4NGUzYjkyN2NmMzFjNTYwYTc2ODZhY2FjOGMxYWQ3YjdiY2E0YWUwNDY3YjFmODc0NiJ9"
+        },
+        {
+          "resource": "repo://internal/httpapi/reading.go#L395-L414",
+          "version": "repo-lines-v1:sha256:adfc96c217669f6f657fdd727a5e9565a34811149ccdf1f029f0da77f5fe9aa4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5YzgxZWU2NTQ3MTVmMmViM2U0M2JjZjhlYWIzOGI4MzUwZTYzMTYwNjk3NzQ5ZjNhYjUxMjJhZTMwZDU4YmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0OTE4MzAzNmZmZjZiMDJmNGE2OTMyYWEwOGM3MmIwMzMzYjQ4ODhjZmE0NWQ1ZjMzN2VhM2I3ZGFmMTZmMWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjljNWZmMTI0OGM0OTY4Mzc3NjgwODhmODgxOTAyYTc1NDRjMGIzYTliZWNjOTE0MzU1YThlY2QwZWU0YzExYjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_74f257cdc2ba4df2af9cb88d895191aa",
+      "statement": "The server applies a push batch atomically, validates envelopes (including exactly one of id or key), rejects more than 500 mutations, and returns one applied, stale, or rejected result per mutation.",
+      "evidence": [
+        {
+          "resource": "repo://internal/reading/service.go#L284-L310",
+          "version": "repo-lines-v1:sha256:f94a9559a7ce71eff99944ec1cf39e50903a000fcab17a50e75ca1eabcdf91fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlOTc5Nzc5YWRmZDFiMTQ5NDM3Y2NkNzViN2Q0YjY2M2FiMTcxNDk4YzQ2NjkyYzFmNzc0ZWNiYjY2N2QwMGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0Zjc3ZWRmYjE1ZGM2MTBhM2U2NmM4MWU2YzJlZjMxMTk5NjE2OTkyMDlmNTIwOGY5N2ZkMmJiMGM1OGUyYTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjExZWM1NTQ1MTlhM2NlNDJlZjg3M2RkZWYzOGRmNGQ4Yzg1MzI5ZDQzNDVlY2YxNDc3NmNlZTI1ZjkzMzFiMmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ab38e707cc2d48d48a3ae7ab048f617c",
+      "statement": "Pull returns the current high-water revision as the cursor, rejects negative cursors and cursors ahead of the server, and returns only rows with revisions above the requested cursor.",
+      "evidence": [
+        {
+          "resource": "repo://internal/reading/service.go#L1292-L1311",
+          "version": "repo-lines-v1:sha256:0c9f1fbd0bbfc0b8b61534b7655a4361c6d31ba07e19dc8b9373c47975eca752:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExZmYxMTdjMTkxYTViM2E5ODE5NzYxYWJhM2RiMzdhYmZjMzk0MDkwMTg5MTA4YjMzMDJlM2QwMTVmOWM4ZjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyZTc5ZmE4YjRiYWY4OWNjNTQxZGM5ZWRjYzgxYWU0YTI1NTBjMzEyYTdmOTQ3YTA0OTQxYjNmMTVhMzYxYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRiMWM5ZWZhOGQ0NTA3OGUxY2M4OTZjMTYzOGVhYzk0ODE5NjIyZTIwM2IxNmUwOGVlZmVhZWRjYTFkMzNiY2MifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T04:12:03.490Z"
+  }
+}
