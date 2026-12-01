@@ -41,6 +41,8 @@ const info = {
 	dirty: true,
 	release: 'v1.2.3'
 };
+// BuildVersionView renders the compact form, not the raw version string.
+const displayVersion = `${info.commit_date.slice(2, 10).replaceAll('-', '')}-${info.commit.slice(0, 7)}`;
 
 try {
 	const deadline = Date.now() + 60_000;
@@ -77,10 +79,11 @@ try {
 	await page.goto(fixture);
 	await page.getByText('Loading version…').waitFor();
 	finishLoading();
-	await page.getByText(`Version ${info.version}`, { exact: true }).click();
-	await page.getByText(info.commit, { exact: true }).waitFor();
-	await page.locator(`time[datetime="${info.commit_date}"]`).waitFor();
-	await page.getByText(info.release, { exact: true }).waitFor();
+	const region = page.getByRole('region', { name: 'Build Version' });
+	await region.getByText(`Version ${displayVersion}`, { exact: true }).waitFor();
+	// The compact view keeps the raw commit hash and release off the page.
+	assert.equal(await page.getByText(info.commit, { exact: true }).count(), 0);
+	assert.equal(await page.locator('details').count(), 0);
 
 	await page.unroute('**/api/v1/version');
 	let offlineRequests = 0;
@@ -91,7 +94,7 @@ try {
 	await page.reload();
 	await page.getByText('Version unavailable while offline or unable to reach the server.').waitFor();
 	await page.getByRole('button', { name: 'Retry' }).click();
-	await page.getByText(`Version ${info.version}`, { exact: true }).waitFor();
+	await page.getByText(`Version ${displayVersion}`, { exact: true }).waitFor();
 	assert.equal(offlineRequests, 2);
 
 	await page.unroute('**/api/v1/version');
@@ -111,7 +114,7 @@ try {
 	await page.getByRole('button', { name: 'Retry' }).click();
 	await page.getByText('Could not load build version.').waitFor();
 	await page.getByRole('button', { name: 'Retry' }).click();
-	await page.getByText(`Version ${info.version}`, { exact: true }).waitFor();
+	await page.getByText(`Version ${displayVersion}`, { exact: true }).waitFor();
 	assert.equal(failedRequests, 3);
 
 	await page.unroute('**/api/v1/version');
@@ -123,10 +126,10 @@ try {
 	await page.reload();
 	await page.getByText('Version unavailable while offline or unable to reach the server.').waitFor();
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));
-	await page.getByText(`Version ${info.version}`, { exact: true }).waitFor();
+	await page.getByText(`Version ${displayVersion}`, { exact: true }).waitFor();
 	assert.equal(onlineRequests, 2);
 	assert.deepEqual(pageErrors, []);
-	console.log('Build version browser checks passed: loading, accessible metadata, offline, retry, failure, and reconnect.');
+	console.log('Build version browser checks passed: loading, compact metadata, offline, retry, failure, and reconnect.');
 } finally {
 	if (browser) await browser.close();
 	if (server.exitCode === null && server.signalCode === null) {
