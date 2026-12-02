@@ -100,6 +100,24 @@ describe('annotation list', () => {
 		expect(filterEntries(list.entries, 'second body').map((entry) => entry.id)).toEqual(['commented']);
 	});
 
+	it('lists one comment entry per PDF group with its parts sorted by page', () => {
+		const part = (id: string, page: number): Highlight => ({
+			...highlight(id, page), locator: { type: 'pdf', page, group: 'comment-1', rects: [{ ...rect }] }
+		});
+		const list = buildAnnotationList({
+			fileId: 31,
+			highlights: [part('third', 3), part('first', 1), part('second', 2)],
+			notes: [note('attached', 'second', 'Spans three pages')],
+			pageAnnotations: []
+		});
+
+		expect(list.count).toBe(1);
+		expect(list.entries[0]).toMatchObject({ kind: 'comment', id: 'second', page: 2, notes: [{ id: 'attached' }] });
+		expect(list.entries[0].kind === 'comment' && list.entries[0].rows?.map((row) => row.id))
+			.toEqual(['first', 'second', 'third']);
+		expect(filterEntries(list.entries, 'spans three')).toHaveLength(1);
+	});
+
 	it('lists current-file CFI marks in reading order with attached comments', () => {
 		const cfi = (id: string, position: number): Highlight => ({
 			...highlight(id, 1), position, locator: { type: 'cfi', value: 'epubcfi(/6/2)' }

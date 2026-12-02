@@ -1,24 +1,15 @@
 import { v7 as uuidv7 } from 'uuid';
 import type { Mutation } from './api.js';
 import {
-	isLocatorForFormat, type Highlight, type HighlightStyle, type Note, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
+	isLocatorForFormat, isPdfLocator, type Highlight, type HighlightStyle, type Note, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
 } from './types.js';
 
 export type { HighlightStyle } from './types.js';
-export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange', 'purple'] as const;
-export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
-export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
-	yellow: '#facc15',
-	green: '#4ade80',
-	blue: '#60a5fa',
-	pink: '#f472b6',
-	orange: '#fb923c',
-	purple: '#a78bfa'
-};
 
 /** Sticky-note tints. `yellow` is the default for a freshly created comment. */
 export const NOTE_COLORS = [
-	'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray'
+	'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray',
+	'cyan', 'indigo', 'rose', 'brown', 'slate', 'black'
 ] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
 export const NOTE_HEX: Record<NoteColor, string> = {
@@ -31,28 +22,61 @@ export const NOTE_HEX: Record<NoteColor, string> = {
 	red: '#ffd7d5',
 	teal: '#d3f4ee',
 	lime: '#e8f8c8',
-	gray: '#e4e6ea'
+	gray: '#e4e6ea',
+	cyan: '#d4f7fb',
+	indigo: '#e0e7ff',
+	rose: '#ffe4e6',
+	brown: '#f3e4d3',
+	slate: '#e2e8f0',
+	black: '#dcdfe3'
 };
 export const DEFAULT_NOTE_COLOR: NoteColor = 'yellow';
 
+/** One palette for notes and highlight marks, so a comment and its mark share a hue. */
+export const HIGHLIGHT_COLORS = NOTE_COLORS;
+export type HighlightColor = NoteColor;
+/** Saturated mark ink matching the same sixteen names; note tints live in `NOTE_HEX`. */
+export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
+	yellow: '#facc15',
+	green: '#4ade80',
+	blue: '#60a5fa',
+	pink: '#f472b6',
+	orange: '#fb923c',
+	purple: '#a78bfa',
+	red: '#ef4444',
+	teal: '#14b8a6',
+	lime: '#84cc16',
+	gray: '#9ca3af',
+	cyan: '#22d3ee',
+	indigo: '#818cf8',
+	rose: '#fda4af',
+	brown: '#a16207',
+	slate: '#4b5563',
+	black: '#000000'
+};
+
 export type MarkColor = string;
+/**
+ * Palette order for the colour pickers. Every picker colour is a `HIGHLIGHT_COLORS` name, so a
+ * stored name and its saturated hex select the same swatch and a comment never forces one hue.
+ */
 export const MARK_PRESETS = [
 	{ value: 'yellow', name: 'rp3.yellow' },
 	{ value: 'orange', name: 'rp3.orange' },
-	{ value: '#f87171', name: 'rp3.red' },
+	{ value: 'red', name: 'rp3.red' },
 	{ value: 'pink', name: 'rp3.pink' },
 	{ value: 'purple', name: 'rp3.purple' },
 	{ value: 'blue', name: 'rp3.blue' },
-	{ value: '#22d3ee', name: 'rp3.cyan' },
+	{ value: 'cyan', name: 'rp3.cyan' },
 	{ value: 'green', name: 'rp3.green' },
-	{ value: '#a3e635', name: 'rp3.lime' },
-	{ value: '#2dd4bf', name: 'rp3.teal' },
-	{ value: '#818cf8', name: 'rp3.indigo' },
-	{ value: '#fda4af', name: 'rp3.rose' },
-	{ value: '#a16207', name: 'rp3.brown' },
-	{ value: '#9ca3af', name: 'rp3.gray' },
-	{ value: '#4b5563', name: 'rp3.slate' },
-	{ value: '#000000', name: 'rp3.black' }
+	{ value: 'lime', name: 'rp3.lime' },
+	{ value: 'teal', name: 'rp3.teal' },
+	{ value: 'indigo', name: 'rp3.indigo' },
+	{ value: 'rose', name: 'rp3.rose' },
+	{ value: 'brown', name: 'rp3.brown' },
+	{ value: 'gray', name: 'rp3.gray' },
+	{ value: 'slate', name: 'rp3.slate' },
+	{ value: 'black', name: 'rp3.black' }
 ] as const;
 
 const HEX_COLOR = /^#[\da-f]{6}$/i;
@@ -72,6 +96,25 @@ export function noteBackground(value: string | null | undefined): string {
 	return NOTE_HEX[color];
 }
 
+/**
+ * Pastel tint for a comment card, comment marker or swatch of the same colour name. A legacy preset
+ * hex resolves through `canonicalColor`, so an old mark's marker matches the hue its ink paints; any
+ * other unknown value keeps the default tint.
+ */
+export function tintFor(value: string | null | undefined): string {
+	return NOTE_HEX[noteColor(canonicalColor(value ?? ''))];
+}
+
+/**
+ * Identity of one comment: the part highlights of a multi-page PDF selection share
+ * their group key, every other highlight is its own group.
+ */
+export function markGroup(row: Highlight): string {
+	const locator = row.locator;
+	if (isPdfLocator(locator) && typeof locator.group === 'string' && locator.group) return locator.group;
+	return row.id;
+}
+
 export function isMarkColor(value: unknown): value is MarkColor {
 	return typeof value === 'string' &&
 		(HEX_COLOR.test(value) || HIGHLIGHT_COLORS.some((color) => color === value));
@@ -85,8 +128,27 @@ export function highlightColor(value: string): MarkColor {
 	return isMarkColor(value) ? value.toLowerCase() : 'yellow';
 }
 
+/**
+ * Preset hexes stored before the palette was unified, each mapped onto the palette name whose
+ * hue replaced it. Read-time only: stored rows and migrations keep their original hex.
+ */
+const LEGACY_MARK_HEX: Record<string, HighlightColor> = {
+	'#f87171': 'red',
+	'#a3e635': 'lime',
+	'#2dd4bf': 'teal'
+};
+
+/**
+ * Palette name for a stored mark colour: a legacy preset hex becomes the name that replaced it,
+ * so an old mark groups, filters and paints like a mark stored with the name. Every other value,
+ * including arbitrary custom hexes and palette names, passes through unchanged.
+ */
+export function canonicalColor(value: string): MarkColor {
+	return LEGACY_MARK_HEX[(value ?? '').toLowerCase()] ?? value;
+}
+
 export function resolveMarkColor(value: string): string {
-	const color = highlightColor(value);
+	const color = highlightColor(canonicalColor(value));
 	const named = HIGHLIGHT_COLORS.find((candidate) => candidate === color);
 	return named ? HIGHLIGHT_HEX[named] : color;
 }

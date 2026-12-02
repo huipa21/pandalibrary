@@ -5,7 +5,7 @@
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { isPdfLocator, type Note } from '../../../types.js';
 	import { getPdfReaderContext } from '../../context.js';
-	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry } from './annotations-list.js';
+	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry, type MarkEntry } from './annotations-list.js';
 	import { VIRTUAL_THRESHOLD } from './virtual-window.js';
 	import AnnotationDialog from './AnnotationDialog.svelte';
 	import VirtualList from './VirtualList.svelte';
@@ -39,14 +39,23 @@
 		const current = selected;
 		if (!current) return null;
 		// A comment entry flips back to a bare highlight when its last note goes, so match the row family.
-		return [...list.entries, ...list.otherFile].find((entry) =>
-			entry.id === current.entry.id && isMarkEntry(entry) === isMarkEntry(current.entry)) ?? current.entry;
+		const live = [...list.entries, ...list.otherFile].find((entry) =>
+			entry.id === current.entry.id && isMarkEntry(entry) === isMarkEntry(current.entry));
+		if (live) return live;
+		// A delete drops the local row before its push settles, so a rejection would restore a row whose
+		// dialog the effect below already unmounted. Keep the cached entry for that window; once the write
+		// settles, a still-missing row means the row is gone for good and never revives here.
+		return controller.busy ? current.entry : null;
 	});
 
 	function registerGuard(guard: DraftGuard) {
 		guards.add(guard);
 		return () => { guards.delete(guard); };
 	}
+	/**
+	 * Closing a note card auto-saves it, so the only remaining guard is the inserted-text draft; a note
+	 * draft is written by the dialog's own guard before this returns true.
+	 */
 	function canDiscard() { return checkDraftGuards([...guards]); }
 
 	onMount(() => {
@@ -106,6 +115,7 @@
 	}
 
 	async function dialogJump(entry: AnnotationEntry): Promise<boolean> {
+		// Jumping navigates away, so the dialog guard flushes its dirty note draft before the move.
 		return await canDiscard() && await jump(entry);
 	}
 
@@ -118,8 +128,15 @@
 	async function remove(entry: AnnotationEntry): Promise<boolean> {
 		if (!await canDiscard()) return false;
 		if (isMarkEntry(entry)) {
-			if (await controller.removeHighlight(entry.row, { confirm: false })) {
-				offerUndo({ kind: 'mark', row: entry.row, notes: entry.notes });
+			// Closing a dialog with a never-saved blank comment already removed its own highlight.
+			if (!controller.highlights.some((row) => row.id === entry.row.id)) return true;
+			// A comment deletes as one unit and the controller asks with the comment wording; the row's
+			// own two-step button is the confirmation for a plain highlight.
+			const removed = entry.kind === 'comment'
+				? await controller.removeHighlight(entry.row)
+				: await controller.removeHighlight(entry.row, { confirm: false });
+			if (removed) {
+				offerUndo({ kind: 'mark', row: entry.row, rows: entry.rows ?? [entry.row], notes: entry.notes });
 				return true;
 			}
 		} else if (await controller.removePageAnnotation(entry.row)) {
@@ -130,7 +147,19 @@
 	}
 	async function removeNote(note: Note) {
 		if (!await canDiscard()) return;
-		if (await controller.deleteNote(note)) offerUndo({ kind: 'note', row: note });
+		// Capture the owning group first: the delete drops the note from the list.
+		const owner = [...list.entries, ...list.otherFile]
+			.find((entry): entry is MarkEntry => isMarkEntry(entry) && entry.notes.some((row) => row.id === note.id));
+		if (!await controller.deleteNote(note)) return;
+		// The last comment of a group takes the highlight with it, so note-only undo would throw.
+		if (owner && !controller.highlights.some((row) => row.id === owner.row.id)) {
+			// The cascade also dropped the highlight this dialog edits, so close it before the undo offer:
+			// an editor left on a dead `highlightId` would swallow every later save without a word.
+			void closeDialog(false, false);
+			offerUndo({ kind: 'mark', row: owner.row, rows: owner.rows ?? [owner.row], notes: owner.notes });
+			return;
+		}
+		offerUndo({ kind: 'note', row: note });
 	}
 	async function restore() {
 		if (!undo) return;
@@ -154,12 +183,26 @@
 		selected = { entry, readonly: false, trigger, editing: true };
 	}
 	async function closeDialog(restoreFocus: boolean, checkDraft = true) {
+		// A cascade delete closes the dialog while it is still awaiting, so a late second close is a no-op
+		// instead of moving focus again.
+		if (!selected) return;
 		if (checkDraft && !await canDiscard()) return;
 		const trigger = selected?.trigger;
 		selected = null;
 		if (restoreFocus) void tick().then(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); });
 		else if (!ctx.sidebar.open) ctx.engine.viewport.focus({ preventScroll: true });
 	}
+
+	/**
+	 * A note delete cascades into a highlight delete, so the open row can vanish from the list. The dialog
+	 * closes instead of keeping an editor whose `highlightId` no longer exists; `closeDialog` is idempotent,
+	 * so a delete path that already closed it is unaffected. `dialogEntry` holds the cached entry while a
+	 * write is in flight, so this only fires once the write settled: a restored row keeps its dialog, a row
+	 * still missing after a successful delete closes it.
+	 */
+	$effect(() => {
+		if (selected && !dialogEntry) void closeDialog(false, false);
+	});
 
 	$effect(() => {
 		const target = ctx.sidebar.target;

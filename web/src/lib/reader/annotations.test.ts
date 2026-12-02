@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-	annotationForReader, chapterTitle, DEFAULT_NOTE_COLOR, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
-	makeHighlight, makeNote, markInk, MARK_PRESETS, NOTE_COLORS, NOTE_HEX, noteBackground, noteColor, resolveMarkColor
+	annotationForReader, canonicalColor, chapterTitle, DEFAULT_NOTE_COLOR, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
+	isNoteColor, makeHighlight, makeNote, markGroup, markInk, MARK_PRESETS, NOTE_COLORS, NOTE_HEX, noteBackground, noteColor,
+	resolveMarkColor, tintFor, type NoteColor
 } from './annotations.js';
 import type { Highlight, ReaderSelection } from './types.js';
 
@@ -20,12 +21,109 @@ describe('mark colours', () => {
 		expect(highlightColor('#ff0000')).toBe('#ff0000');
 		expect(highlightColor('#FF0000')).toBe('#ff0000');
 		expect(resolveMarkColor('#FF0000')).toBe('#ff0000');
-		for (const invalid of ['', 'red', '#fff', '#12345678', '#gg0000', null, 123]) {
+		for (const invalid of ['', 'chartreuse', '#fff', '#12345678', '#gg0000', null, 123]) {
 			expect(isMarkColor(invalid)).toBe(false);
 		}
 		expect(resolveMarkColor('invalid')).toBe(HIGHLIGHT_HEX.yellow);
 		expect(MARK_PRESETS).toHaveLength(16);
 		expect(MARK_PRESETS.every((preset) => isMarkColor(preset.value))).toBe(true);
+	});
+
+	it('names every unified-palette colour in the presets and keeps no raw hex', () => {
+		const named = MARK_PRESETS.map((preset) => preset.value);
+
+		// Every picker entry is a palette name, in the existing preset order.
+		expect(named).toEqual([
+			'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'cyan', 'green',
+			'lime', 'teal', 'indigo', 'rose', 'brown', 'gray', 'slate', 'black'
+		]);
+		expect([...named].sort()).toEqual([...HIGHLIGHT_COLORS].sort());
+		expect(named.every((value) => isNoteColor(value))).toBe(true);
+		for (const color of named as NoteColor[]) expect(resolveMarkColor(color)).toBe(HIGHLIGHT_HEX[color]);
+	});
+
+	it('selects the same preset for a hex input and for its palette name', () => {
+		const presetIndex = (input: string) => {
+			const hex = resolveMarkColor(input);
+			return MARK_PRESETS.findIndex((preset) => resolveMarkColor(preset.value) === hex);
+		};
+
+		for (const color of HIGHLIGHT_COLORS) {
+			expect(presetIndex(color)).toBeGreaterThanOrEqual(0);
+			expect(presetIndex(HIGHLIGHT_HEX[color])).toBe(presetIndex(color));
+			expect(presetIndex(HIGHLIGHT_HEX[color].toUpperCase())).toBe(presetIndex(color));
+		}
+		for (const preset of MARK_PRESETS) {
+			expect(presetIndex(preset.value)).toBe(MARK_PRESETS.indexOf(preset));
+		}
+		expect(presetIndex('#123456')).toBe(-1);
+	});
+
+	it('canonicalises the legacy preset hexes onto the palette names that replaced them', () => {
+		const legacy: [string, NoteColor][] = [['#f87171', 'red'], ['#a3e635', 'lime'], ['#2dd4bf', 'teal']];
+
+		for (const [hex, name] of legacy) {
+			expect(canonicalColor(hex)).toBe(name);
+			expect(canonicalColor(hex.toUpperCase())).toBe(name);
+			expect(resolveMarkColor(hex)).toBe(HIGHLIGHT_HEX[name]);
+			// Read-time only: the stored value itself is never rewritten.
+			expect(highlightColor(hex)).toBe(hex);
+			expect(isMarkColor(hex)).toBe(true);
+			expect(markInk(hex, 'light')).toBe(HIGHLIGHT_HEX[name]);
+			const hexPreset = MARK_PRESETS.findIndex((preset) => resolveMarkColor(preset.value) === resolveMarkColor(hex));
+			expect(hexPreset).toBe(MARK_PRESETS.findIndex((preset) => preset.value === name));
+		}
+
+		expect(canonicalColor('red')).toBe('red');
+		expect(canonicalColor('#FACC15')).toBe('#FACC15');
+		expect(resolveMarkColor('#FACC15')).toBe(HIGHLIGHT_HEX.yellow);
+		expect(canonicalColor('#123456')).toBe('#123456');
+		expect(resolveMarkColor('#123456')).toBe('#123456');
+		expect(canonicalColor('chartreuse')).toBe('chartreuse');
+	});
+
+	it('shares the sixteen-name palette with the note tints and a saturated hue for each', () => {
+		expect(HIGHLIGHT_COLORS).toBe(NOTE_COLORS);
+		expect(HIGHLIGHT_COLORS).toEqual([
+			'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray',
+			'cyan', 'indigo', 'rose', 'brown', 'slate', 'black'
+		]);
+		expect(HIGHLIGHT_HEX).toEqual({
+			yellow: '#facc15', green: '#4ade80', blue: '#60a5fa', pink: '#f472b6', orange: '#fb923c',
+			purple: '#a78bfa', red: '#ef4444', teal: '#14b8a6', lime: '#84cc16', gray: '#9ca3af',
+			cyan: '#22d3ee', indigo: '#818cf8', rose: '#fda4af', brown: '#a16207', slate: '#4b5563', black: '#000000'
+		});
+		for (const color of HIGHLIGHT_COLORS) {
+			expect(isMarkColor(color)).toBe(true);
+			expect(resolveMarkColor(color)).toBe(HIGHLIGHT_HEX[color]);
+			expect(tintFor(color)).toBe(NOTE_HEX[color]);
+			expect(tintFor(color)).not.toBe(HIGHLIGHT_HEX[color]);
+		}
+		expect(tintFor('chartreuse')).toBe(NOTE_HEX[DEFAULT_NOTE_COLOR]);
+		expect(tintFor(null)).toBe(NOTE_HEX[DEFAULT_NOTE_COLOR]);
+	});
+
+	it('tints a legacy preset hex like its palette name and any other hex like the default', () => {
+		expect(tintFor('#f87171')).toBe(NOTE_HEX.red);
+		expect(tintFor('#F87171')).toBe(NOTE_HEX.red);
+		expect(tintFor('#f87171')).toBe(tintFor('red'));
+		for (const legacy of ['#a3e635', '#2dd4bf']) {
+			expect(tintFor(legacy)).toBe(tintFor(canonicalColor(legacy)));
+		}
+		expect(tintFor('#123456')).toBe(NOTE_HEX[DEFAULT_NOTE_COLOR]);
+		expect(tintFor('')).toBe(NOTE_HEX[DEFAULT_NOTE_COLOR]);
+		expect(tintFor('red')).toBe(NOTE_HEX.red);
+	});
+
+	it('groups the part highlights of one PDF comment behind their shared key', () => {
+		const row: Highlight = {
+			id: 'part-one', book_id: 1, book_file_id: 2, locator: { type: 'pdf', page: 3, group: 'comment-7' }, position: 0.5,
+			text: 'A passage', color: 'yellow', chapter: null, created_at: '', updated_at: '', deleted_at: null, rev: 1
+		};
+		expect(markGroup(row)).toBe('comment-7');
+		expect(markGroup({ ...row, locator: { type: 'pdf', page: 3 } })).toBe('part-one');
+		expect(markGroup({ ...row, locator: { type: 'pdf', page: 3, group: '' } })).toBe('part-one');
+		expect(markGroup({ ...row, locator: { type: 'cfi', value: 'epubcfi(/6/2)' } })).toBe('part-one');
 	});
 
 	it('uses relative luminance below 0.2 for dark-tone line ink', () => {
@@ -38,7 +136,7 @@ describe('mark colours', () => {
 
 	it('normalizes new hex values, rejects invalid writes, and keeps stored reader values', () => {
 		expect(makeHighlight(1, 2, selection, '#FF0000')).toMatchObject({ data: { color: '#ff0000' } });
-		expect(() => makeHighlight(1, 2, selection, 'red')).toThrow('Invalid highlight color');
+		expect(() => makeHighlight(1, 2, selection, 'chartreuse')).toThrow('Invalid highlight color');
 		const row: Highlight = {
 			id: 'one', book_id: 1, book_file_id: 2, locator: selection.locator, position: 0.5,
 			text: selection.text, color: '#FF0000', chapter: null,
@@ -67,9 +165,10 @@ describe('mark colours', () => {
 });
 
 describe('note colours', () => {
-	it('offers ten tints in swatch order with a pastel hex for each', () => {
+	it('offers sixteen tints in swatch order with a pastel hex for each', () => {
 		expect(NOTE_COLORS).toEqual([
-			'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray'
+			'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray',
+			'cyan', 'indigo', 'rose', 'brown', 'slate', 'black'
 		]);
 		for (const color of NOTE_COLORS) {
 			expect(noteColor(color)).toBe(color);
@@ -85,7 +184,13 @@ describe('note colours', () => {
 			red: '#ffd7d5',
 			teal: '#d3f4ee',
 			lime: '#e8f8c8',
-			gray: '#e4e6ea'
+			gray: '#e4e6ea',
+			cyan: '#d4f7fb',
+			indigo: '#e0e7ff',
+			rose: '#ffe4e6',
+			brown: '#f3e4d3',
+			slate: '#e2e8f0',
+			black: '#dcdfe3'
 		});
 	});
 

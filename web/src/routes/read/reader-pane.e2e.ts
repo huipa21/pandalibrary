@@ -202,7 +202,7 @@ test('PDF navigation, sidebar, marks, appearance and bookmarks work together', a
 	await expect(palette.getByRole('radio')).toHaveCount(17);
 	await palette.getByRole('radio', { name: 'Red', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(2);
-	const red = state.highlights.find((row) => row.color === '#f87171');
+	const red = state.highlights.find((row) => row.color === 'red');
 	if (!red) throw new Error('The red preset highlight was not saved.');
 
 	await selectPdfText(page, 'Second PDF page text');
@@ -224,7 +224,7 @@ test('PDF navigation, sidebar, marks, appearance and bookmarks work together', a
 	const annotations = panel(page, 'Annotations');
 	const entry = (id: string) => annotations.locator(`[data-panel-entry="${id}"]`);
 	await expect(entry(underline.id).locator('.rp7-swatch')).toHaveCSS('color', 'rgb(0, 0, 0)');
-	await expect(entry(red.id).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(248, 113, 113)');
+	await expect(entry(red.id).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(239, 68, 68)');
 	await expect(entry(custom.id).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
 	await entry(red.id).locator('[data-rp7-expand]').click();
 	const dialog = page.locator('dialog.rp7-dialog');

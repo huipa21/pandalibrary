@@ -37,7 +37,7 @@ describe('mark colour preferences', () => {
 		try {
 			const colors = new MarkColors(() => storage({
 				'pandalibrary.mark-color.highlight': '#fff',
-				'pandalibrary.mark-color.line': 'black',
+				'pandalibrary.mark-color.line': 'chartreuse',
 				'pandalibrary.mark-color.custom': 'yellow'
 			}));
 			expect(colors.get('highlight')).toBe('yellow');

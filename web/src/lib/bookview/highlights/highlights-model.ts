@@ -1,8 +1,9 @@
 import type { BookFile } from '#lib/catalog/types.js';
-import { HIGHLIGHT_HEX, isMarkColor, MARK_PRESETS, resolveMarkColor } from '#lib/reader/annotations.js';
-import type { Highlight, HighlightStyle, Note } from '#lib/reader/types.js';
+import { canonicalColor, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, isMarkColor, MARK_PRESETS, markGroup, resolveMarkColor } from '#lib/reader/annotations.js';
+import { isPdfLocator, type Highlight, type HighlightStyle, type Note } from '#lib/reader/types.js';
 
-export type Mark = Highlight & { notes: Note[] };
+/** One comment or plain highlight; `rows` holds every highlight row of its group. */
+export type Mark = Highlight & { notes: Note[]; rows?: Highlight[] };
 export type MarkSort = 'reading' | 'newest' | 'oldest';
 export const MARK_SORTS: readonly MarkSort[] = ['reading', 'newest', 'oldest'];
 export const UNKNOWN_FORMAT = 'unknown';
@@ -50,7 +51,11 @@ export function parseMarkSort(value: string | null): MarkSort {
 	return MARK_SORTS.find((sort) => sort === value) ?? 'reading';
 }
 
-/** Live highlights with their live attached notes; book-level notes are excluded. */
+/**
+ * Live highlights with their live attached notes; book-level notes are excluded.
+ * A multi-page PDF selection emits one mark per group: its `rows` are sorted by page,
+ * its own fields come from the row that owns the notes, else from the lowest page.
+ */
 export function buildMarks(highlights: readonly Highlight[], notes: readonly Note[]): Mark[] {
 	const attached = new Map<string, Note[]>();
 	for (const note of notes) {
@@ -59,13 +64,29 @@ export function buildMarks(highlights: readonly Highlight[], notes: readonly Not
 		list.push(note);
 		attached.set(note.highlight_id, list);
 	}
-	return highlights
-		.filter((highlight) => !highlight.deleted_at)
-		.map((highlight) => ({
-			...highlight,
-			style: highlight.style ?? 'highlight',
-			notes: (attached.get(highlight.id) ?? []).toSorted((a, b) => a.created_at.localeCompare(b.created_at))
-		}));
+	const groups = new Map<string, Highlight[]>();
+	for (const highlight of highlights) {
+		if (highlight.deleted_at) continue;
+		const key = markGroup(highlight);
+		const list = groups.get(key) ?? [];
+		list.push(highlight);
+		groups.set(key, list);
+	}
+	return [...groups.values()].map((group) => {
+		const rows = group.length === 1 ? group : group.toSorted(byPage);
+		const primary = rows.find((row) => (attached.get(row.id) ?? []).length > 0) ?? rows[0];
+		return {
+			...primary,
+			style: primary.style ?? 'highlight',
+			notes: (attached.get(primary.id) ?? []).toSorted((a, b) => a.created_at.localeCompare(b.created_at)),
+			rows
+		};
+	});
+}
+
+function byPage(a: Highlight, b: Highlight): number {
+	const page = (row: Highlight) => isPdfLocator(row.locator) ? row.locator.page : 0;
+	return page(a) - page(b) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 }
 
 /** Lower-cases text and removes diacritics so "Élan" matches "elan". */
@@ -126,7 +147,10 @@ export function groupByChapter(
 
 export function colorKey(color: string): string {
 	if (!isMarkColor(color)) return color;
-	const hex = resolveMarkColor(color);
+	const canonical = canonicalColor(color);
+	const named = HIGHLIGHT_COLORS.find((name) => name === canonical);
+	if (named) return named;
+	const hex = resolveMarkColor(canonical);
 	return MARK_PRESETS.find((preset) => resolveMarkColor(preset.value) === hex)?.value ?? hex;
 }
 
@@ -245,8 +269,9 @@ const TONES: Record<string, ColorTone> = {
 const SLATE: ColorTone = { bar: 'bg-slate-400', soft: 'bg-slate-100', text: 'text-slate-800', hex: '#94a3b8' };
 
 export function colorTone(color: string): ColorTone {
-	if (color.startsWith('#') && isMarkColor(color)) return { ...SLATE, bar: '', hex: resolveMarkColor(color) };
-	const tone = Object.hasOwn(TONES, color.toLowerCase()) ? TONES[color.toLowerCase()] : SLATE;
+	const canonical = canonicalColor(color);
+	if (canonical.startsWith('#') && isMarkColor(canonical)) return { ...SLATE, bar: '', hex: resolveMarkColor(canonical) };
+	const tone = Object.hasOwn(TONES, canonical.toLowerCase()) ? TONES[canonical.toLowerCase()] : SLATE;
 	return { ...tone, hex: resolveMarkColor(color) };
 }
 

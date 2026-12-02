@@ -8,7 +8,7 @@ export type ReflowableFormat = Exclude<ReaderFormat, 'pdf'>;
 
 export type CfiLocator = { type: 'cfi'; value: string };
 export type NormalizedRect = { x: number; y: number; width: number; height: number };
-export type PdfLocator = { type: 'pdf'; page: number; rects?: NormalizedRect[] };
+export type PdfLocator = { type: 'pdf'; page: number; rects?: NormalizedRect[]; group?: string };
 export type ReaderLocator = CfiLocator | PdfLocator;
 export type HighlightStyle = 'highlight' | 'underline' | 'strikeout';
 
@@ -205,6 +205,7 @@ export function isPdfLocator(value: JsonValue): value is PdfLocator {
 		!Number.isSafeInteger(value.page) ||
 		value.page < 1
 	) return false;
+	if (value.group !== undefined && (typeof value.group !== 'string' || value.group.length < 1 || value.group.length > 64)) return false;
 	if (value.rects === undefined) return true;
 	return Array.isArray(value.rects) && value.rects.length <= 200 && value.rects.every((rect) => {
 		if (typeof rect !== 'object' || rect === null || Array.isArray(rect)) return false;

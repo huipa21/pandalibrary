@@ -2,8 +2,8 @@
 	import { onMount } from 'svelte';
 	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
-	import { noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
-	import type { Highlight, HighlightStyle, Note, ReaderSelection } from '../../types.js';
+	import { canonicalColor, markGroup, noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
+	import type { Highlight, HighlightStyle, ReaderSelection } from '../../types.js';
 	import type { NormalizedRect } from '../types.js';
 	import { beginFlowSelection, finishFlowSelection, flowSelectionAnchor, updateFlowSelection, type FlowSession } from '../ocr/flow-selection.js';
 	import { getPdfReaderContext } from '../context.js';
@@ -241,24 +241,25 @@
 		if (!active || active === document.body || active.closest('.pv8-toolbar')) focusViewport();
 	}
 
-	function readerSelection(part: PdfSelectionPart): ReaderSelection {
+	/** `group` marks the page parts of one comment, so they are deleted and restored as a unit. */
+	function readerSelection(part: PdfSelectionPart, group?: string): ReaderSelection {
 		const offset = Math.min(...part.rects.map((rect) => rect.y));
 		const pdf = engine.pdf;
 		const chapter = pdf ? sectionTitleAt(outlineIndex(pdf), part.page, offset) : null;
 		return {
 			text: part.text,
 			fraction: toFraction(part.page, offset, engine.state.pageCount),
-			locator: { type: 'pdf', page: part.page, rects: part.rects },
+			locator: { type: 'pdf', page: part.page, rects: part.rects, ...(group ? { group } : {}) },
 			...(chapter ? { chapter } : {})
 		};
 	}
 
 	/** One row per page part, sequentially; earlier rows are removed again when a later one fails. */
-	async function createMarks(chosen: PdfSelection, color: MarkColor, style: HighlightStyle): Promise<Highlight[] | null> {
+	async function createMarks(chosen: PdfSelection, color: MarkColor, style: HighlightStyle, group?: string): Promise<Highlight[] | null> {
 		const created: Highlight[] = [];
 		for (const part of chosen.parts) {
 			await idle();
-			const row = await controller.addHighlight(readerSelection(part), color, style);
+			const row = await controller.addHighlight(readerSelection(part, group), color, style);
 			if (!row) {
 				for (const done of created.reverse()) {
 					await idle();
@@ -322,12 +323,16 @@
 		const chosen = selection;
 		if (!chosen) return;
 		void run(async () => {
-			const created = await createMarks(chosen, markColors.get('highlight'), 'highlight');
+			// One group per comment: every page part shares it, so a delete or an undo covers the whole comment.
+			const group = uuidv7();
+			// Highlights and notes share one palette, so the mark, the marker and the card use the same name.
+			const color = noteColor();
+			const created = await createMarks(chosen, color, 'highlight', group);
 			if (!created) return;
 			clearSelection();
 			comment = {
 				highlightId: created[0].id, noteId: uuidv7(), initial: '', draft: '', editing: false,
-				color: noteColor(), created, anchor: markAnchor(created[0].id) ?? chosen.anchor
+				color, created, anchor: markAnchor(created[0].id) ?? chosen.anchor
 			};
 			error = null;
 		});
@@ -346,13 +351,41 @@
 		});
 	}
 
+	/**
+	 * Auto-saves the open comment on every close path, so dismissing the card never drops text.
+	 * A blank body writes nothing, so a saved comment keeps its stored note and highlight; only a
+	 * brand-new comment has the highlights the Comment action created taken off the page by the view.
+	 */
+	function flushComment(target: CommentTarget | null): void {
+		if (!target) return;
+		const body = target.draft;
+		if (body.trim() !== target.initial.trim()) {
+			controller.flushNoteDraft({
+				id: target.noteId, highlightId: target.highlightId, body, original: target.initial,
+				editing: target.editing, color: target.color
+			});
+			// The queued write took this body, so flushing unchanged text a second time must not upsert again.
+			target.initial = body;
+		}
+		if (!body.trim() && target.created.length) {
+			// `removeHighlight` refuses while another write owns the controller, so wait it out like the other mark actions.
+			void (async () => {
+				await idle();
+				await controller.removeHighlight(target.created[0], { confirm: false });
+			})();
+		}
+	}
+
 	function openComment(highlightId: string, anchor: RectLike) {
+		flushComment(comment);
 		const note = liveNote(highlightId);
+		// A mark without a note inherits its own hue, so saving the first comment cannot recolour the group.
+		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
 		markTarget = null;
 		error = null;
 		comment = {
 			highlightId, noteId: note?.id ?? uuidv7(), initial: note?.body_md ?? '', draft: note?.body_md ?? '',
-			editing: !!note, color: noteColor(note?.color), created: [], anchor
+			editing: !!note, color: noteColor(note?.color ?? (row ? canonicalColor(row.color) : undefined)), created: [], anchor
 		};
 	}
 
@@ -406,11 +439,12 @@
 		error = null;
 		// Deleting inside `run` keeps the popover locked while the confirmation and the write are
 		// pending; a declined or failed delete leaves it open so the note is still there to read.
+		// `controller.deleteNote` asks first and cascades a last comment into its whole annotation.
 		void run(async () => {
 			saving = true;
 			try {
 				await idle();
-				if (await deleteCommentEntry(note) !== true) return;
+				if (await controller.deleteNote(note) !== true) return;
 				comment = null;
 				focusViewport();
 			} finally {
@@ -419,20 +453,9 @@
 		});
 	}
 
-	/**
-	 * The last comment of an annotation deletes the annotation with it, so deleting the note
-	 * cannot leave a bare highlight behind. Other comments only remove their own note row.
-	 */
-	async function deleteCommentEntry(note: Note): Promise<boolean> {
-		const siblings = controller.notes.filter((row) =>
-			row.highlight_id === note.highlight_id && !row.deleted_at && row.id !== note.id);
-		const highlight = controller.highlights.find((row) => row.id === note.highlight_id && !row.deleted_at);
-		if (highlight && siblings.length === 0) return await controller.removeHighlight(highlight) === true;
-		return await controller.deleteNote(note);
-	}
-
 	function cancelComment(body: string) {
 		const target = comment;
+		if (target) target.draft = body;
 		comment = null;
 		error = null;
 		saving = false;
@@ -442,14 +465,8 @@
 			selection = null;
 			customSelection = false;
 		}
+		flushComment(target);
 		focusViewport();
-		if (!target || !target.created.length || body.trim()) return;
-		void run(async () => {
-			for (const row of target.created.toReversed()) {
-				await idle();
-				await controller.removeHighlight(row, { confirm: false });
-			}
-		});
 	}
 
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -461,10 +478,15 @@
 	}
 
 	function deleteMark(row: Highlight) {
-		const notes = controller.notes.filter((note) => note.highlight_id === row.id && !note.deleted_at);
+		// A comment spans every page part: the delete, its confirmation and the undo all move the group.
+		const key = markGroup(row);
+		const rows = controller.highlights.filter((item) => !item.deleted_at && markGroup(item) === key);
+		const ids = new Set(rows.map((item) => item.id));
+		const notes = controller.notes.filter((note) => !note.deleted_at && note.highlight_id !== null && ids.has(note.highlight_id));
 		void run(async () => {
 			await idle();
-			if (!await controller.removeHighlight(row, { confirm: false })) return;
+			// Only a comment asks first; a plain highlight keeps its single-step delete.
+			if (!await controller.removeHighlight(row, { confirm: notes.length > 0 })) return;
 			markTarget = null;
 			focusViewport();
 			showToast(m['pv8.deleted'](), () => {
@@ -472,7 +494,7 @@
 				toast = null;
 				void run(async () => {
 					await idle();
-					if (await controller.restoreDeletedAnnotation({ kind: 'mark', row, notes })) ctx.announce(m['pv8.restored']());
+					if (await controller.restoreDeletedAnnotation({ kind: 'mark', row, rows, notes })) ctx.announce(m['pv8.restored']());
 				});
 			});
 		});
@@ -607,6 +629,7 @@
 				openComment(id, anchor);
 			}
 			else {
+				flushComment(comment);
 				comment = null;
 				markTarget = { id, anchor };
 			}
@@ -645,7 +668,11 @@
 		document.addEventListener('keyup', scheduleCapture);
 		document.addEventListener('pointerdown', ondocumentdown, true);
 		window.addEventListener('resize', onresize);
+		// Reader navigation and sidebar mode switches ask every guard; saving here is what makes the
+		// close path silent instead of a discard prompt.
+		const releaseDraftGuard = controller.registerDraftGuard(() => { flushComment(comment); return true; });
 		return () => {
+			releaseDraftGuard();
 			clearTimeout(captureTimer);
 			clearTimeout(toastTimer);
 			cancelAnimationFrame(frame);

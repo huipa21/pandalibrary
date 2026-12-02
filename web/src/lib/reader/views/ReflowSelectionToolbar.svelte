@@ -3,7 +3,7 @@
 	import type { FoliateReader } from '../foliate.js';
 	import type { ReaderController } from '../session/reader-controller.svelte.js';
 	import type { HighlightStyle, ReaderSelection } from '../types.js';
-	import type { MarkColor } from '../annotations.js';
+	import { noteColor, type MarkColor } from '../annotations.js';
 	import SelectionToolbar from '../pdf/marks/SelectionToolbar.svelte';
 	import LookupPanel from '#lib/dictionary/LookupPanel.svelte';
 	import type { LookupSource, WordKind } from '#lib/words/api.js';
@@ -156,11 +156,14 @@
 		}
 	}
 
-	async function mark(style: HighlightStyle, color = markColors.get(style), comment = false) {
+	async function mark(style: HighlightStyle, color?: MarkColor, comment = false) {
 		const selection = chosen;
 		if (!selection || (comment && !await cancomment())) return;
+		// A comment takes the note colour key so its mark and its sticky note share one tint;
+		// plain highlights keep the remembered palette mark.
+		const ink = comment ? noteColor() : color ?? markColors.get(style);
 		void run(async () => {
-			const created = await controller.addHighlight(selection, color, style);
+			const created = await controller.addHighlight(selection, ink, style);
 			if (!created) return;
 			dismiss(true);
 			status = m['pv8.marked']();
@@ -236,7 +239,7 @@
 <div bind:this={host} class="reflow-selection-toolbar">
 	{#if chosen && anchor && !lookup}
 		<SelectionToolbar {anchor} {bounds} highlightColor={markColors.get('highlight')} lineColor={markColors.get('underline')}
-			disabled={busy} oncopy={copy} onlookup={lookupable ? openLookup : undefined} onmark={mark} oncomment={() => mark('highlight', markColors.get('highlight'), true)}
+			disabled={busy} oncopy={copy} onlookup={lookupable ? openLookup : undefined} onmark={mark} oncomment={() => mark('highlight', undefined, true)}
 			onbookmark={bookmark} onpick={(style, color: MarkColor) => {
 				markColors.set(style, color);
 				if (style === 'highlight') mark(style, color);

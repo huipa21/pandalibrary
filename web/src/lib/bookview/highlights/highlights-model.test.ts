@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Highlight, Note } from '#lib/reader/types.js';
+import { isPdfLocator, type Highlight, type Note } from '#lib/reader/types.js';
 import {
 	buildMarks,
 	colorCounts,
@@ -72,6 +72,30 @@ describe('buildMarks', () => {
 
 	it('returns an empty list for an empty book', () => {
 		expect(buildMarks([], [note('book', null, 'review')])).toEqual([]);
+	});
+
+	it('emits one mark per PDF group with its rows sorted by page and the notes on the primary', () => {
+		const part = (id: string, page: number): Highlight =>
+			highlight(id, { locator: { type: 'pdf', page, group: 'comment-1' } });
+		const marks = buildMarks([part('third', 3), part('first', 1), part('second', 2)], [note('n1', 'second', 'Owns the note')]);
+
+		expect(marks).toHaveLength(1);
+		expect(marks[0].id).toBe('second');
+		expect(marks[0].rows?.map((row) => row.id)).toEqual(['first', 'second', 'third']);
+		expect(marks[0].notes.map((item) => item.id)).toEqual(['n1']);
+		expect(marks[0].rows?.map((row) => row.color)).toEqual(['yellow', 'yellow', 'yellow']);
+	});
+
+	it('uses the lowest page as primary when no group member owns a note and keeps ungrouped rows alone', () => {
+		const part = (id: string, page: number): Highlight =>
+			highlight(id, { locator: { type: 'pdf', page, group: 'comment-2' } });
+		const marks = buildMarks([part('high', 4), part('low', 2), highlight('plain')], []);
+
+		expect(marks.map((item) => item.id)).toEqual(['low', 'plain']);
+		expect(marks[0].rows?.map((row) => (isPdfLocator(row.locator) ? row.locator.page : null))).toEqual([2, 4]);
+		expect(marks[1].rows?.map((row) => row.id)).toEqual(['plain']);
+		expect(colorCounts(marks)).toEqual([{ color: 'yellow', count: 2 }]);
+		expect(markStats(marks).total).toBe(2);
 	});
 });
 
@@ -179,12 +203,17 @@ describe('colorCounts and colorTone', () => {
 		for (const color of ['yellow', 'blue', 'red', 'orange', 'green', 'purple', 'pink']) {
 			expect(colorTone(color).bar).not.toBe('bg-slate-400');
 		}
+		for (const color of ['teal', 'lime', 'gray']) {
+			expect(colorTone(color).bar).toBe('bg-slate-400');
+		}
 		expect(colorTone('Blue').bar).toBe('bg-sky-500');
 		expect(colorTone('teal').bar).toBe('bg-slate-400');
 		expect(colorTone('toString').bar).toBe('bg-slate-400');
 		expect(colorTone('#A1B2C3')).toMatchObject({ bar: '', hex: '#a1b2c3' });
 		expect(colorTone('blue').hex).toBe('#60a5fa');
-		for (const color of ['teal', 'red', 'Blue', '#abc']) {
+		expect(colorTone('red').hex).toBe('#ef4444');
+		expect(colorTone('teal').hex).toBe('#14b8a6');
+		for (const color of ['Blue', '#abc']) {
 			expect(colorTone(color).hex).toBe('#facc15');
 		}
 	});
@@ -198,12 +227,33 @@ describe('colorCounts and colorTone', () => {
 		];
 		const counts = colorCounts(marks);
 		expect(counts).toContainEqual({ color: 'yellow', count: 2 });
+		expect(counts).toContainEqual({ color: 'red', count: 1 });
 		expect(counts).toContainEqual({ color: '#abcdef', count: 2 });
 		expect(sortColorOptions(counts).map((item) => item.color)).toEqual([
-			'yellow', '#f87171', 'blue', '#123456', '#abcdef'
+			'yellow', 'red', 'blue', '#123456', '#abcdef'
 		]);
 		expect(filterMarks(marks, { query: '', colors: new Set(['yellow', '#abcdef']), notesOnly: false }).map((item) => item.id))
 			.toEqual(['a', 'd', 'e', 'g']);
+	});
+
+	it('groups legacy preset hexes with the palette name that replaced them', () => {
+		const marks = [
+			mark('old-red', { color: '#f87171' }),
+			mark('named-red', { color: 'red' }),
+			mark('upper-lime', { color: '#A3E635' }),
+			mark('teal', { color: '#2dd4bf' }),
+			mark('custom', { color: '#123456' })
+		];
+		const counts = colorCounts(marks);
+
+		expect(counts).toContainEqual({ color: 'red', count: 2 });
+		expect(counts).toContainEqual({ color: 'lime', count: 1 });
+		expect(counts).toContainEqual({ color: 'teal', count: 1 });
+		expect(counts).toContainEqual({ color: '#123456', count: 1 });
+		expect(sortColorOptions(counts).map((item) => item.color)).toEqual(['red', 'lime', 'teal', '#123456']);
+		expect(filterMarks(marks, { query: '', colors: new Set(['red']), notesOnly: false }).map((item) => item.id))
+			.toEqual(['old-red', 'named-red']);
+		expect(colorTone('#f87171')).toMatchObject({ bar: colorTone('red').bar, hex: '#ef4444' });
 	});
 });
 

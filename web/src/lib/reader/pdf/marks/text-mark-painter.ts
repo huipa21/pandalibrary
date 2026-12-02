@@ -1,4 +1,4 @@
-import { isHighlightStyle, resolveMarkColor, type MarkColor } from '../../annotations.js';
+import { isHighlightStyle, tintFor, type MarkColor } from '../../annotations.js';
 import { isPdfLocator, type Highlight, type HighlightStyle, type Note } from '../../types.js';
 import type { NormalizedRect, PageLayerPainter } from '../types.js';
 import { observeMarkTone, paintMarkColor } from './mark-paint.js';
@@ -120,7 +120,8 @@ export function textMarkPainter(
 					const box = commentMarkerBox(last, width, height);
 					marker.style.left = box.left;
 					marker.style.top = box.top;
-					marker.style.setProperty('--pv-mark', resolveMarkColor(mark.color));
+					// The marker carries the note's pastel tint, not the saturated mark ink, so it reads as the note card.
+					marker.style.setProperty('--pv-mark', tintFor(mark.color));
 					painted.append(marker);
 				}
 			}

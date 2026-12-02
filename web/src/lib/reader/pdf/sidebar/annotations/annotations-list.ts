@@ -18,10 +18,11 @@ interface EntryBase {
 	commentExcerpt: string;
 }
 
-/** A highlight row, with or without attached comments. */
+/** A highlight row, with or without attached comments. `rows` lists every row of a group. */
 export type MarkEntry = EntryBase & {
 	row: Highlight;
 	notes: Note[];
+	rows?: Highlight[];
 } & (
 	| { kind: 'mark'; swatch: { kind: 'mark'; style: HighlightStyle; hex: string } }
 	| { kind: 'comment'; swatch: { kind: 'comment'; hex: string } }
@@ -129,7 +130,7 @@ export function buildAnnotationList(input: {
 		const locator = isPdfLocator(row.locator) ? row.locator : null;
 		const rect = locator?.rects?.[0];
 		const fields = {
-			id: row.id, row, page: locator?.page ?? null, y: rect?.y ?? 0, rect,
+			id: row.id, row, rows: row.rows ?? [row], page: locator?.page ?? null, y: rect?.y ?? 0, rect,
 			createdAt: row.created_at, updatedAt: row.updated_at, excerpt: excerpt(row.text),
 			notes: row.notes, commentExcerpt: row.notes[0]
 				? input.locatorType === 'cfi' ? excerpt(row.notes[0].body_md) : markdownExcerpt(row.notes[0].body_md)

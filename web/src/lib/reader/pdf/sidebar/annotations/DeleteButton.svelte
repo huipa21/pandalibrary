@@ -3,11 +3,13 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 
-	let { excerpt, busy, ondelete, icon = true, onkeydown }: {
+	let { excerpt, busy, ondelete, icon = true, twoStep = true, onkeydown }: {
 		excerpt: string;
 		busy: boolean;
 		ondelete: () => void | Promise<void>;
 		icon?: boolean;
+		/** False when the caller confirms itself, so one click performs the single delete. */
+		twoStep?: boolean;
 		onkeydown?: (event: KeyboardEvent) => void;
 	} = $props();
 	let confirming = $state(false);
@@ -19,7 +21,7 @@
 	}
 
 	function click() {
-		if (confirming) {
+		if (!twoStep || confirming) {
 			reset();
 			void ondelete();
 		} else {

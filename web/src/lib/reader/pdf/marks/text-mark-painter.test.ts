@@ -131,11 +131,18 @@ describe('textMarkPainter', () => {
 			className: 'pv-mark-comment', dataset: { annotationId: 'a' }, attributes: { 'aria-label': 'Open comment' },
 			type: 'button', tabIndex: -1, title: 'Open comment'
 		});
-		expect(comment.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#facc15');
+		expect(comment.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#fff3af');
 		expect(comment.children[0]).toMatchObject({
 			tag: 'svg', attributes: { viewBox: '0 0 16 16', 'aria-hidden': 'true' }
 		});
 		expect(comment.children[0]!.children[0]!.tag).toBe('path');
+	});
+
+	it('tints the comment marker with the note pastel while the mark keeps the saturated colour', () => {
+		const painted = paint([highlight('a', { color: 'green' })], [note('n', 'a', { color: 'green' })], 600, 800);
+		expect(painted[0]!.dataset.markColor).toBe('#4ade80');
+		expect(painted[0]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#4ade80');
+		expect(painted[1]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#d9f2d0');
 	});
 
 	it('places the comment marker in the gap after the last rect, centred on the line', () => {

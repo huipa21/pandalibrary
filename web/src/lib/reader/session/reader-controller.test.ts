@@ -668,21 +668,31 @@ describe('reader controller PDF extensions', () => {
 		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: false }));
 		await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Plain **text**', original: '', editing: false, color: 'blue' });
 		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: true }));
-		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+		expect(saveMutation).toHaveBeenCalledWith(expect.objectContaining({
 			entity: 'notes', data: expect.objectContaining({ color: 'blue' })
 		}));
-		expect(controller.notes[0]).toMatchObject({ color: 'blue' });
-		expect(await controller.updateNoteColor(controller.notes[0], 'green')).toBe(true);
 		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'highlights', data: expect.objectContaining({ color: 'blue' })
+		}));
+		expect(controller.notes[0]).toMatchObject({ color: 'blue' });
+		expect(controller.highlights[0]).toMatchObject({ color: 'blue' });
+		expect(await controller.updateNoteColor(controller.notes[0], 'green')).toBe(true);
+		expect(saveMutation).toHaveBeenCalledWith(expect.objectContaining({
 			entity: 'notes', data: expect.objectContaining({ color: 'green', body_md: 'Plain **text**' })
 		}));
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'highlights', data: expect.objectContaining({ color: 'green' })
+		}));
 		expect(controller.notes[0]).toMatchObject({ color: 'green' });
+		expect(controller.highlights[0]).toMatchObject({ color: 'green' });
 		await controller.updateHighlight(mark!, { color: 'blue' });
 		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: true, color: 'blue' }));
 		const note = controller.notes[0];
-		await controller.deleteNote(note);
-		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: false }));
-		await controller.restoreDeletedAnnotation({ kind: 'note', row: note });
+		expect(await controller.deleteNote(note)).toBe(true);
+		expect(reader.removeAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: mark!.id }));
+		expect(controller.highlights).toEqual([]);
+		expect(controller.notes).toEqual([]);
+		await controller.restoreDeletedAnnotation({ kind: 'mark', row: mark!, notes: [note] });
 		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: true }));
 		const persisted = { ...empty, highlights: [...controller.highlights], notes: [...controller.notes] };
 		vi.mocked(getBookState).mockResolvedValue(persisted);
@@ -692,35 +702,463 @@ describe('reader controller PDF extensions', () => {
 		controller.dispose();
 	});
 
-	it('reports note save and delete outcomes as booleans', async () => {
+	async function pdfController() {
 		let events: ReaderEvents;
-		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
-			events = next;
-			return {
-				open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
-				destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
-				goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } }))
-			};
-		});
+		const reader = {
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+			destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
+			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } }))
+		};
+		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => { events = next; return reader; });
 		const controller = createReaderController(params);
 		await controller.retry();
 		vi.stubGlobal('document', { hidden: true });
 		await controller.attach({} as HTMLElement);
+		return { controller, reader };
+	}
+
+	it('reports note save and delete outcomes as booleans', async () => {
+		const { controller } = await pdfController();
 		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 1 } });
-		expect(await controller.saveNote({ id: 'blank', highlightId: mark!.id, body: '   ', original: '', editing: false })).toBe(false);
+		// A blank body on a highlight without notes has no comment to delete.
+		expect(await controller.saveNote({ id: 'blank', highlightId: mark!.id, body: '   ', original: '', editing: false })).toBe(true);
+		expect(controller.highlights).toHaveLength(1);
 		expect(await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Comment', original: '', editing: false })).toBe(true);
+		expect(controller.notes).toHaveLength(1);
 		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Save failed'));
-		expect(await controller.saveNote({ id: 'failed', highlightId: mark!.id, body: 'Comment', original: '', editing: false })).toBe(false);
 		vi.mocked(confirmAction).mockResolvedValue(false);
 		expect(await controller.deleteNote(controller.notes[0])).toBe(false);
+		expect(confirmAction).toHaveBeenLastCalledWith(m['reader.annotations.delete_comment_confirm']());
 		expect(controller.notes).toHaveLength(1);
 		vi.mocked(confirmAction).mockResolvedValue(true);
 		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Delete failed'));
 		expect(await controller.deleteNote(controller.notes[0])).toBe(false);
+		expect(controller.notes).toHaveLength(1);
+		expect(controller.highlights).toHaveLength(1);
 		expect(await controller.deleteNote(controller.notes[0])).toBe(true);
 		expect(controller.notes).toEqual([]);
+		expect(controller.highlights).toEqual([]);
 		log.mockRestore();
+		controller.dispose();
+	});
+
+	it('auto-saves a closed note card without waiting for an idle controller', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 2 } }, 'yellow');
+		let release!: (outcome: 'applied') => void;
+		vi.mocked(saveMutation).mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+		const pending = controller.saveNote({ id: 'first', highlightId: mark!.id, body: 'First', original: '', editing: false });
+		expect(controller.busy).toBe(true);
+
+		controller.flushNoteDraft({ id: 'second', highlightId: mark!.id, body: 'Second', original: '', editing: false, color: 'teal' });
+
+		// The flush is queued behind the in-flight save instead of interleaving with it.
+		release('applied');
+		await pending;
+		await vi.waitFor(() => expect(controller.notes.find((note) => note.id === 'second')).toMatchObject({ body_md: 'Second', color: 'teal' }));
+		expect(controller.highlights[0]).toMatchObject({ color: 'teal' });
+		await vi.waitFor(() => expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: true, color: 'teal' })));
+		await vi.waitFor(() => expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'highlights', data: expect.objectContaining({ color: 'teal' })
+		})));
+		expect(saveMutation).toHaveBeenCalledWith(expect.objectContaining({
+			entity: 'notes', data: expect.objectContaining({ body_md: 'Second', color: 'teal' })
+		}));
+		controller.dispose();
+	});
+
+	it('keeps the saved comment when a closed note card is blanked', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 3 } });
+		await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Body', original: '', editing: false });
+		const saved = { ...controller.notes[0] };
+		vi.mocked(reader.removeAnnotation).mockClear();
+		const pushes = vi.mocked(saveMutation).mock.calls.length;
+
+		controller.flushNoteDraft({ id: 'comment', highlightId: mark!.id, body: ' \n ', original: 'Body', editing: true });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		// A blank close of a saved note is a no-op: nothing is written and nothing is deleted.
+		expect(vi.mocked(saveMutation).mock.calls).toHaveLength(pushes);
+		expect(controller.notes).toHaveLength(1);
+		expect(controller.notes[0]).toEqual(saved);
+		expect(controller.notes[0]).toMatchObject({ id: 'comment', body_md: 'Body', highlight_id: mark!.id });
+		expect(controller.highlights).toHaveLength(1);
+		expect(controller.highlights[0]).toMatchObject({ id: mark!.id });
+		expect(reader.removeAnnotation).not.toHaveBeenCalled();
+		controller.dispose();
+	});
+
+	it('commits nothing when a brand-new note card is closed blank', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 3 } });
+		vi.mocked(reader.removeAnnotation).mockClear();
+		const pushes = vi.mocked(saveMutation).mock.calls.length;
+
+		// Nothing was ever saved for this draft, so the view that created the highlight removes it.
+		controller.flushNoteDraft({ id: 'new-comment', highlightId: mark!.id, body: '  ', original: '', editing: false });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(vi.mocked(saveMutation).mock.calls).toHaveLength(pushes);
+		expect(controller.notes).toEqual([]);
+		expect(controller.highlights).toHaveLength(1);
+		expect(reader.removeAnnotation).not.toHaveBeenCalled();
+		controller.dispose();
+	});
+
+	it('restores the previous note body and highlight colour when the save is rejected', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 4 } }, 'yellow');
+		await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'First', original: '', editing: false, color: 'yellow' });
+		vi.mocked(reader.addAnnotation).mockClear();
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Save failed'));
+
+		expect(await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Second', original: 'First', editing: true, color: 'teal' })).toBe(false);
+
+		expect(controller.notes).toHaveLength(1);
+		expect(controller.notes[0]).toMatchObject({ id: 'comment', body_md: 'First', color: 'yellow' });
+		expect(controller.highlights).toHaveLength(1);
+		expect(controller.highlights[0]).toMatchObject({ id: mark!.id, color: 'yellow' });
+		expect(reader.removeAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: mark!.id, color: 'teal' }));
+		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: mark!.id, color: 'yellow', hasNote: true }));
+		expect(controller.actionError).not.toBe('');
+		log.mockRestore();
+		controller.dispose();
+	});
+
+	it('recolours every part highlight of a grouped comment with one upsert and one repaint per row', async () => {
+		const { controller, reader } = await pdfController();
+		const part = (page: number) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group: 'comment-13' } });
+		await controller.addHighlight(part(1), 'blue');
+		await controller.addHighlight(part(2), 'blue');
+		const rows = [...controller.highlights];
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+		vi.mocked(reader.removeAnnotation).mockClear();
+
+		expect(await controller.saveNote({
+			id: 'comment', highlightId: rows[0].id, body: 'Spans two pages', original: '', editing: false, color: 'teal'
+		})).toBe(true);
+
+		expect(controller.highlights.map((row) => row.color)).toEqual(['teal', 'teal']);
+		const highlightsWritten = vi.mocked(saveMutation).mock.calls
+			.map(([mutation]) => mutation)
+			.filter((mutation) => mutation.entity === 'highlights');
+		expect(vi.mocked(saveMutation).mock.calls.filter(([mutation]) => mutation.entity === 'notes')).toHaveLength(1);
+		expect(highlightsWritten.map((mutation) => 'id' in mutation ? mutation.id : '').sort()).toEqual(rows.map((row) => row.id).sort());
+		expect(highlightsWritten.every((mutation) => mutation.op === 'upsert' && mutation.data.color === 'teal')).toBe(true);
+		for (const row of rows) {
+			expect(vi.mocked(reader.removeAnnotation).mock.calls.filter(([annotation]) => annotation.id === row.id)).toHaveLength(1);
+			expect(vi.mocked(reader.addAnnotation).mock.calls.filter(([annotation]) => annotation.id === row.id)).toHaveLength(1);
+		}
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[0].id, color: 'teal', hasNote: true }));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, color: 'teal', hasNote: false }));
+		controller.dispose();
+	});
+
+	it('keeps a mark already painted in the note hue without a highlight upsert or colour repaint', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 5 } }, '#22d3ee');
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+		vi.mocked(reader.removeAnnotation).mockClear();
+
+		// The mark stores the saturated preset hex, the note stores the same colour's name.
+		expect(await controller.saveNote({
+			id: 'comment', highlightId: mark!.id, body: 'Cyan note', original: '', editing: false, color: 'cyan'
+		})).toBe(true);
+
+		expect(controller.highlights[0]).toMatchObject({ id: mark!.id, color: '#22d3ee' });
+		expect(controller.notes[0]).toMatchObject({ color: 'cyan' });
+		expect(vi.mocked(saveMutation).mock.calls.filter(([mutation]) => mutation.entity === 'highlights')).toEqual([]);
+		// One repaint of the owning row to refresh its note flag, never in another hue.
+		expect(reader.removeAnnotation).toHaveBeenCalledTimes(1);
+		expect(reader.addAnnotation).toHaveBeenCalledTimes(1);
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: mark!.id, color: '#22d3ee', hasNote: true }));
+		controller.dispose();
+	});
+
+	it('keeps a custom-hex mark colour and skips its highlight upsert when the first comment keeps the default tint', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 7 } }, '#123456');
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+		vi.mocked(reader.removeAnnotation).mockClear();
+
+		expect(await controller.saveNote({
+			id: 'comment', highlightId: mark!.id, body: 'Custom note', original: '', editing: false
+		})).toBe(true);
+
+		// The user-picked ink survives and the comment takes the default tint instead of forcing yellow ink.
+		expect(controller.highlights[0]).toMatchObject({ id: mark!.id, color: '#123456' });
+		expect(controller.notes[0]).toMatchObject({ color: 'yellow' });
+		expect(vi.mocked(saveMutation).mock.calls.filter(([mutation]) => mutation.entity === 'highlights')).toEqual([]);
+		// The owning row repaints only to refresh its note marker, never in another hue.
+		expect(reader.addAnnotation).toHaveBeenCalledTimes(1);
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: mark!.id, color: '#123456', hasNote: true }));
+		controller.dispose();
+	});
+
+	it('keeps a custom-hex mark colour when the reader changes an existing comment colour', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 8 } }, '#123456');
+		await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'Custom note', original: '', editing: false });
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+		vi.mocked(reader.removeAnnotation).mockClear();
+
+		expect(await controller.updateNoteColor(controller.notes[0], 'blue')).toBe(true);
+
+		expect(controller.notes[0]).toMatchObject({ color: 'blue' });
+		expect(controller.highlights[0]).toMatchObject({ id: mark!.id, color: '#123456' });
+		expect(vi.mocked(saveMutation).mock.calls.filter(([mutation]) => mutation.entity === 'highlights')).toEqual([]);
+		// Only the note marker refresh repaints, and it keeps the custom ink.
+		expect(reader.addAnnotation).toHaveBeenCalledTimes(1);
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: mark!.id, color: '#123456', hasNote: true }));
+		controller.dispose();
+	});
+
+	it('recolours every part highlight once when the reader changes an existing comment colour', async () => {
+		const { controller, reader } = await pdfController();
+		const part = (page: number) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group: 'comment-47' } });
+		await controller.addHighlight(part(1), 'red');
+		await controller.addHighlight(part(2), 'red');
+		const rows = [...controller.highlights];
+		await controller.saveNote({ id: 'comment', highlightId: rows[0].id, body: 'Red note', original: '', editing: false, color: 'red' });
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+
+		expect(await controller.updateNoteColor(controller.notes[0], 'teal')).toBe(true);
+
+		expect(controller.highlights.map((row) => row.color)).toEqual(['teal', 'teal']);
+		const highlightsWritten = vi.mocked(saveMutation).mock.calls
+			.map(([mutation]) => mutation)
+			.filter((mutation) => mutation.entity === 'highlights');
+		expect(highlightsWritten.map((mutation) => 'id' in mutation ? mutation.id : '').sort()).toEqual(rows.map((row) => row.id).sort());
+		expect(highlightsWritten.every((mutation) => mutation.op === 'upsert' && mutation.data.color === 'teal')).toBe(true);
+		expect(reader.addAnnotation).toHaveBeenCalledTimes(2);
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[0].id, color: 'teal', hasNote: true }));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, color: 'teal', hasNote: false }));
+		controller.dispose();
+	});
+
+	it('recolours every part highlight of a red comment once when the note turns cyan', async () => {
+		const { controller, reader } = await pdfController();
+		const part = (page: number) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group: 'comment-31' } });
+		await controller.addHighlight(part(1), 'red');
+		await controller.addHighlight(part(2), 'red');
+		const rows = [...controller.highlights];
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+
+		expect(await controller.saveNote({
+			id: 'comment', highlightId: rows[0].id, body: 'Cyan note', original: '', editing: false, color: 'cyan'
+		})).toBe(true);
+
+		expect(controller.highlights.map((row) => row.color)).toEqual(['cyan', 'cyan']);
+		const highlightsWritten = vi.mocked(saveMutation).mock.calls
+			.map(([mutation]) => mutation)
+			.filter((mutation) => mutation.entity === 'highlights');
+		expect(highlightsWritten.map((mutation) => 'id' in mutation ? mutation.id : '').sort()).toEqual(rows.map((row) => row.id).sort());
+		expect(highlightsWritten.every((mutation) => mutation.op === 'upsert' && mutation.data.color === 'cyan')).toBe(true);
+		expect(reader.addAnnotation).toHaveBeenCalledTimes(2);
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[0].id, color: 'cyan', hasNote: true }));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, color: 'cyan', hasNote: false }));
+		controller.dispose();
+	});
+
+	it('keeps a flush that arrives during a delete without resurrecting deleted rows', async () => {
+		const { controller } = await pdfController();
+		const part = (page: number, group: string) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group } });
+		const doomed = await controller.addHighlight(part(1, 'comment-21'), 'yellow');
+		const kept = await controller.addHighlight(part(2, 'comment-22'), 'teal');
+		await controller.saveNote({ id: 'doomed-note', highlightId: doomed!.id, body: 'Doomed', original: '', editing: false });
+		let release!: (outcome: 'applied') => void;
+		vi.mocked(saveMutation).mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+
+		const deleting = controller.removeHighlight(doomed!, { confirm: false });
+		controller.flushNoteDraft({ id: 'kept-note', highlightId: kept!.id, body: 'Kept text', original: '', editing: false, color: 'teal' });
+		expect(controller.notes.map((note) => note.id)).toEqual([]);
+		const queuedAt = vi.mocked(saveMutation).mock.calls.length;
+
+		release('applied');
+		expect(await deleting).toBe(true);
+		await vi.waitFor(() => expect(controller.notes).toEqual([
+			expect.objectContaining({ id: 'kept-note', body_md: 'Kept text' })
+		]));
+		expect(controller.highlights.map((row) => row.id)).toEqual([kept!.id]);
+		expect(vi.mocked(saveMutation).mock.calls.slice(queuedAt)
+			.filter(([mutation]) => mutation.entity === 'highlights' && mutation.op === 'upsert'))
+			.toEqual([]);
+		controller.dispose();
+	});
+
+	it('deletes every part highlight of a multi-page comment', async () => {
+		const { controller, reader } = await pdfController();
+		const part = (page: number) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group: 'comment-9' } });
+		await controller.addHighlight(part(1), 'blue');
+		await controller.addHighlight(part(2), 'blue');
+		const rows = [...controller.highlights];
+		await controller.saveNote({ id: 'comment', highlightId: rows[0].id, body: 'Spans two pages', original: '', editing: false });
+
+		expect(await controller.removeHighlight(rows[0])).toBe(true);
+
+		expect(confirmAction).toHaveBeenLastCalledWith(m['reader.annotations.delete_comment_confirm']());
+		expect(controller.highlights).toEqual([]);
+		expect(controller.notes).toEqual([]);
+		for (const row of rows) {
+			expect(saveMutation).toHaveBeenCalledWith(expect.objectContaining({ entity: 'highlights', op: 'delete', id: row.id }));
+			expect(reader.removeAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: row.id }));
+		}
+		controller.dispose();
+	});
+
+	it('restores every part highlight of a deleted multi-page comment with its note', async () => {
+		const { controller, reader } = await pdfController();
+		const part = (page: number) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group: 'comment-11' } });
+		await controller.addHighlight(part(1), 'blue');
+		await controller.addHighlight(part(2), 'blue');
+		const rows = [...controller.highlights];
+		await controller.saveNote({ id: 'comment', highlightId: rows[0].id, body: 'Spans two pages', original: '', editing: false });
+		const note = controller.notes[0];
+		expect(await controller.removeHighlight(rows[0])).toBe(true);
+		expect(controller.highlights).toEqual([]);
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(await controller.restoreDeletedAnnotation({
+			kind: 'mark', row: rows[0], rows: [rows[0], { ...rows[1], book_file_id: 32 }], notes: [note]
+		})).toBe(false);
+		expect(controller.highlights).toEqual([]);
+		expect(saveMutation).not.toHaveBeenCalled();
+		log.mockRestore();
+
+		expect(await controller.restoreDeletedAnnotation({ kind: 'mark', row: rows[0], rows, notes: [note] })).toBe(true);
+
+		expect(controller.highlights.map((row) => row.id).sort()).toEqual(rows.map((row) => row.id).sort());
+		expect(controller.highlights.every((row) => row.deleted_at === null)).toBe(true);
+		expect(controller.notes).toEqual([note]);
+		for (const row of rows) {
+			expect(saveMutation).toHaveBeenCalledWith(expect.objectContaining({
+				entity: 'highlights', id: row.id, op: 'upsert',
+				data: expect.objectContaining({ locator: row.locator, position: row.position, text: row.text, color: row.color, chapter: row.chapter })
+			}));
+		}
+		expect(saveMutation).toHaveBeenCalledWith(expect.objectContaining({
+			entity: 'notes', id: note.id, data: expect.objectContaining({ highlight_id: rows[0].id, body_md: 'Spans two pages' })
+		}));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[0].id, hasNote: true }));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, hasNote: false }));
+		controller.dispose();
+	});
+
+	it('keeps a queued colour change that lands during a failing flush', async () => {
+		const { controller, reader } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 5 } }, 'yellow');
+		await controller.saveNote({ id: 'comment', highlightId: mark!.id, body: 'First', original: '', editing: false, color: 'yellow' });
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let reject!: (error: Error) => void;
+		vi.mocked(saveMutation).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+
+		controller.flushNoteDraft({ id: 'comment', highlightId: mark!.id, body: 'Second', original: 'First', editing: true, color: 'yellow' });
+		await vi.waitFor(() => expect(controller.notes[0]).toMatchObject({ body_md: 'Second' }));
+		const recolour = controller.updateHighlight(controller.highlights[0], { color: 'teal' });
+
+		// The colour edit waits behind the flush instead of landing inside its rollback window.
+		expect(controller.highlights[0]).toMatchObject({ color: 'yellow' });
+		reject(new Error('Save failed'));
+		await vi.waitFor(() => expect(controller.notes[0]).toMatchObject({ body_md: 'First' }));
+
+		expect(await recolour).toBe(true);
+		expect(controller.highlights[0]).toMatchObject({ id: mark!.id, color: 'teal' });
+		await vi.waitFor(() => expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: mark!.id, color: 'teal', hasNote: true })));
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'highlights', id: mark!.id, data: expect.objectContaining({ color: 'teal' })
+		}));
+		log.mockRestore();
+		controller.dispose();
+	});
+
+	it('restores the note and every part highlight when a comment recolour is rejected', async () => {
+		const { controller, reader } = await pdfController();
+		const part = (page: number) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group: 'comment-31' } });
+		await controller.addHighlight(part(1), 'blue');
+		await controller.addHighlight(part(2), 'blue');
+		const rows = [...controller.highlights];
+		await controller.saveNote({ id: 'comment', highlightId: rows[0].id, body: 'Spans two pages', original: '', editing: false, color: 'blue' });
+		vi.mocked(reader.addAnnotation).mockClear();
+		vi.mocked(reader.removeAnnotation).mockClear();
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Save failed'));
+
+		expect(await controller.updateNoteColor(controller.notes[0], 'teal')).toBe(false);
+
+		expect(controller.notes[0]).toMatchObject({ id: 'comment', color: 'blue' });
+		expect(controller.highlights.map((row) => row.id)).toEqual(rows.map((row) => row.id));
+		expect(controller.highlights.map((row) => row.color)).toEqual(['blue', 'blue']);
+		for (const row of rows) {
+			// One repaint for the optimistic recolour and one for the rollback.
+			expect(vi.mocked(reader.removeAnnotation).mock.calls.filter(([annotation]) => annotation.id === row.id)).toHaveLength(2);
+			expect(vi.mocked(reader.addAnnotation).mock.calls.filter(([annotation]) => annotation.id === row.id)).toHaveLength(2);
+		}
+		expect(reader.removeAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: rows[1].id, color: 'teal' }));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[0].id, color: 'blue', hasNote: true }));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, color: 'blue', hasNote: false }));
+		expect(controller.actionError).not.toBe('');
+		log.mockRestore();
+		controller.dispose();
+	});
+
+	it('deletes a sibling note queued behind a failing flush without resurrecting it', async () => {
+		const { controller } = await pdfController();
+		const mark = await controller.addHighlight({ text: 'Mark', fraction: 0, locator: { type: 'pdf', page: 6 } }, 'blue');
+		await controller.saveNote({ id: 'kept', highlightId: mark!.id, body: 'Kept', original: '', editing: false, color: 'blue' });
+		await controller.saveNote({ id: 'doomed', highlightId: mark!.id, body: 'Doomed', original: '', editing: false, color: 'blue' });
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let reject!: (error: Error) => void;
+		vi.mocked(saveMutation).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+
+		controller.flushNoteDraft({ id: 'kept', highlightId: mark!.id, body: 'Kept again', original: 'Kept', editing: true, color: 'blue' });
+		await vi.waitFor(() => expect(controller.notes.find((note) => note.id === 'kept')).toMatchObject({ body_md: 'Kept again' }));
+		const deleting = controller.deleteNote(controller.notes.find((note) => note.id === 'doomed')!, { confirm: false });
+		const pushed = () => vi.mocked(saveMutation).mock.calls.map(([mutation]) => mutation)
+			.some((mutation) => mutation.entity === 'notes' && mutation.op === 'delete' && 'id' in mutation && mutation.id === 'doomed');
+		// The sibling delete waits behind the flush instead of landing inside its rollback window.
+		expect(pushed()).toBe(false);
+
+		reject(new Error('Save failed'));
+		await vi.waitFor(() => expect(controller.notes.find((note) => note.id === 'kept')).toMatchObject({ body_md: 'Kept' }));
+
+		expect(await deleting).toBe(true);
+		expect(controller.notes.map((note) => note.id)).toEqual(['kept']);
+		expect(pushed()).toBe(true);
+		log.mockRestore();
+		controller.dispose();
+	});
+
+	it('restores a grouped comment note against its own highlight when undone from another part', async () => {
+		const { controller, reader } = await pdfController();
+		const part = (page: number) => ({ text: `Page ${page}`, fraction: 0, locator: { type: 'pdf' as const, page, group: 'comment-14' } });
+		await controller.addHighlight(part(1), 'blue');
+		await controller.addHighlight(part(2), 'blue');
+		const rows = [...controller.highlights];
+		await controller.saveNote({ id: 'comment', highlightId: rows[0].id, body: 'Spans two pages', original: '', editing: false });
+		const note = controller.notes[0];
+		expect(note.highlight_id).toBe(rows[0].id);
+		expect(await controller.removeHighlight(rows[1], { confirm: false })).toBe(true);
+		vi.mocked(saveMutation).mockClear();
+		vi.mocked(reader.addAnnotation).mockClear();
+
+		expect(await controller.restoreDeletedAnnotation({ kind: 'mark', row: rows[1], rows, notes: [note] })).toBe(true);
+
+		expect(saveMutation).toHaveBeenCalledWith(expect.objectContaining({
+			entity: 'notes', id: note.id, data: expect.objectContaining({ highlight_id: rows[0].id, body_md: 'Spans two pages' })
+		}));
+		expect(controller.notes).toEqual([expect.objectContaining({ id: note.id, highlight_id: rows[0].id })]);
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[0].id, hasNote: true }));
+		expect(reader.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, hasNote: false }));
 		controller.dispose();
 	});
 

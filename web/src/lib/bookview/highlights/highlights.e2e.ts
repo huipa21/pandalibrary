@@ -171,12 +171,12 @@ test('hex colours use their swatches, preset labels and palette-ordered filters'
 });
 
 test('invalid stored colours use the yellow display fallback without changing their filter label', async ({ page }) => {
-	await mockApi(page, { highlights: [{ ...highlights[0], color: 'teal' }], notes: [] });
+	await mockApi(page, { highlights: [{ ...highlights[0], color: 'chartreuse' }], notes: [] });
 	await open(page);
 	const swatch = list(page).locator('[data-highlight-id="h1"] div[aria-hidden="true"]').first();
 	await expect(swatch).toHaveCSS('background-color', 'rgb(250, 204, 21)');
 	await page.getByRole('button', { name: 'Filters', exact: true }).click();
-	await expect(page.getByRole('checkbox', { name: 'teal (1)' })).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: 'chartreuse (1)' })).toBeVisible();
 });
 
 test('inserted text remains visible and exportable without any highlights', async ({ page }) => {

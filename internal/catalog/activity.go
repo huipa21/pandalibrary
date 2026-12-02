@@ -69,6 +69,23 @@ WITH activity AS (
 		h.created_at, h.updated_at, h.book_file_id, '', '', h.id
 	FROM highlights h JOIN active_books b ON b.id = h.book_id
 	WHERE h.user_id = ? AND h.deleted_at IS NULL
+	-- A commented highlight is listed once, by the 'comment' arm above. Multi-page PDF
+	-- comments store the note on the first part only, so every part of the same group
+	-- (locator $.group, else the row id) is suppressed as well.
+	AND NOT EXISTS (
+		SELECT 1 FROM notes n
+		JOIN highlights hn ON hn.id = n.highlight_id AND hn.user_id = n.user_id
+			AND hn.book_id = n.book_id AND hn.deleted_at IS NULL
+		WHERE n.user_id = h.user_id AND n.deleted_at IS NULL AND hn.book_id = h.book_id
+		AND (
+			hn.id = h.id
+			OR (
+				json_extract(h.locator, '$.group') IS NOT NULL
+				AND json_extract(h.locator, '$.group') <> ''
+				AND json_extract(hn.locator, '$.group') = json_extract(h.locator, '$.group')
+			)
+		)
+	)
 	AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND (? = 1 OR EXISTS (
 		SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?
 	))))

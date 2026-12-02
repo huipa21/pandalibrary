@@ -10,7 +10,7 @@
 	import type { HighlightStyle, Note, TextData } from '../../../types.js';
 	import type { NoteDraft, ReaderController } from '../../../session/reader-controller.svelte.js';
 	import StickyNote from '../../../StickyNote.svelte';
-	import { highlightColor, noteBackground, noteColor, type NoteColor } from '../../../annotations.js';
+	import { canonicalColor, highlightColor, noteBackground, noteColor, type NoteColor } from '../../../annotations.js';
 	import { renderNoteMarkdown } from '../../../markdown.js';
 	import ColorPalette from '../../marks/ColorPalette.svelte';
 	import { strokePath } from '../../insert/ink.js';
@@ -41,16 +41,38 @@
 	let noteSaving = $state(false);
 	let textDraft = $state<TextData | null>(null);
 	let textOriginal = $state('');
-	function guard() {
-		const dirty = (draft && draft.body !== draft.original) ||
-			(textDraft && JSON.stringify(textDraft) !== textOriginal);
-		return !dirty || confirmAction(m['reader.note.discard_confirm']());
+	/**
+	 * Flushes the note draft and answers whether a dirty text draft may be dropped. This dialog only
+	 * opens entries that already exist, so it never removes a highlight: closing a blank, never-saved
+	 * comment leaves the anchor that the surface Comment action or an earlier highlight created.
+	 */
+	async function guard(): Promise<boolean> {
+		flushDraft();
+		const dirty = textDraft && JSON.stringify(textDraft) !== textOriginal;
+		return !dirty || await confirmAction(m['reader.note.discard_confirm']());
 	}
-	async function editNote(note?: Note) {
-		if (!await guard()) return;
+	/** Writes the open note draft through the controller and drops the editor; closing never prompts. */
+	function flushDraft(): NoteDraft | null {
+		const current = draft;
+		if (!current) return null;
+		draft = null;
+		if (current.body.trim() === current.original.trim()) return current;
+		controller.flushNoteDraft({ ...current, body: current.body });
+		return current;
+	}
+	/** Every close path saves the note first, so no typed comment is lost on the way out. */
+	function close(restoreFocus: boolean) {
+		// The dialog closes only after the guard settles, so a dirty text draft asks once and then obeys.
+		void guard().then((ok) => { if (ok) onclose(restoreFocus, false); });
+	}
+	function editNote(note?: Note) {
+		// Switching comments keeps this draft; it must not delete the highlight of an unsaved blank one.
+		flushDraft();
 		draft = {
 			id: note?.id ?? uuidv7(), highlightId: entry.id, body: note?.body_md ?? '',
-			original: note?.body_md ?? '', editing: !!note, color: noteColor(note?.color)
+			original: note?.body_md ?? '', editing: !!note,
+			// A new comment inherits the comment's or the mark's hue, so saving it cannot recolour the group.
+			color: noteColor(note?.color ?? entry.notes[0]?.color ?? (isMarkEntry(entry) ? canonicalColor(entry.row.color) : undefined))
 		};
 	}
 	async function changeNoteColor(color: NoteColor) {
@@ -70,12 +92,14 @@
 	async function deleteDraftNote() {
 		const note = draft && controller.notes.find((row) => row.id === draft?.id);
 		if (!note) return;
-		noteSaving = true;
-		try {
-			if (await guard() && await removeNote(note)) draft = null;
-		} finally {
-			noteSaving = false;
-		}
+		// Deleting wins over flushing: dropping the draft first stops the guard from writing it back.
+		draft = null;
+		await ondeleteNote(note);
+	}
+	/** Deleting one note card closes its editor; only a close auto-saves, so no blank draft loses a highlight. */
+	async function deleteCardNote(note: Note) {
+		flushDraft();
+		await ondeleteNote(note);
 	}
 	async function saveNote(body: string) {
 		// The card can close while the write is in flight (Escape or close bypasses the saving guard and
@@ -88,7 +112,7 @@
 			if (!await controller.saveNote(current)) return;
 			if (draft !== current) return;
 			// Keep the editor open and mounted; the committed body becomes the baseline, so a second
-			// save updates this note and closing no longer asks to discard an already-saved draft.
+			// save updates this note and closing has nothing left to flush.
 			current.body = body;
 			current.original = body;
 			current.editing = true;
@@ -134,7 +158,7 @@
 			if (event.key !== 'Escape' || !dialog?.open) return;
 			event.preventDefault();
 			event.stopPropagation();
-			onclose(true);
+			close(true);
 		};
 		window.addEventListener('keydown', escape, true);
 		return () => {
@@ -186,27 +210,18 @@
 		onclose(false, false);
 		return true;
 	}
-	/** The last comment of an entry deletes the whole annotation, so no bare highlight row survives. */
-	async function removeNote(note: Note): Promise<boolean> {
-		if (entry.kind !== 'comment' || entry.notes.length > 1) {
-			await ondeleteNote(note);
-			return true;
-		}
-		if (!await confirmAction(m['reader.annotations.delete_highlight_confirm']())) return false;
-		return await remove();
-	}
 </script>
 
 <dialog
 	bind:this={dialog}
 	class="rp7-dialog"
 	aria-labelledby="rp7-dialog-title"
-	oncancel={(event) => { event.preventDefault(); onclose(true); }}
+	oncancel={(event) => { event.preventDefault(); close(true); }}
 	{onkeydown}
 >
 	<header class="rp7-dialog-header">
 		<h2 id="rp7-dialog-title">{title}</h2>
-		<button bind:this={closeButton} type="button" class="rp7-icon-button" aria-label={m['rp7.close']()} title={m['rp7.close']()} onclick={() => onclose(true)}>
+		<button bind:this={closeButton} type="button" class="rp7-icon-button" aria-label={m['rp7.close']()} title={m['rp7.close']()} onclick={() => close(true)}>
 			<Icon name="x" class="size-4" />
 		</button>
 	</header>
@@ -291,14 +306,14 @@
 						{#if !readonly}
 							<div class="mt-2 flex gap-3 text-xs">
 								<button type="button" disabled={controller.busy} onclick={() => editNote(note)}>{m['reader.note.edit']()}</button>
-								<button type="button" disabled={controller.busy} onclick={async () => { if (await guard() && await removeNote(note) && draft?.id === note.id) draft = null; }}>{m['reader.annotations.delete']()}</button>
+								<button type="button" disabled={controller.busy} onclick={() => void deleteCardNote(note)}>{m['reader.annotations.delete']()}</button>
 							</div>
 						{/if}
 					</div>
 				{/each}
 				{#if draft}
 					{#key draft.id}
-						<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={async (body) => { if (draft) draft.body = body; if (await guard()) draft = null; }} />
+						<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={(body) => { if (draft) draft.body = body; void guard(); }} />
 					{/key}
 				{:else if !readonly}
 					<button type="button" class="rp7-link" disabled={controller.busy} onclick={() => editNote()}>{m['rp7.add_comment']()}</button>
@@ -309,7 +324,7 @@
 	<footer class="rp7-dialog-footer">
 		{#if !readonly}
 			<button type="button" class="rp7-footer-button" disabled={controller.busy} onclick={jump}>{m['rp7.go_to_page']()}</button>
-			<DeleteButton excerpt={entry.excerpt || entryLabel(entry)} busy={controller.busy} ondelete={async () => { await remove(); }} icon={false} />
+			<DeleteButton excerpt={entry.kind === 'comment' ? entry.commentExcerpt || entryLabel(entry) : entry.excerpt || entryLabel(entry)} busy={controller.busy} twoStep={entry.kind !== 'comment'} ondelete={async () => { await remove(); }} icon={false} />
 		{/if}
 	</footer>
 </dialog>

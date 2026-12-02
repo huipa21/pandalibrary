@@ -482,7 +482,7 @@ describe('Foliate native selection geometry', () => {
 });
 
 describe('Foliate annotation shapes', () => {
-	async function paintNote(rects: ReturnType<typeof rectangle>[], doc?: unknown) {
+	async function paintNote(rects: ReturnType<typeof rectangle>[], doc?: unknown, color = 'yellow') {
 		const { view } = await openEngine();
 		const mark = new Svg('g');
 		engine.highlight.mockReturnValue(mark);
@@ -491,7 +491,7 @@ describe('Foliate annotation shapes', () => {
 			painted = shape(rects, options);
 		});
 		view.dispatchEvent(new CustomEvent('draw-annotation', {
-			detail: { annotation: { id: 'commented', color: 'yellow', hasNote: true }, draw: view.draw, doc }
+			detail: { annotation: { id: 'commented', color, hasNote: true }, draw: view.draw, doc }
 		}));
 		return painted;
 	}
@@ -525,6 +525,15 @@ describe('Foliate annotation shapes', () => {
 		expect(openComment).toHaveBeenCalledTimes(2);
 		await reader.addAnnotation({ ...annotation, hasNote: false });
 		expect(painted).toBe(mark);
+	});
+
+	it('tints the note icon with the comment colour while the mark keeps the saturated hue', async () => {
+		const painted = await paintNote([rectangle(10, 20, 50, 12)], undefined, 'green');
+		// The marker body is the pastel note tint; only the highlight underneath uses the mark ink.
+		expect(painted!.children[1].children[0]).toMatchObject({
+			tag: 'path', attributes: { fill: '#d9f2d0', stroke: '#493d1b' }
+		});
+		expect(engine.highlight).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ color: '#4ade80' }));
 	});
 
 	it('moves the note icon left of the selection when the text reaches the right page edge', async () => {

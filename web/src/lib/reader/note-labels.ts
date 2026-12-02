@@ -11,7 +11,13 @@ const COLOR_NAMES: Record<NoteColor, () => string> = {
 	red: m['rp3.red'],
 	teal: m['rp3.teal'],
 	lime: m['rp3.lime'],
-	gray: m['rp3.gray']
+	gray: m['rp3.gray'],
+	cyan: m['rp3.cyan'],
+	indigo: m['rp3.indigo'],
+	rose: m['rp3.rose'],
+	brown: m['rp3.brown'],
+	slate: m['rp3.slate'],
+	black: m['rp3.black']
 };
 
 /** Localized display name of a sticky-note tint. */

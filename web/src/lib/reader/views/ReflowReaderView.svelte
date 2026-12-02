@@ -4,7 +4,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
-	import { annotationForReader, highlightColor, HIGHLIGHT_COLORS, noteBackground, noteColor, type HighlightColor, type NoteColor } from '#lib/reader/annotations.js';
+	import { annotationForReader, canonicalColor, highlightColor, HIGHLIGHT_COLORS, noteBackground, noteColor, type HighlightColor, type NoteColor } from '#lib/reader/annotations.js';
 	import { bookmarkForPosition } from '#lib/reader/bookmarks.js';
 	import { renderNoteMarkdown } from '#lib/reader/markdown.js';
 	import { bookmarkExcerpt } from '#lib/reader/foliate-bookmarks.js';
@@ -87,8 +87,15 @@
 		if (detailHost && detail && !draft) detailHost.querySelector('button')?.focus({ preventScroll: true });
 	});
 	$effect(() => {
-		if (draft?.highlightId && !controller.highlights.some((highlight) => highlight.id === draft?.highlightId)) draft = null;
-		if (draft?.editing && !controller.notes.some((note) => note.id === draft?.id)) draft = null;
+		// Cleanup only: a vanished highlight or note closes the card without saving or reviving it.
+		const orphaned = !!draft && (
+			(draft.highlightId && !controller.highlights.some((highlight) => highlight.id === draft?.highlightId))
+			|| (draft.editing && !controller.notes.some((note) => note.id === draft?.id))
+		);
+		if (orphaned) {
+			draft = null;
+			createdCommentMark = null;
+		}
 		if (bookmarkDraft?.editing && !controller.bookmarks.some((bookmark) => bookmark.id === bookmarkDraft?.id)) bookmarkDraft = null;
 	});
 	$effect(() => {
@@ -143,19 +150,61 @@
 		}
 	}
 	async function openNote(highlightId: string, note?: Note) {
-		if (!await canOpenNote()) return;
+		const replacedBody = openNoteGuardBody();
+		const replacedCreatedMark = createdCommentMark;
+		canOpenNote();
+		if (replacedCreatedMark !== highlightId) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
 		noteTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		createdCommentMark = null;
-		draft = { id: note?.id ?? uuidv7(), highlightId, body: note?.body_md ?? '', original: note?.body_md ?? '', editing: !!note, color: noteColor(note?.color) };
+		// A mark without a note inherits its own hue when that hue is a palette name; a custom hex keeps its
+		// ink and the new comment falls back to the default tint.
+		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
+		draft = { id: note?.id ?? uuidv7(), highlightId, body: note?.body_md ?? '', original: note?.body_md ?? '', editing: !!note, color: noteColor(note?.color ?? (row ? canonicalColor(row.color) : undefined)) };
 	}
-	function canOpenNote() {
-		const body = stickyHost?.querySelector('textarea')?.value ?? draft?.body;
-		return !draft || body === draft.original || confirmAction(m['reader.note.discard_confirm']());
+	/** The live textarea value wins, so a guard always saves the text the reader can still see. */
+	function openNoteGuardBody(): string {
+		return stickyHost?.querySelector('textarea')?.value ?? draft?.body ?? '';
+	}
+
+	const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+	async function idle() {
+		while (controller.busy) await sleep(25);
+	}
+
+	/** A brand-new comment that saved nothing takes back the highlight the Comment action created. */
+	function discardCreatedCommentMark(mark: string | null, body: string): void {
+		if (!mark || body.trim()) return;
+		const highlight = controller.highlights.find((row) => row.id === mark);
+		if (!highlight) return;
+		// `removeHighlight` refuses while another write owns the controller, so wait it out like the mark actions.
+		void (async () => {
+			await idle();
+			await controller.removeHighlight(highlight, { confirm: false });
+		})();
+	}
+
+	/** Closing or navigating auto-saves the comment: typed text is never discarded behind a dialog. */
+	function canOpenNote(): boolean {
+		const body = openNoteGuardBody();
+		if (draft && body.trim() !== draft.original.trim()) {
+			controller.flushNoteDraft({ ...draft, body });
+			// The queued write took this body, so a repeated flush of unchanged text is a no-op.
+			draft.body = body;
+			draft.original = body;
+		}
+		return true;
 	}
 	function commentOnSelection(highlightId: string) {
+		// Replacing the open card saves typed text first, exactly like every other entry point.
+		const replacedBody = openNoteGuardBody();
+		const replacedCreatedMark = createdCommentMark;
+		canOpenNote();
 		noteTrigger = surface ?? null;
 		createdCommentMark = highlightId;
+		// Same note colour key the toolbar used for the created highlight, so both agree from the first paint.
 		draft = { id: uuidv7(), highlightId, body: '', original: '', editing: false, color: noteColor() };
+		// A replaced brand-new comment saved nothing, so its created highlight goes with the old card.
+		if (replacedCreatedMark !== highlightId) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
 	}
 	function toggleReadingMode() {
 		readingMode = !readingMode;
@@ -195,15 +244,12 @@
 	async function jumpBookmark(bookmark: Bookmark) {
 		if (await navigate(() => controller.jumpToBookmark(bookmark)) && !sidebar.docked) sidebar.collapse();
 	}
-	async function cancelNote(body: string) {
-		if (controller.busy) return;
+	function cancelNote(body: string) {
 		const created = createdCommentMark;
+		if (draft && body.trim() !== draft.original.trim()) controller.flushNoteDraft({ ...draft, body });
 		draft = null;
 		createdCommentMark = null;
-		if (created && !body.trim()) {
-			const highlight = controller.highlights.find((row) => row.id === created);
-			if (highlight) await controller.removeHighlight(highlight, { confirm: false });
-		}
+		discardCreatedCommentMark(created, body);
 		restoreNoteFocus();
 	}
 	function restoreNoteFocus() {
@@ -231,7 +277,7 @@
 		if (!note) return;
 		noteSaving = true;
 		try {
-			if (!await deleteNoteOrAnnotation(note)) return;
+			if (!await controller.deleteNote(note)) return;
 			draft = null;
 			createdCommentMark = null;
 			restoreNoteFocus();
@@ -253,7 +299,12 @@
 		}
 	}
 	async function editAnnotation(entry: AnnotationEntry, trigger: HTMLButtonElement, readonly = false) {
-		if (!await canOpenNote()) return;
+		const replacedBody = openNoteGuardBody();
+		const replacedCreatedMark = createdCommentMark;
+		canOpenNote();
+		if (!isMarkEntry(entry) || entry.row.id !== replacedCreatedMark) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
+		// The comment card is gone either way, so no rollback target may outlive it.
+		createdCommentMark = null;
 		draft = null;
 		detail = { id: entry.id, readonly, trigger };
 	}
@@ -281,7 +332,11 @@
 	}
 	async function removeAnnotation(entry: AnnotationEntry): Promise<boolean> {
 		if (!isMarkEntry(entry)) return !!await controller.removePageAnnotation(entry.row);
-		if (!await canOpenNote()) return false;
+		// Deleting the mark being edited drops its draft instead of auto-saving text into a removed comment.
+		if (draft && draft.highlightId === entry.row.id) {
+			draft = null;
+			createdCommentMark = null;
+		} else canOpenNote();
 		const removed = !!await controller.removeHighlight(entry.row, { confirm: false });
 		if (removed && detail?.id === entry.id) closeDetail();
 		return removed;
@@ -290,20 +345,8 @@
 	async function removeDetailNote(note: Note): Promise<void> {
 		const entry = detailEntry;
 		if (!entry || !isMarkEntry(entry)) return;
-		if (!await deleteNoteOrAnnotation(note)) return;
+		if (!await controller.deleteNote(note)) return;
 		if (!controller.highlights.some((row) => row.id === entry.row.id && !row.deleted_at)) closeDetail();
-	}
-
-	/** Deleting the last comment removes its highlight too; other comments only drop their note row. */
-	async function deleteNoteOrAnnotation(note: Note): Promise<boolean> {
-		const siblings = controller.notes.filter((row) =>
-			row.highlight_id === note.highlight_id && !row.deleted_at && row.id !== note.id);
-		const highlight = controller.highlights.find((row) => row.id === note.highlight_id && !row.deleted_at);
-		if (highlight && siblings.length === 0) {
-			if (!await confirmAction(m['reader.annotations.delete_highlight_confirm']())) return false;
-			return !!await controller.removeHighlight(highlight, { confirm: false });
-		}
-		return await controller.deleteNote(note);
 	}
 	function editBookmark(bookmark: Bookmark) {
 		bookmarkDraft = { id: bookmark.id, label: bookmark.label, original: bookmark.label, editing: true };
@@ -322,6 +365,16 @@
 			case 'pink': return m['reader.annotations.pink']();
 			case 'orange': return m['reader.annotations.orange']();
 			case 'purple': return m['reader.annotations.purple']();
+			case 'red': return m['rp3.red']();
+			case 'teal': return m['rp3.teal']();
+			case 'lime': return m['rp3.lime']();
+			case 'gray': return m['rp3.gray']();
+			case 'cyan': return m['rp3.cyan']();
+			case 'indigo': return m['rp3.indigo']();
+			case 'rose': return m['rp3.rose']();
+			case 'brown': return m['rp3.brown']();
+			case 'slate': return m['rp3.slate']();
+			case 'black': return m['rp3.black']();
 		}
 	}
 </script>
@@ -537,10 +590,10 @@
 				{#if !detail.readonly}
 					<label class="block space-y-1">
 						<span>{m['reader.annotations.color']()}</span>
-						<select class="reader-action" aria-label={m['reader.annotations.color']()} value={highlightColor(detailEntry.row.color)} disabled={controller.busy}
+						<select class="reader-action" aria-label={m['reader.annotations.color']()} value={highlightColor(canonicalColor(detailEntry.row.color))} disabled={controller.busy}
 							onchange={(event) => { if (detailEntry && isMarkEntry(detailEntry)) void controller.updateHighlight(detailEntry.row, { color: event.currentTarget.value }); }}>
-							{#if !HIGHLIGHT_COLORS.includes(highlightColor(detailEntry.row.color) as HighlightColor)}
-								<option value={highlightColor(detailEntry.row.color)}>{detailEntry.row.color}</option>
+							{#if !HIGHLIGHT_COLORS.includes(highlightColor(canonicalColor(detailEntry.row.color)) as HighlightColor)}
+								<option value={highlightColor(canonicalColor(detailEntry.row.color))}>{canonicalColor(detailEntry.row.color)}</option>
 							{/if}
 							{#each HIGHLIGHT_COLORS as color}<option value={color}>{colorLabel(color)}</option>{/each}
 						</select>

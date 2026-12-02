@@ -301,7 +301,8 @@ test('EPUB toolbar saves three CFI mark styles and remembers independent palette
 		await selectionToolbar(page).getByRole('button', { name: label, exact: true }).click();
 		await expect.poll(() => highlights(state).at(-1)?.data.style).toBe(style);
 		expect(highlights(state).at(-1)?.data).toMatchObject({
-			text, color: '#22d3ee', style,
+			// The unified palette stores the preset name; its saturated hex is only the painted ink.
+			text, color: 'cyan', style,
 			locator: { type: 'cfi', value: expect.stringMatching(/^epubcfi\(.+,.+,.+\)$/) }
 		});
 		expect(highlights(state).at(-1)?.data.locator).not.toEqual(locator);
@@ -468,9 +469,102 @@ test('EPUB cancelling an empty toolbar comment removes its new mark but preserve
 	await expect.poll(() => state.highlights.length).toBe(2);
 	await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
+	// An empty brand-new comment saves nothing, so closing it needs no discard confirmation.
+	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 	await expect.poll(() => state.highlights.length).toBe(1);
 	expect(state.highlights[0].id).toBe(original);
 	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
+});
+
+test('EPUB closing a comment with typed text auto-saves the note without a discard dialog', async ({ page }) => {
+	const state = await setup(page);
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: 'Add comment', exact: true });
+	await editor.locator('textarea').fill('Saved by closing');
+	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.locator('#app-confirmation')).toHaveCount(0);
+	await expect.poll(() => state.notes.length).toBe(1);
+	expect(state.notes[0]).toMatchObject({ highlight_id: state.highlights[0].id, body_md: 'Saved by closing' });
+	// The created highlight already carries the note colour key, so mark and card agree after the auto-save.
+	expect(state.highlights[0]).toMatchObject({ color: 'yellow', style: 'highlight' });
+	await openAnnotations(page);
+	await expect(page.locator('.rp7-comment')).toHaveText('Saved by closing');
+	await expect(page.locator('.rp7-swatch')).toHaveClass(/rp7-note-swatch/);
+});
+
+test('EPUB commenting an existing red mark keeps its colour instead of recolouring it to the note default', async ({ page }) => {
+	const state = await setup(page);
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
+	await page.getByRole('radio', { name: 'Red', exact: true }).click();
+	await expect.poll(() => highlights(state).length).toBe(1);
+	const mark = state.highlights[0];
+	expect(mark).toMatchObject({ color: 'red', style: 'highlight' });
+
+	// Adding the first note reuses the mark's own hue instead of falling back to the palette default.
+	await openAnnotations(page);
+	await page.locator('.rp7-entry .rp7-edit').click();
+	const details = page.getByRole('dialog', { name: 'Edit', exact: true });
+	await details.getByRole('button', { name: 'Add note to highlight', exact: true }).click();
+	// Saving flips the card title from "Add comment" to "Edit comment", so match either title.
+	const editor = page.getByRole('dialog', { name: /^(?:Add|Edit) comment$/ });
+	await expect(editor).toBeVisible();
+	await expect(editor).toHaveCSS('background-color', 'rgb(255, 215, 213)');
+	await editor.locator('textarea').fill('A red EPUB mark keeps its hue');
+	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
+	await expect.poll(() => state.notes.length).toBe(1);
+	expect(state.notes[0]).toMatchObject({ highlight_id: mark.id, body_md: 'A red EPUB mark keeps its hue', color: 'red' });
+	// No yellow upsert lands, so the mark keeps its red ink and its note card keeps the red tint.
+	expect(highlights(state).map((mutation) => mutation.data.color)).not.toContain('yellow');
+	await expect.poll(() => state.highlights.find((row) => row.id === mark.id)?.color).toBe('red');
+	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+	// Cancelling the note card closes only the editor; the annotation detail pane stays open behind it.
+	await expect(editor).toHaveCount(0);
+	await openAnnotations(page);
+	await expect(page.locator('.rp7-note-card')).toHaveCSS('background-color', 'rgb(255, 215, 213)');
+});
+
+test('EPUB clearing a saved comment to blank restores its body when the card closes', async ({ page }) => {
+	const state = await setup(page);
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	const creator = page.getByRole('dialog', { name: 'Add comment', exact: true });
+	await creator.locator('textarea').fill('Stored EPUB body');
+	await creator.getByRole('button', { name: 'Save note', exact: true }).click();
+	await expect.poll(() => state.notes.length).toBe(1);
+	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(saved.locator('textarea')).toHaveValue('Stored EPUB body');
+	await saved.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	// Reopen the saved note from its in-page marker, then blank it.
+	const frame = await bookFrame(page);
+	const iframe = await frame.frameElement();
+	await expect.poll(() => iframe.evaluate((element) =>
+		element.parentElement!.querySelectorAll('[data-annotation-note]').length)).toBe(1);
+	const openNote = () => iframe.evaluate((element) => {
+		element.parentElement!.querySelector('[data-annotation-note]')!
+			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	});
+	await openNote();
+	const card = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(card.locator('textarea')).toHaveValue('Stored EPUB body');
+	await card.locator('textarea').fill('   ');
+	await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.locator('#app-confirmation')).toHaveCount(0);
+	await page.waitForTimeout(300);
+	// A cleared existing note writes nothing and deletes nothing, so state keeps the stored body.
+	expect(state.mutations.filter((mutation) => mutation.op === 'delete')).toEqual([]);
+	expect(state.mutations.filter((mutation) => mutation.entity === 'notes')).toHaveLength(1);
+	expect(state.highlights).toHaveLength(1);
+	expect(state.notes).toHaveLength(1);
+	expect(state.notes[0].body_md).toBe('Stored EPUB body');
+	// The reopened card shows the previous body instead of the blank the reader typed.
+	await openNote();
+	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true }).locator('textarea')).toHaveValue('Stored EPUB body');
 });
 
 test('EPUB copy preserves selection, native collapse exposes no sidebar creation controls, and Escape dismisses', async ({ page, context }) => {

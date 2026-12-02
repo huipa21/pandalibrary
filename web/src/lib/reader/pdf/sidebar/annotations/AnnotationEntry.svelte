@@ -20,6 +20,9 @@
 		onkey?: (event: KeyboardEvent, index: number, part: 'body' | 'edit' | 'delete' | 'expand') => void;
 	} = $props();
 	const label = $derived(entry.excerpt || entryLabel(entry));
+	/** A comment is deleted as one unit, so its button names the comment and leaves the confirm to the controller. */
+	const comment = $derived(entry.kind === 'comment');
+	const deleteLabel = $derived(comment ? entry.commentExcerpt || entryLabel(entry) : label);
 	const stamp = $derived(formatDisplayDateTime(entry.createdAt));
 	const icon = $derived<IconName>(entry.kind === 'mark'
 		? entry.swatch.style === 'underline' ? 'underline' : entry.swatch.style === 'strikeout' ? 'strikethrough' : 'highlighter'
@@ -76,8 +79,9 @@
 			><Icon name="pencil" class="size-4" /></button>
 		{/if}
 		<DeleteButton
-			excerpt={label}
+			excerpt={deleteLabel}
 			{busy}
+			twoStep={!comment}
 			ondelete={async () => { await ondelete(entry); }}
 			onkeydown={(event) => onkey?.(event, index, 'delete')}
 		/>

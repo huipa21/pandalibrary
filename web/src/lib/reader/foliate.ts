@@ -1,6 +1,6 @@
 import type { FoliateAnnotation, FoliateBook, FoliateResolved, View } from 'foliate-js/view.js';
 import * as m from '#lib/paraglide/messages.js';
-import { resolveMarkColor } from './annotations.js';
+import { resolveMarkColor, tintFor } from './annotations.js';
 import { backgroundFor } from './appearance.js';
 import { fraction } from './progress.js';
 import { firstVisibleLine } from './foliate-bookmarks.js';
@@ -371,7 +371,7 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 				});
 				const path = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
 				path.setAttribute('d', 'M3 1.5h7l3 3v10H3z M10 1.5v3h3 M5 7h6 M5 10h6');
-				path.setAttribute('fill', '#fff3af');
+				path.setAttribute('fill', tintFor(annotation.color));
 				path.setAttribute('stroke', '#493d1b');
 				path.setAttribute('stroke-linejoin', 'round');
 				marker.append(path);

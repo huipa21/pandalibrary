@@ -7,8 +7,8 @@ import { ApiError, type JsonValue } from '#lib/api/client.js';
 import { getBook } from '#lib/catalog/api.js';
 import type { Book, BookFile } from '#lib/catalog/types.js';
 import { createReader, readerFormat } from '#lib/reader/index.js';
-import { deviceId, getBookState, getSettings, SyncError, validatedBookFileUrl } from '#lib/reader/api.js';
-import { annotationForReader, chapterTitle, deleteAnnotation, highlightColor, isMarkColor, makeHighlight, makeNote, noteColor, type MarkColor } from '#lib/reader/annotations.js';
+import { deviceId, getBookState, getSettings, SyncError, validatedBookFileUrl, type Mutation } from '#lib/reader/api.js';
+import { annotationForReader, canonicalColor, chapterTitle, deleteAnnotation, highlightColor, isMarkColor, isNoteColor, makeHighlight, makeNote, markGroup, noteColor, type MarkColor, type NoteColor } from '#lib/reader/annotations.js';
 import { bookmarkForPosition, deleteBookmark, makeBookmark, updateBookmarkLabel } from '#lib/reader/bookmarks.js';
 import { fraction, progressMutation, restorePosition } from '#lib/reader/progress.js';
 import { ReadingSessions, SessionWriter } from '#lib/reader/sessions.js';
@@ -49,6 +49,17 @@ export interface BookmarkDraft {
 	label: string;
 	original: string;
 	editing: boolean;
+}
+
+/**
+ * True when a mark paints a different palette hue than the note colour. Only a mark whose stored
+ * colour resolves to a palette name — directly or through `canonicalColor` — is recoloured, so a
+ * mark stored as `cyan` and the same hue stored as its saturated hex (`#22d3ee`) are one colour. A
+ * custom hex the reader picked keeps its ink and its comment uses the note's own tint instead.
+ */
+function shouldRecolour(markColor: string, color: NoteColor): boolean {
+	const canonical = canonicalColor(markColor);
+	return isNoteColor(canonical) && canonical !== color;
 }
 
 export function createReaderController(params: () => { bookId: string; fileId: string; bookmarkId: string | null; highlightId: string | null; annotationId?: string | null; contextLocator?: string | null; contextFraction?: string | null; localHash?: string | null }) {
@@ -613,31 +624,25 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		}
 	}
 
+	/** Pushes the new colour/style, then repaints from the old row to the new one. */
+	async function changeHighlightNow(highlight: Highlight, patch: { color?: string; style?: HighlightStyle }) {
+		if (patch.color !== undefined && !isMarkColor(patch.color)) throw new Error('Invalid highlight color.');
+		const nextColor = patch.color === undefined ? highlight.color : highlightColor(patch.color);
+		const style = patch.style ?? highlight.style ?? 'highlight';
+		await saveMutation(highlightWrite(highlight, { color: nextColor, style }));
+		const updated = { ...highlight, color: nextColor, style };
+		highlights = highlights.map((item) => item.id === highlight.id ? updated : item);
+		await repaintAnnotation(updated, highlight);
+		return true;
+	}
+
+	/** Queued, so a failing flush rollback can never revert an already pushed colour. */
 	async function changeHighlight(highlight: Highlight, patch: { color?: string; style?: HighlightStyle }) {
 		if (!reader || !file || !format || busy) return false;
 		busy = true;
 		actionError = '';
 		try {
-			if (patch.color !== undefined && !isMarkColor(patch.color)) throw new Error('Invalid highlight color.');
-			const nextColor = patch.color === undefined ? highlight.color : highlightColor(patch.color);
-			const style = patch.style ?? highlight.style ?? 'highlight';
-			await saveMutation({
-				entity: 'highlights', id: highlight.id, op: 'upsert', updated_at: Date.now(),
-				data: {
-					book_id: highlight.book_id, book_file_id: highlight.book_file_id,
-					locator: highlight.locator, position: highlight.position, text: highlight.text,
-					color: nextColor, style, chapter: highlight.chapter
-				}
-			});
-			const previous = annotationForReader(highlight, file.id, format, notes);
-			const updated = { ...highlight, color: nextColor, style };
-			highlights = highlights.map((item) => item.id === highlight.id ? updated : item);
-			if (previous) {
-				await reader.removeAnnotation(previous);
-				const next = annotationForReader(updated, file.id, format, notes);
-				if (next) await reader.addAnnotation(next);
-			}
-			return true;
+			return await queueWrite(() => changeHighlightNow(highlight, patch));
 		} catch (error) {
 			reportActionError(error);
 			return false;
@@ -646,20 +651,98 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		}
 	}
 
+	/** Upsert mutation for an existing highlight row, optionally with a new colour or style. */
+	function highlightWrite(highlight: Highlight, patch: { color?: string; style?: HighlightStyle } = {}): Mutation {
+		return {
+			entity: 'highlights', id: highlight.id, op: 'upsert', updated_at: Date.now(),
+			data: {
+				book_id: highlight.book_id, book_file_id: highlight.book_file_id,
+				locator: highlight.locator, position: highlight.position, text: highlight.text,
+				color: patch.color ?? highlight.color, style: patch.style ?? highlight.style ?? 'highlight',
+				chapter: highlight.chapter
+			}
+		};
+	}
+
+	/** Repaints one highlight row in the reader, ignoring the annotation built from `previous`. */
+	async function repaintAnnotation(highlight: Highlight, previous?: Highlight): Promise<void> {
+		if (!reader || !file || !format) return;
+		const before = annotationForReader(previous ?? highlight, file.id, format, notes);
+		if (before) await reader.removeAnnotation(before);
+		const next = annotationForReader(highlight, file.id, format, notes);
+		if (next) await reader.addAnnotation(next);
+	}
+
+	/** Drops one highlight row from the reader for both formats. */
+	async function forgetAnnotation(highlight: Highlight): Promise<void> {
+		if (!reader || !file || !format) return;
+		const annotation = annotationForReader(highlight, file.id, format);
+		if (annotation) await reader.removeAnnotation(annotation);
+	}
+
+	/** Every live highlight row of the comment that owns `highlight`, part pages included. */
+	function groupRows(highlight: Highlight): Highlight[] {
+		const key = markGroup(highlight);
+		return highlights.filter((row) => !row.deleted_at && markGroup(row) === key);
+	}
+
+	// Serialises the optimistic-apply, push and rollback windows of controller writes. An idle
+	// queue starts the write right away, so a closing note card still applies its text at once.
+	let writeQueue: Promise<void> | null = null;
+	function queueWrite<T>(work: () => Promise<T>): Promise<T> {
+		const run = writeQueue ? writeQueue.then(work, work) : work();
+		const release = () => { if (writeQueue === settled) writeQueue = null; };
+		const settled: Promise<void> = run.then(release, release);
+		writeQueue = settled;
+		return run;
+	}
+
+	/**
+	 * Deletes a highlight as one unit: the live notes of its group, then every highlight row
+	 * of the group, so a multi-page PDF comment never leaves an orphan part behind. Local
+	 * state and the reader annotations drop before the outbox push; a rejected push restores them.
+	 */
+	async function deleteHighlightNow(highlight: Highlight): Promise<boolean> {
+		const rows = groupRows(highlight);
+		const ids = new Set(rows.map((row) => row.id));
+		const removed = notes.filter((note) => !note.deleted_at && note.highlight_id !== null && ids.has(note.highlight_id));
+		const removedIds = new Set(removed.map((note) => note.id));
+		const previousNotes = notes;
+		const previousHighlights = highlights;
+		notes = notes.filter((note) => !removedIds.has(note.id));
+		highlights = highlights.filter((row) => !ids.has(row.id));
+		for (const row of rows) await forgetAnnotation(row);
+		try {
+			for (const note of removed) await saveMutation(deleteAnnotation('notes', note.id));
+			for (const row of rows) await saveMutation(deleteAnnotation('highlights', row.id));
+			return true;
+		} catch (error) {
+			notes = previousNotes;
+			highlights = previousHighlights;
+			for (const row of rows) await repaintAnnotation(row);
+			reportActionError(error);
+			return false;
+		}
+	}
+
+	/** Queued deletion, so a closing note card never lands inside its snapshot/restore window. */
+	function deleteHighlight(highlight: Highlight): Promise<boolean> {
+		return queueWrite(() => deleteHighlightNow(highlight));
+	}
+
+	/** Confirmed deletion shared by plain highlights and whole comments. */
 	async function removeHighlight(highlight: Highlight, options: { confirm?: boolean } = {}) {
 		if (!reader || !file || !format || busy) return;
-		if (options.confirm !== false && !await confirmAction(m['reader.annotations.delete_highlight_confirm']())) return;
+		const rows = groupRows(highlight);
+		const commented = rows.some((row) => notes.some((note) => !note.deleted_at && note.highlight_id === row.id));
+		const confirmText = commented
+			? m['reader.annotations.delete_comment_confirm']()
+			: m['reader.annotations.delete_highlight_confirm']();
+		if (options.confirm !== false && !await confirmAction(confirmText)) return;
 		busy = true;
 		actionError = '';
 		try {
-			await saveMutation(deleteAnnotation('highlights', highlight.id));
-			highlights = highlights.filter((item) => item.id !== highlight.id);
-			notes = notes.filter((note) => note.highlight_id !== highlight.id);
-			const annotation = annotationForReader(highlight, file.id, format);
-			if (annotation) await reader.removeAnnotation(annotation);
-			return true;
-		} catch (error) {
-			reportActionError(error);
+			return await deleteHighlight(highlight);
 		} finally {
 			busy = false;
 		}
@@ -677,32 +760,71 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		}
 	}
 
-	async function refreshCommentMarker(highlightId: string | null) {
-		if (!highlightId || !reader || !file || !format || format === 'pdf') return;
-		const highlight = highlights.find((row) => row.id === highlightId);
-		const annotation = highlight && annotationForReader(highlight, file.id, format, notes);
-		if (!annotation) return;
-		await reader.removeAnnotation(annotation);
-		await reader.addAnnotation(annotation);
+	/**
+	 * Writes one note draft. A blank body writes nothing: a live note keeps its stored body and
+	 * a brand-new comment leaves its highlight to the view that created it. A non-blank body
+	 * also moves every part highlight stored with a palette colour to the note colour, so a
+	 * grouped PDF comment never paints two palette hues; a mark holding a custom hex keeps that
+	 * ink and the comment uses its own tint. A rejected push restores both snapshots and
+	 * repaints the rows.
+	 */
+	async function writeNoteDraftNow(draft: NoteDraft): Promise<boolean> {
+		if (!book || !file || !format) return false;
+		const highlight = highlights.find((row) => row.id === draft.highlightId);
+		if (!highlight) return false;
+		if (!draft.body.trim()) return true;
+		const existing = notes.find((note) => note.id === draft.id);
+		const color = noteColor(draft.color);
+		const mutation = makeNote(book.id, draft.body, draft.highlightId, draft.id, color);
+		const now = new Date(mutation.updated_at).toISOString();
+		const note: Note = {
+			id: draft.id, book_id: book.id, highlight_id: draft.highlightId, body_md: draft.body, color,
+			created_at: existing?.created_at ?? now, updated_at: now, deleted_at: null, rev: existing?.rev ?? 0
+		};
+		const previousNotes = notes;
+		const previousHighlights = highlights;
+		const rows = groupRows(highlight);
+		const recoloured = rows
+			.filter((row) => shouldRecolour(row.color, color))
+			.map((row) => ({ ...row, color, updated_at: now }));
+		const painted = new Map(recoloured.map((row) => [row.id, row]));
+		const repainted = rows.filter((row) => painted.has(row.id) || row.id === highlight.id);
+		notes = existing ? notes.map((item) => item.id === note.id ? note : item) : [...notes, note];
+		if (recoloured.length) highlights = highlights.map((row) => painted.get(row.id) ?? row);
+		try {
+			for (const row of repainted) await repaintAnnotation(painted.get(row.id) ?? row, row);
+			await saveMutation(mutation);
+			for (const row of recoloured) await saveMutation(highlightWrite(row));
+			return true;
+		} catch (error) {
+			notes = previousNotes;
+			highlights = previousHighlights;
+			for (const row of repainted) await repaintAnnotation(row, painted.get(row.id) ?? row);
+			reportActionError(error);
+			return false;
+		}
+	}
+
+	/** Queued write, so a closing note card never interleaves with another rollback window. */
+	function writeNoteDraft(draft: NoteDraft): Promise<boolean> {
+		return queueWrite(() => writeNoteDraftNow(draft));
+	}
+
+	/**
+	 * Auto-save entry for closing a note card. It never gates on `busy` and never waits for
+	 * the outbox push, because the card is already gone when it runs.
+	 */
+	function flushNoteDraft(draft: NoteDraft): void {
+		if (!book || !file || !format || !draft) return;
+		void writeNoteDraft(draft).catch(reportActionError);
 	}
 
 	async function saveNote(draft: NoteDraft): Promise<boolean> {
-		if (!book || !draft || busy || !draft.body.trim()) return false;
-		const current = { ...draft };
+		if (!book || !draft || busy) return false;
 		busy = true;
 		actionError = '';
 		try {
-			const mutation = makeNote(book.id, current.body, current.highlightId, current.id, noteColor(current.color));
-			await saveMutation(mutation);
-			const existing = notes.find((note) => note.id === current.id);
-			const now = new Date(mutation.updated_at).toISOString();
-			const note: Note = {
-				id: current.id, book_id: book.id, highlight_id: current.highlightId, body_md: current.body,
-				color: noteColor(current.color), created_at: existing?.created_at ?? now, updated_at: now, deleted_at: null, rev: existing?.rev ?? 0
-			};
-			notes = existing ? notes.map((item) => item.id === note.id ? note : item) : [...notes, note];
-			await refreshCommentMarker(note.highlight_id);
-			return true;
+			return await writeNoteDraft(draft);
 		} catch (error) {
 			if (error instanceof Error && error.message === 'Note exceeds the server limit.') {
 				actionError = m['reader.error.limit']();
@@ -713,38 +835,85 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		}
 	}
 
-	async function removeNote(note: Note): Promise<boolean> {
-		if (busy || !await confirmAction(m['reader.annotations.delete_note_confirm']())) return false;
-		busy = true;
-		actionError = '';
+	/**
+	 * Deletes one sibling note of a comment, resolved inside the queue so a preceding rollback
+	 * has already restored its snapshots. The parent highlight keeps its other notes.
+	 */
+	async function deleteNoteNow(note: Note): Promise<boolean> {
+		const highlight = highlights.find((row) => row.id === note.highlight_id);
 		try {
 			await saveMutation(deleteAnnotation('notes', note.id));
 			notes = notes.filter((item) => item.id !== note.id);
-			await refreshCommentMarker(note.highlight_id);
+			if (highlight) await repaintAnnotation(highlight);
 			return true;
 		} catch (error) {
 			reportActionError(error);
 			return false;
+		}
+	}
+
+	/** Deletes one note; the last live note of a comment deletes the highlight as well. */
+	async function deleteNote(note: Note, options: { confirm?: boolean } = {}): Promise<boolean> {
+		if (busy) return false;
+		const highlight = highlights.find((row) => row.id === note.highlight_id);
+		const remaining = notes.filter((item) => !item.deleted_at && item.id !== note.id && item.highlight_id === note.highlight_id);
+		if (highlight && remaining.length === 0) return await removeHighlight(highlight, options) === true;
+		if (options.confirm !== false && !await confirmAction(m['reader.annotations.delete_note_confirm']())) return false;
+		busy = true;
+		actionError = '';
+		try {
+			return await queueWrite(() => deleteNoteNow(note));
 		} finally {
 			busy = false;
 		}
 	}
 
+	/**
+	 * Moves the note and every palette-coloured part highlight of its comment to one colour; a part
+	 * holding a custom hex keeps its ink. State is read inside the queue so a preceding flush has
+	 * already restored its own snapshots. A rejected push restores both snapshots and repaints the
+	 * rows, so no group keeps two palette hues.
+	 */
+	async function changeNoteColorNow(note: Note, highlightId: string, color: string): Promise<boolean> {
+		if (!book) return false;
+		const current = notes.find((item) => item.id === note.id) ?? note;
+		const next = noteColor(color);
+		const owner = highlights.find((row) => row.id === highlightId);
+		const rows = owner ? groupRows(owner) : [];
+		const stale = rows.filter((row) => shouldRecolour(row.color, next));
+		if (next === noteColor(current.color) && stale.length === 0) return true;
+		const mutation = makeNote(book.id, current.body_md, highlightId, current.id, next);
+		const now = new Date(mutation.updated_at).toISOString();
+		const previousNotes = notes;
+		const previousHighlights = highlights;
+		const recoloured = stale.map((row) => ({ ...row, color: next, updated_at: now }));
+		const painted = new Map(recoloured.map((row) => [row.id, row]));
+		const repainted = rows.filter((row) => painted.has(row.id) || row.id === highlightId);
+		notes = notes.map((item) => item.id === current.id ? { ...item, color: next, updated_at: now } : item);
+		if (recoloured.length) highlights = highlights.map((row) => painted.get(row.id) ?? row);
+		try {
+			for (const row of repainted) await repaintAnnotation(painted.get(row.id) ?? row, row);
+			await saveMutation(mutation);
+			for (const row of recoloured) await saveMutation(highlightWrite(row));
+			return true;
+		} catch (error) {
+			notes = previousNotes;
+			highlights = previousHighlights;
+			for (const row of repainted) await repaintAnnotation(row, painted.get(row.id) ?? row);
+			reportActionError(error);
+			return false;
+		}
+	}
+
+	/** Queued, so a failing flush rollback can never revert an already pushed colour. */
 	async function changeNoteColor(note: Note, color: string): Promise<boolean> {
 		if (!book || busy || !isMarkColor(color)) return false;
 		const highlightId = note.highlight_id;
 		if (!highlightId) throw new Error('A comment must stay attached to a highlight.');
-		const current = notes.find((item) => item.id === note.id) ?? note;
-		const next = noteColor(color);
-		if (next === noteColor(current.color)) return true;
 		busy = true;
 		actionError = '';
 		try {
-			const mutation = makeNote(book.id, current.body_md, highlightId, current.id, next);
-			await saveMutation(mutation);
-			const now = new Date(mutation.updated_at).toISOString();
-			notes = notes.map((item) => item.id === current.id ? { ...item, color: next, updated_at: now } : item);
-			return true;
+			return await queueWrite(() => changeNoteColorNow(note, highlightId, color));
 		} catch (error) {
 			reportActionError(error);
 			return false;
@@ -819,7 +988,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	}
 
 	async function restoreDeletedAnnotation(
-		entry: { kind: 'mark'; row: Highlight; notes: Note[] } |
+		entry: { kind: 'mark'; row: Highlight; rows?: Highlight[]; notes: Note[] } |
 			{ kind: 'bookmark'; row: Bookmark } |
 			{ kind: 'note'; row: Note } |
 			{ kind: 'insert'; row: PageAnnotation }
@@ -835,19 +1004,30 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			const { row } = entry;
 			const updated_at = Date.now();
 			if (entry.kind === 'mark') {
-				const h = entry.row;
-				await saveMutation({
-					entity: 'highlights', id: h.id, op: 'upsert', updated_at,
-					data: { book_id: h.book_id, book_file_id: h.book_file_id, locator: h.locator, position: h.position,
-						text: h.text, color: h.color, style: h.style ?? 'highlight', chapter: h.chapter }
-				});
-				highlights = [...highlights.filter((item) => item.id !== h.id), { ...h, deleted_at: null }];
-				for (const note of entry.notes) {
-					await saveMutation(makeNote(book.id, note.body_md, h.id, note.id, note.color));
-					notes = [...notes.filter((item) => item.id !== note.id), { ...note, deleted_at: null }];
+				const expected = { bookId: book.id, fileId: file.id };
+				const rows = entry.rows?.length ? entry.rows : [entry.row];
+				if (rows.some((row) => row.book_id !== expected.bookId || row.book_file_id !== expected.fileId)) {
+					reportActionError(new Error('Cannot restore an annotation from another file.'));
+					return false;
 				}
-				const annotation = annotationForReader(h, file.id, format, notes);
-				if (annotation) await reader.addAnnotation(annotation);
+				for (const row of rows) {
+					await saveMutation({
+						entity: 'highlights', id: row.id, op: 'upsert', updated_at,
+						data: { book_id: row.book_id, book_file_id: row.book_file_id, locator: row.locator, position: row.position,
+							text: row.text, color: row.color, style: row.style ?? 'highlight', chapter: row.chapter }
+					});
+					highlights = [...highlights.filter((item) => item.id !== row.id), { ...row, deleted_at: null }];
+				}
+				for (const note of entry.notes) {
+					const highlightId = note.highlight_id ?? entry.row.id;
+					await saveMutation(makeNote(book.id, note.body_md, highlightId, note.id, note.color));
+					notes = [...notes.filter((item) => item.id !== note.id), { ...note, highlight_id: highlightId, deleted_at: null }];
+					if (!rows.some((row) => row.id === highlightId)) {
+						const owner = highlights.find((item) => item.id === highlightId);
+						if (owner) await repaintAnnotation(owner);
+					}
+				}
+				for (const row of rows) await repaintAnnotation(row);
 			} else if (entry.kind === 'bookmark') {
 				await saveMutation(updateBookmarkLabel(entry.row, entry.row.label));
 				bookmarks = [...bookmarks.filter((item) => item.id !== row.id), { ...entry.row, deleted_at: null }];
@@ -855,7 +1035,8 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 				if (!entry.row.highlight_id) throw new Error('Cannot restore a comment without a highlight.');
 				await saveMutation(makeNote(book.id, entry.row.body_md, entry.row.highlight_id, row.id, entry.row.color));
 				notes = [...notes.filter((item) => item.id !== row.id), { ...entry.row, deleted_at: null }];
-				await refreshCommentMarker(entry.row.highlight_id);
+				const owner = highlights.find((item) => item.id === entry.row.highlight_id);
+				if (owner) await repaintAnnotation(owner);
 			} else {
 				await saveMutation(makePageAnnotation(book.id, file.id, entry.row, entry.row));
 				annotationVersion += 1;
@@ -1211,7 +1392,8 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		close: closeReader,
 		retry: () => { const p = params(); return openBook(p.bookId, p.fileId, p.bookmarkId, p.highlightId, p.annotationId, p.contextLocator, p.contextFraction, p.localHash); },
 		updateHighlight: changeHighlight,
-		deleteNote: removeNote,
+		flushNoteDraft,
+		deleteNote,
 		updateNoteColor: changeNoteColor,
 		addBookmark: (input: { label: string; id?: string; at?: Relocation }) => saveBookmark({ id: input.id ?? uuidv7(), label: input.label, original: '', editing: false }, input.at ?? null),
 		updateBookmark: (bookmark: Bookmark, input: { label: string }) => saveBookmark({ id: bookmark.id, label: input.label, original: bookmark.label, editing: true }),

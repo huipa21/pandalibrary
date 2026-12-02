@@ -193,8 +193,14 @@ describe('reader settings and annotations', () => {
 		expect(makeHighlight(7, 3, selection, 'purple', existing, 'strikeout')).toMatchObject({ data: { style: 'strikeout' } });
 		expect(annotationForReader(existing, 3, 'pdf')).toMatchObject({ style: 'underline', color: 'orange' });
 		expect(annotationForReader({ ...existing, style: undefined }, 3, 'pdf')).toMatchObject({ style: 'highlight' });
-		expect(HIGHLIGHT_COLORS).toEqual(['yellow', 'green', 'blue', 'pink', 'orange', 'purple']);
-		expect(HIGHLIGHT_HEX).toMatchObject({ orange: '#fb923c', purple: '#a78bfa' });
+		expect(HIGHLIGHT_COLORS).toEqual([
+			'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray',
+			'cyan', 'indigo', 'rose', 'brown', 'slate', 'black'
+		]);
+		expect(HIGHLIGHT_HEX).toMatchObject({
+			orange: '#fb923c', purple: '#a78bfa', red: '#ef4444', teal: '#14b8a6', lime: '#84cc16', gray: '#9ca3af',
+			cyan: '#22d3ee', indigo: '#818cf8', rose: '#fda4af', brown: '#a16207', slate: '#4b5563', black: '#000000'
+		});
 	});
 
 	it('defines the same reader translations in English and Chinese', () => {
