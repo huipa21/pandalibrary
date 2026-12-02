@@ -8,7 +8,7 @@
 	import { toggleBullets, toggleInline, type InlineFormat } from './note-format.js';
 
 	let { initial, editing, color = 'yellow', disabled = false, saving = false, error = null,
-	onsave, oncancel, onchange, oncolor, ondelete }: {
+	floating = false, onsave, oncancel, onchange, oncolor, ondelete }: {
 		initial: string;
 		/** Whether this note already exists; the dialog keeps one name for its whole lifetime. */
 		editing: boolean;
@@ -16,6 +16,8 @@
 		disabled?: boolean;
 		saving?: boolean;
 		error?: string | null;
+		/** True when a positioned wrapper controls the card size; the card then fills it. */
+		floating?: boolean;
 		onsave: (body: string) => void;
 		oncancel: (body: string) => void;
 		onchange?: (body: string) => void;
@@ -240,13 +242,24 @@
 <div
 	bind:this={root}
 	class="sticky-note"
+	class:sticky-note-floating={floating}
 	style:--note-bg={background}
 	role="dialog"
 	tabindex="-1"
 	aria-label={editing ? m['pv8.edit_comment']() : m['pv8.add_comment']()}
 	{onkeydown}
 >
-	<div class="sticky-note-header">
+	<div class="sticky-note-header" data-note-drag>
+		<button
+			type="button"
+			class="sticky-note-action"
+			aria-label={m['reader.note.preview']()}
+			title={m['reader.note.preview']()}
+			aria-pressed={mode === 'preview'}
+			onclick={() => (mode === 'preview' ? void showWrite() : showPreview())}
+		>
+			<Icon name={mode === 'preview' ? 'eye-off' : 'eye'} class="size-[18px]" />
+		</button>
 		<button
 			bind:this={paletteTrigger}
 			type="button"
@@ -311,21 +324,6 @@
 			{/each}
 		</div>
 	{/if}
-
-	<div class="sticky-note-modes">
-		<button
-			type="button"
-			class="sticky-note-mode"
-			aria-pressed={mode === 'write'}
-			onclick={() => void showWrite()}
-		>{m['reader.note.write']()}</button>
-		<button
-			type="button"
-			class="sticky-note-mode"
-			aria-pressed={mode === 'preview'}
-			onclick={showPreview}
-		>{m['reader.note.preview']()}</button>
-	</div>
 
 	<div class="sticky-note-content">
 		{#if mode === 'write'}
@@ -404,6 +402,7 @@
 		font-size: 14px;
 		line-height: 1.5;
 	}
+	.sticky-note-floating { width: 100%; height: 100%; min-height: 0; }
 	.sticky-note-header {
 		display: flex;
 		align-items: center;
@@ -412,31 +411,36 @@
 		margin-inline-start: auto;
 		padding: 6px 8px;
 	}
-	.sticky-note-palette { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
-	.sticky-note-modes { display: flex; gap: 2px; padding: 0 8px 6px; }
-	.sticky-note-mode {
-		padding: 2px 10px;
-		border: 0;
-		border-radius: 999px;
-		background: transparent;
-		color: inherit;
-		font: inherit;
-		font-size: 0.75rem;
-		font-weight: 600;
-		cursor: pointer;
+	/* The header is the card's drag handle when the wrapper positions the card. */
+	.sticky-note-floating [data-note-drag] {
+		cursor: grab;
+		user-select: none;
+		-webkit-user-select: none;
+		touch-action: none;
 	}
-	.sticky-note-mode:hover { background: rgb(0 0 0 / 6%); }
-	.sticky-note-mode[aria-pressed='true'] { background: color-mix(in oklab, #493d1b 14%, transparent); }
-	.sticky-note-mode:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
-	.sticky-note-content { display: block; }
+	.sticky-note-floating [data-note-drag]:active { cursor: grabbing; }
+	.sticky-note-floating .sticky-note-header {
+		align-self: stretch;
+		margin-inline-start: 0;
+		justify-content: flex-end;
+	}
+	.sticky-note-palette { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
+	.sticky-note-content {
+		display: flex;
+		flex-direction: column;
+		flex: 1 1 auto;
+		min-height: 0;
+	}
+	.sticky-note-floating .sticky-note-content { overflow: hidden; }
 	.sticky-note-input {
 		box-sizing: border-box;
 		display: block;
+		flex: 1 1 auto;
 		width: 100%;
 		min-height: 9rem;
 		max-height: 40vh;
 		padding: 0 16px;
-		resize: vertical;
+		resize: none;
 		border: 0;
 		border-radius: 0;
 		background: transparent;
@@ -447,15 +451,18 @@
 		line-height: 1.5;
 	}
 	/* The app shell paints a dark ring on every focused field. On the note card that reads as a black
-	   border, so the field keeps its paper colour and shows focus as a faint tint of its own ink. */
+	   border, so the field keeps its paper colour and shows no focus ring of its own. Both selectors
+	   stay: the shell's `textarea:focus` rule would otherwise bring the dark outline back. */
 	.sticky-note .sticky-note-input:focus,
 	.sticky-note .sticky-note-input:focus-visible {
 		border: 0;
 		outline: none;
-		box-shadow: inset 0 0 0 2px color-mix(in oklab, #493d1b 60%, transparent);
+		box-shadow: none;
 	}
+	.sticky-note-floating .sticky-note-input { min-height: 0; max-height: none; }
 	.sticky-note-preview {
 		box-sizing: border-box;
+		flex: 1 1 auto;
 		min-height: 9rem;
 		max-height: 40vh;
 		overflow: auto;
@@ -464,9 +471,10 @@
 		font: inherit;
 		overflow-wrap: anywhere;
 	}
+	.sticky-note-floating .sticky-note-preview { min-height: 0; max-height: none; }
 	.sticky-note-preview:focus-visible {
 		outline: none;
-		box-shadow: inset 0 0 0 2px color-mix(in oklab, #493d1b 60%, transparent);
+		box-shadow: inset 0 0 0 2px color-mix(in oklab, #493d1b 22%, transparent);
 	}
 	.sticky-note-preview :global(h1),
 	.sticky-note-preview :global(h2),

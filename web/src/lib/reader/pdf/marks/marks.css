@@ -93,8 +93,8 @@
 .pv8-styles, .pv8-actions { display: flex; gap: 2px; }
 .pv8-styles [aria-checked='true'] { background: rgb(16 185 129 / 15%); color: #047857; }
 .pv8-divider { width: 1px; height: 20px; margin: 0 4px; background: rgb(0 0 0 / 15%); }
-/* The palette row sits in normal flow, so a tall note scrolls inside the card instead of painting past it. */
-.pv8-comment { width: min(22rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 0; border-radius: 2px 2px 14px 2px; }
+/* The note frame action owns left/top/width/height; these values only cover the first paint. */
+.pv8-comment { width: min(22rem, calc(100vw - 16px)); height: min(24rem, calc(100vh - 32px)); overflow: visible; padding: 0; border-radius: 2px 2px 14px 2px; }
 .pv8-text-button {
 	min-height: 32px;
 	padding: 0 12px;

@@ -9,6 +9,7 @@
 	import { renderNoteMarkdown } from '#lib/reader/markdown.js';
 	import { bookmarkExcerpt } from '#lib/reader/foliate-bookmarks.js';
 	import StickyNote from '#lib/reader/StickyNote.svelte';
+	import { noteFrame } from '#lib/reader/note-frame.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import VirtualList from '#lib/reader/pdf/sidebar/annotations/VirtualList.svelte';
 	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry } from '#lib/reader/pdf/sidebar/annotations/annotations-list.js';
@@ -560,9 +561,9 @@
 			</div>
 		{/if}
 		{#if draft}
-			<div class="reader-sticky-popup" bind:this={stickyHost}>
+			<div class="reader-sticky-popup" bind:this={stickyHost} use:noteFrame={{ mode: 'absolute', key: 'reflow-note' }}>
 				{#key draft.id}
-					<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} onsave={saveNote} oncancel={cancelNote} oncolor={(color) => void changeDraftColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} />
+					<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} floating onchange={(body) => { if (draft) draft.body = body; }} onsave={saveNote} oncancel={cancelNote} oncolor={(color) => void changeDraftColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} />
 				{/key}
 			</div>
 		{/if}
@@ -609,7 +610,8 @@
 	.reader-panel :global(.text-slate-600) { color: var(--shell-muted); }
 	.reader-panel :global(select), .reader-panel :global(input) { background: var(--shell-surface); color: var(--shell-text); }
 	.reader-annotations-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-	.reader-sticky-popup, .reader-annotation-detail { position: absolute; z-index: 30; top: 16px; right: 16px; max-width: calc(100% - 32px); }
+	.reader-sticky-popup { position: absolute; z-index: 30; box-sizing: border-box; }
+	.reader-annotation-detail { position: absolute; z-index: 30; top: 16px; right: 16px; max-width: calc(100% - 32px); }
 	.reader-annotation-detail { width: 360px; max-height: calc(100% - 32px); overflow: auto; padding: 16px; border: 1px solid var(--shell-border); border-radius: 8px; background: var(--shell-surface); color: var(--shell-text); box-shadow: 0 8px 24px #0003; }
 	.reader-annotation-detail > :global(*) + :global(*) { margin-top: 12px; }
 </style>

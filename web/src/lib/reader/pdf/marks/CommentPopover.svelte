@@ -1,7 +1,7 @@
 <script lang="ts">
 	import StickyNote from '../../StickyNote.svelte';
 	import type { NoteColor } from '../../annotations.js';
-	import { floatAt } from './float-at.js';
+	import { noteFrame } from '../../note-frame.js';
 	import type { RectLike } from './floating.js';
 
 	let { anchor, bounds, initial, editing, color = 'yellow', disabled = false, saving = false, error = null,
@@ -24,9 +24,9 @@
 </script>
 
 <div
-	use:floatAt={{ anchor, bounds }}
+	use:noteFrame={{ mode: 'fixed', key: 'pdf-comment', anchor, bounds }}
 	class="pv8-floating pv8-comment"
 	data-testid="pv8-comment"
 >
-	<StickyNote {initial} {color} {editing} {disabled} {saving} {error} {onsave} {oncancel} {onchange} {oncolor} {ondelete} />
+	<StickyNote {initial} {color} {editing} {disabled} {saving} {error} {onsave} {oncancel} {onchange} {oncolor} {ondelete} floating />
 </div>
