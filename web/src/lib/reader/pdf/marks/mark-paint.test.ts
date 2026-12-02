@@ -1,7 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { observeMarkTone } from './mark-paint.js';
+import { observeMarkTone, paintMarkColor } from './mark-paint.js';
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('mark paint', () => {
+	it('forces strikethrough ink to black in both tones', () => {
+		const properties = new Map<string, string>();
+		const element = {
+			dataset: {} as Record<string, string>,
+			style: { setProperty: (key: string, value: string) => properties.set(key, value), opacity: '', mixBlendMode: '' }
+		};
+		paintMarkColor(element as unknown as HTMLElement, 'pink', 'strikeout', 'light');
+		expect(element.dataset.markColor).toBe('#000000');
+		expect(properties.get('--pv-mark')).toBe('#000000');
+		paintMarkColor(element as unknown as HTMLElement, 'pink', 'strikeout', 'dark');
+		expect(element.dataset.markColor).toBe('#000000');
+		expect(properties.get('--pv-mark')).toBe('#e5e7eb');
+		expect(element.style.opacity).toBe('1');
+		expect(element.style.mixBlendMode).toBe('normal');
+	});
+});
 
 describe('mark tone observer', () => {
 	it('repaints repeatedly from the original colour and disconnects on disposal', () => {

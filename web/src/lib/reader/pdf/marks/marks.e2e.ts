@@ -135,7 +135,7 @@ test('the toolbar docks to the bottom of a 360 px viewport for a mouse selection
 	// Narrow screens dock the toolbar to the bottom edge instead of floating above the selection.
 	expect(740 - (bar.y + bar.height)).toBeLessThanOrEqual(16);
 	expect(bar.y).toBeGreaterThan(box.y + box.height);
-	for (const name of ['Copy', 'Highlight', 'Highlight colors', 'Underline', 'Strikeout', 'Line colors', 'Comment', 'Bookmark']) {
+	for (const name of ['Copy', 'Highlight', 'Highlight colors', 'Underline', 'Line colors', 'Strikeout', 'Comment', 'Bookmark']) {
 		await expect(toolbar.getByRole('button', { name, exact: true })).toBeVisible();
 	}
 	await page.screenshot({ path: test.info().outputPath('selection-toolbar-360.png') });
@@ -210,6 +210,20 @@ test('new highlights are yellow and both line styles are black by default', asyn
 		await expect(mark).toHaveCSS('opacity', style === 'highlight' ? '0.35' : '1');
 		await expect(mark).toHaveCSS('mix-blend-mode', style === 'highlight' ? 'multiply' : 'normal');
 	}
+});
+
+test('a strikeout has no colour picker and paints fixed black', async ({ page }) => {
+	const strikeout = { ...seededMark, id: id(9), color: 'pink', style: 'strikeout' };
+	await setup(page, { highlights: [strikeout] });
+	const mark = page.locator(`.reader-pdf-highlight[data-annotation-id="${strikeout.id}"]`);
+	await expect(mark).toBeVisible();
+	await expect(mark).toHaveAttribute('data-mark-color', '#000000');
+	await expect.poll(() => mark.evaluate((element) => getComputedStyle(element).getPropertyValue('--pv-mark').trim())).toBe('#000000');
+	await mark.click();
+	const toolbar = markToolbar(page);
+	await expect(toolbar.getByRole('radio', { name: 'Strikeout', exact: true })).toHaveAttribute('aria-checked', 'true');
+	await expect(toolbar.locator('.pv8-palette')).toHaveCount(0);
+	await expect(toolbar.getByRole('radio', { name: 'Pink', exact: true })).toHaveCount(0);
 });
 
 test('preset and custom colours persist separately and a hex mark syncs and renders after reload', async ({ page }) => {

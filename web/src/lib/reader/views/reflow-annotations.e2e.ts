@@ -258,7 +258,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 360, height: 740 
 		const toolbar = selectionToolbar(page);
 		await expect(toolbar).toBeVisible();
 		await expect(toolbar).toHaveAttribute('data-testid', 'pv8-selection-toolbar');
-		for (const name of ['Copy', 'Highlight', 'Highlight colors', 'Underline', 'Strikeout', 'Line colors', 'Comment', 'Bookmark']) {
+		for (const name of ['Copy', 'Highlight', 'Highlight colors', 'Underline', 'Line colors', 'Strikeout', 'Comment', 'Bookmark']) {
 			await expect(toolbar.getByRole('button', { name, exact: true })).toBeVisible();
 		}
 		await expect(async () => {
@@ -302,7 +302,8 @@ test('EPUB toolbar saves three CFI mark styles and remembers independent palette
 		await expect.poll(() => highlights(state).at(-1)?.data.style).toBe(style);
 		expect(highlights(state).at(-1)?.data).toMatchObject({
 			// The unified palette stores the preset name; its saturated hex is only the painted ink.
-			text, color: 'cyan', style,
+			// Underline keeps the picked line colour; strikeout is always fixed black.
+			text, color: style === 'underline' ? 'cyan' : '#000000', style,
 			locator: { type: 'cfi', value: expect.stringMatching(/^epubcfi\(.+,.+,.+\)$/) }
 		});
 		expect(highlights(state).at(-1)?.data.locator).not.toEqual(locator);
@@ -315,7 +316,7 @@ test('EPUB toolbar saves three CFI mark styles and remembers independent palette
 	const iframe = await restoredFrame.frameElement();
 	for (const [style, text, color] of [
 		['highlight', passage, '#60a5fa'], ['underline', 'worth', '#22d3ee'],
-		['strikeout', 'highlighting.', '#22d3ee']
+		['strikeout', 'highlighting.', '#000000']
 	] as const) {
 		// Foliate keeps the SVG beside its iframe inside a closed shadow root.
 		const paintedStyle = () => iframe.evaluate((element, { style, text }) => {

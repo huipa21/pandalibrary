@@ -10,7 +10,7 @@ function storage(initial: Record<string, string> = {}) {
 }
 
 describe('mark colour preferences', () => {
-	it('defaults to yellow highlights and shared black lines', () => {
+	it('defaults to yellow highlights, a black underline and a fixed strikeout ink', () => {
 		const colors = new MarkColors(() => storage());
 		expect(colors.get('highlight')).toBe('yellow');
 		expect(colors.get('underline')).toBe('#000000');
@@ -26,10 +26,20 @@ describe('mark colour preferences', () => {
 		colors.setCustom('#AABBCC');
 		const restored = new MarkColors(() => store);
 		expect(restored.get('highlight')).toBe('purple');
-		expect(restored.get('strikeout')).toBe('#ff0011');
+		expect(restored.get('underline')).toBe('#ff0011');
+		expect(restored.get('strikeout')).toBe('#000000');
 		expect(restored.custom).toBe('#aabbcc');
 		expect(() => colors.set('highlight', 'invalid')).toThrow();
 		expect(() => colors.setCustom('yellow')).toThrow();
+	});
+
+	it('never lets a strikeout pick a colour', () => {
+		const store = storage();
+		const colors = new MarkColors(() => store);
+		colors.set('underline', '#FF0011');
+		colors.set('strikeout', 'red');
+		expect(colors.get('strikeout')).toBe('#000000');
+		expect(store.getItem('pandalibrary.mark-color.line')).toBe('#ff0011');
 	});
 
 	it('falls back for invalid stored values without accepting them', () => {

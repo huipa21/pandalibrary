@@ -35,7 +35,7 @@
 	];
 	const current = $derived(mark.style ?? 'highlight');
 
-	onMount(() => element?.querySelector<HTMLElement>('.pv8-swatch[tabindex="0"]')?.focus({ preventScroll: true }));
+	onMount(() => element?.querySelector<HTMLElement>('.pv8-swatch[tabindex="0"], [data-mark-style][aria-checked="true"]')?.focus({ preventScroll: true }));
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key !== 'Escape') return;
@@ -67,7 +67,9 @@
 	data-annotation-id={mark.id}
 	{onkeydown}
 >
-	<ColorPalette value={highlightColor(mark.color)} label={m['reader.annotations.color']()} {disabled} onpick={oncolor} />
+	{#if current !== 'strikeout'}
+		<ColorPalette value={highlightColor(mark.color)} label={m['reader.annotations.color']()} {disabled} onpick={oncolor} />
+	{/if}
 	<div class="pv8-row">
 		<div class="pv8-styles" role="radiogroup" tabindex="-1" aria-label={m['pv8.style']()} onkeydown={onstylekey}>
 			{#each styles as style (style.value)}

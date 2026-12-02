@@ -127,9 +127,6 @@
 	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.underline']()} title={m['pv8.underline']()} {disabled} onmousedown={keep} onclick={() => onmark('underline')}>
 		<Icon name="underline" />
 	</button>
-	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.strikeout']()} title={m['pv8.strikeout']()} {disabled} onmousedown={keep} onclick={() => onmark('strikeout')}>
-		<Icon name="strikethrough" />
-	</button>
 	<button
 		bind:this={lineCaret}
 		type="button"
@@ -145,6 +142,9 @@
 	>
 		<Icon name="chevron-down" class="size-3" />
 		<span class="pv8-colour-dot" style:background={resolveMarkColor(lineColor)} aria-hidden="true"></span>
+	</button>
+	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.strikeout']()} title={m['pv8.strikeout']()} {disabled} onmousedown={keep} onclick={() => onmark('strikeout')}>
+		<Icon name="strikethrough" />
 	</button>
 	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.comment']()} title={m['pv8.comment']()} {disabled} onmousedown={keep} onclick={oncomment}>
 		<Icon name="message" />

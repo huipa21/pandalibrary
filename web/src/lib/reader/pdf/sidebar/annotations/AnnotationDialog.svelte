@@ -246,7 +246,9 @@
 		{#if isMarkEntry(entry)}
 			<blockquote class="rp7-quote">{entry.row.text}</blockquote>
 			{#if editComments && !readonly}
-				<ColorPalette value={highlightColor(entry.row.color)} label={m['reader.annotations.color']()} disabled={controller.busy} onpick={(color) => { if (isMarkEntry(entry)) void controller.updateHighlight(entry.row, { color }); }} />
+				{#if entry.row.style !== 'strikeout'}
+					<ColorPalette value={highlightColor(entry.row.color)} label={m['reader.annotations.color']()} disabled={controller.busy} onpick={(color) => { if (isMarkEntry(entry)) void controller.updateHighlight(entry.row, { color }); }} />
+				{/if}
 				<div class="my-3 flex flex-wrap gap-2" role="group" aria-label={m['pv8.style']()}>
 					{#each markStyles as style}
 						<button type="button" class="rp7-footer-button" aria-pressed={(entry.row.style ?? 'highlight') === style.value} disabled={controller.busy} onclick={() => { if (isMarkEntry(entry)) void controller.updateHighlight(entry.row, { style: style.value }); }}>{style.label()}</button>

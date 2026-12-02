@@ -1,6 +1,6 @@
 import type { FoliateAnnotation, FoliateBook, FoliateResolved, View } from 'foliate-js/view.js';
 import * as m from '#lib/paraglide/messages.js';
-import { resolveMarkColor, tintFor } from './annotations.js';
+import { resolveMarkColor, STRIKEOUT_INK, tintFor } from './annotations.js';
 import { backgroundFor } from './appearance.js';
 import { fraction } from './progress.js';
 import { firstVisibleLine } from './foliate-bookmarks.js';
@@ -378,7 +378,7 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 				group.append(element, marker);
 				return group;
 			}, {
-				color: resolveMarkColor(annotation.color),
+				color: style === 'strikeout' ? STRIKEOUT_INK : resolveMarkColor(annotation.color),
 				writingMode: doc?.documentElement
 					? doc.defaultView?.getComputedStyle(doc.documentElement).writingMode
 					: undefined
