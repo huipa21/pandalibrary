@@ -1,6 +1,6 @@
 import * as m from '#lib/paraglide/messages.js';
 import { isMarkColor, MARK_PRESETS, resolveMarkColor } from '#lib/reader/annotations.js';
-import { UNKNOWN_FORMAT } from './highlights-model.js';
+import { UNKNOWN_FORMAT, type AnnotationType } from './highlights-model.js';
 
 const COLOR_NAMES: Record<string, () => string> = {
 	yellow: m['bv9.color_yellow'],
@@ -27,6 +27,22 @@ const STYLE_NAMES: Record<string, () => string> = {
 	underline: m['pv10.underline'],
 	strikeout: m['pv10.strikeout']
 };
+
+/** Filter-option label per annotation type; `inserts` covers text, ink and image page annotations. */
+export function typeOptionLabel(type: AnnotationType): string {
+	switch (type) {
+		case 'comment':
+			return m['notes.kind.note']();
+		case 'highlight':
+			return m['pv10.highlight']();
+		case 'underline':
+			return m['pv10.underline']();
+		case 'strikeout':
+			return m['pv10.strikeout']();
+		case 'inserts':
+			return m['bv9.type_inserts']();
+	}
+}
 
 /** One type label per mark: a mark carrying notes reads as a comment, otherwise its style. */
 export function typeLabel(style: string | undefined, noteCount: number): string {

@@ -100,16 +100,25 @@ describe('buildMarks', () => {
 });
 
 describe('filterMarks', () => {
-	it('normalizes missing styles and combines style filters with existing filters', () => {
+	it('normalizes missing styles and combines type filters with existing filters', () => {
 		const marks = buildMarks([
 			highlight('legacy'),
 			highlight('underlined', { style: 'underline', color: 'green' }),
 			highlight('struck', { style: 'strikeout' })
 		], []);
 		expect(marks[0].style).toBe('highlight');
-		expect(filterMarks(marks, { query: '', colors: new Set(), styles: new Set(['highlight']), notesOnly: false }).map((row) => row.id)).toEqual(['legacy']);
-		expect(filterMarks(marks, { query: 'underlined', colors: new Set(['green']), styles: new Set(['underline', 'strikeout']), notesOnly: false }).map((row) => row.id)).toEqual(['underlined']);
-		expect(filterMarks(marks, { query: '', colors: new Set(), styles: new Set(['strikeout']), notesOnly: true })).toEqual([]);
+		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['highlight']) }).map((row) => row.id)).toEqual(['legacy']);
+		expect(filterMarks(marks, { query: 'underlined', colors: new Set(['green']), types: new Set(['underline', 'strikeout']) }).map((row) => row.id)).toEqual(['underlined']);
+		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['strikeout']) }).map((row) => row.id)).toEqual(['struck']);
+	});
+
+	it('counts a mark carrying notes as its comment and never as its style', () => {
+		const marks = [
+			mark('plain', { style: 'highlight' }),
+			mark('noted', { style: 'highlight' }, [note('n1', 'noted', 'Own thought')])
+		];
+		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['comment']) }).map((row) => row.id)).toEqual(['noted']);
+		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['highlight']) }).map((row) => row.id)).toEqual(['plain']);
 	});
 	const marks = [
 		mark('a', { text: 'Le café était fermé', color: 'yellow' }),
@@ -119,15 +128,24 @@ describe('filterMarks', () => {
 	const none = new Set<string>();
 
 	it('matches text and notes case- and diacritic-insensitively', () => {
-		expect(filterMarks(marks, { query: 'CAFE ETAIT', colors: none, notesOnly: false }).map((m) => m.id)).toEqual(['a']);
-		expect(filterMarks(marks, { query: 'resume', colors: none, notesOnly: false }).map((m) => m.id)).toEqual(['b']);
-		expect(filterMarks(marks, { query: '  ', colors: none, notesOnly: false })).toHaveLength(3);
+		expect(filterMarks(marks, { query: 'CAFE ETAIT', colors: none }).map((m) => m.id)).toEqual(['a']);
+		expect(filterMarks(marks, { query: 'resume', colors: none }).map((m) => m.id)).toEqual(['b']);
+		expect(filterMarks(marks, { query: '  ', colors: none })).toHaveLength(3);
 	});
 
-	it('filters by colours and notes', () => {
-		expect(filterMarks(marks, { query: '', colors: new Set(['yellow', 'red']), notesOnly: false }).map((m) => m.id)).toEqual(['a', 'c']);
-		expect(filterMarks(marks, { query: '', colors: none, notesOnly: true }).map((m) => m.id)).toEqual(['b']);
-		expect(filterMarks(marks, { query: 'line', colors: new Set(['yellow']), notesOnly: false })).toEqual([]);
+	it('filters by colours', () => {
+		expect(filterMarks(marks, { query: '', colors: new Set(['yellow', 'red']) }).map((m) => m.id)).toEqual(['a', 'c']);
+		expect(filterMarks(marks, { query: '', colors: none, types: new Set(['comment']) }).map((m) => m.id)).toEqual(['b']);
+		expect(filterMarks(marks, { query: 'line', colors: new Set(['yellow']) })).toEqual([]);
+	});
+
+	it('returns no marks for the inserts type, which only covers page annotations', () => {
+		expect(filterMarks(marks, { query: '', colors: none, types: new Set(['inserts']) })).toEqual([]);
+	});
+
+	it('applies no type filtering when types is empty or omitted', () => {
+		expect(filterMarks(marks, { query: '', colors: none })).toHaveLength(3);
+		expect(filterMarks(marks, { query: '', colors: none, types: new Set() })).toHaveLength(3);
 	});
 });
 
@@ -232,7 +250,7 @@ describe('colorCounts and colorTone', () => {
 		expect(sortColorOptions(counts).map((item) => item.color)).toEqual([
 			'yellow', 'red', 'blue', '#123456', '#abcdef'
 		]);
-		expect(filterMarks(marks, { query: '', colors: new Set(['yellow', '#abcdef']), notesOnly: false }).map((item) => item.id))
+		expect(filterMarks(marks, { query: '', colors: new Set(['yellow', '#abcdef']) }).map((item) => item.id))
 			.toEqual(['a', 'd', 'e', 'g']);
 	});
 
@@ -251,7 +269,7 @@ describe('colorCounts and colorTone', () => {
 		expect(counts).toContainEqual({ color: 'teal', count: 1 });
 		expect(counts).toContainEqual({ color: '#123456', count: 1 });
 		expect(sortColorOptions(counts).map((item) => item.color)).toEqual(['red', 'lime', 'teal', '#123456']);
-		expect(filterMarks(marks, { query: '', colors: new Set(['red']), notesOnly: false }).map((item) => item.id))
+		expect(filterMarks(marks, { query: '', colors: new Set(['red']) }).map((item) => item.id))
 			.toEqual(['old-red', 'named-red']);
 		expect(colorTone('#f87171')).toMatchObject({ bar: colorTone('red').bar, hex: '#ef4444' });
 	});

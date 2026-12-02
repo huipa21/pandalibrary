@@ -1,19 +1,21 @@
 import type { BookFile } from '#lib/catalog/types.js';
 import { canonicalColor, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, isMarkColor, MARK_PRESETS, markGroup, resolveMarkColor } from '#lib/reader/annotations.js';
-import { isPdfLocator, type Highlight, type HighlightStyle, type Note } from '#lib/reader/types.js';
+import { isPdfLocator, type Highlight, type Note } from '#lib/reader/types.js';
 
 /** One comment or plain highlight; `rows` holds every highlight row of its group. */
 export type Mark = Highlight & { notes: Note[]; rows?: Highlight[] };
 export type MarkSort = 'reading' | 'newest' | 'oldest';
 export const MARK_SORTS: readonly MarkSort[] = ['reading', 'newest', 'oldest'];
+export const ANNOTATION_TYPES = ['comment', 'highlight', 'underline', 'strikeout', 'inserts'] as const;
+/** `inserts` is filter-only: it stands for page annotations of kind text, ink or image. */
+export type AnnotationType = (typeof ANNOTATION_TYPES)[number];
 export const UNKNOWN_FORMAT = 'unknown';
 export const DEFAULT_UNTITLED = 'Untitled section';
 
 export interface MarkFilter {
 	query: string;
 	colors: ReadonlySet<string>;
-	notesOnly: boolean;
-	styles?: ReadonlySet<HighlightStyle>;
+	types?: ReadonlySet<AnnotationType>;
 }
 
 export interface ChapterGroup {
@@ -94,12 +96,16 @@ export function foldText(text: string): string {
 	return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
+/** Filter type of a mark: a mark carrying notes counts as its comment, never its style. */
+export function markFilterType(mark: Mark): Exclude<AnnotationType, 'inserts'> {
+	return mark.notes.length > 0 ? 'comment' : (mark.style ?? 'highlight');
+}
+
 export function filterMarks(marks: readonly Mark[], filter: MarkFilter): Mark[] {
 	const query = foldText(filter.query.trim());
 	return marks.filter((mark) => {
 		if (filter.colors.size > 0 && !filter.colors.has(colorKey(mark.color))) return false;
-		if (filter.notesOnly && mark.notes.length === 0) return false;
-		if (filter.styles?.size && !filter.styles.has(mark.style ?? 'highlight')) return false;
+		if (filter.types?.size && !filter.types.has(markFilterType(mark))) return false;
 		if (!query) return true;
 		return foldText(mark.text).includes(query) || mark.notes.some((note) => foldText(note.body_md).includes(query));
 	});

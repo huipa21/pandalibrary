@@ -8,15 +8,12 @@
 	import { requestNotesExport, saveBlob } from '#lib/notes/export.js';
 	import type { BookFile } from '#lib/catalog/types.js';
 	import { getBookState } from '#lib/reader/api.js';
-	import { isPdfLocator, type BookState, type Highlight, type HighlightStyle, type Note } from '#lib/reader/types.js';
+	import { isPdfLocator, type BookState, type Highlight, type Note } from '#lib/reader/types.js';
 	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
-	import KindFilter from '#lib/notes/KindFilter.svelte';
-	import { annotationKindFilter } from '#lib/notes/entry.js';
 	import { currentAccount, offlineAvailable } from '#lib/sync/client.js';
 	import { readerState } from '#lib/sync/state.js';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
-	import { listReviews } from '../reviews-api.js';
 	import { filterBookAnnotations, otherBookAnnotations, type BookAnnotation } from '../highlights/book-annotations.js';
 	import HighlightList from '../highlights/HighlightList.svelte';
 	import HighlightsSidebar from '../highlights/HighlightsSidebar.svelte';
@@ -30,6 +27,7 @@
 		markStats,
 		parseMarkSort,
 		sortMarks,
+		type AnnotationType,
 		type Mark,
 		type MarkSort
 	} from '../highlights/highlights-model.js';
@@ -42,12 +40,9 @@
 	let highlights = $state<Highlight[]>([]);
 	let notes = $state<Note[]>([]);
 	let otherAnnotations = $state<BookAnnotation[]>([]);
-	let reviewsOffline = $state(false);
-	let reviewsError = $state(false);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
-	let notesOnly = $state(false);
 	let colors = $state<ReadonlySet<string>>(new Set());
-	let styles = $state<ReadonlySet<HighlightStyle>>(new Set());
+	let types = $state<ReadonlySet<AnnotationType>>(new Set());
 	let compact = $state(false);
 	let compactLoaded = $state(false);
 	let online = $state(true);
@@ -63,7 +58,6 @@
 	const files = $derived(book?.files ?? []);
 	const query = $derived((page.url.searchParams.get('q') ?? '').trim());
 	const sort = $derived(parseMarkSort(page.url.searchParams.get('sort')));
-	const kind = $derived(annotationKindFilter(page.url.searchParams.get('kind')));
 	const untitled = $derived(m['bv9.untitled']());
 
 	/** Chapter name for a mark stored without one, read from the PDF outline of its file. */
@@ -79,15 +73,12 @@
 	const chapterIds = $derived(new Map(allChapters.map((group, index) => [chapterKey(group), `highlights-chapter-${index}`])));
 	const stats = $derived(markStats(marks, now, files, otherAnnotations, sectionResolver));
 	const total = $derived(marks.length + otherAnnotations.length);
-	const notesCount = $derived(marks.filter((mark) => mark.notes.length > 0).length + otherAnnotations.filter((item) => item.kind === 'comment').length);
 	const colorOptions = $derived(colorCounts(marks));
-	const visible = $derived(sortMarks(filterMarks(marks, { query, colors, styles, notesOnly }).filter((mark) =>
-		!kind || (kind === 'comment' ? mark.notes.length > 0 : kind === (mark.style ?? 'highlight'))
-	), sort));
-	const visibleOther = $derived(filterBookAnnotations(otherAnnotations, { query, kind, colors, styles, notesOnly, sort }));
+	const visible = $derived(sortMarks(filterMarks(marks, { query, colors, types }), sort));
+	const visibleOther = $derived(filterBookAnnotations(otherAnnotations, { query, types, sort }));
 	const shown = $derived(visible.length + visibleOther.length);
 	const groups = $derived(groupByChapter(visible, untitled, sectionResolver));
-	const filtered = $derived(query !== '' || colors.size > 0 || styles.size > 0 || notesOnly || kind !== '');
+	const filtered = $derived(query !== '' || colors.size > 0 || types.size > 0);
 	const offline = $derived(context.offline || !online);
 
 	async function fetchState(id: number): Promise<BookState> {
@@ -110,21 +101,11 @@
 		const version = ++requestVersion;
 		if (!quiet) status = 'loading';
 		try {
-			const unavailable = context.offline || !navigator.onLine;
-			const [state, reviews] = await Promise.all([
-				fetchState(id),
-				unavailable ? null : listReviews(id, { limit: 1 }).then(
-					(result) => ({ status: 'ready' as const, result }),
-					(cause: unknown) => ({ status: 'error' as const, cause })
-				)
-			]);
+			const state = await fetchState(id);
 			if (version !== requestVersion) return;
 			highlights = state.highlights.filter((row) => row.book_id === id);
 			notes = state.notes.filter((row) => row.book_id === id);
-			otherAnnotations = otherBookAnnotations(currentBook, state, reviews?.status === 'ready' ? reviews.result.mine : null);
-			reviewsOffline = unavailable;
-			reviewsError = reviews?.status === 'error';
-			if (reviews?.status === 'error') console.error('Could not load book review', reviews.cause);
+			otherAnnotations = otherBookAnnotations(currentBook, state);
 			now = new Date();
 			status = 'ready';
 		} catch (cause) {
@@ -186,6 +167,8 @@
 		}
 		compactLoaded = true;
 		online = navigator.onLine;
+		// A bookmarked `/highlights?kind=…` URL still carries a parameter this tab no longer reads.
+		if (page.url.searchParams.has('kind')) void updateUrl({ kind: null });
 		const onState = (event: Event) => {
 			const detail = (event as CustomEvent<BookStateChangedDetail | null>).detail;
 			if (detail?.bookId === bookId) void load(true);
@@ -242,11 +225,17 @@
 		colors = next;
 	}
 
+	function toggleType(type: AnnotationType) {
+		const next = new Set(types);
+		if (next.has(type)) next.delete(type);
+		else next.add(type);
+		types = next;
+	}
+
 	async function clearFilters() {
 		colors = new Set();
-		styles = new Set();
-		notesOnly = false;
-		await updateUrl({ q: null, kind: null });
+		types = new Set();
+		await updateUrl({ q: null });
 	}
 
 	async function jumpToChapter(key: string) {
@@ -307,24 +296,16 @@
 					/>
 				</div>
 				<div class="min-w-0 space-y-4 lg:order-1">
-					<KindFilter value={kind} onchange={(next) => updateUrl({ kind: next || null })} />
 					<HighlightsToolbar
 						{query}
 						onQuery={setQuery}
-						{notesCount}
-						bind:notesOnly
 						{sort}
 						onSort={setSort}
 						{colorOptions}
 						{colors}
 						onToggleColor={toggleColor}
-						{styles}
-						onToggleStyle={(style) => {
-							const next = new Set(styles);
-							if (next.has(style)) next.delete(style);
-							else next.add(style);
-							styles = next;
-						}}
+						{types}
+						onToggleType={toggleType}
 						bind:compact
 						{offline}
 						{exporting}
@@ -363,15 +344,6 @@
 						</ol>
 					{/if}
 				</div>
-			</div>
-		{/if}
-		{#if status === 'ready' && reviewsOffline}
-			<p class="text-sm text-slate-600" role="status">{m['bv9.reviews_offline']()}</p>
-		{/if}
-		{#if status === 'ready' && reviewsError}
-			<div class="flex flex-wrap items-center gap-3 text-sm text-red-700" role="alert">
-				<p>{m['bv9.reviews_error']()}</p>
-				<button type="button" class="underline underline-offset-4 focus-visible:outline-2" onclick={() => load(true)}>{m['bv9.retry']()}</button>
 			</div>
 		{/if}
 	</section>

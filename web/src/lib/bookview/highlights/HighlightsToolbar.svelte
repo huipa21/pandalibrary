@@ -4,23 +4,19 @@
 	import Icon from '../Icon.svelte';
 	import { controlButtonClass, controlIconClass, filterControlClass, iconControlClass } from '#lib/catalog/filter-styles.js';
 	import SearchField from '#lib/search/SearchField.svelte';
-	import { colorTone, MARK_SORTS, sortColorOptions, type ColorCount, type MarkSort } from './highlights-model.js';
-	import { colorName } from './labels.js';
-	import type { HighlightStyle } from '#lib/reader/types.js';
-	import { styleLabel } from '#lib/reader/pdf/sidebar/annotations/labels.js';
+	import { ANNOTATION_TYPES, colorTone, MARK_SORTS, sortColorOptions, type AnnotationType, type ColorCount, type MarkSort } from './highlights-model.js';
+	import { colorName, typeOptionLabel } from './labels.js';
 
 	let {
 		query,
 		onQuery,
-		notesCount,
-		notesOnly = $bindable(),
 		sort,
 		onSort,
 		colorOptions,
 		colors,
 		onToggleColor,
-		styles,
-		onToggleStyle,
+		types,
+		onToggleType,
 		compact = $bindable(),
 		offline,
 		exporting,
@@ -28,15 +24,13 @@
 	}: {
 		query: string;
 		onQuery: (query: string) => void;
-		notesCount: number;
-		notesOnly: boolean;
 		sort: MarkSort;
 		onSort: (sort: MarkSort) => void;
 		colorOptions: ColorCount[];
 		colors: ReadonlySet<string>;
 		onToggleColor: (color: string) => void;
-		styles: ReadonlySet<HighlightStyle>;
-		onToggleStyle: (style: HighlightStyle) => void;
+		types: ReadonlySet<AnnotationType>;
+		onToggleType: (type: AnnotationType) => void;
 		compact: boolean;
 		offline: boolean;
 		exporting: boolean;
@@ -44,8 +38,7 @@
 	} = $props();
 
 	const SEARCH_DELAY_MS = 200;
-	const styleOptions: HighlightStyle[] = ['highlight', 'underline', 'strikeout'];
-	const filterCount = $derived(colors.size + styles.size);
+	const filterCount = $derived(colors.size + types.size);
 	const sortedColors = $derived(sortColorOptions(colorOptions));
 	let draft = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -122,16 +115,6 @@
 		/>
 	</form>
 
-	<button
-		type="button"
-		class={controlButtonClass}
-		aria-pressed={notesOnly}
-		title={m['bv9.notes_toggle_label']()}
-		onclick={() => (notesOnly = !notesOnly)}
-	>
-		{m['bv9.notes_toggle']({ count: notesCount })}
-	</button>
-
 	<label class="sr-only" for="highlights-sort">{m['bv9.sort_label']()}</label>
 	<select
 		id="highlights-sort"
@@ -165,11 +148,11 @@
 				class="absolute right-0 z-20 mt-2 w-56 rounded-lg border border-slate-200 bg-white p-3 shadow-lg"
 			>
 				<fieldset class="space-y-1">
-					<legend class="mb-1 text-xs font-semibold tracking-wider text-slate-500 uppercase">{m['pv10.styles']()}</legend>
-					{#each styleOptions as style (style)}
-						<label class="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm">
-							<input type="checkbox" checked={styles.has(style)} onchange={() => onToggleStyle(style)} />
-							{styleLabel(style)}
+					<legend class="mb-1 text-xs font-semibold tracking-wider text-slate-500 uppercase">{m['bv9.filters_types']()}</legend>
+					{#each ANNOTATION_TYPES as type (type)}
+						<label class="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-slate-50">
+							<input type="checkbox" class="size-4 {focusRing}" checked={types.has(type)} onchange={() => onToggleType(type)} />
+							<span>{typeOptionLabel(type)}</span>
 						</label>
 					{/each}
 				</fieldset>

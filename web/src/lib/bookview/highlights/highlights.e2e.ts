@@ -57,7 +57,6 @@ const highlights = [
 ];
 const notes = [
 	note('n1', 'h1', 'A **strong** opening<script>window.__noteAttack = true</script>'),
-	note('n4', 'h4', 'Compare with *Proust*'),
 	note('book', null, 'Private book note')
 ];
 const textInsert = {
@@ -81,9 +80,6 @@ async function mockApi(page: Page, state: { highlights: unknown[]; notes: unknow
 	);
 	await page.route('**/api/v1/shelves**', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route(`**/api/v1/books/${BOOK_ID}`, (route) => route.fulfill({ json: { book } }));
-	await page.route(`**/api/v1/books/${BOOK_ID}/reviews?*`, (route) => route.fulfill({ json: {
-		mine: null, items: [], next_cursor: null, total: 0
-	} }));
 	await page.route(`**/api/v1/me/books/${BOOK_ID}`, (route) => route.fulfill({ json: {
 		user_book: null, progress: null, bookmarks: [], highlights: state.highlights, notes: state.notes, page_annotations: state.page_annotations ?? []
 	} }));
@@ -100,6 +96,7 @@ async function mockApi(page: Page, state: { highlights: unknown[]; notes: unknow
 
 const list = (page: Page) => page.getByRole('region', { name: 'Highlights by chapter' });
 const items = (page: Page) => list(page).getByRole('listitem');
+const annotations = (page: Page) => page.getByRole('list', { name: 'Annotations', exact: true });
 const overview = (page: Page) => page.getByRole('complementary');
 
 async function open(page: Page, search = '') {
@@ -121,7 +118,7 @@ test('type pills and filters distinguish legacy, underline and strikeout marks a
 	await expect(items(page).nth(0).getByTestId('highlight-kind')).toHaveText('Highlight');
 	await expect(items(page).nth(1).getByTestId('highlight-kind')).toHaveText('Underline');
 	await expect(items(page).nth(2).getByTestId('highlight-kind')).toHaveText('Strikeout');
-	await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Inserted 中文');
+	await expect(annotations(page)).toContainText('Inserted 中文');
 	await page.getByRole('button', { name: 'Filters', exact: true }).click();
 	await page.getByRole('checkbox', { name: 'Underline', exact: true }).check();
 	await expect(items(page)).toHaveCount(1);
@@ -143,7 +140,7 @@ test('each row carries one type pill beside the format pill', async ({ page }) =
 	await expect(row('h3').getByTestId('highlight-kind')).toHaveText('Highlight');
 	await expect(row('h3').getByText(/^pdf$/i)).toBeVisible();
 	await expect(row('h1').getByTestId('highlight-kind')).toHaveText('Comment');
-	await expect(row('h4').getByTestId('highlight-kind')).toHaveText('Comment');
+	await expect(row('h4').getByTestId('highlight-kind')).toHaveText('Highlight');
 });
 
 test('hex colours use their swatches, preset labels and palette-ordered filters', async ({ page }) => {
@@ -182,7 +179,7 @@ test('invalid stored colours use the yellow display fallback without changing th
 test('inserted text remains visible and exportable without any highlights', async ({ page }) => {
 	const { exports } = await mockApi(page, { highlights: [], notes: [], page_annotations: [textInsert] });
 	await page.goto(`/books/${BOOK_ID}/highlights`);
-	await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Inserted 中文');
+	await expect(annotations(page)).toContainText('Inserted 中文');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect.poll(() => exports.length).toBe(1);
 });
@@ -198,7 +195,12 @@ test('groups highlights by chapter with counts, notes and a summary', async ({ p
 	await expect(items(page).first()).toContainText('It was a bright cold day in April');
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);
 	await expect(page.getByText('Private book note')).toHaveCount(0);
-	const firstNote = items(page).first().locator('.reader-markdown');
+	const firstRow = items(page).first();
+	// A comment renders as a blockquote holding the sanitized body; the old "Note" label is gone.
+	await expect(firstRow.locator('blockquote')).toHaveCount(1);
+	await expect(firstRow.getByText('Note', { exact: true })).toHaveCount(0);
+	const firstNote = firstRow.locator('blockquote .reader-markdown');
+	await expect(firstNote).toHaveCount(1);
 	await expect(firstNote.locator('strong')).toHaveText('strong');
 	await expect(firstNote.locator('script')).toHaveCount(0);
 	expect(await page.evaluate(() => (window as Window & { __noteAttack?: boolean }).__noteAttack)).toBeUndefined();
@@ -217,7 +219,7 @@ test('search narrows the list, marks matches and syncs ?q=', async ({ page }) =>
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).first().locator('mark')).toHaveText('Café');
 	await expect(page.getByText('Showing 1 of 7')).toBeVisible();
-	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('proust');
+	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('garden');
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).first()).toContainText('Memory is a strange garden');
 	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('zzz');
@@ -228,15 +230,20 @@ test('search narrows the list, marks matches and syncs ?q=', async ({ page }) =>
 	await expect(page.getByRole('searchbox', { name: 'Search Annotations' })).toHaveValue('');
 });
 
-test('the Notes toggle shows only highlights with notes', async ({ page }) => {
+test('the Comment type filter keeps only the highlights that carry a comment', async ({ page }) => {
 	await mockApi(page);
 	await open(page);
-	const toggle = page.getByRole('button', { name: 'Notes 2' });
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-	await toggle.click();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-	await expect(items(page)).toHaveCount(2);
-	await toggle.click();
+	await page.getByRole('button', { name: 'Filters', exact: true }).click();
+	const comment = page.getByRole('checkbox', { name: 'Comment', exact: true });
+	await expect(comment).not.toBeChecked();
+	await comment.check();
+	await expect(comment).toBeChecked();
+	// Of the 7 live highlights only h1 (n1) carries a note; the book-level note has no highlight.
+	await expect(items(page)).toHaveCount(1);
+	await expect(items(page).nth(0)).toContainText('It was a bright cold day in April');
+	await expect(page.getByText('Showing 1 of 7')).toBeVisible();
+	await comment.uncheck();
+	await expect(comment).not.toBeChecked();
 	await expect(items(page)).toHaveCount(7);
 });
 
@@ -326,7 +333,7 @@ test('a book without annotations shows the empty state', async ({ page }) => {
 	await expect(page.getByRole('searchbox', { name: 'Search Annotations' })).toHaveCount(0);
 });
 
-test('Annotations includes every type for this book and shares the sidebar type filter', async ({ page }) => {
+test('Annotations lists every type in this book and each Type filter narrows the list', async ({ page }) => {
 	const inserted = (id: string, kind: string, data: unknown, extra = {}) => ({ ...textInsert, id, kind, data, ...extra });
 	await mockApi(page, {
 		highlights: [
@@ -342,54 +349,86 @@ test('Annotations includes every type for this book and shares the sidebar type 
 			inserted('foreign', 'text', { ...textInsert.data, text: 'Other book insert' }, { book_id: 999 })
 		]
 	});
-	await page.route(`**/api/v1/books/${BOOK_ID}/reviews?*`, (route) => route.fulfill({ json: {
-		mine: { id: 1, book_id: BOOK_ID, body: 'My review', created_at: textInsert.created_at },
-		items: [{ id: 2, book_id: BOOK_ID, body: 'Another reader review' }], next_cursor: null, total: 2
-	} }));
 	await open(page);
 	await expect(page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Annotations', exact: true })).toHaveAttribute('aria-current', 'page');
-	await expect(page.getByText('Private book note')).toHaveCount(0);
-	await expect(page.getByText('My review', { exact: true })).toBeVisible();
-	await expect(page.getByText('Another reader review')).toHaveCount(0);
-	await expect(page.getByText('Other book insert')).toHaveCount(0);
-	await expect(page.getByText('Other book highlight')).toHaveCount(0);
+	// Book scoping: a deleted highlight, a deleted insert, a foreign highlight, a foreign insert
+	// and the book-level note all stay out of this book.
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);
 	await expect(page.getByText('Deleted insert')).toHaveCount(0);
-	const type = page.getByRole('combobox', { name: 'Annotation Type' });
-	await expect(type.locator('option')).toHaveCount(9);
-	await expect(type.getByRole('option', { name: 'Private note' })).toHaveCount(0);
-	for (const kind of ['review', 'text', 'ink', 'image']) {
-		await type.selectOption(kind);
-		await expect(page).toHaveURL(new RegExp(`kind=${kind}`));
-		await expect(items(page)).toHaveCount(0);
-		await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('listitem')).toHaveCount(1);
-	}
-	await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('link')).toHaveAttribute('href', `/read/${BOOK_ID}/51?annotation=image`);
-	await type.selectOption('comment');
-	await expect(items(page)).toHaveCount(1);
-	await expect(items(page).first()).toContainText('strong');
-	await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Compare with');
-	await type.selectOption('text');
-	await page.getByRole('searchbox', { name: 'Search Annotations' }).fill('absent');
-	await expect(page.getByText('No annotations match these filters')).toBeVisible();
-	await page.getByRole('button', { name: 'Clear filters' }).click();
-	await expect(type).toHaveValue('');
-	await expect(page.getByText('My review', { exact: true })).toBeVisible();
-});
+	await expect(page.getByText('Other book highlight')).toHaveCount(0);
+	await expect(page.getByText('Other book insert')).toHaveCount(0);
+	await expect(page.getByText('Private book note')).toHaveCount(0);
 
-test('review failures do not hide reader annotations and can be retried', async ({ page }) => {
-	await mockApi(page);
-	let failed = true;
-	await page.route(`**/api/v1/books/${BOOK_ID}/reviews?*`, (route) => failed
-		? route.fulfill({ status: 503, json: { title: 'Unavailable', status: 503 } })
-		: route.fulfill({ json: { mine: null, items: [], next_cursor: null, total: 0 } }));
-	await open(page);
-	await expect(items(page)).toHaveCount(7);
-	await expect(page.getByRole('alert').filter({ hasText: 'Could not load your review' })).toBeVisible();
-	failed = false;
-	await page.getByRole('button', { name: 'Try again', exact: true }).click();
-	await expect(page.getByRole('alert').filter({ hasText: 'Could not load your review' })).toHaveCount(0);
-	await expect(items(page)).toHaveCount(7);
+	// h1 carries n1 (comment), h2 is an underline, h3 a strikeout, and the Annotations list
+	// below holds only the live text, ink and image page annotations.
+	const otherRows = annotations(page).getByRole('listitem');
+	await expect(items(page)).toHaveCount(3);
+	await expect(items(page).nth(0).getByTestId('highlight-kind')).toHaveText('Comment');
+	await expect(items(page).nth(1).getByTestId('highlight-kind')).toHaveText('Underline');
+	await expect(items(page).nth(2).getByTestId('highlight-kind')).toHaveText('Strikeout');
+	await expect(otherRows).toHaveCount(3);
+	await expect(annotations(page)).toContainText('Inserted 中文');
+
+	await page.getByRole('button', { name: 'Filters', exact: true }).click();
+	const typeOptions = page.locator('fieldset').filter({ has: page.getByText('Types', { exact: true }) });
+	await expect(typeOptions.locator('legend')).toHaveText('Types');
+	await expect(typeOptions.getByRole('checkbox')).toHaveCount(5);
+	// The Colour fieldset keeps its own legend below the type options.
+	await expect(page.locator('fieldset').filter({ has: page.getByText('Colour', { exact: true }) })).toHaveCount(1);
+
+	const comment = typeOptions.getByRole('checkbox', { name: 'Comment', exact: true });
+	await comment.check();
+	await expect(items(page)).toHaveCount(1);
+	await expect(items(page).first()).toContainText('It was a bright cold day in April');
+	// A comment is never a standalone row any more, so the annotation list empties out.
+	await expect(otherRows).toHaveCount(0);
+	await expect(page.getByText('Showing 1 of 6')).toBeVisible();
+
+	await comment.uncheck();
+	const inserts = typeOptions.getByRole('checkbox', { name: 'Inserts', exact: true });
+	await inserts.check();
+	// Inserts groups the text, ink and image page annotations and hides every highlight row.
+	await expect(items(page)).toHaveCount(0);
+	await expect(list(page)).toHaveCount(0);
+	await expect(otherRows).toHaveCount(3);
+	await expect(annotations(page)).toContainText('Inserted 中文');
+	await expect(annotations(page).getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
+	await expect(annotations(page).getByText('Image', { exact: true })).toBeVisible();
+	// Insert rows keep the per-annotation reader link; insert entries order by id (image, ink, text).
+	await expect(annotations(page).getByRole('link')).toHaveCount(3);
+	await expect(annotations(page).locator(`a[href="/read/${BOOK_ID}/51?annotation=image"]`)).toHaveCount(1);
+	await expect(page.getByText('Café society')).toHaveCount(0);
+	await expect(page.getByText('Showing 3 of 6')).toBeVisible();
+
+	await inserts.uncheck();
+	const underline = typeOptions.getByRole('checkbox', { name: 'Underline', exact: true });
+	await underline.check();
+	await expect(items(page)).toHaveCount(1);
+	await expect(items(page).first()).toContainText('The clocks were striking thirteen');
+	await expect(otherRows).toHaveCount(0);
+
+	await underline.uncheck();
+	const strikeout = typeOptions.getByRole('checkbox', { name: 'Strikeout', exact: true });
+	await strikeout.check();
+	await expect(items(page)).toHaveCount(1);
+	await expect(items(page).first()).toContainText('Café society gathered at noon');
+
+	await strikeout.uncheck();
+	await typeOptions.getByRole('checkbox', { name: 'Highlight', exact: true }).check();
+	// The only highlight row left below is a comment, so a Highlight-only filter matches nothing.
+	await expect(page.getByText('No annotations match these filters')).toBeVisible();
+
+	// Close the popover first: it overlaps the no-match block and would intercept the click.
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Clear filters' }).click();
+	await expect(items(page)).toHaveCount(3);
+	await expect(otherRows).toHaveCount(3);
+	await expect(page.getByText('Café society')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+	// Selecting outside the popover closes it, so reopen it to read the reset type options.
+	await page.getByRole('button', { name: 'Filters', exact: true }).click();
+	await expect(typeOptions.getByRole('checkbox', { name: 'Highlight', exact: true })).not.toBeChecked();
+	await expect(typeOptions.getByRole('checkbox', { name: 'Comment', exact: true })).not.toBeChecked();
 });
 
 test('non-highlight annotations are visible on their own with accurate totals', async ({ page }) => {

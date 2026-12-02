@@ -3,6 +3,7 @@
 	import type { BookFile } from '#lib/catalog/types.js';
 	import { renderMarkdown } from '#lib/reader/markdown.js';
 	import { readerFormat } from '#lib/reader/types.js';
+	import { resolveMarkColor } from '#lib/reader/annotations.js';
 	import { colorTone, matchSegments, type Mark } from './highlights-model.js';
 	import { colorName, typeLabel } from './labels.js';
 
@@ -80,11 +81,11 @@
 			{#each segments as segment, index (index)}{#if segment.match}<mark class="rounded-sm bg-amber-200 px-0.5 text-inherit">{segment.text}</mark>{:else}{segment.text}{/if}{/each}
 		</p>
 		{#each mark.notes as note (note.id)}
-			<div class="relative z-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-				<p class="text-[0.7rem] font-semibold tracking-wider text-slate-500 uppercase">{m['bv9.note_label']()}</p>
+			<!-- Border uses the saturated mark ink of the note hue: the pastel note fill would not read at 2px. -->
+			<blockquote class="relative z-10 border-l-2 pl-3" style:border-color={resolveMarkColor(note.color || mark.color)}>
 				<!-- Note bodies only ever go through the shared sanitizer. -->
-				<div class="reader-markdown mt-1 text-sm break-words text-slate-800 {clamped ? 'line-clamp-2' : ''}">{@html renderMarkdown(note.body_md)}</div>
-			</div>
+				<div class="reader-markdown text-sm break-words text-slate-800 {clamped ? 'line-clamp-2' : ''}">{@html renderMarkdown(note.body_md)}</div>
+			</blockquote>
 		{/each}
 		{#if compact && (overflowing || expanded)}
 			<button
