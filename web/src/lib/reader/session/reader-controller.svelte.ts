@@ -8,7 +8,7 @@ import { getBook } from '#lib/catalog/api.js';
 import type { Book, BookFile } from '#lib/catalog/types.js';
 import { createReader, readerFormat } from '#lib/reader/index.js';
 import { deviceId, getBookState, getSettings, SyncError, validatedBookFileUrl, type Mutation } from '#lib/reader/api.js';
-import { annotationForReader, canonicalColor, chapterTitle, deleteAnnotation, highlightColor, isMarkColor, isNoteColor, makeHighlight, makeNote, markGroup, noteColor, type MarkColor, type NoteColor } from '#lib/reader/annotations.js';
+import { annotationForReader, canonicalColor, chapterTitle, deleteAnnotation, highlightColor, isMarkColor, isNoteColor, makeHighlight, makeNote, markGroup, noteColor, sameReflowRange, type MarkColor, type NoteColor } from '#lib/reader/annotations.js';
 import { bookmarkForPosition, deleteBookmark, makeBookmark, updateBookmarkLabel } from '#lib/reader/bookmarks.js';
 import { fraction, progressMutation, restorePosition } from '#lib/reader/progress.js';
 import { ReadingSessions, SessionWriter } from '#lib/reader/sessions.js';
@@ -600,6 +600,21 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		busy = true;
 		actionError = '';
 		try {
+			// Re-marking a range that already holds a highlight (for example picking another colour
+			// after selecting it again) recolours that row instead of adding a duplicate with the
+			// same locator, which would leave one entry that can never own the painted mark.
+			const activeFileId = file.id;
+			const recolour = highlights.find((row) => !row.deleted_at && row.book_file_id === activeFileId &&
+				sameReflowRange(row.locator, chosen.locator));
+			if (recolour) {
+				const nextColor = highlightColor(color);
+				await saveMutation(highlightWrite(recolour, { color: nextColor, style }));
+				const updated: Highlight = { ...recolour, color: nextColor, style };
+				highlights = highlights.map((row) => row.id === recolour.id ? updated : row);
+				await repaintAnnotation(updated, recolour);
+				selection = null;
+				return updated;
+			}
 			const mutation = makeHighlight(book.id, file.id, chosen, color, undefined, style);
 			if (!('id' in mutation)) throw new Error('Highlight ID is missing.');
 			await saveMutation(mutation);

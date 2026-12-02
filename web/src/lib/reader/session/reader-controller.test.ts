@@ -1207,6 +1207,42 @@ describe('reader controller PDF extensions', () => {
 		controller.dispose();
 	});
 
+	it('recolours a re-marked reflow range instead of adding a duplicate row', async () => {
+		const locator = { type: 'cfi' as const, value: 'epubcfi(/6/2!/4/4,/1:0,/1:29)' };
+		vi.mocked(getBook).mockResolvedValue({ ...book, files: [{ ...book.files[0], format: 'epub' }] });
+		let events: ReaderEvents;
+		const reader = {
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator })),
+			previous: vi.fn(), next: vi.fn()
+		};
+		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => { events = next; return reader; });
+		const controller = createReaderController(params);
+		await controller.retry();
+		vi.stubGlobal('document', { hidden: true });
+		await controller.attach({} as HTMLElement);
+		const selection = { text: 'A passage', fraction: 0, locator };
+		const first = await controller.addHighlight(selection, 'yellow');
+		vi.mocked(reader.addAnnotation).mockClear();
+		vi.mocked(reader.removeAnnotation).mockClear();
+
+		// Picking another colour for the same range, for example after selecting it again, is an update.
+		const recoloured = await controller.addHighlight(selection, 'blue');
+		expect(controller.highlights).toHaveLength(1);
+		expect(recoloured).toMatchObject({ id: first!.id, color: 'blue' });
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'highlights', id: first!.id, op: 'upsert', data: expect.objectContaining({ color: 'blue', locator })
+		}));
+		expect(reader.removeAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: first!.id, color: 'yellow' }));
+		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: first!.id, color: 'blue' }));
+
+		// A different range in the same file still becomes its own row.
+		const other = await controller.addHighlight({ ...selection, locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/6,/1:0,/1:9)' } }, 'green');
+		expect(controller.highlights).toHaveLength(2);
+		expect(other!.id).not.toBe(first!.id);
+		controller.dispose();
+	});
+
 	it('keeps the chosen chapter on the optimistic highlight and bookmark rows', async () => {
 		let events: ReaderEvents;
 		const reader = {

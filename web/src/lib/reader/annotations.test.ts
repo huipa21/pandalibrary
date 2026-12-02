@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	annotationForReader, canonicalColor, chapterTitle, DEFAULT_NOTE_COLOR, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
 	isNoteColor, makeHighlight, makeNote, markGroup, markInk, MARK_PRESETS, NOTE_COLORS, NOTE_HEX, noteBackground, noteColor,
-	resolveMarkColor, tintFor, type NoteColor
+	resolveMarkColor, sameReflowRange, tintFor, type NoteColor
 } from './annotations.js';
 import type { Highlight, ReaderSelection } from './types.js';
 
@@ -11,6 +11,13 @@ const selection: ReaderSelection = {
 };
 
 describe('mark colours', () => {
+	it('treats only identical CFI ranges as the same reflow range', () => {
+		expect(sameReflowRange({ type: 'cfi', value: 'epubcfi(/6/2!/4/4,/1:0,/1:29)' }, { type: 'cfi', value: 'epubcfi(/6/2!/4/4,/1:0,/1:29)' })).toBe(true);
+		expect(sameReflowRange({ type: 'cfi', value: 'epubcfi(/6/2!/4/4,/1:0,/1:29)' }, { type: 'cfi', value: 'epubcfi(/6/2!/4/4,/1:0,/1:28)' })).toBe(false);
+		// PDF parts share a group id, so re-marking one page must stay a separate update.
+		expect(sameReflowRange({ type: 'pdf', page: 3 }, { type: 'pdf', page: 3 })).toBe(false);
+	});
+
 	it('accepts legacy names and six-digit hex, and resolves invalid values only for display', () => {
 		for (const color of HIGHLIGHT_COLORS) {
 			expect(isMarkColor(color)).toBe(true);

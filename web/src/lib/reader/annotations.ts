@@ -1,7 +1,8 @@
 import { v7 as uuidv7 } from 'uuid';
+import type { JsonValue } from '#lib/api/client.js';
 import type { Mutation } from './api.js';
 import {
-	isLocatorForFormat, isPdfLocator, type Highlight, type HighlightStyle, type Note, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
+	isCfiLocator, isLocatorForFormat, isPdfLocator, type Highlight, type HighlightStyle, type Note, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
 } from './types.js';
 
 export type { HighlightStyle } from './types.js';
@@ -113,6 +114,15 @@ export function markGroup(row: Highlight): string {
 	const locator = row.locator;
 	if (isPdfLocator(locator) && typeof locator.group === 'string' && locator.group) return locator.group;
 	return row.id;
+}
+
+/**
+ * True when two locators anchor the same reflow range. Only CFI ranges identify a mark
+ * one-to-one: a multi-page PDF selection is split into per-part rows that share a group id, so
+ * re-marking one of their ranges must stay an update on that row rather than a merge.
+ */
+export function sameReflowRange(a: JsonValue, b: JsonValue): boolean {
+	return isCfiLocator(a) && isCfiLocator(b) && a.value === b.value;
 }
 
 export function isMarkColor(value: unknown): value is MarkColor {
