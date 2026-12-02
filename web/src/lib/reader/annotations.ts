@@ -56,6 +56,8 @@ export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
 };
 
 export type MarkColor = string;
+/** Strikethrough has no colour picker: it always paints this ink. */
+export const STRIKEOUT_INK = '#000000';
 /**
  * Palette order for the colour pickers. Every picker colour is a `HIGHLIGHT_COLORS` name, so a
  * stored name and its saturated hex select the same swatch and a comment never forces one hue.

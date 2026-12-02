@@ -1,4 +1,4 @@
-import { markInk, resolveMarkColor } from '../../annotations.js';
+import { markInk, resolveMarkColor, STRIKEOUT_INK } from '../../annotations.js';
 import type { HighlightStyle } from '../../types.js';
 
 type Tone = 'light' | 'dark';
@@ -10,7 +10,7 @@ export function readerTone(element: Element): Tone {
 }
 
 export function paintMarkColor(element: HTMLElement, color: string, style: HighlightStyle, tone: Tone): void {
-	const hex = resolveMarkColor(color);
+	const hex = style === 'strikeout' ? STRIKEOUT_INK : resolveMarkColor(color);
 	element.dataset.markColor = hex;
 	element.style.setProperty('--pv-mark', style === 'highlight' ? hex : markInk(hex, tone));
 	element.style.opacity = style === 'highlight' ? '0.35' : '1';

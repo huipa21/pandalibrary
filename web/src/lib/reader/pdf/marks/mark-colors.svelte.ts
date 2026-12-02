@@ -1,7 +1,8 @@
-import { highlightColor, isMarkColor, type MarkColor } from '../../annotations.js';
+import { highlightColor, isMarkColor, STRIKEOUT_INK, type MarkColor } from '../../annotations.js';
 import type { HighlightStyle } from '../../types.js';
 
 const HIGHLIGHT_KEY = 'pandalibrary.mark-color.highlight';
+/** Underline ink only; strikeout is fixed at `STRIKEOUT_INK`. */
 const LINE_KEY = 'pandalibrary.mark-color.line';
 const CUSTOM_KEY = 'pandalibrary.mark-color.custom';
 
@@ -31,10 +32,13 @@ export class MarkColors {
 	}
 
 	get(style: HighlightStyle): MarkColor {
+		if (style === 'strikeout') return STRIKEOUT_INK;
 		return style === 'highlight' ? this.highlight : this.line;
 	}
 
+	/** Highlight and underline only: no UI may recolour a strikeout. */
 	set(style: HighlightStyle, color: MarkColor): void {
+		if (style === 'strikeout') return;
 		if (!isMarkColor(color)) throw new Error('Invalid mark color.');
 		const normalized = highlightColor(color);
 		const highlight = style === 'highlight';

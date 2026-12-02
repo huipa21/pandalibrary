@@ -588,16 +588,18 @@
 				</header>
 				<blockquote class="rp7-quote">{detailEntry.row.text || m['reader.annotations.page_highlight']()}</blockquote>
 				{#if !detail.readonly}
-					<label class="block space-y-1">
-						<span>{m['reader.annotations.color']()}</span>
-						<select class="reader-action" aria-label={m['reader.annotations.color']()} value={highlightColor(canonicalColor(detailEntry.row.color))} disabled={controller.busy}
-							onchange={(event) => { if (detailEntry && isMarkEntry(detailEntry)) void controller.updateHighlight(detailEntry.row, { color: event.currentTarget.value }); }}>
-							{#if !HIGHLIGHT_COLORS.includes(highlightColor(canonicalColor(detailEntry.row.color)) as HighlightColor)}
-								<option value={highlightColor(canonicalColor(detailEntry.row.color))}>{canonicalColor(detailEntry.row.color)}</option>
-							{/if}
-							{#each HIGHLIGHT_COLORS as color}<option value={color}>{colorLabel(color)}</option>{/each}
-						</select>
-					</label>
+					{#if detailEntry.row.style !== 'strikeout'}
+						<label class="block space-y-1">
+							<span>{m['reader.annotations.color']()}</span>
+							<select class="reader-action" aria-label={m['reader.annotations.color']()} value={highlightColor(canonicalColor(detailEntry.row.color))} disabled={controller.busy}
+								onchange={(event) => { if (detailEntry && isMarkEntry(detailEntry)) void controller.updateHighlight(detailEntry.row, { color: event.currentTarget.value }); }}>
+								{#if !HIGHLIGHT_COLORS.includes(highlightColor(canonicalColor(detailEntry.row.color)) as HighlightColor)}
+									<option value={highlightColor(canonicalColor(detailEntry.row.color))}>{canonicalColor(detailEntry.row.color)}</option>
+								{/if}
+								{#each HIGHLIGHT_COLORS as color}<option value={color}>{colorLabel(color)}</option>{/each}
+							</select>
+						</label>
+					{/if}
 					<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id)}>{m['reader.annotations.attach_note']()}</button>
 				{/if}
 				{#each detailEntry.notes as note (note.id)}

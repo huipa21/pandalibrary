@@ -602,6 +602,7 @@ describe('Foliate annotation shapes', () => {
 			});
 			expect(shape).toHaveBeenCalledOnce();
 			expect(shape).toHaveBeenCalledWith([], expect.objectContaining({ color: expect.any(String) }));
+			if (style === 'strikeout') expect(shape).toHaveBeenCalledWith([], expect.objectContaining({ color: '#000000' }));
 			expect(element.setAttribute).toHaveBeenCalledWith('data-annotation-style', style ?? 'highlight');
 		});
 	}
