@@ -33,6 +33,11 @@
 - **Frontend unit tests (`web/`):** Run `pnpm --dir web test` (`vitest run`). Only run `pnpm --dir web test:e2e` (Playwright) when explicitly requested.
 - **Frontend build (`web/`):** Run `pnpm --dir web build`.
 
+## Workspace Hygiene (Mandatory Cleanup)
+- **Delete transient artifacts before reporting done.** Remove anything the work created that is not part of the change: `tmux-*.log`, `web/test-results/`, `web/playwright-report/`, ad-hoc reproduction scripts/fixtures, temporary binaries, and copied logs. Ignore rules are a safety net, never a substitute for cleanup.
+- **Never leave runtime or debug logs in the repo.** `tmux -v` writes `tmux-client-<pid>.log` / `tmux-server-<pid>.log` into its starting CWD, so launching it from the repo root litters the tree; delete those files and avoid `-v` there. A verbose server log can capture keystrokes, so treat one left behind as a leak.
+- **Verify at the end:** `git status --short` shows only intended edits. Every untracked file must be either committed by design or deleted, and no build/test output directory may remain inside the tree.
+
 ## Complexity-Tiered Subagent Orchestration (`pi-subagents`)
 Delegation to subagents is explicitly authorized for multi-part requests and for any request classified **Medium** or **Complex**. Before implementing a request that is not a trivial single-file edit, classify it into a complexity tier; for Medium and Complex, state the tier and a one-line reason before any code changes. If evidence (e.g., a `scout` report) reveals higher complexity than initially estimated, raise the tier, restate the classification, and follow the stricter pipeline before editing.
 

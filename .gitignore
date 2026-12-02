@@ -19,3 +19,6 @@
 
 # OpenWiki transient run state (the wiki itself stays tracked)
 /openwiki/.run.json
+
+# tmux runtime logs (started with `tmux -v` from the repo root)
+tmux-*.log
