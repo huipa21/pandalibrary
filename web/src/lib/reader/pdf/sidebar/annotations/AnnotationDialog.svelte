@@ -16,6 +16,7 @@
 	import { strokePath } from '../../insert/ink.js';
 	import { isMarkEntry, type AnnotationEntry } from './annotations-list.js';
 	import { entryLabel, markColorName } from './labels.js';
+	import { noteColorName } from '../../../note-labels.js';
 	import DeleteButton from './DeleteButton.svelte';
 
 	let { entry, readonly, controller, registerGuard, ondeleteNote, onclose, onjump, ondelete, editComments = false }: {
@@ -77,11 +78,20 @@
 		}
 	}
 	async function saveNote(body: string) {
-		if (!draft) return;
-		draft.body = body;
+		// The card can close while the write is in flight (Escape or close bypasses the saving guard and
+		// clears `draft`), so the save owns the draft it started with and never touches a later one.
+		const current = draft;
+		if (!current) return;
+		current.body = body;
 		noteSaving = true;
 		try {
-			if (await controller.saveNote(draft)) draft = null;
+			if (!await controller.saveNote(current)) return;
+			if (draft !== current) return;
+			// Keep the editor open and mounted; the committed body becomes the baseline, so a second
+			// save updates this note and closing no longer asks to discard an already-saved draft.
+			current.body = body;
+			current.original = body;
+			current.editing = true;
 		} finally {
 			noteSaving = false;
 		}
@@ -211,7 +221,7 @@
 		{/if}
 		<dl class="rp7-metadata">
 			{#if noteTint}
-				<div><dt>{m['rp7.note_color']()}</dt><dd><span class="rp7-color-chip" style:background-color={noteBackground(noteTint.color)}></span>{markColorName(noteColor(noteTint.color))}</dd></div>
+				<div><dt>{m['rp7.note_color']()}</dt><dd><span class="rp7-color-chip" style:background-color={noteBackground(noteTint.color)}></span>{noteColorName(noteColor(noteTint.color))}</dd></div>
 			{:else if color}
 				<div><dt>{m['rp7.color']()}</dt><dd><span class="rp7-color-chip" style:background-color={color}></span>{markColorName(color)}</dd></div>
 			{/if}
@@ -288,7 +298,7 @@
 				{/each}
 				{#if draft}
 					{#key draft.id}
-						<StickyNote initial={draft.body} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={async (body) => { if (draft) draft.body = body; if (await guard()) draft = null; }} />
+						<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={async (body) => { if (draft) draft.body = body; if (await guard()) draft = null; }} />
 					{/key}
 				{:else if !readonly}
 					<button type="button" class="rp7-link" disabled={controller.busy} onclick={() => editNote()}>{m['rp7.add_comment']()}</button>

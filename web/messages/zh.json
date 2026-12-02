@@ -1081,6 +1081,8 @@
 	"reader.note.preview": "预览",
 	"reader.note.empty_preview": "暂无预览内容。",
 	"reader.note.save": "保存笔记",
+	"reader.note.undo": "撤销",
+	"reader.note.redo": "重做",
 	"reader.note.color": "笔记颜色",
 	"reader.note.delete": "删除笔记",
 	"reader.note.cancel": "取消",

@@ -28,6 +28,14 @@ export interface ReflowInsertionTarget {
 	position: number;
 }
 
+const NOTE_MARKER_SIZE = 20;
+const NOTE_MARKER_GAP = 4;
+
+/** SVG user units of the note marker, kept inside the section viewport by clamping the offset. */
+function clampMarkerOffset(value: number, limit: number): number {
+	return Math.max(0, Math.min(value, limit - NOTE_MARKER_SIZE));
+}
+
 const MIME_TYPES: Record<ReflowableFormat, string> = {
 	epub: 'application/epub+zip',
 	mobi: 'application/x-mobipocket-ebook',
@@ -322,10 +330,29 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 				const group = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
 				const marker = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
 				const vertical = options.writingMode?.startsWith('vertical');
-				marker.setAttribute('x', String(vertical ? last.left : last.right - 4));
-				marker.setAttribute('y', String(vertical ? last.bottom - 4 : last.top - 8));
-				marker.setAttribute('width', '18');
-				marker.setAttribute('height', '18');
+				// A not-yet-laid-out frame reports 0 for the root client size: fall through to the
+				// window size (or Infinity) instead of pinning the marker at the origin.
+				const limitX = doc?.documentElement?.clientWidth || doc?.defaultView?.innerWidth || Infinity;
+				const limitY = doc?.documentElement?.clientHeight || doc?.defaultView?.innerHeight || Infinity;
+				let x: number;
+				let y: number;
+				if (vertical) {
+					x = last.right + NOTE_MARKER_GAP;
+					if (x + NOTE_MARKER_SIZE > limitX) x = last.left - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
+					x = clampMarkerOffset(x, limitX);
+					y = last.bottom + NOTE_MARKER_GAP;
+					if (y + NOTE_MARKER_SIZE > limitY) y = last.top - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
+					y = clampMarkerOffset(y, limitY);
+				} else {
+					x = last.right + NOTE_MARKER_GAP;
+					if (x + NOTE_MARKER_SIZE > limitX) x = last.left - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
+					x = clampMarkerOffset(x, limitX);
+					y = clampMarkerOffset(last.top + (last.height - NOTE_MARKER_SIZE) / 2, limitY);
+				}
+				marker.setAttribute('x', String(x));
+				marker.setAttribute('y', String(y));
+				marker.setAttribute('width', String(NOTE_MARKER_SIZE));
+				marker.setAttribute('height', String(NOTE_MARKER_SIZE));
 				marker.setAttribute('viewBox', '0 0 16 16');
 				marker.setAttribute('data-annotation-note', 'true');
 				marker.setAttribute('role', 'button');

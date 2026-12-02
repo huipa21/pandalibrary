@@ -379,7 +379,14 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await page.getByRole('button', { name: 'Save note' }).click();
 	await expect.poll(() => state.notes.length).toBe(1);
 	await expect(page.getByRole('button', { name: 'Add book note' })).toHaveCount(0);
-	await page.getByRole('dialog').getByLabel('Highlight color').selectOption('blue');
+	// Saving keeps the sticky note open on the saved comment, so close it before reaching the detail card.
+	const savedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(savedNote).toBeVisible();
+	await expect(savedNote.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
+	await savedNote.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(savedNote).toHaveCount(0);
+	const detailDialog = page.getByRole('dialog', { name: 'Edit', exact: true });
+	await detailDialog.getByLabel('Highlight color').selectOption('blue');
 	await expect.poll(() => state.highlights[0]?.color).toBe('blue');
 	await page.getByRole('button', { name: 'Close annotation details' }).click();
 
@@ -443,11 +450,17 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await expect(noteCard.locator('strong')).toHaveText('Keep this');
 	expect(await noteCard.innerText()).not.toContain('**');
 	await expect(page.getByRole('dialog').locator('img, script, [onerror]')).toHaveCount(0);
-	await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click();
+	const detailPanel = page.getByRole('dialog', { name: 'Edit', exact: true });
+	await detailPanel.getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Edited note');
 	await page.getByRole('button', { name: 'Save note' }).click();
 	await expect.poll(() => state.notes.find((note) => note.highlight_id !== null)?.body_md).toBe('Edited note');
-	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	// The saved comment keeps its editor open, which hides the detail card until the editor closes.
+	const editedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(editedNote.getByRole('textbox', { name: 'Comment', exact: true })).toHaveValue('Edited note');
+	await editedNote.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(detailPanel).toBeVisible();
+	await detailPanel.getByRole('button', { name: 'Delete', exact: true }).click();
 	// Deleting the last comment asks for confirmation and takes the whole annotation with it.
 	// Dispatch the click directly: the spec's confirmation locator handler would otherwise intercept it.
 	await page.locator('#app-confirmation').getByRole('button', { name: 'Confirm', exact: true }).dispatchEvent('click');

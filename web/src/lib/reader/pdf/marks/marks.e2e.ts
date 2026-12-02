@@ -438,15 +438,32 @@ test('comment saves a note with a marker, and cancelling an empty comment remove
 	await expect(popover.locator('.cm-editor, .reader-note-preview, .sticky-note-preview')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('sticky-note-comment.png') });
 	await popover.getByRole('button', { name: 'Save note' }).click();
-	await expect(popover).toHaveCount(0);
+	// Saving keeps the editor open on the saved note: the card renames itself and offers deletion.
+	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(saved).toBeVisible();
+	await expect(page.getByTestId('pv8-comment')).toBeVisible();
+	await expect(saved.getByRole('textbox')).toHaveValue('A **useful** comment');
+	await expect(saved.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
 	const mark = highlightPushes(state)[0];
-	await expect.poll(() => state.pushes.find((row) => row.entity === 'notes')?.data).toMatchObject({ highlight_id: mark.id, body_md: 'A **useful** comment' });
+	const noteWrites = () => state.pushes.filter((row) => row.entity === 'notes' && row.op === 'upsert');
+	await expect.poll(() => noteWrites().length).toBe(1);
+	expect(noteWrites()[0].data).toMatchObject({ highlight_id: mark.id, body_md: 'A **useful** comment' });
+	const noteId = noteWrites()[0].id;
+	// A second save updates the same note row instead of creating another one.
+	await saved.getByRole('textbox').fill('A **useful** comment, edited');
+	await saved.getByRole('button', { name: 'Save note' }).click();
+	await expect.poll(() => noteWrites().length).toBe(2);
+	expect(noteWrites().every((row) => row.id === noteId)).toBe(true);
+	await expect.poll(() => noteWrites().at(-1)?.data.body_md).toBe('A **useful** comment, edited');
 	const marker = page.locator(`.pv-mark-comment[data-annotation-id="${mark.id}"]`);
 	await expect(marker).toBeVisible();
 	await expect(marker.locator('svg')).toHaveCount(1);
+	// Cancel is still the way out; the card covers the marker until it closes.
+	await saved.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByTestId('pv8-comment')).toHaveCount(0);
 	await marker.click();
 	const reopened = page.getByRole('dialog', { name: 'Edit comment', exact: true });
-	await expect(reopened.getByRole('textbox')).toHaveValue('A **useful** comment');
+	await expect(reopened.getByRole('textbox')).toHaveValue('A **useful** comment, edited');
 	await expect(reopened.locator('.cm-editor, .reader-note-preview, .sticky-note-preview')).toHaveCount(0);
 	// A saved note owns a row, so the header offers deletion as well.
 	await expect(reopened.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
@@ -513,14 +530,17 @@ test('note preview renders the Markdown and the Preview toggle hands the same so
 	await expect(editor).toBeFocused();
 	await expect(editor).toHaveValue('**hello**');
 
-	// Save keeps working from preview, and the note is stored as Markdown.
+	// Save keeps working from preview, and the note is stored as Markdown. The card stays open on
+	// the saved note, so the next step closes it explicitly instead of expecting a dismissal.
 	await previewToggle.click();
 	await expect(previewToggle).toHaveAttribute('aria-pressed', 'true');
 	await page.keyboard.press('ControlOrMeta+Enter');
-	await expect(note).toHaveCount(0);
+	await expect(page.getByTestId('pv8-comment')).toBeVisible();
 	await expect.poll(() => state.pushes.find((row) => row.entity === 'notes')?.data).toMatchObject({
 		highlight_id: highlightPushes(state)[0].id, body_md: '**hello**'
 	});
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('pv8-comment')).toHaveCount(0);
 
 	// Cancel works from preview too, on an already saved note.
 	await page.locator('.pv-mark-comment').first().click();
@@ -542,8 +562,8 @@ test('sticky note palette recolours a new comment and the format toggles wrap th
 	await note.getByRole('button', { name: 'Note color', exact: true }).click();
 	const palette = note.getByRole('radiogroup', { name: 'Note color', exact: true });
 	await expect(palette).toBeVisible();
-	await expect(palette.getByRole('radio')).toHaveCount(6);
-	for (const name of ['Yellow', 'Green', 'Blue', 'Pink', 'Orange', 'Purple']) {
+	await expect(palette.getByRole('radio')).toHaveCount(10);
+	for (const name of ['Yellow', 'Green', 'Blue', 'Pink', 'Orange', 'Purple', 'Red', 'Teal', 'Lime', 'Gray']) {
 		await expect(palette.getByRole('radio', { name, exact: true })).toBeVisible();
 	}
 	await expect(palette.getByRole('radio', { name: 'Yellow', exact: true })).toHaveAttribute('aria-checked', 'true');
@@ -565,10 +585,14 @@ test('sticky note palette recolours a new comment and the format toggles wrap th
 	await note.getByRole('button', { name: 'Bullet List', exact: true }).click();
 	await expect(editor).toHaveValue('**hello**\n- item');
 	await note.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect(note).toHaveCount(0);
+	// The card stays open on the saved note under its new name, keeping the stored body.
+	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(saved.getByRole('textbox')).toHaveValue('**hello**\n- item');
 	await expect.poll(() => state.pushes.find((row) => row.entity === 'notes')?.data).toMatchObject({
 		highlight_id: highlightPushes(state)[0].id, color: 'green', body_md: '**hello**\n- item'
 	});
+	await saved.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(saved).toHaveCount(0);
 });
 
 test('dragging the note header moves the popover and it stays put while the reader scrolls', async ({ page }) => {

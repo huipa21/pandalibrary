@@ -5,12 +5,20 @@
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { NOTE_COLORS, NOTE_HEX, noteBackground, noteColor, type NoteColor } from './annotations.js';
 	import { renderNoteMarkdown } from './markdown.js';
+	import { noteColorName } from './note-labels.js';
 	import { toggleBullets, toggleInline, type InlineFormat } from './note-format.js';
+	import {
+		canRedo, canUndo, createHistory, recordEdit, redoStep, resetHistory, undoStep,
+		type NoteHistory, type NoteSnapshot
+	} from './note-history.js';
 
 	let { initial, editing, color = 'yellow', disabled = false, saving = false, error = null,
 	floating = false, onsave, oncancel, onchange, oncolor, ondelete }: {
 		initial: string;
-		/** Whether this note already exists; the dialog keeps one name for its whole lifetime. */
+		/**
+		 * Whether this note already exists. Hosts flip this after a successful save, so the dialog title
+		 * moves from "Add comment" to "Edit comment" without the card closing.
+		 */
 		editing: boolean;
 		color?: string;
 		disabled?: boolean;
@@ -46,17 +54,20 @@
 	let composing = false;
 	let applying = false;
 
+	/** Palette tiles are laid out in five columns, so vertical arrows step one row. */
+	const PALETTE_COLUMNS = 5;
+	/** Clipboard gestures are always their own step, however quickly they follow typing. */
+	const CLIPBOARD_INPUT = /paste|drop|cut/i;
+	// svelte-ignore state_referenced_locally
+	let history = $state<NoteHistory>(createHistory({ body: initial, start: 0, end: 0 }));
+	/** Palette tile that owns the row's tab stop, so arrows and Tab agree on one tile. */
+	let focusedOption = $state<NoteColor | null>(null);
+
 	const paletteId = $props.id();
 	const current = $derived(noteColor(color));
 	const background = $derived(noteBackground(color));
-	const colorLabels: Record<NoteColor, () => string> = {
-		yellow: () => m['rp3.yellow'](),
-		green: () => m['rp3.green'](),
-		blue: () => m['rp3.blue'](),
-		pink: () => m['rp3.pink'](),
-		orange: () => m['rp3.orange'](),
-		purple: () => m['rp3.purple']()
-	};
+	const undoable = $derived(canUndo(history));
+	const redoable = $derived(canRedo(history));
 	const formats: readonly { kind: InlineFormat | 'bullets'; icon: IconName; label: () => string }[] = [
 		{ kind: 'bold', icon: 'bold', label: m['reader.note.bold'] },
 		{ kind: 'italic', icon: 'italic', label: m['reader.note.italic'] },
@@ -76,10 +87,13 @@
 	});
 
 	$effect(() => {
-		if (initial !== consumed) {
-			consumed = initial;
-			body = initial;
-		}
+		if (initial === consumed) return;
+		consumed = initial;
+		// A post-save sync lands here with the value the reader already has; resetting the history for
+		// it would throw away every step taken since the card opened.
+		if (initial === body) return;
+		body = initial;
+		history = resetHistory({ body: initial, start: 0, end: 0 });
 	});
 
 	onMount(() => {
@@ -95,12 +109,14 @@
 		selectionEnd = textarea.selectionEnd;
 	}
 
-	function oninput() {
+	function oninput(event: Event) {
 		if (!textarea) return;
 		const value = textarea.value;
 		body = value;
 		syncSelection();
-		if (!composing && !applying) onchange?.(value);
+		if (composing || applying) return;
+		onchange?.(value);
+		captureEdit(!CLIPBOARD_INPUT.test(event instanceof InputEvent ? event.inputType : ''));
 	}
 
 	function oncompositionstart() {
@@ -109,6 +125,104 @@
 
 	function oncompositionend() {
 		composing = false;
+		syncSelection();
+		// An IME commit is one finished edit, never part of the surrounding typing burst.
+		captureEdit(false);
+	}
+
+	/** The field's current value and caret, or `null` while preview has unmounted the field. */
+	function fieldSnapshot(): NoteSnapshot | null {
+		if (!textarea) return null;
+		return { body: textarea.value, start: textarea.selectionStart, end: textarea.selectionEnd };
+	}
+
+	/**
+	 * Records the field's current state as an undo step. `coalesce` merges a keystroke into the step on
+	 * top while typing continues; either way that step ends up holding the latest text.
+	 */
+	function captureEdit(coalesce: boolean) {
+		if (applying || composing) return;
+		const snapshot = fieldSnapshot();
+		if (!snapshot) return;
+		history = recordEdit(history, snapshot, { coalesce, now: Date.now() });
+	}
+
+	/**
+	 * Pushes the latest keystroke before a step is taken. Coalescing leaves the top step stale for part
+	 * of a typing burst, so without this Undo would skip text the reader can still see and Redo could
+	 * not put it back.
+	 */
+	function commitLiveEdit() {
+		const snapshot = fieldSnapshot();
+		if (!snapshot) return;
+		if (history.entries[history.index]?.body === snapshot.body) return;
+		history = recordEdit(history, snapshot, { coalesce: false, now: Date.now() });
+	}
+
+	/** Writes a whole value into the field without recording it as an edit. */
+	function writeValue(value: string, start: number, end: number) {
+		if (!textarea) return;
+		// Selecting or replacing the whole value scrolls the field, so the reader's position returns last.
+		const scrollTop = textarea.scrollTop;
+		applying = true;
+		textarea.focus({ preventScroll: true });
+		textarea.value = value;
+		textarea.dispatchEvent(new Event('input', { bubbles: true }));
+		applying = false;
+		body = value;
+		const caretStart = Math.min(start, value.length);
+		const caretEnd = Math.min(end, value.length);
+		textarea.setSelectionRange(caretStart, caretEnd);
+		selectionStart = caretStart;
+		selectionEnd = caretEnd;
+		textarea.scrollTop = scrollTop;
+	}
+
+	/**
+	 * Writes a snapshot into the field. `keepCaret` is set only for the history's base step, which carries
+	 * no caret of its own: restoring its bare 0/0 would drop the reader at the start of the note, so the
+	 * live caret is kept, clamped into the text. Undo/redo is a field action, so an open palette closes
+	 * without returning focus — the textarea takes it back below.
+	 */
+	async function applySnapshot(snapshot: NoteSnapshot, keepCaret: boolean) {
+		paletteOpen = false;
+		focusedOption = null;
+		paletteReturnFocus = null;
+		if (mode !== 'write') await showWrite();
+		if (!textarea) return;
+		const start = keepCaret ? Math.min(textarea.selectionStart, snapshot.body.length) : snapshot.start;
+		const end = keepCaret ? Math.min(textarea.selectionEnd, snapshot.body.length) : snapshot.end;
+		writeValue(snapshot.body, start, end);
+		// The input event path skips the change callback while the snapshot is being applied.
+		onchange?.(snapshot.body);
+	}
+
+	async function undo() {
+		if (disabled || saving || composing) return;
+		commitLiveEdit();
+		if (!canUndo(history)) return;
+		history = undoStep(history);
+		await applySnapshot(history.entries[history.index], history.index === 0);
+	}
+
+	async function redo() {
+		if (disabled || saving || composing) return;
+		commitLiveEdit();
+		if (!canRedo(history)) return;
+		history = redoStep(history);
+		await applySnapshot(history.entries[history.index], history.index === 0);
+	}
+
+	/** Saving leaves the card open, so focus and caret go straight back to the field. */
+	async function save() {
+		if (disabled || saving || !body.trim()) return;
+		onsave(body);
+		await tick();
+		if (!textarea) return;
+		textarea.focus({ preventScroll: true });
+		const start = Math.min(selectionStart, textarea.value.length);
+		const end = Math.min(selectionEnd, textarea.value.length);
+		textarea.setSelectionRange(start, end);
 		syncSelection();
 	}
 
@@ -144,6 +258,7 @@
 
 	function closePalette() {
 		paletteOpen = false;
+		focusedOption = null;
 		const target = paletteReturnFocus;
 		paletteReturnFocus = null;
 		target?.focus();
@@ -152,6 +267,7 @@
 	function chooseColor(option: NoteColor) {
 		if (option !== current) oncolor?.(option);
 		paletteOpen = false;
+		focusedOption = null;
 		paletteReturnFocus = null;
 		// Picking a colour is a formatting step, not a dismissal: the caret must stay in the note so
 		// the reader can keep typing, and typing must continue where it stopped.
@@ -171,31 +287,17 @@
 			? toggleBullets(textarea.value, textarea.selectionStart, textarea.selectionEnd)
 			: toggleInline(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
 
-		// Replace the field through the native editing command so Ctrl/Cmd+Z undoes one format step.
-		// Selecting the whole value scrolls the field, so the reader's scroll position is restored last.
-		const scrollTop = textarea.scrollTop;
-		applying = true;
-		textarea.focus({ preventScroll: true });
-		textarea.setSelectionRange(0, textarea.value.length);
-		let inserted = false;
-		try {
-			inserted = document.execCommand('insertText', false, next.value);
-		} catch {
-			inserted = false;
-		}
-		if (!inserted) {
-			textarea.value = next.value;
-			textarea.dispatchEvent(new Event('input', { bubbles: true }));
-		}
-		applying = false;
-		body = next.value;
-		textarea.setSelectionRange(next.selectionStart, next.selectionEnd);
-		textarea.scrollTop = scrollTop;
-		syncSelection();
+		// Formatting is one discrete undo step: the history owns it, so the field is written directly
+		// instead of going through the browser's own editing command stack.
+		writeValue(next.value, next.selectionStart, next.selectionEnd);
+		captureEdit(false);
 		onchange?.(next.value);
 	}
 
-	/** Palette rows are one composite widget: arrows wrap, Home/End jump, Escape closes only the row. */
+	/**
+	 * The palette is one composite widget: horizontal arrows step one tile and wrap, vertical arrows
+	 * step one row of the five-column grid and wrap, Home/End jump, Escape closes only the row.
+	 */
 	function movePaletteFocus(event: KeyboardEvent): boolean {
 		if (!paletteOpen || !paletteRow || !(event.target instanceof Node)) return false;
 		const onTrigger = event.target === paletteTrigger;
@@ -206,17 +308,24 @@
 			closePalette();
 			return true;
 		}
-		const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
-			: event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+		const steps: Record<string, number> = {
+			ArrowRight: 1,
+			ArrowLeft: -1,
+			ArrowDown: PALETTE_COLUMNS,
+			ArrowUp: -PALETTE_COLUMNS
+		};
+		const step = steps[event.key] ?? 0;
 		if (step === 0 && event.key !== 'Home' && event.key !== 'End') return false;
 		const options = [...paletteRow.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')];
 		if (options.length === 0) return false;
 		const checked = options.findIndex((option) => option.getAttribute('aria-checked') === 'true');
-		const index = options.indexOf(document.activeElement as HTMLButtonElement);
+		// The trigger owns no tile, so the row starts at the checked colour. A tile that already holds
+		// focus (or last held it) is where the arrows continue from.
+		const focused = options.indexOf(document.activeElement as HTMLButtonElement);
+		const from = onTrigger || focused < 0 ? Math.max(checked, 0) : focused;
 		const next = event.key === 'Home' ? 0
 			: event.key === 'End' ? options.length - 1
-			: onTrigger ? Math.max(checked, 0)
-			: (Math.max(index, 0) + step + options.length) % options.length;
+			: (from + step + options.length) % options.length;
 		event.preventDefault();
 		options[next].focus();
 		return true;
@@ -224,6 +333,16 @@
 
 	function onkeydown(event: KeyboardEvent) {
 		if (paletteOpen && movePaletteFocus(event)) return;
+		if (!composing && !disabled && !saving && (event.metaKey || event.ctrlKey) && !event.altKey) {
+			const key = event.key.toLowerCase();
+			if (key === 'z' || key === 'y') {
+				// The card owns undo: the browser's own textarea stack knows nothing about snapshots.
+				event.preventDefault();
+				event.stopPropagation();
+				void (key === 'y' || event.shiftKey ? redo() : undo());
+				return;
+			}
+		}
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();
@@ -231,7 +350,7 @@
 		} else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
 			event.stopPropagation();
-			if (!disabled && !saving && body.trim()) onsave(body);
+			void save();
 		} else if (event.key === 'Tab') {
 			const next = nextTrappedFocus(focusableWithin(root), document.activeElement, event.shiftKey);
 			if (next) { event.preventDefault(); next.focus(); }
@@ -250,50 +369,76 @@
 	{onkeydown}
 >
 	<div class="sticky-note-header" data-note-drag>
-		<button
-			type="button"
-			class="sticky-note-action"
-			aria-label={m['reader.note.preview']()}
-			title={m['reader.note.preview']()}
-			aria-pressed={mode === 'preview'}
-			onclick={() => (mode === 'preview' ? void showWrite() : showPreview())}
-		>
-			<Icon name={mode === 'preview' ? 'eye-off' : 'eye'} class="size-[18px]" />
-		</button>
-		<button
-			bind:this={paletteTrigger}
-			type="button"
-			class="sticky-note-action"
-			aria-label={m['reader.note.color']()}
-			aria-expanded={paletteOpen}
-			aria-controls={paletteOpen ? paletteId : undefined}
-			title={m['reader.note.color']()}
-			disabled={disabled || saving}
-			onclick={togglePalette}
-		>
-			<Icon name="palette" class="size-[18px]" />
-		</button>
-		{#if ondelete}
+		<div class="sticky-note-header-group">
 			<button
 				type="button"
 				class="sticky-note-action"
-				aria-label={m['reader.note.delete']()}
-				title={m['reader.note.delete']()}
-				disabled={disabled || saving}
-				onclick={ondelete}
+				aria-label={m['reader.note.undo']()}
+				title={m['reader.note.undo']()}
+				disabled={disabled || saving || !undoable}
+				onmousedown={(event) => event.preventDefault()}
+				onclick={() => void undo()}
 			>
-				<Icon name="trash" class="size-[18px]" />
+				<Icon name="undo" class="size-[18px]" />
 			</button>
-		{/if}
-		<button
-			type="button"
-			class="sticky-note-action"
-			aria-label={m['reader.note.cancel']()}
-			title={m['reader.note.close']()}
-			onclick={() => oncancel(body)}
-		>
-			<Icon name="x" class="size-[18px]" />
-		</button>
+			<button
+				type="button"
+				class="sticky-note-action"
+				aria-label={m['reader.note.redo']()}
+				title={m['reader.note.redo']()}
+				disabled={disabled || saving || !redoable}
+				onmousedown={(event) => event.preventDefault()}
+				onclick={() => void redo()}
+			>
+				<Icon name="redo" class="size-[18px]" />
+			</button>
+		</div>
+		<div class="sticky-note-header-group">
+			<button
+				type="button"
+				class="sticky-note-action"
+				aria-label={m['reader.note.preview']()}
+				title={m['reader.note.preview']()}
+				aria-pressed={mode === 'preview'}
+				onclick={() => (mode === 'preview' ? void showWrite() : showPreview())}
+			>
+				<Icon name={mode === 'preview' ? 'eye-off' : 'eye'} class="size-[18px]" />
+			</button>
+			<button
+				bind:this={paletteTrigger}
+				type="button"
+				class="sticky-note-action"
+				aria-label={m['reader.note.color']()}
+				aria-expanded={paletteOpen}
+				aria-controls={paletteOpen ? paletteId : undefined}
+				title={m['reader.note.color']()}
+				disabled={disabled || saving}
+				onclick={togglePalette}
+			>
+				<Icon name="palette" class="size-[18px]" />
+			</button>
+			{#if ondelete}
+				<button
+					type="button"
+					class="sticky-note-action"
+					aria-label={m['reader.note.delete']()}
+					title={m['reader.note.delete']()}
+					disabled={disabled || saving}
+					onclick={ondelete}
+				>
+					<Icon name="trash" class="size-[18px]" />
+				</button>
+			{/if}
+			<button
+				type="button"
+				class="sticky-note-action"
+				aria-label={m['reader.note.cancel']()}
+				title={m['reader.note.close']()}
+				onclick={() => oncancel(body)}
+			>
+				<Icon name="x" class="size-[18px]" />
+			</button>
+		</div>
 	</div>
 
 	{#if paletteOpen}
@@ -310,16 +455,16 @@
 					class="sticky-note-swatch"
 					role="radio"
 					aria-checked={option === current}
-					aria-label={colorLabels[option]()}
-					title={colorLabels[option]()}
-					tabindex={option === current ? 0 : -1}
+					aria-label={noteColorName(option)}
+					title={noteColorName(option)}
+					tabindex={(focusedOption ?? current) === option ? 0 : -1}
 					disabled={disabled || saving}
+					style:--swatch-color={NOTE_HEX[option]}
 					onmousedown={(event) => event.preventDefault()}
+					onfocus={() => { focusedOption = option; }}
 					onclick={() => chooseColor(option)}
 				>
-					<span class="sticky-note-swatch-dot" style:background-color={NOTE_HEX[option]} aria-hidden="true">
-						{#if option === current}<Icon name="check" class="size-3" />{/if}
-					</span>
+					{#if option === current}<Icon name="check" class="size-3" />{/if}
 				</button>
 			{/each}
 		</div>
@@ -376,11 +521,11 @@
 		</div>
 		<button
 			type="button"
-			class="sticky-note-save"
+			class="sticky-note-action"
 			aria-label={saving ? m['reader.note.saving']() : m['reader.note.save']()}
 			title={saving ? m['reader.note.saving']() : m['reader.note.save']()}
 			disabled={disabled || saving || !body.trim()}
-			onclick={() => onsave(body)}
+			onclick={() => void save()}
 		>
 			<Icon name="save" class="size-[18px]" />
 		</button>
@@ -406,11 +551,13 @@
 	.sticky-note-header {
 		display: flex;
 		align-items: center;
-		gap: 4px;
-		align-self: flex-end;
-		margin-inline-start: auto;
+		justify-content: space-between;
+		gap: 2px;
+		width: 100%;
 		padding: 6px 8px;
 	}
+	/* Two groups: undo/redo stay top-left, the card actions sit top-right. */
+	.sticky-note-header-group { display: flex; align-items: center; gap: 2px; flex: none; }
 	/* The header is the card's drag handle when the wrapper positions the card. */
 	.sticky-note-floating [data-note-drag] {
 		cursor: grab;
@@ -419,12 +566,14 @@
 		touch-action: none;
 	}
 	.sticky-note-floating [data-note-drag]:active { cursor: grabbing; }
-	.sticky-note-floating .sticky-note-header {
-		align-self: stretch;
-		margin-inline-start: 0;
-		justify-content: flex-end;
+	/* The tiles are laid out like the notes themselves: five columns of pastel cards. */
+	.sticky-note-palette {
+		display: grid;
+		grid-template-columns: repeat(5, 28px);
+		gap: 6px;
+		justify-content: start;
+		padding: 4px 8px 8px;
 	}
-	.sticky-note-palette { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
 	.sticky-note-content {
 		display: flex;
 		flex-direction: column;
@@ -532,49 +681,26 @@
 	.sticky-note-swatch {
 		display: grid;
 		place-items: center;
-		width: 30px;
-		height: 30px;
+		box-sizing: border-box;
+		width: 28px;
+		height: 24px;
 		padding: 0;
 		border: 0;
-		border-radius: 999px;
-		background: transparent;
-		cursor: pointer;
-	}
-	.sticky-note-swatch:hover:not(:disabled) { background: rgb(0 0 0 / 6%); }
-	.sticky-note-swatch:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
-	.sticky-note-swatch:disabled { opacity: 0.4; cursor: default; }
-	.sticky-note-swatch-dot {
-		display: grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		border-radius: 999px;
-		/* Pastel on pastel: the ring keeps even the note's own colour visible on the card. */
-		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 45%);
+		border-radius: 4px;
+		background: var(--swatch-color);
+		/* Pastel on pastel: a hairline ring keeps even the note's own tint readable on the card. */
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
 		color: #493d1b;
+		cursor: pointer;
 		/* A colour swatch conveys meaning only through colour, so keep it in forced colours mode. */
 		forced-color-adjust: none;
 	}
-	.sticky-note-swatch[aria-checked='true'] .sticky-note-swatch-dot {
-		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 45%), 0 0 0 2px color-mix(in oklab, #493d1b 45%, transparent);
+	.sticky-note-swatch:hover:not(:disabled) {
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%), 0 0 0 2px rgb(0 0 0 / 8%);
 	}
-	.sticky-note-save {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex: none;
-		width: 30px;
-		height: 30px;
-		padding: 0;
-		border: 0;
-		border-radius: 8px;
-		background: color-mix(in oklab, #493d1b 90%, transparent);
-		color: var(--note-bg);
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
+	.sticky-note-swatch[aria-checked='true'] {
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 35%), 0 0 0 2px color-mix(in oklab, #493d1b 55%, transparent);
 	}
-	.sticky-note-save:hover:not(:disabled) { background: color-mix(in oklab, #493d1b 100%, transparent); }
-	.sticky-note-save:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
-	.sticky-note-save:disabled { opacity: 0.4; cursor: default; }
+	.sticky-note-swatch:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+	.sticky-note-swatch:disabled { opacity: 0.4; cursor: default; }
 </style>

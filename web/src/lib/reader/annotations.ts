@@ -17,7 +17,9 @@ export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
 };
 
 /** Sticky-note tints. `yellow` is the default for a freshly created comment. */
-export const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange', 'purple'] as const;
+export const NOTE_COLORS = [
+	'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray'
+] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
 export const NOTE_HEX: Record<NoteColor, string> = {
 	yellow: '#fff3af',
@@ -25,7 +27,11 @@ export const NOTE_HEX: Record<NoteColor, string> = {
 	blue: '#dbe7ff',
 	pink: '#ffdce8',
 	orange: '#ffe3c4',
-	purple: '#e9e0ff'
+	purple: '#e9e0ff',
+	red: '#ffd7d5',
+	teal: '#d3f4ee',
+	lime: '#e8f8c8',
+	gray: '#e4e6ea'
 };
 export const DEFAULT_NOTE_COLOR: NoteColor = 'yellow';
 
@@ -171,13 +177,14 @@ export function makeHighlight(
 export function makeNote(bookId: number, body: string, highlightId: string, id = uuidv7(), color: string = DEFAULT_NOTE_COLOR): Mutation {
 	if (!highlightId) throw new Error('A comment must be attached to a highlight.');
 	if (bytes(body) > 64 * 1024) throw new Error('Note exceeds the server limit.');
-	if (!isMarkColor(color.toLowerCase())) throw new Error('Invalid note color.');
+	const normalized = color.toLowerCase();
+	if (!isMarkColor(normalized) && !isNoteColor(normalized)) throw new Error('Invalid note color.');
 	return {
 		entity: 'notes',
 		id,
 		op: 'upsert',
 		updated_at: Date.now(),
-		data: { book_id: bookId, highlight_id: highlightId, body_md: body, color: color.toLowerCase() }
+		data: { book_id: bookId, highlight_id: highlightId, body_md: body, color: normalized }
 	};
 }
 

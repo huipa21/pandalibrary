@@ -32,7 +32,7 @@
 	interface CommentTarget {
 		highlightId: string;
 		noteId: string;
-		/** Original note body; `controller.saveNote` compares against it to detect real edits. */
+		/** Last committed note body; the editor's baseline, replaced on every successful save. */
 		initial: string;
 		/** Live textarea text, kept so a re-render or anchor refresh cannot drop the draft. */
 		draft: string;
@@ -372,9 +372,11 @@
 					return;
 				}
 				error = null;
-				comment = null;
+				// Keep the popover open on the saved note: `draft`/`initial` both take the committed body
+				// and a later Cancel must not tear down the marks created by the Comment action. Clearing
+				// `created` is what stops that cancel from deleting the now-saved anchor highlight.
+				comment = { ...target, draft: body, initial: body, editing: true, created: [] };
 				ctx.announce(m['pv8.comment_saved']());
-				focusViewport();
 			} finally {
 				saving = false;
 			}
@@ -746,7 +748,7 @@
 		<CommentPopover
 			anchor={comment.anchor}
 			{bounds}
-			initial={comment.draft}
+			initial={comment.initial}
 			editing={comment.editing}
 			color={comment.color}
 			disabled={working}

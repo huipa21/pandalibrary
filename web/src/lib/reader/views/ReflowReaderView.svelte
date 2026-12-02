@@ -244,10 +244,10 @@
 		noteSaving = true;
 		try {
 			if (!await controller.saveNote({ ...draft, body })) return;
-			draft = null;
+			// Keep the editor open and mounted: the committed body becomes the new baseline, so a
+			// second save updates this note instead of prompting to discard an already-saved draft.
+			draft = { ...draft, body, original: body, editing: true };
 			createdCommentMark = null;
-			sidebar.show('annotations');
-			restoreNoteFocus();
 		} finally {
 			noteSaving = false;
 		}

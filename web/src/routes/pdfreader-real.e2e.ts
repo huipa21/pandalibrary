@@ -357,7 +357,13 @@ async function exerciseSelectionActions(page: Page, book: Book, text: string) {
 	const comment = page.getByRole('dialog', { name: 'Add comment', exact: true });
 	await comment.getByRole('textbox').fill(`PV11 comment: ${text}`);
 	await comment.getByRole('button', { name: 'Save note' }).click();
-	await expect(comment).toHaveCount(0);
+	// Saving keeps the comment card open on the saved note instead of dismissing it.
+	const savedComment = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(savedComment.getByRole('textbox')).toHaveValue(`PV11 comment: ${text}`);
+	await expect(savedComment.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
+	// The floating card would intercept the next selection, so close it first.
+	await savedComment.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(savedComment).toHaveCount(0);
 	await selectPdfText(page, text);
 	await selectionToolbar(page).getByRole('button', { name: 'Bookmark', exact: true }).click();
 	await expect.poll(async () => {

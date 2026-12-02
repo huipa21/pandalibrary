@@ -364,7 +364,7 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	const state = await setup(page);
 	await selectPassage(page);
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
-	const sticky = page.getByRole('dialog');
+	const sticky = page.getByRole('dialog', { name: 'Add comment', exact: true });
 	await expect(sticky).toBeVisible();
 	await expect(sticky.locator('textarea')).toBeFocused();
 	await expect(page.getByRole('textbox', { name: 'Note in Markdown' })).toHaveCount(0);
@@ -378,6 +378,12 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await expect.poll(() => state.highlights.length).toBe(1);
 	expect(state.notes[0]).toMatchObject({ highlight_id: state.highlights[0].id, body_md: 'A **linked** EPUB comment' });
 	expect(state.highlights[0]).toMatchObject({ text: passage, locator: { type: 'cfi', value: expect.stringContaining('epubcfi(') } });
+	// Saving keeps the editor open on the saved note, which now owns a row and can be deleted.
+	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(saved.locator('textarea')).toHaveValue('A **linked** EPUB comment');
+	await expect(saved.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
+	await saved.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await openAnnotations(page);
 	await expectNoAnnotationCreationControls(page);
 	const row = page.locator('.rp7-entry');
@@ -394,7 +400,7 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 		return !!(edit.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING);
 	})).toBe(true);
 	await row.locator('.rp7-edit').click();
-	const details = page.getByRole('dialog');
+	const details = page.getByRole('dialog', { name: 'Edit', exact: true });
 	// The detail pane renders the saved body, while the list excerpt above stays plain text.
 	const markdown = details.locator('.reader-markdown');
 	await expect(markdown.locator('strong')).toHaveText(['linked']);
@@ -405,10 +411,17 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	// The mark colour still changes on the annotation, but the Comment row keeps its note tint.
 	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(255, 243, 175)');
 	await details.getByRole('button', { name: 'Edit', exact: true }).click();
-	await page.getByRole('dialog').locator('textarea').fill('Edited **plain** comment');
-	await page.getByRole('dialog').getByRole('button', { name: 'Save note', exact: true }).click();
+	// Editing a comment swaps the detail card for its sticky note; the two never coexist.
+	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await editor.locator('textarea').fill('Edited **plain** comment');
+	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
 	await expect.poll(() => state.notes[0].body_md).toBe('Edited **plain** comment');
-	await page.getByRole('dialog').getByRole('button', { name: 'Close annotation details', exact: true }).click();
+	// Saving keeps the editor open with the committed body, so closing needs no discard confirm.
+	await expect(editor.locator('textarea')).toHaveValue('Edited **plain** comment');
+	await expect(editor.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
+	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(details).toBeVisible();
+	await details.getByRole('button', { name: 'Close annotation details', exact: true }).click();
 	await expect(row.locator('.rp7-comment')).toHaveText('Edited **plain** comment');
 	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('missing');
 	await expect(row).toHaveCount(0);
@@ -425,12 +438,12 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 		element.parentElement!.querySelector('[data-annotation-note]')!
 			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	});
-	await expect(page.getByRole('dialog').locator('textarea')).toHaveValue('Edited **plain** comment');
-	await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true }).locator('textarea')).toHaveValue('Edited **plain** comment');
+	await page.getByRole('dialog', { name: 'Edit comment', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
 
 	await openAnnotations(page);
 	await row.locator('.rp7-edit').click();
-	await confirmInApp(page, () => page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click());
+	await confirmInApp(page, () => page.getByRole('dialog', { name: 'Edit', exact: true }).getByRole('button', { name: 'Delete', exact: true }).click());
 	// Deleting the last comment removes the annotation instead of leaving a bare highlight behind.
 	await expect.poll(() => state.highlights.length).toBe(0);
 	await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -67,6 +67,38 @@ describe('mark colours', () => {
 });
 
 describe('note colours', () => {
+	it('offers ten tints in swatch order with a pastel hex for each', () => {
+		expect(NOTE_COLORS).toEqual([
+			'yellow', 'green', 'blue', 'pink', 'orange', 'purple', 'red', 'teal', 'lime', 'gray'
+		]);
+		for (const color of NOTE_COLORS) {
+			expect(noteColor(color)).toBe(color);
+			expect(noteBackground(color)).toBe(NOTE_HEX[color]);
+		}
+		expect(NOTE_HEX).toEqual({
+			yellow: '#fff3af',
+			green: '#d9f2d0',
+			blue: '#dbe7ff',
+			pink: '#ffdce8',
+			orange: '#ffe3c4',
+			purple: '#e9e0ff',
+			red: '#ffd7d5',
+			teal: '#d3f4ee',
+			lime: '#e8f8c8',
+			gray: '#e4e6ea'
+		});
+	});
+
+	it('accepts every preset name and legacy hex, and rejects unknown names', () => {
+		const id = '018f0f7e-7b00-7000-8000-000000000009';
+		for (const color of ['teal', 'lime', 'gray', 'red']) {
+			expect(makeNote(1, 'Body', 'highlight-id', id, color)).toMatchObject({ data: { color } });
+			expect(makeNote(1, 'Body', 'highlight-id', id, color.toUpperCase())).toMatchObject({ data: { color } });
+		}
+		expect(makeNote(1, 'Body', 'highlight-id', id, '#FACC15')).toMatchObject({ data: { color: '#facc15' } });
+		expect(() => makeNote(1, 'Body', 'highlight-id', id, 'chartreuse')).toThrow('Invalid note color.');
+	});
+
 	it('stores the chosen sticky-note tint and defaults to yellow', () => {
 		expect(makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009'))
 			.toMatchObject({ entity: 'notes', data: { color: 'yellow' } });

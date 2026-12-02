@@ -52,6 +52,20 @@ function rectangle(left: number, top: number, width: number, height: number) {
 	return { left, top, right: left + width, bottom: top + height, width, height };
 }
 
+class Svg {
+	style: Record<string, string> = {};
+	listeners = new Map<string, (event: Event) => void>();
+	attributes: Record<string, string> = {};
+	children: Svg[] = [];
+	ownerDocument = svgDocument;
+	constructor(readonly tag: string) {}
+	setAttribute(key: string, value: string) { this.attributes[key] = value; }
+	append(...elements: Svg[]) { this.children.push(...elements); }
+	addEventListener(name: string, listener: (event: Event) => void) { this.listeners.set(name, listener); }
+}
+
+const svgDocument = { createElementNS: (_namespace: string, tag: string): Svg => new Svg(tag) };
+
 class BookDocument extends EventTarget {
 	documentElement = { style: { outline: '', outlineOffset: '' } };
 	defaultView = Object.assign(new EventTarget(), { frameElement: null as unknown });
@@ -468,20 +482,22 @@ describe('Foliate native selection geometry', () => {
 });
 
 describe('Foliate annotation shapes', () => {
+	async function paintNote(rects: ReturnType<typeof rectangle>[], doc?: unknown) {
+		const { view } = await openEngine();
+		const mark = new Svg('g');
+		engine.highlight.mockReturnValue(mark);
+		let painted: Svg | undefined;
+		view.draw.mockImplementation((shape, options) => {
+			painted = shape(rects, options);
+		});
+		view.dispatchEvent(new CustomEvent('draw-annotation', {
+			detail: { annotation: { id: 'commented', color: 'yellow', hasNote: true }, draw: view.draw, doc }
+		}));
+		return painted;
+	}
+
 	it('adds a small note icon on the last text rect and removes it when the note is cleared', async () => {
 		const { reader, view } = await openEngine();
-		class Svg {
-			style: Record<string, string> = {};
-			listeners = new Map<string, (event: Event) => void>();
-			attributes: Record<string, string> = {};
-			children: Svg[] = [];
-			ownerDocument = svgDocument;
-			constructor(readonly tag: string) {}
-			setAttribute(key: string, value: string) { this.attributes[key] = value; }
-			append(...elements: Svg[]) { this.children.push(...elements); }
-			addEventListener(name: string, listener: (event: Event) => void) { this.listeners.set(name, listener); }
-		}
-		const svgDocument = { createElementNS: (_namespace: string, tag: string): Svg => new Svg(tag) };
 		const mark = new Svg('g');
 		engine.highlight.mockReturnValue(mark);
 		let painted: Svg | null = null;
@@ -499,7 +515,7 @@ describe('Foliate annotation shapes', () => {
 		expect(painted!.children[0]).toBe(mark);
 		expect(painted!.children[1]).toMatchObject({
 			tag: 'svg', attributes: {
-				x: '34', y: '32', width: '18', height: '18', 'data-annotation-note': 'true', role: 'button', tabindex: '0'
+				x: '42', y: '36', width: '20', height: '20', 'data-annotation-note': 'true', role: 'button', tabindex: '0'
 			}
 		});
 		painted!.children[1].listeners.get('click')!(new Event('click'));
@@ -509,6 +525,54 @@ describe('Foliate annotation shapes', () => {
 		expect(openComment).toHaveBeenCalledTimes(2);
 		await reader.addAnnotation({ ...annotation, hasNote: false });
 		expect(painted).toBe(mark);
+	});
+
+	it('moves the note icon left of the selection when the text reaches the right page edge', async () => {
+		const painted = await paintNote([rectangle(10, 20, 50, 12), rectangle(25, 40, 25, 12)], {
+			documentElement: { clientWidth: 70, clientHeight: 200 },
+			defaultView: { getComputedStyle: () => ({ writingMode: 'horizontal-tb' }) }
+		});
+		// 54px would end at 74px, past the 70px viewport, so it flips into the 4px gap on the left.
+		expect(painted!.children[1]).toMatchObject({
+			tag: 'svg', attributes: { x: '1', y: '36', width: '20', height: '20' }
+		});
+	});
+
+	it('places the note icon below the last line in vertical writing', async () => {
+		const painted = await paintNote([rectangle(10, 20, 50, 12), rectangle(8, 40, 30, 12)], {
+			documentElement: { clientWidth: 200, clientHeight: 200 },
+			defaultView: { getComputedStyle: () => ({ writingMode: 'vertical-rl' }) }
+		});
+		// Vertical writing puts the icon after the column at x = 38 + 4 and below the line at y = 52 + 4.
+		expect(painted!.children[1]).toMatchObject({
+			tag: 'svg', attributes: { x: '42', y: '56', width: '20', height: '20' }
+		});
+	});
+
+	it('flips the note icon left of the column when vertical text reaches the right page edge', async () => {
+		const last = rectangle(35, 40, 25, 12);
+		const painted = await paintNote([rectangle(10, 20, 50, 12), last], {
+			documentElement: { clientWidth: 70, clientHeight: 200 },
+			defaultView: { getComputedStyle: () => ({ writingMode: 'vertical-rl' }) }
+		});
+		// 64px would end at 84px, past the 70px viewport, so it flips into the 4px gap on the left.
+		expect(painted!.children[1]).toMatchObject({
+			tag: 'svg', attributes: { x: '11', y: '56', width: '20', height: '20' }
+		});
+		const marker = painted!.children[1];
+		const x = Number(marker.attributes.x);
+		expect(x + 20).toBeLessThanOrEqual(last.left);
+	});
+
+	it('falls back to the window width when the frame root has not been laid out yet', async () => {
+		const painted = await paintNote([rectangle(10, 20, 50, 12), rectangle(8, 40, 30, 12)], {
+			documentElement: { clientWidth: 0, clientHeight: 0 },
+			defaultView: { innerWidth: 400, innerHeight: 300, getComputedStyle: () => ({ writingMode: 'horizontal-tb' }) }
+		});
+		// A 0px root width must fall through to the 400px window instead of pinning the icon at 0,0.
+		expect(painted!.children[1]).toMatchObject({
+			tag: 'svg', attributes: { x: '42', y: '36', width: '20', height: '20' }
+		});
 	});
 
 	for (const [style, shape] of [

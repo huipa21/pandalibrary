@@ -274,6 +274,10 @@ test('dialog shows full text and renders sanitized note markdown, traps focus, e
 	expect(await cards.first().innerText()).not.toContain('**');
 	await expect(entry(page, 1).locator('.rp7-comment')).toHaveText('Edited 中文 comment');
 	await expect.poll(() => state.pushes.some((row) => row.entity === 'notes' && row.data.body_md === 'Edited **中文** comment')).toBe(true);
+	// Saving keeps the editor open under its saved name, and the note now owns a delete action.
+	const editor = dialog.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(editor.getByRole('textbox')).toHaveValue('Edited **中文** comment');
+	await expect(editor.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(expand(page, 1)).toBeFocused();
@@ -283,6 +287,8 @@ test('dialog shows full text and renders sanitized note markdown, traps focus, e
 	await detail(page).getByRole('textbox').fill('New **comment**');
 	await detail(page).getByRole('button', { name: 'Save note' }).click();
 	await expect(entry(page, 2).locator('.rp7-comment')).toHaveText('New comment');
+	// The footer still closes the whole detail dialog while the saved editor is open.
+	await expect(detail(page).getByRole('dialog', { name: 'Edit comment', exact: true })).toBeVisible();
 	await detail(page).getByRole('button', { name: 'Close annotation details' }).click();
 	await expect(expand(page, 2)).toBeFocused();
 });
@@ -323,6 +329,9 @@ test('cancelling a comment delete keeps the annotation and its note', async ({ p
 	await detail(page).getByRole('textbox').fill('Keep **me**');
 	await detail(page).getByRole('button', { name: 'Save note' }).click();
 	await expect(entry(page, 4)).toHaveAttribute('data-panel-kind', 'comment');
+	// The saved editor stays open; cancelling it returns to the comment cards.
+	await expect(detail(page).getByRole('dialog', { name: 'Edit comment', exact: true })).toBeVisible();
+	await detail(page).getByRole('button', { name: 'Cancel', exact: true }).click();
 	await confirmInApp(page, () => detail(page).locator('[data-note-id]').getByRole('button', { name: 'Delete', exact: true }).click(), false, (message) => {
 		expect(message).toBe('Delete this highlight and its attached notes?');
 	});
@@ -334,6 +343,7 @@ test('cancelling a comment delete keeps the annotation and its note', async ({ p
 	await detail(page).getByRole('textbox').fill('Second **comment**');
 	await detail(page).getByRole('button', { name: 'Save note' }).click();
 	await expect(detail(page).locator('[data-note-id]')).toHaveCount(2);
+	await detail(page).getByRole('button', { name: 'Cancel', exact: true }).click();
 	await confirmInApp(page, () => detail(page).locator('[data-note-id]').first().getByRole('button', { name: 'Delete', exact: true }).click(), false, (message) => {
 		expect(message).toBe('Delete this note?');
 	});

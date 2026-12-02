@@ -12,7 +12,7 @@
 		| 'layout-split-continuous' | 'rotate-ccw' | 'rotate-cw' | 'hand'
 		| 'text-cursor' | 'ocr' | 'insert'
 		| 'highlighter' | 'underline' | 'strikethrough' | 'bold' | 'italic' | 'message' | 'bookmark-plus'
-		| 'type' | 'pen' | 'image' | 'undo' | 'check' | 'move'
+		| 'type' | 'pen' | 'image' | 'undo' | 'redo' | 'check' | 'move'
 		| 'list' | 'list-tree' | 'bookmark' | 'chevrons-left' | 'lock' | 'globe' | 'maximize' | 'minimize' | 'upload'
 		| 'home' | 'inbox' | 'chart' | 'clock' | 'users' | 'sliders' | 'settings';
 </script>
@@ -29,7 +29,7 @@
 	aria-hidden="true"
 	data-icon={name}
 	class={className}
-	viewBox={['zoom-in', 'zoom-out', 'zoom-auto', 'fit-page', 'fit-width', 'actual-size', 'layout-single', 'layout-continuous', 'layout-split', 'layout-split-continuous', 'rotate-ccw', 'rotate-cw', 'hand', 'text-cursor', 'insert', 'highlighter', 'underline', 'strikethrough', 'bold', 'italic', 'message', 'bookmark-plus', 'type', 'pen', 'image', 'undo', 'check', 'move', 'list'].includes(name) ? '0 0 20 20' : '0 0 24 24'}
+	viewBox={['zoom-in', 'zoom-out', 'zoom-auto', 'fit-page', 'fit-width', 'actual-size', 'layout-single', 'layout-continuous', 'layout-split', 'layout-split-continuous', 'rotate-ccw', 'rotate-cw', 'hand', 'text-cursor', 'insert', 'highlighter', 'underline', 'strikethrough', 'bold', 'italic', 'message', 'bookmark-plus', 'type', 'pen', 'image', 'undo', 'redo', 'check', 'move', 'list'].includes(name) ? '0 0 20 20' : '0 0 24 24'}
 	fill="none"
 	stroke="currentColor"
 	stroke-width="1.75"
@@ -152,6 +152,8 @@
 		<rect x="2" y="3" width="16" height="14" rx="1" /><circle cx="7" cy="7" r="1" /><path d="m2 14 5-4 4 3 3-3 4 4" />
 	{:else if name === 'undo'}
 		<path d="M7 3 2 8l5 5M2 8h10a5 5 0 0 1 0 10h-2" />
+	{:else if name === 'redo'}
+		<path d="M13 3 18 8l-5 5M18 8H8a5 5 0 0 0 0 10h2" />
 	{:else if name === 'check'}
 		<path d="m3 10 5 5L17 5" />
 	{:else if name === 'move'}

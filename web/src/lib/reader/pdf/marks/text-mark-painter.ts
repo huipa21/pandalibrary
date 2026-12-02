@@ -61,6 +61,19 @@ export function changedPages(previous: ReadonlyMap<string, string>, marks: reado
 	return { pages, signatures };
 }
 
+const COMMENT_MARKER_SIZE = 22;
+const COMMENT_MARKER_GAP = 4;
+
+/** Comment marker box in percentages of the page, kept clear of the last rect and inside the page. */
+function commentMarkerBox(last: NormalizedRect, width: number, height: number): { left: string; top: string } {
+	const right = (last.x + last.width) * width;
+	let x = right + COMMENT_MARKER_GAP;
+	if (x + COMMENT_MARKER_SIZE > width) x = last.x * width - COMMENT_MARKER_GAP - COMMENT_MARKER_SIZE;
+	x = Math.max(0, Math.min(x, width - COMMENT_MARKER_SIZE));
+	const y = Math.max(0, Math.min(last.y * height + (last.height * height - COMMENT_MARKER_SIZE) / 2, height - COMMENT_MARKER_SIZE));
+	return { left: `${(x / width) * 100}%`, top: `${(y / height) * 100}%` };
+}
+
 /** Replaces the engine's default `highlight` painter: fills, underlines, strikeouts and comment markers. */
 export function textMarkPainter(
 	marks: () => readonly TextMark[], commentLabel: () => string, viewport?: () => HTMLElement
@@ -69,7 +82,7 @@ export function textMarkPainter(
 	return {
 		name: 'highlight',
 		z: 3,
-		paint({ page, layer, toCss }) {
+		paint({ page, layer, toCss, width, height }) {
 			const tone = toneObserver.watch(layer);
 			const label = commentLabel();
 			const painted = document.createDocumentFragment();
@@ -104,8 +117,9 @@ export function textMarkPainter(
 					path.setAttribute('stroke-linejoin', 'round');
 					icon.append(path);
 					marker.append(icon);
-					marker.style.left = `${(last.x + last.width) * 100}%`;
-					marker.style.top = `${last.y * 100}%`;
+					const box = commentMarkerBox(last, width, height);
+					marker.style.left = box.left;
+					marker.style.top = box.top;
 					marker.style.setProperty('--pv-mark', resolveMarkColor(mark.color));
 					painted.append(marker);
 				}

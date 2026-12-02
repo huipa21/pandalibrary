@@ -1081,6 +1081,8 @@
 	"reader.note.preview": "Preview",
 	"reader.note.empty_preview": "Nothing to preview yet.",
 	"reader.note.save": "Save note",
+	"reader.note.undo": "Undo",
+	"reader.note.redo": "Redo",
 	"reader.note.color": "Note color",
 	"reader.note.delete": "Delete note",
 	"reader.note.cancel": "Cancel",
