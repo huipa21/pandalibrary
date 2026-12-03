@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { trashApi, type TrashItem } from './api.js';
+import { normalizeTrashFilters, trashApi, type TrashItem } from './api.js';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('#lib/api/client.js', () => ({ api: { request } }));
@@ -7,30 +7,37 @@ vi.mock('#lib/api/client.js', () => ({ api: { request } }));
 beforeEach(() => request.mockReset());
 
 describe('Trash API', () => {
-	it('loads all types or encodes a type filter and trimmed search', async () => {
+	it('loads all details or repeats the filter query per canonical type', async () => {
 		request.mockResolvedValue({ items: [] });
 		await expect(trashApi.list()).resolves.toEqual([]);
 		expect(request).toHaveBeenLastCalledWith('/trash', { signal: undefined, cache: 'no-store' });
-		for (const type of ['book', 'file', 'wordbook', 'annotation'] as const) {
-			const controller = new AbortController();
-			await trashApi.list('  a & b  ', type, controller.signal);
-			expect(request).toHaveBeenLastCalledWith(`/trash?type=${type}&search=a+%26+b`, {
-				signal: controller.signal, cache: 'no-store'
-			});
-		}
+		const controller = new AbortController();
+		await trashApi.list('  a & b  ', ['format', 'book', 'book'], controller.signal);
+		expect(request).toHaveBeenLastCalledWith('/trash?filter=book&filter=format&search=a+%26+b', {
+			signal: controller.signal, cache: 'no-store'
+		});
+	});
+
+	it('keeps repeated filters unique and in canonical order', () => {
+		expect(normalizeTrashFilters(['review', 'book', 'review', 'word']))
+			.toEqual(['book', 'word', 'review']);
+		expect(normalizeTrashFilters([])).toEqual([]);
 	});
 
 	it('sends opaque, typed IDs without display fields for individual and group actions', async () => {
 		request.mockResolvedValue(undefined);
 		const book: TrashItem = { id: '8', type: 'book', title: 'Book', deletedAt: '2026-11-15T00:00:00Z' };
-		const annotation: TrashItem = { ...book, type: 'annotation', id: 'highlight:a/b' };
+		const entry: TrashItem = { ...book, type: 'word', id: 'entry:a/b' };
+		const note: TrashItem = { ...book, type: 'note', id: 'highlight:a/b' };
 		await trashApi.act('restore', [book]);
 		expect(request).toHaveBeenLastCalledWith('/trash/restore', {
 			method: 'POST', body: { items: [{ id: '8', type: 'book' }] }, signal: undefined
 		});
-		await trashApi.act('delete', [book, annotation]);
+		await trashApi.act('delete', [book, entry, note]);
 		expect(request).toHaveBeenLastCalledWith('/trash', {
-			method: 'DELETE', body: { items: [{ id: '8', type: 'book' }, { id: 'highlight:a/b', type: 'annotation' }] },
+			method: 'DELETE', body: { items: [
+				{ id: '8', type: 'book' }, { id: 'entry:a/b', type: 'word' }, { id: 'highlight:a/b', type: 'note' }
+			] },
 			signal: undefined
 		});
 	});

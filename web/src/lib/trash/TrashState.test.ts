@@ -5,7 +5,7 @@ import { trashKey, type TrashItem } from './api.js';
 const items: TrashItem[] = [
 	{ id: '1', type: 'book', title: 'Book', deletedAt: '2026-11-15T00:00:00Z' },
 	{ id: '1', type: 'wordbook', title: 'Wordbook', deletedAt: '2026-11-15T00:00:00Z' },
-	{ id: 'highlight:1', type: 'annotation', title: 'Quote', deletedAt: '2026-11-15T00:00:00Z' }
+	{ id: 'highlight:1', type: 'highlight', title: 'Quote', deletedAt: '2026-11-15T00:00:00Z' }
 ];
 
 function setup() {
@@ -37,18 +37,56 @@ describe('Trash selection and actions', () => {
 		state.toggleAll();
 		let resolveOld!: (value: TrashItem[]) => void;
 		client.list.mockImplementationOnce(() => new Promise<TrashItem[]>((resolve) => { resolveOld = resolve; }));
-		const old = state.load(' older ', 'book');
+		const old = state.load(' older ', ['book']);
 		const oldSignal = client.list.mock.calls[1][2] as AbortSignal;
 		client.list.mockResolvedValueOnce([items[1]]);
-		await state.load(' words ', 'wordbook');
+		await state.load(' words ', ['wordbook']);
 		resolveOld([items[0]]);
 		await old;
 		expect(oldSignal.aborted).toBe(true);
 		expect(state.search).toBe('words');
-		expect(state.filter).toBe('wordbook');
+		expect(state.filters).toEqual(['wordbook']);
+		expect(state.filtered).toBe(true);
 		expect(state.selected).toEqual([]);
 		expect(state.items).toEqual([items[1]]);
-		expect(client.list).toHaveBeenLastCalledWith('words', 'wordbook', expect.any(AbortSignal));
+		expect(client.list).toHaveBeenLastCalledWith('words', ['wordbook'], expect.any(AbortSignal));
+	});
+
+	it('toggles single detail filters and whole groups, then reloads with repeated filters', async () => {
+		const { state, client } = setup();
+		await state.load();
+		state.toggleFilter('highlight');
+		await vi.waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
+		expect(state.filters).toEqual(['highlight']);
+		expect(client.list).toHaveBeenLastCalledWith('', ['highlight'], expect.any(AbortSignal));
+		expect(state.hasFilter('highlight')).toBe(true);
+		expect(state.allFiltersSelected(['highlight', 'underline', 'strikeout'])).toBe(false);
+		expect(state.someFiltersSelected(['highlight', 'underline', 'strikeout'])).toBe(true);
+		state.toggleFilterGroup(['highlight', 'underline', 'strikeout']);
+		await vi.waitFor(() => expect(client.list).toHaveBeenCalledTimes(3));
+		expect(state.filters).toEqual(['highlight', 'underline', 'strikeout']);
+		expect(state.allFiltersSelected(['highlight', 'underline', 'strikeout'])).toBe(true);
+		state.toggleFilterGroup(['highlight', 'underline', 'strikeout']);
+		await vi.waitFor(() => expect(client.list).toHaveBeenCalledTimes(4));
+		expect(state.filters).toEqual([]);
+		expect(state.filtered).toBe(false);
+		state.toggleFilter('review');
+		await vi.waitFor(() => expect(client.list).toHaveBeenCalledTimes(5));
+		state.clearFilters();
+		await vi.waitFor(() => expect(client.list).toHaveBeenCalledTimes(6));
+		expect(state.filters).toEqual([]);
+		expect(client.list).toHaveBeenLastCalledWith('', [], expect.any(AbortSignal));
+	});
+
+	it('resets the selection when a filter narrows the results', async () => {
+		const { state, client } = setup();
+		await state.load();
+		state.toggleAll();
+		client.list.mockResolvedValueOnce([]);
+		state.toggleFilter('word');
+		await vi.waitFor(() => expect(state.filters).toEqual(['word']));
+		expect(state.selected).toEqual([]);
+		expect(state.items).toEqual([]);
 	});
 
 	it('restores one item without accidentally restoring another selected item', async () => {
@@ -90,6 +128,8 @@ describe('Trash selection and actions', () => {
 		const pending = state.act('restore', state.selectedItems);
 		state.toggle(items[1]);
 		state.toggleAll();
+		state.toggleFilter('review');
+		expect(state.filters).toEqual([]);
 		await expect(state.act('restore', [items[0]])).resolves.toBe(false);
 		expect(state.selectedItems).toEqual([items[0]]);
 		expect(client.act).toHaveBeenCalledOnce();

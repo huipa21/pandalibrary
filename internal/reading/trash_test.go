@@ -31,7 +31,7 @@ func TestTrashHighlightRestoresAndPurgeRejectsSync(t *testing.T) {
 	push(mutation("highlights", h, "", "delete", `{}`, 1600))
 	s := trash.NewService(f.db.Writer)
 	v := catalog.Viewer{UserID: 2}
-	items, err := s.List(ctx, v, "annotation", "")
+	items, err := s.List(ctx, v, []string{"annotation"}, "")
 	if err != nil || len(items) != 1 || items[0].ID != "highlight:"+h {
 		t.Fatalf("trash = %+v, %v", items, err)
 	}
@@ -106,7 +106,7 @@ func TestPurgingCommentScrubsBodyAndKeepsSiblings(t *testing.T) {
 	if err := f.db.Reader.QueryRowContext(ctx, `SELECT purged FROM highlights WHERE id=?`, plain).Scan(&plainPurged); err != nil || plainPurged != 0 {
 		t.Fatalf("sibling highlight purged=%d, %v", plainPurged, err)
 	}
-	items, err := s.List(ctx, v, "annotation", "")
+	items, err := s.List(ctx, v, []string{"annotation"}, "")
 	if err != nil || len(items) != 1 || items[0].ID != "highlight:"+plain {
 		t.Fatalf("remaining trash = %+v, %v", items, err)
 	}

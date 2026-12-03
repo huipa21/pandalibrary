@@ -64,3 +64,61 @@ func TestTrashHTTPBookLifecycleAndAuthorization(t *testing.T) {
 	}
 	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.admin, nil), http.StatusNotFound)
 }
+
+// TestTrashHTTPFilterContract pins the GET contract: `filter` may repeat and
+// returns the union of exactly those item types, while the legacy single `type`
+// name keeps working and unknown filters are rejected.
+func TestTrashHTTPFilterContract(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	authn, err := auth.NewService(ctx, f.db.Writer, f.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 100 WHERE id = 101`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE book_files SET deleted_at = 200 WHERE id = 202`); err != nil {
+		t.Fatal(err)
+	}
+	f.router, err = NewRouter(RouterOptions{
+		Database: f.db.Reader, Ready: func() bool { return true },
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
+		Logger: logger, MaxBodyBytes: 2 << 20,
+		Mounts: []Mount{TrashMount(trash.NewService(f.db.Writer), authn, logger)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := f.request(http.MethodGet, "/api/v1/trash?filter=book&filter=format", nil, f.admin, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"type":"book"`) || !strings.Contains(res.Body.String(), `"type":"format"`) {
+		t.Fatalf("repeated filters: %d %s", res.Code, res.Body.String())
+	}
+	res = f.request(http.MethodGet, "/api/v1/trash?filter=book", nil, f.admin, nil)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), `"type":"format"`) {
+		t.Fatalf("single filter: %d %s", res.Code, res.Body.String())
+	}
+	// A file of a trashed book stays out of the format listing (file 201 of trashed
+	// book 101), while a trashed file of a live book is listed (file 202 of book 102).
+	res = f.request(http.MethodGet, "/api/v1/trash?filter=format", nil, f.admin, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"202"`) || !strings.Contains(res.Body.String(), `"type":"format"`) {
+		t.Fatalf("format filter: %d %s", res.Code, res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), `"id":"201"`) {
+		t.Fatalf("file of trashed book listed: %s", res.Body.String())
+	}
+	res = f.request(http.MethodGet, "/api/v1/trash?type=file", nil, f.admin, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"type":"format"`) {
+		t.Fatalf("legacy file type: %d %s", res.Code, res.Body.String())
+	}
+	res = f.request(http.MethodGet, "/api/v1/trash?type=annotation", nil, f.reader, nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("legacy annotation type: %d %s", res.Code, res.Body.String())
+	}
+	for _, query := range []string{"filter=bogus", "filter=", "filter=book&filter=", "type=book&type=format"} {
+		if res = f.request(http.MethodGet, "/api/v1/trash?"+query, nil, f.admin, nil); res.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", query, res.Code, res.Body.String())
+		}
+	}
+}

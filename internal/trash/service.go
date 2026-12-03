@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,7 +27,9 @@ type Item struct {
 }
 
 type Ref struct {
-	ID   string `json:"id"`
+	ID string `json:"id"`
+	// Type selects the record family that owns the mutation and accepts every
+	// item type plus the legacy file/annotation names.
 	Type string `json:"type"`
 }
 
@@ -42,8 +45,74 @@ const visibleBook = `(b.visibility = 'public' OR b.owner_id = ? OR
 const visibleDeletedReview = `((r.user_id = ? AND r.deleted_by = r.user_id) OR
 	(? = 1 AND COALESCE(r.deleted_by, 0) != r.user_id))`
 
+// Trash item types are exclusive: each trashed record is named by exactly one
+// type. Books: book | format. Wordbooks: wordbook | word | phrase | sentence |
+// passage. Highlights: highlight | underline | strikeout, where a highlight that
+// carries a comment body is a note instead. Notes: note (a highlight comment or a
+// PDF page annotation) | review. GET /api/v1/trash accepts these names repeated
+// (`?filter=book&filter=format`) and returns their union.
+var itemTypes = []string{"book", "format", "wordbook", "word", "phrase", "sentence", "passage",
+	"highlight", "underline", "strikeout", "note", "review"}
+
+var entryKinds = []string{"word", "phrase", "sentence", "passage"}
+
+// highlightStyles are the persisted highlights.style values.
+var highlightStyles = []string{"highlight", "underline", "strikeout"}
+
+// annotationFilters are the exclusive item types backed by annotation records.
+var annotationFilters = append(append([]string{}, highlightStyles...), "note", "review")
+
 var annotationTables = map[string]string{
 	"highlight": "highlights", "page": "page_annotations",
+}
+
+// entryPrefix keeps wordbook entry IDs distinct from wordbook IDs in Ref.ID.
+const entryPrefix = "entry:"
+
+const (
+	familyBook       = "book"
+	familyFile       = "file"
+	familyWordbook   = "wordbook"
+	familyEntry      = "entry"
+	familyAnnotation = "annotation"
+)
+
+// refFamilies maps every accepted Ref.Type to the record family that owns the
+// mutation. The legacy file and annotation names stay accepted for older clients.
+var refFamilies = map[string]string{
+	"book": familyBook, "file": familyFile, "format": familyFile, "wordbook": familyWordbook,
+	"word": familyEntry, "phrase": familyEntry, "sentence": familyEntry, "passage": familyEntry,
+	"annotation": familyAnnotation, "highlight": familyAnnotation, "underline": familyAnnotation,
+	"strikeout": familyAnnotation, "note": familyAnnotation, "review": familyAnnotation,
+}
+
+// expandFilters resolves the requested filters to canonical item types. An empty
+// request selects everything, and the single legacy `?type=` names still expand to
+// their canonical types so existing clients keep working.
+func expandFilters(filters []string) (map[string]bool, error) {
+	selected := make(map[string]bool, len(itemTypes))
+	if len(filters) == 0 {
+		for _, typ := range itemTypes {
+			selected[typ] = true
+		}
+		return selected, nil
+	}
+	for _, filter := range filters {
+		switch filter {
+		case "file":
+			selected["format"] = true
+		case "annotation":
+			for _, typ := range annotationFilters {
+				selected[typ] = true
+			}
+		default:
+			if !slices.Contains(itemTypes, filter) {
+				return nil, fmt.Errorf("%w: invalid trash filter %q", catalog.ErrInvalid, filter)
+			}
+			selected[filter] = true
+		}
+	}
+	return selected, nil
 }
 
 func admin(v catalog.Viewer) int {
@@ -53,9 +122,13 @@ func admin(v catalog.Viewer) int {
 	return 0
 }
 
-func (s *Service) List(ctx context.Context, v catalog.Viewer, kind, query string) ([]Item, error) {
-	if v.UserID <= 0 || (kind != "" && kind != "book" && kind != "file" && kind != "wordbook" && kind != "annotation") {
+func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, query string) ([]Item, error) {
+	if v.UserID <= 0 {
 		return nil, fmt.Errorf("%w: invalid trash filter", catalog.ErrInvalid)
+	}
+	selected, err := expandFilters(filters)
+	if err != nil {
+		return nil, err
 	}
 	items := []Item{}
 	appendRows := func(rows *sql.Rows, typ, prefix string) error {
@@ -69,7 +142,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, kind, query string
 			if query != "" && !strings.Contains(strings.ToLower(title+" "+subtitle), strings.ToLower(query)) {
 				continue
 			}
-			if typ == "file" {
+			if typ == "format" {
 				title = fileBaseName(title)
 			}
 			items = append(items, Item{ID: prefix + id, Type: typ, Title: title, Subtitle: subtitle, RestoreTo: restoreTo,
@@ -78,22 +151,23 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, kind, query string
 		return rows.Err()
 	}
 	run := func(typ, prefix, statement string, args ...any) error {
+		if !selected[typ] {
+			return nil
+		}
 		rows, err := s.writer.QueryContext(ctx, statement, args...)
 		if err != nil {
 			return err
 		}
 		return appendRows(rows, typ, prefix)
 	}
-	if (kind == "" || kind == "book") && v.IsAdmin {
+	if v.IsAdmin {
 		if err := run("book", "", `SELECT CAST(b.id AS TEXT), b.title, COALESCE(b.subtitle,''), COALESCE(l.name,''), b.deleted_at
 			FROM books b LEFT JOIN libraries l ON l.id = b.library_id
 			WHERE b.deleted_at IS NOT NULL AND `+visibleBook,
 			v.UserID, admin(v), v.UserID, v.UserID); err != nil {
 			return nil, err
 		}
-	}
-	if (kind == "" || kind == "file") && v.IsAdmin {
-		if err := run("file", "", `SELECT CAST(f.id AS TEXT),
+		if err := run("format", "", `SELECT CAST(f.id AS TEXT),
 			COALESCE(NULLIF(f.original_filename, ''), b.title || '.' || f.format),
 			b.title || ' · ' || upper(f.format),
 			COALESCE(b.title || ' · ' || l.name, b.title),
@@ -105,29 +179,43 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, kind, query string
 			return nil, err
 		}
 	}
-	if kind == "" || kind == "wordbook" {
-		if err := run("wordbook", "", `SELECT CAST(id AS TEXT), name, '', '', deleted_at FROM wordbooks WHERE user_id = ? AND deleted_at IS NOT NULL`, v.UserID); err != nil {
+	if err := run("wordbook", "", `SELECT CAST(id AS TEXT), name, '', '', deleted_at FROM wordbooks WHERE user_id = ? AND deleted_at IS NOT NULL`, v.UserID); err != nil {
+		return nil, err
+	}
+	// An entry is listed only while its wordbook is live, mirroring files of a live book.
+	for _, kind := range entryKinds {
+		if err := run(kind, "entry:", `SELECT CAST(e.id AS TEXT), e.text, w.name, w.name, e.deleted_at
+			FROM wordbook_entries e JOIN wordbooks w ON w.id = e.wordbook_id
+			WHERE w.user_id = ? AND w.deleted_at IS NULL AND e.deleted_at IS NOT NULL AND e.kind = ?`, v.UserID, kind); err != nil {
 			return nil, err
 		}
 	}
-	if kind == "" || kind == "annotation" {
-		for _, a := range []struct{ prefix, table, title string }{
-			{"highlight:", "highlights", "a.text"},
-			{"page:", "page_annotations", "COALESCE(json_extract(a.data, '$.text'), a.kind)"},
-		} {
-			sql := `SELECT a.id, ` + a.title + `, b.title, COALESCE(b.title || ' · ' || l.name, b.title), a.deleted_at FROM ` + a.table + ` a
-				JOIN active_books b ON b.id = a.book_id LEFT JOIN libraries l ON l.id = b.library_id
-				WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND ` + visibleBook
-			if err := run("annotation", a.prefix, sql, v.UserID, v.UserID, admin(v), v.UserID, v.UserID); err != nil {
-				return nil, err
-			}
-		}
-		if err := run("annotation", "review:", `SELECT CAST(r.id AS TEXT), r.body, b.title, COALESCE(b.title || ' · ' || l.name, b.title), r.deleted_at
-			FROM trash_reviews r JOIN active_books b ON b.id = r.book_id LEFT JOIN libraries l ON l.id = b.library_id
-			WHERE `+visibleDeletedReview+` AND `+visibleBook,
-			v.UserID, admin(v), v.UserID, admin(v), v.UserID, v.UserID); err != nil {
+	for _, style := range highlightStyles {
+		if err := run(style, "highlight:", `SELECT a.id, a.text, b.title, COALESCE(b.title || ' · ' || l.name, b.title), a.deleted_at
+			FROM highlights a JOIN active_books b ON b.id = a.book_id LEFT JOIN libraries l ON l.id = b.library_id
+			WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND a.body_md = '' AND a.style = ? AND `+visibleBook,
+			v.UserID, style, v.UserID, admin(v), v.UserID, v.UserID); err != nil {
 			return nil, err
 		}
+	}
+	if err := run("note", "highlight:", `SELECT a.id, a.text, b.title, COALESCE(b.title || ' · ' || l.name, b.title), a.deleted_at
+		FROM highlights a JOIN active_books b ON b.id = a.book_id LEFT JOIN libraries l ON l.id = b.library_id
+		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND a.body_md <> '' AND `+visibleBook,
+		v.UserID, v.UserID, admin(v), v.UserID, v.UserID); err != nil {
+		return nil, err
+	}
+	if err := run("note", "page:", `SELECT a.id, COALESCE(json_extract(a.data, '$.text'), a.kind), b.title,
+		COALESCE(b.title || ' · ' || l.name, b.title), a.deleted_at FROM page_annotations a
+		JOIN active_books b ON b.id = a.book_id LEFT JOIN libraries l ON l.id = b.library_id
+		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
+		v.UserID, v.UserID, admin(v), v.UserID, v.UserID); err != nil {
+		return nil, err
+	}
+	if err := run("review", "review:", `SELECT CAST(r.id AS TEXT), r.body, b.title, COALESCE(b.title || ' · ' || l.name, b.title), r.deleted_at
+		FROM trash_reviews r JOIN active_books b ON b.id = r.book_id LEFT JOIN libraries l ON l.id = b.library_id
+		WHERE `+visibleDeletedReview+` AND `+visibleBook,
+		v.UserID, admin(v), v.UserID, admin(v), v.UserID, v.UserID); err != nil {
+		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].DeletedAt == items[j].DeletedAt {
@@ -189,9 +277,39 @@ func changed(result sql.Result, err error) error {
 	return nil
 }
 
+// applyEntry restores or purges one soft-deleted wordbook entry. The Ref type
+// names the entry kind for display only; the ID decides which row is touched.
+func applyEntry(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restore bool) error {
+	rawID, ok := strings.CutPrefix(ref.ID, entryPrefix)
+	if !ok {
+		return fmt.Errorf("%w: invalid wordbook entry ID", catalog.ErrInvalid)
+	}
+	id, err := positiveID(rawID)
+	if err != nil {
+		return err
+	}
+	var wordbookID int64
+	err = tx.QueryRowContext(ctx, `SELECT e.wordbook_id FROM wordbook_entries e JOIN wordbooks w ON w.id = e.wordbook_id
+		WHERE e.id = ? AND w.user_id = ? AND w.deleted_at IS NULL AND e.deleted_at IS NOT NULL`, id, v.UserID).Scan(&wordbookID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return catalog.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if restore {
+		if err := changed(tx.ExecContext(ctx, `UPDATE wordbook_entries SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`, id)); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE wordbooks SET updated_at = ? WHERE id = ?`, time.Now().UTC().Format(time.RFC3339Nano), wordbookID)
+		return err
+	}
+	return changed(tx.ExecContext(ctx, `DELETE FROM wordbook_entries WHERE id = ? AND deleted_at IS NOT NULL`, id))
+}
+
 func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restore bool) error {
-	switch ref.Type {
-	case "book":
+	switch refFamilies[ref.Type] {
+	case familyBook:
 		if !v.IsAdmin {
 			return catalog.ErrForbidden
 		}
@@ -256,7 +374,7 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			}
 		}
 		return nil
-	case "file":
+	case familyFile:
 		if !v.IsAdmin {
 			return catalog.ErrForbidden
 		}
@@ -284,7 +402,7 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE books SET updated_at = ? WHERE id = ?`, time.Now().UTC().UnixMilli(), bookID)
 		return err
-	case "wordbook":
+	case familyWordbook:
 		id, err := positiveID(ref.ID)
 		if err != nil {
 			return err
@@ -293,7 +411,9 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			return changed(tx.ExecContext(ctx, `UPDATE wordbooks SET deleted_at = NULL WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL`, id, v.UserID))
 		}
 		return changed(tx.ExecContext(ctx, `DELETE FROM wordbooks WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL`, id, v.UserID))
-	case "annotation":
+	case familyEntry:
+		return applyEntry(ctx, tx, v, ref, restore)
+	case familyAnnotation:
 		parts := strings.SplitN(ref.ID, ":", 2)
 		if len(parts) != 2 || parts[1] == "" {
 			return fmt.Errorf("%w: invalid annotation ID", catalog.ErrInvalid)

@@ -4,15 +4,16 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { filterControlClass, controlButtonClass, iconControlClass, controlIconClass } from '#lib/catalog/filter-styles.js';
+	import HeaderMenu from '#lib/shell/HeaderMenu.svelte';
+	import { controlButtonClass, iconControlClass, controlIconClass } from '#lib/catalog/filter-styles.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { ApiError } from '#lib/api/client.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import { notifyWordbooksChanged } from '#lib/wordbooks/api.js';
 	import { TrashState } from './TrashState.svelte.js';
-	import { formatDisplayDate } from '#lib/display/preferences.svelte.js';
-	import { trashKey, type TrashAction, type TrashFilter, type TrashItem, type TrashReference, type TrashType } from './api.js';
+	import { formatDisplayDate, formatDisplayTime } from '#lib/display/preferences.svelte.js';
+	import { trashKey, type TrashAction, type TrashItem, type TrashReference, type TrashType } from './api.js';
 
 	const trash = new TrashState();
 	let draft = $state('');
@@ -22,17 +23,34 @@
 	const disabled = $derived(trash.loading || trash.busy);
 	const reviewRestoreConflict = $derived(lastAction?.action === 'restore' && trash.actionError instanceof ApiError
 		&& trash.actionError.status === 409 && trash.actionError.problem?.detail === 'a review already exists for this book and user');
-	const types: TrashType[] = ['book', 'file', 'wordbook', 'annotation'];
-	const labels = {
+	const labels: Record<TrashType, () => string> = {
 		book: m['trash.book'],
-		file: m['trash.file'],
+		format: m['trash.format'],
 		wordbook: m['trash.wordbook'],
-		annotation: m['trash.annotation']
+		word: m['trash.word'],
+		phrase: m['trash.phrase'],
+		sentence: m['trash.sentence'],
+		passage: m['trash.passage'],
+		highlight: m['trash.highlight'],
+		underline: m['trash.underline'],
+		strikeout: m['trash.strikeout'],
+		note: m['trash.note'],
+		review: m['trash.review']
 	};
+	const filterGroups: { id: string; label: () => string; types: TrashType[] }[] = [
+		{ id: 'books', label: m['trash.group.books'], types: ['book', 'format'] },
+		{ id: 'wordbooks', label: m['trash.group.wordbooks'], types: ['wordbook', 'word', 'phrase', 'sentence', 'passage'] },
+		{ id: 'highlights', label: m['trash.group.highlights'], types: ['highlight', 'underline', 'strikeout'] },
+		{ id: 'notes', label: m['trash.group.notes'], types: ['note', 'review'] }
+	];
+	const entryTypes: readonly TrashType[] = ['word', 'phrase', 'sentence', 'passage'];
+	const filterLabel = $derived(trash.filters.length
+		? m['trash.filter_count']({ count: trash.filters.length })
+		: m['trash.filter']());
 	const groups = $derived.by(() => {
 		const grouped = new Map<string, typeof trash.items>();
 		for (const item of trash.items) {
-			const month = item.deletedAt.slice(0, 7);
+			const month = formatDisplayDate(item.deletedAt, { date: { kind: 'custom', pattern: 'yyyy-MM' } });
 			grouped.set(month, [...(grouped.get(month) ?? []), item]);
 		}
 		return [...grouped].sort(([a], [b]) => b.localeCompare(a));
@@ -47,15 +65,18 @@
 		void trash.load(draft);
 	}
 
-	function filter(event: Event) {
-		const value = (event.currentTarget as HTMLSelectElement).value as TrashFilter;
-		notice = '';
-		void trash.load(draft, value);
-	}
-
 	function toggleSelection() {
 		selecting = !selecting;
 		if (!selecting) trash.selected = [];
+	}
+
+	function changeFilters(change: () => void) {
+		notice = '';
+		change();
+	}
+
+	function count(type: TrashType): number {
+		return trash.items.filter((item) => item.type === type).length;
 	}
 
 	function restoreConfirmation(items: readonly TrashReference[]): string {
@@ -64,7 +85,10 @@
 		if (!item) return m['trash.confirm_restore_item']({ title: items[0].id });
 		const target = item.restoreTo || m['trash.original_location']();
 		if (item.type === 'book') return m['trash.confirm_restore_book']({ title: item.title, target });
-		if (item.type === 'file') return m['trash.confirm_restore_file']({ name: item.title, target });
+		if (item.type === 'format') return m['trash.confirm_restore_file']({ name: item.title, target });
+		if (entryTypes.includes(item.type) && item.restoreTo) {
+			return m['trash.confirm_restore_entry']({ title: item.title, target: item.restoreTo });
+		}
 		return m['trash.confirm_restore_item']({ title: item.title });
 	}
 
@@ -77,17 +101,15 @@
 		notice = '';
 		if (await trash.act(action, targets)) {
 			notice = action === 'restore' ? m['trash.restored']({ count: targets.length }) : m['trash.deleted']({ count: targets.length });
-			if (targets.some((item) => item.type === 'book' || item.type === 'file')) notifyBooksChanged();
-			if (targets.some((item) => item.type === 'wordbook')) notifyWordbooksChanged();
+			if (targets.some((item) => item.type === 'book' || item.type === 'format')) notifyBooksChanged();
+			if (targets.some((item) => item.type === 'wordbook' || item.type === 'word' || item.type === 'phrase'
+				|| item.type === 'sentence' || item.type === 'passage')) notifyWordbooksChanged();
 		}
 	}
 
-	function dateLabel(value: string, month = false): string {
-		if (month) {
-			if (!/^\d{4}-\d{2}$/.test(value)) return value;
-			return formatDisplayDate(`${value}-01`, { date: { kind: 'custom', pattern: 'mmmm yyyy' } });
-		}
-		return formatDisplayDate(value);
+	function monthLabel(value: string): string {
+		if (!/^\d{4}-\d{2}$/.test(value)) return value;
+		return formatDisplayDate(`${value}-01`, { date: { kind: 'custom', pattern: 'mmmm yyyy' } });
 	}
 </script>
 
@@ -98,32 +120,78 @@
 <section class="trash-layout" aria-labelledby="trash-heading">
 	<section class="trash-container card">
 		<header class="trash-toolbar">
-			<h1 id="trash-heading">{m['trash.title']()}</h1>
-			<form role="search" aria-label={m['trash.search']()} onsubmit={search}>
-				<select class={filterControlClass} aria-label={m['trash.filter']()} value={trash.filter} onchange={filter} {disabled}>
-					<option value="">{m['trash.all']()}</option>
-					{#each types as type (type)}<option value={type}>{labels[type]()}</option>{/each}
-				</select>
+			<h1 id="trash-heading" class="sr-only">{m['trash.title']()}</h1>
+			<form class="trash-tools" role="search" aria-label={m['trash.search']()} onsubmit={search}>
+				<button type="button" class={iconControlClass} aria-label={m['trash.multi_select']()} title={m['trash.multi_select']()}
+					aria-pressed={selecting} {disabled} onclick={toggleSelection}>
+					<Icon name="check" class={controlIconClass} />
+				</button>
 				<SearchField
 					id="trash-search" name="search" label={m['trash.search']()} placeholder={m['trash.search']()}
 					class="min-w-40 flex-1" bind:value={draft} {disabled}
 					clear={trash.search !== '' && draft.trim() === trash.search}
 					onclear={() => { draft = ''; search(); }}
 				/>
-				<button type="button" class={iconControlClass} aria-label={m['trash.multi_select']()} title={m['trash.multi_select']()}
-					aria-pressed={selecting} {disabled} onclick={toggleSelection}>
-					<Icon name="check" class={controlIconClass} />
-				</button>
-				{#if selecting && trash.selectedItems.length}
-					<span class="muted selection-count">{m['trash.selected']({ count: trash.selectedItems.length })}</span>
-					<button type="button" class={iconControlClass} aria-label={m['trash.clear_selection']()} title={m['trash.clear_selection']()}
-						{disabled} onclick={() => trash.selected = []}><Icon name="x" class={controlIconClass} /></button>
-					<button type="button" class={iconControlClass} aria-label={m['trash.restore_selected']()} title={m['trash.restore_selected']()}
-						{disabled} onclick={() => act('restore', trash.selectedItems)}><Icon name="undo" class={controlIconClass} /></button>
-					<button type="button" class="{iconControlClass} danger" aria-label={m['trash.delete_selected']()} title={m['trash.delete_selected']()}
-						{disabled} onclick={() => act('delete', trash.selectedItems)}><Icon name="trash" class={controlIconClass} /></button>
-				{/if}
+				<HeaderMenu menuId="trash-filter-menu" popup="dialog" label={m['trash.filter']()}>
+					{#snippet trigger({ expanded, controls, popup, toggle, onkeydown })}
+						<button type="button" class="{iconControlClass} trash-filter-trigger" aria-label={filterLabel} title={filterLabel}
+							aria-haspopup={popup} aria-expanded={expanded} aria-controls={controls} {disabled}
+							onclick={toggle} onkeydown={onkeydown}>
+							<Icon name="sliders" class={controlIconClass} />
+							{#if trash.filters.length}<span class="filter-count" aria-hidden="true">{trash.filters.length}</span>{/if}
+						</button>
+					{/snippet}
+					{#snippet children()}
+						<div class="trash-filters">
+							<div class="trash-filter-heading">
+								<p>{m['trash.filter']()}</p>
+								<button type="button" class="trash-filter-reset" disabled={trash.busy} onclick={() => changeFilters(() => trash.clearFilters())}>
+									{m['trash.all']()}
+								</button>
+							</div>
+							{#each filterGroups as group (group.id)}
+								<section class="trash-filter-group" aria-label={group.label()}>
+									<div class="trash-filter-option parent">
+										<input type="checkbox" id={`trash-filter-group-${group.id}`}
+											checked={trash.allFiltersSelected(group.types)}
+											indeterminate={trash.someFiltersSelected(group.types) && !trash.allFiltersSelected(group.types)}
+											disabled={trash.busy} onchange={() => changeFilters(() => trash.toggleFilterGroup(group.types))} />
+										<label for={`trash-filter-group-${group.id}`}>{group.label()}</label>
+									</div>
+									<ul>
+										{#each group.types as type (type)}
+											<li class="trash-filter-option">
+												<input type="checkbox" id={`trash-filter-${type}`} checked={trash.hasFilter(type)}
+													disabled={trash.busy} onchange={() => changeFilters(() => trash.toggleFilter(type))} />
+												<label for={`trash-filter-${type}`}>{labels[type]()}</label>
+											</li>
+										{/each}
+									</ul>
+								</section>
+							{/each}
+						</div>
+					{/snippet}
+				</HeaderMenu>
 			</form>
+			{#if selecting}
+				<div class="trash-actions">
+					<label class="trash-select-all">
+						<input type="checkbox" checked={trash.allSelected}
+							indeterminate={trash.selectedItems.length > 0 && !trash.allSelected}
+							{disabled} onchange={() => trash.toggleAll()} />
+						<span>{m['trash.select_all']()}</span>
+					</label>
+					{#if trash.selectedItems.length > 0}
+						<span class="selection-count">{m['trash.selected']({ count: trash.selectedItems.length })}</span>
+						<button type="button" class={iconControlClass} aria-label={m['trash.clear_selection']()} title={m['trash.clear_selection']()}
+							{disabled} onclick={() => trash.selected = []}><Icon name="x" class={controlIconClass} /></button>
+						<button type="button" class={iconControlClass} aria-label={m['trash.restore_selected']()} title={m['trash.restore_selected']()}
+							{disabled} onclick={() => act('restore', trash.selectedItems)}><Icon name="undo" class={controlIconClass} /></button>
+						<button type="button" class="{iconControlClass} danger" aria-label={m['trash.delete_selected']()} title={m['trash.delete_selected']()}
+							{disabled} onclick={() => act('delete', trash.selectedItems)}><Icon name="trash" class={controlIconClass} /></button>
+					{/if}
+				</div>
+			{/if}
 		</header>
 
 		<div class="trash-content" aria-busy={disabled}>
@@ -151,30 +219,24 @@
 			{:else if trash.loading}
 				<p use:showLoadingAfterDelay class="status" role="status">{m['trash.loading']()}</p>
 			{:else if trash.items.length === 0}
-				<p class="status" role="status">{trash.search || trash.filter ? m['trash.no_results']() : m['trash.empty']()}</p>
+				<p class="status" role="status">{trash.filtered ? m['trash.no_results']() : m['trash.empty']()}</p>
 			{:else}
 				{#each groups as [month, items] (month)}
 					<section class="trash-month" aria-labelledby={`trash-month-${month}`}>
-						<h2 id={`trash-month-${month}`}>{dateLabel(month, true)}</h2>
+						<h2 id={`trash-month-${month}`}>{monthLabel(month)}</h2>
 						<ul>
 							{#each items as item (trashKey(item))}
 								<li class="trash-row" class:selection-mode={selecting} class:selected={trash.has(item)} data-testid="trash-row">
 									{#if selecting}
-										<input type="checkbox" aria-label={m['trash.select']({ title: item.title })} checked={trash.has(item)}
+										<input class="trash-select" type="checkbox" aria-label={m['trash.select']({ title: item.title })} checked={trash.has(item)}
 											{disabled} onchange={() => trash.toggle(item)} />
 									{/if}
-									<time datetime={item.deletedAt} title={m['trash.deleted_at']({ date: dateLabel(item.deletedAt) })}>{dateLabel(item.deletedAt)}</time>
-									<div class="item-info">
-										<p class="item-title">{item.title}</p>
-										{#if item.subtitle}<p class="subtitle">{item.subtitle}</p>{/if}
-										<span class="type-badge">{labels[item.type]()}</span>
+									<div class="item-meta">
+										<time class="item-date" datetime={item.deletedAt}>{formatDisplayDate(item.deletedAt)}</time>
+										<time class="item-time" datetime={item.deletedAt}>{formatDisplayTime(item.deletedAt)}</time>
 									</div>
-									<div class="row-actions">
-										<button type="button" class={iconControlClass} aria-label={m['trash.restore']()} title={m['trash.restore']()}
-											{disabled} onclick={() => act('restore', [item])}><Icon name="undo" class={controlIconClass} /></button>
-										<button type="button" class="{iconControlClass} danger" aria-label={m['trash.delete']()} title={m['trash.delete']()}
-											{disabled} onclick={() => act('delete', [item])}><Icon name="trash" class={controlIconClass} /></button>
-									</div>
+									<p class="item-title">{item.title}</p>
+									<span class="type-badge">{labels[item.type]()}</span>
 								</li>
 							{/each}
 						</ul>
@@ -188,11 +250,16 @@
 		<p class="muted">{m['trash.help']()}</p>
 		{#if !trash.loading && !trash.error}
 			<p>{m['trash.results']({ count: trash.items.length })}</p>
-			<dl>
-				{#each types as type (type)}
-					<div><dt>{labels[type]()}</dt><dd>{trash.items.filter((item) => item.type === type).length}</dd></div>
-				{/each}
-			</dl>
+			{#each filterGroups as group (group.id)}
+				<section class="trash-summary-group" aria-labelledby={`trash-summary-${group.id}`}>
+					<h3 id={`trash-summary-${group.id}`}>{group.label()}</h3>
+					<dl>
+						{#each group.types as type (type)}
+							<div><dt>{labels[type]()}</dt><dd>{count(type)}</dd></div>
+						{/each}
+					</dl>
+				</section>
+			{/each}
 		{/if}
 	</aside>
 </section>
@@ -201,24 +268,35 @@
 	.trash-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.25rem; align-items: start; color: var(--shell-text); }
 	.trash-container { min-width: 0; overflow: hidden; }
 	.trash-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1rem; border-bottom: 1px solid var(--shell-border); }
-	h1, .trash-summary h2 { font-size: .85rem; font-weight: 700; }
-	form { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; align-items: center; gap: .75rem; }
-	select { max-width: 100%; }
+	.trash-summary h2 { font-size: .85rem; font-weight: 700; }
+	.trash-tools { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; align-items: center; gap: .75rem; }
+	.trash-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 	.selection-count { font-size: .75rem; }
+	.trash-select-all { display: flex; align-items: center; gap: .4rem; font-size: .75rem; cursor: pointer; }
+	.trash-filter-trigger { position: relative; }
+	.filter-count { position: absolute; top: -.3rem; right: -.3rem; min-width: 1rem; padding: 0 .2rem; border-radius: 999px; background: var(--shell-active); color: var(--shell-surface); font-size: .6rem; line-height: 1rem; text-align: center; }
+	.trash-filters { display: grid; gap: .5rem; font-size: .8rem; }
+	.trash-filter-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .35rem .4rem; border-bottom: 1px solid var(--shell-border); font-weight: 700; }
+	.trash-filter-reset { font-size: .7rem; color: var(--shell-muted); }
+	.trash-filter-reset:hover, .trash-filter-reset:focus-visible { color: var(--shell-text); }
+	.trash-filter-group ul { margin: .15rem 0 .35rem; padding: 0; list-style: none; }
+	.trash-filter-option { display: flex; align-items: center; gap: .5rem; padding: .25rem .35rem; border-radius: .35rem; }
+	.trash-filter-option:hover { background: var(--shell-hover); }
+	.trash-filter-option.parent { font-weight: 600; }
+	.trash-filter-group ul .trash-filter-option { padding-left: 1.35rem; font-weight: 400; }
+	.trash-filter-option label { flex: 1; cursor: pointer; }
 	input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--shell-active); flex-shrink: 0; }
-	input:focus-visible { outline: 2px solid var(--shell-active); outline-offset: 3px; }
+	input:focus-visible, button:focus-visible, label:focus-visible { outline: 2px solid var(--shell-active); outline-offset: 3px; }
 	.trash-content { padding: 0 1rem; }
 	.trash-month { margin-bottom: 1.5rem; }
 	.trash-month h2 { padding: .75rem 0; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; border-bottom: 1px solid var(--shell-border); }
-	.trash-row { display: grid; grid-template-columns: 5.3rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; padding: .85rem .65rem; border-bottom: 1px solid var(--shell-border); }
-	.trash-row.selection-mode { grid-template-columns: 1rem 5.3rem minmax(0, 1fr) auto; }
+	.trash-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; grid-template-areas: "meta title tag"; gap: .8rem; align-items: center; padding: .85rem .65rem; border-bottom: 1px solid var(--shell-border); }
+	.trash-row.selection-mode { grid-template-columns: 1rem max-content minmax(0, 1fr) auto; grid-template-areas: "select meta title tag"; }
 	.trash-row:hover, .trash-row.selected { background: var(--shell-hover); }
-	time { font-size: .7rem; color: var(--shell-muted); }
-	.item-info { min-width: 0; }
-	.item-title { font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
-	.subtitle { font-size: .75rem; color: var(--shell-muted); margin: .15rem 0 .35rem; overflow-wrap: anywhere; white-space: pre-wrap; }
-	.type-badge { display: inline-block; font-size: .65rem; border: 1px solid var(--shell-border); border-radius: 999px; padding: 0 .4rem; }
-	.row-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }
+	.trash-select { grid-area: select; }
+	.item-meta { grid-area: meta; display: flex; flex-direction: column; font-size: .7rem; color: var(--shell-muted); font-variant-numeric: tabular-nums; }
+	.item-title { grid-area: title; min-width: 0; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+	.type-badge { grid-area: tag; align-self: start; justify-self: end; font-size: .65rem; border: 1px solid var(--shell-border); border-radius: 999px; padding: 0 .4rem; white-space: nowrap; }
 	.danger { color: var(--shell-danger, #b91c1c); }
 	.muted { color: var(--shell-muted); }
 	.status { padding: 1.25rem; text-align: center; font-size: .85rem; }
@@ -226,21 +304,18 @@
 	.error button, .error a { margin-top: .5rem; }
 	.trash-summary { padding: 1rem; font-size: .85rem; }
 	.trash-summary p { margin-top: .75rem; }
-	dl { margin-top: 1rem; border-top: 1px solid var(--shell-border); }
-	dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-bottom: 1px solid var(--shell-border); }
+	.trash-summary-group { margin-top: 1rem; }
+	.trash-summary-group h3 { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--shell-muted); }
+	dl { margin-top: .35rem; border-top: 1px solid var(--shell-border); }
+	dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; border-bottom: 1px solid var(--shell-border); }
 	dt { color: var(--shell-muted); }
 	dd { font-variant-numeric: tabular-nums; }
 	@media (max-width: 75rem) { .trash-layout { grid-template-columns: minmax(0, 1fr) 19rem; } }
 	@media (max-width: 60rem) { .trash-layout { grid-template-columns: minmax(0, 1fr); } .trash-summary { width: 100%; max-width: 36rem; } }
 	@media (max-width: 30rem) {
 		.trash-toolbar { padding: .75rem; }
-		h1 { width: 100%; }
 		.trash-content { padding: 0 .75rem; }
-		.trash-row { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; padding: .75rem .25rem; }
-		time { grid-column: 1 / -1; }
-		.trash-row.selection-mode { grid-template-columns: 1rem minmax(0, 1fr) auto; }
-		.selection-mode input { grid-row: 1 / 3; }
-		.selection-mode time { grid-column: 2 / -1; }
-		.selection-mode .item-info { grid-column: 2; }
+		.trash-row { grid-template-columns: max-content minmax(0, 1fr); grid-template-areas: "meta tag" "title title"; gap: .35rem .6rem; padding: .75rem .25rem; }
+		.trash-row.selection-mode { grid-template-columns: 1rem max-content minmax(0, 1fr); grid-template-areas: "select meta tag" "select title title"; }
 	}
 </style>

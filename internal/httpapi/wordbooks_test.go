@@ -596,6 +596,27 @@ func TestWordbookEditsArchiveDelete(t *testing.T) {
 	expectShelfStatus(t, f.request(http.MethodGet, base+"/entries", nil, f.reader, nil), http.StatusOK)
 	expectShelfStatus(t, f.request(http.MethodDelete, path, nil, f.reader, nil), http.StatusNoContent)
 	expectShelfStatus(t, f.request(http.MethodDelete, path, nil, f.reader, nil), http.StatusNotFound)
+
+	// A deleted entry leaves the active list but stays recoverable from Trash.
+	remaining := wordbookDecode[struct {
+		Entries []wordbooks.Entry `json:"entries"`
+	}](t, f.request(http.MethodGet, base+"/entries", nil, f.reader, nil), http.StatusOK)
+	if len(remaining.Entries) != 0 {
+		t.Fatalf("deleted entry still listed: %+v", remaining.Entries)
+	}
+	entryRef := trash.Ref{Type: "phrase", ID: fmt.Sprintf("entry:%d", e.ID)}
+	trashed := f.request(http.MethodGet, "/api/v1/trash?filter=phrase", nil, f.reader, nil)
+	if trashed.Code != http.StatusOK || !strings.Contains(trashed.Body.String(), `"id":"entry:`+fmt.Sprint(e.ID)+`"`) {
+		t.Fatalf("entry missing from trash: %d %s", trashed.Code, trashed.Body.String())
+	}
+	expectShelfStatus(t, f.send(http.MethodPost, "/api/v1/trash/restore", map[string]any{"items": []trash.Ref{entryRef}}, f.reader), http.StatusNoContent)
+	restored := wordbookDecode[struct {
+		Entries []wordbooks.Entry `json:"entries"`
+	}](t, f.request(http.MethodGet, base+"/entries", nil, f.reader, nil), http.StatusOK)
+	if len(restored.Entries) != 1 || restored.Entries[0].ID != e.ID {
+		t.Fatalf("restored entry: %+v", restored.Entries)
+	}
+	expectShelfStatus(t, f.send(http.MethodPost, "/api/v1/trash/restore", map[string]any{"items": []trash.Ref{entryRef}}, f.reader), http.StatusNotFound)
 	expectShelfStatus(t, f.send(http.MethodPatch, base, map[string]any{"archived": false}, f.reader), http.StatusOK)
 	sentence := wordbookCapture("sentence")
 	s := wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", sentence, f.reader), http.StatusCreated)

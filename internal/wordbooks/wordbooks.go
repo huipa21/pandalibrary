@@ -191,9 +191,10 @@ func scanBook(row scanner) (b Wordbook, err error) {
 }
 
 // Counts are correlated subqueries so a single list query returns them without per-book round trips.
+// Trashed entries stay out of the counts because they no longer show up in the entry list.
 const bookColumns = `id, name, is_default, archived, created_at, updated_at, description, language, meaning_language, meaning_languages, cover_color, cover_image,
-	(SELECT count(*) FROM wordbook_entries e WHERE e.wordbook_id = wordbooks.id),
-	(SELECT count(DISTINCT json_extract(e.source, '$.book_id')) FROM wordbook_entries e WHERE e.wordbook_id = wordbooks.id)`
+	(SELECT count(*) FROM wordbook_entries e WHERE e.wordbook_id = wordbooks.id AND e.deleted_at IS NULL),
+	(SELECT count(DISTINCT json_extract(e.source, '$.book_id')) FROM wordbook_entries e WHERE e.wordbook_id = wordbooks.id AND e.deleted_at IS NULL)`
 
 func getBook(ctx context.Context, tx *sql.Tx, userID, id int64) (Wordbook, error) {
 	return scanBook(tx.QueryRowContext(ctx, "SELECT "+bookColumns+" FROM wordbooks WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userID, id))
@@ -604,7 +605,7 @@ func (s *Service) Capture(ctx context.Context, viewer catalog.Viewer, input Capt
 
 func capacity(ctx context.Context, tx *sql.Tx, bookID int64, added int) error {
 	var count int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM wordbook_entries WHERE wordbook_id = ?", bookID).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM wordbook_entries WHERE wordbook_id = ? AND deleted_at IS NULL", bookID).Scan(&count); err != nil {
 		return err
 	}
 	if count+added > MaxEntries {
@@ -671,7 +672,7 @@ func (s *Service) Export(ctx context.Context, userID, id int64) (Export, error) 
 	}
 	result := Export{Version: 1, Entries: []Entry{}}
 	result.Wordbook.Name = b.Name
-	rows, err := tx.QueryContext(ctx, "SELECT "+entryColumns+" FROM wordbook_entries WHERE wordbook_id = ? ORDER BY id", id)
+	rows, err := tx.QueryContext(ctx, "SELECT "+entryColumns+" FROM wordbook_entries WHERE wordbook_id = ? AND deleted_at IS NULL ORDER BY id", id)
 	if err != nil {
 		return Export{}, err
 	}
@@ -757,7 +758,7 @@ func (s *Service) PatchEntry(ctx context.Context, userID, bookID, entryID int64,
 	if _, err = getBook(ctx, tx, userID, bookID); err != nil {
 		return Entry{}, err
 	}
-	e, err := scanEntry(tx.QueryRowContext(ctx, "SELECT "+entryColumns+" FROM wordbook_entries WHERE wordbook_id = ? AND id = ?", bookID, entryID))
+	e, err := scanEntry(tx.QueryRowContext(ctx, "SELECT "+entryColumns+" FROM wordbook_entries WHERE wordbook_id = ? AND id = ? AND deleted_at IS NULL", bookID, entryID))
 	if err != nil {
 		return Entry{}, err
 	}
@@ -793,6 +794,7 @@ func (s *Service) PatchEntry(ctx context.Context, userID, bookID, entryID int64,
 	return e, tx.Commit()
 }
 
+// DeleteEntry soft-deletes one entry so Trash can restore or purge it later.
 func (s *Service) DeleteEntry(ctx context.Context, userID, bookID, entryID int64) error {
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -803,7 +805,9 @@ func (s *Service) DeleteEntry(ctx context.Context, userID, bookID, entryID int64
 	if _, err = getBook(ctx, tx, userID, bookID); err != nil {
 		return err
 	}
-	result, err := tx.ExecContext(ctx, "DELETE FROM wordbook_entries WHERE wordbook_id = ? AND id = ?", bookID, entryID)
+	stamp := now()
+	result, err := tx.ExecContext(ctx, "UPDATE wordbook_entries SET deleted_at = ?, updated_at = ? WHERE wordbook_id = ? AND id = ? AND deleted_at IS NULL",
+		time.Now().UTC().UnixMilli(), stamp, bookID, entryID)
 	if err != nil {
 		return err
 	}
@@ -814,18 +818,25 @@ func (s *Service) DeleteEntry(ctx context.Context, userID, bookID, entryID int64
 	if count == 0 {
 		return catalog.ErrNotFound
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE wordbooks SET updated_at = ? WHERE id = ?", now(), bookID); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE wordbooks SET updated_at = ? WHERE id = ?", stamp, bookID); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// Delete moves a wordbook and its entries to the trash.
+// Delete moves a wordbook to the trash without moving its entries.
 func (s *Service) Delete(ctx context.Context, userID, id int64) error {
 	return s.DeleteWithMerge(ctx, userID, id, nil)
 }
 
-// DeleteWithMerge optionally moves entries before putting the wordbook in trash.
+// DeleteWithMerge moves a wordbook to the trash, optionally moving its live
+// entries to another wordbook first.
+//
+// Entries that are already individually trashed are never moved: they keep their
+// wordbook_id and stay attached to the source wordbook. They are hidden while the
+// parent wordbook is in the trash (a trashed entry is listed only for a live
+// wordbook), reappear when the parent wordbook is restored, and are purged by the
+// permanent deletion of the parent wordbook through the cascade.
 func (s *Service) DeleteWithMerge(ctx context.Context, userID, id int64, mergeIntoID *int64) error {
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -857,7 +868,9 @@ func (s *Service) DeleteWithMerge(ctx context.Context, userID, id int64, mergeIn
 		if err := capacity(ctx, tx, target.ID, book.EntryCount); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE wordbook_entries SET wordbook_id = ? WHERE wordbook_id = ?`, target.ID, id); err != nil {
+		// Trashed entries keep their wordbook_id: they stay hidden with the parent and are
+		// restored or purged together with it.
+		if _, err := tx.ExecContext(ctx, `UPDATE wordbook_entries SET wordbook_id = ? WHERE wordbook_id = ? AND deleted_at IS NULL`, target.ID, id); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE wordbooks SET updated_at = ? WHERE id = ?`, now(), target.ID); err != nil {

@@ -29,7 +29,8 @@ CREATE TABLE wordbook_entries (
 	wordbook_id INTEGER NOT NULL,
 	kind TEXT NOT NULL,
 	text TEXT NOT NULL,
-	source TEXT NOT NULL
+	source TEXT NOT NULL,
+	deleted_at INTEGER
 );
 CREATE TABLE dictionary_words (
 	id INTEGER PRIMARY KEY,

@@ -551,7 +551,7 @@ func (s *Service) wordbookRefs(ctx context.Context, userID int64, keys []string)
 		SELECT w.id, w.name, w.archived, e.text
 		FROM wordbook_entries e
 		JOIN wordbooks w ON w.id = e.wordbook_id
-		WHERE w.user_id = ? AND w.deleted_at IS NULL AND e.kind IN ('word', 'phrase')
+		WHERE w.user_id = ? AND w.deleted_at IS NULL AND e.deleted_at IS NULL AND e.kind IN ('word', 'phrase')
 		ORDER BY w.is_default DESC, w.id, e.id`, userID)
 	if err != nil {
 		return nil, err

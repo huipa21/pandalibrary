@@ -1,7 +1,30 @@
 import { api } from '#lib/api/client.js';
 
-export type TrashType = 'book' | 'file' | 'wordbook' | 'annotation';
-export type TrashFilter = TrashType | '';
+/**
+ * Canonical Trash item detail types. Each trashed record reports exactly one of
+ * them: a highlight that carries a comment is a `note`, a PDF page annotation is
+ * a `note`, and the same names select the record family a mutation ref targets.
+ */
+export type TrashType =
+	| 'book'
+	| 'format'
+	| 'wordbook'
+	| 'word'
+	| 'phrase'
+	| 'sentence'
+	| 'passage'
+	| 'highlight'
+	| 'underline'
+	| 'strikeout'
+	| 'note'
+	| 'review';
+
+/** Canonical detail order used for the repeated `filter` query and for labels. */
+export const trashTypes: readonly TrashType[] = [
+	'book', 'format', 'wordbook', 'word', 'phrase', 'sentence', 'passage',
+	'highlight', 'underline', 'strikeout', 'note', 'review'
+];
+
 export interface TrashReference { id: string; type: TrashType }
 export interface TrashItem extends TrashReference {
 	title: string;
@@ -11,10 +34,15 @@ export interface TrashItem extends TrashReference {
 }
 export type TrashAction = 'restore' | 'delete';
 
+/** Drops duplicates and restores canonical order so the query string stays stable. */
+export function normalizeTrashFilters(filters: readonly TrashType[]): TrashType[] {
+	return trashTypes.filter((type) => filters.includes(type));
+}
+
 export const trashApi = {
-	async list(search = '', type: TrashFilter = '', signal?: AbortSignal): Promise<TrashItem[]> {
+	async list(search = '', filters: readonly TrashType[] = [], signal?: AbortSignal): Promise<TrashItem[]> {
 		const params = new URLSearchParams();
-		if (type) params.set('type', type);
+		for (const type of normalizeTrashFilters(filters)) params.append('filter', type);
 		if (search.trim()) params.set('search', search.trim());
 		const query = params.toString();
 		const response = await api.request<{ items: TrashItem[] }>(`/trash${query ? `?${query}` : ''}`, {
