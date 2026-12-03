@@ -4,14 +4,42 @@ import type { TrashItem, TrashReference } from './api.js';
 
 const key = ({ type, id }: TrashReference) => JSON.stringify([type, id]);
 
+/** 1×1 PNG served for the book and wordbook cover endpoints of the trashed rows. */
+const coverPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+
+// Server-shaped rows: books and formats carry a subtitle plus their library as
+// restore target, trashed books have no reachable cover endpoint, and every
+// entry, annotation and review row has an empty subtitle and restore target.
 const initial: TrashItem[] = [
-	{ id: '1', type: 'book', title: 'Deleted book', subtitle: 'An author', deletedAt: '2026-11-15T10:30:00Z' },
-	{ id: '2', type: 'format', title: 'deleted-book.pdf', deletedAt: '2026-11-14T08:05:00Z' },
-	{ id: '1', type: 'wordbook', title: 'Deleted wordbook', deletedAt: '2026-11-13T00:00:00Z' },
-	{ id: 'entry:7', type: 'word', title: 'Deleted word', restoreTo: 'Vocabulary', deletedAt: '2026-11-12T00:00:00Z', color: 'chartreuse' },
-	{ id: 'highlight:3', type: 'highlight', title: 'Deleted highlight', deletedAt: '2026-10-02T12:00:00Z', color: 'teal' },
-	{ id: 'note:1', type: 'note', title: 'Deleted annotation', subtitle: 'A book', deletedAt: '2026-10-01T09:00:00Z', color: '#60a5fa' },
-	{ id: 'review:42', type: 'review', title: 'Old review', deletedAt: '2026-10-01T00:00:00Z' }
+	{
+		id: '1', type: 'book', title: 'Deleted book', subtitle: 'An author', restoreTo: 'Main library',
+		deletedAt: '2026-11-15T10:30:00Z', cover: { kind: 'book', id: 1, title: 'Deleted book' }
+	},
+	{
+		id: '2', type: 'format', title: 'deleted-book.pdf', subtitle: 'PDF', restoreTo: 'Main library',
+		deletedAt: '2026-11-14T08:05:00Z',
+		cover: { kind: 'book', id: 2, title: 'Formatted book', url: '/api/v1/books/2/cover' }
+	},
+	{
+		id: '1', type: 'wordbook', title: 'Deleted wordbook', deletedAt: '2026-11-13T00:00:00Z',
+		cover: { kind: 'wordbook', id: 1, title: 'Deleted wordbook', color: 'navy' }
+	},
+	{
+		id: 'entry:7', type: 'word', title: 'Deleted word', deletedAt: '2026-11-12T00:00:00Z',
+		cover: { kind: 'wordbook', id: 2, title: 'Vocabulary', url: '/api/v1/wordbooks/2/cover' }
+	},
+	{
+		id: 'highlight:3', type: 'highlight', title: 'Deleted highlight', deletedAt: '2026-10-02T12:00:00Z',
+		cover: { kind: 'book', id: 3, title: 'Highlighted book' }
+	},
+	{
+		id: 'note:1', type: 'note', title: 'Deleted annotation', deletedAt: '2026-10-01T09:00:00Z',
+		cover: { kind: 'book', id: 3, title: 'Highlighted book' }
+	},
+	{
+		id: 'review:42', type: 'review', title: 'Old review', deletedAt: '2026-10-01T00:00:00Z',
+		cover: { kind: 'book', id: 4, title: 'Reviewed book' }
+	}
 ];
 
 async function setup(page: Page, options: { timeZone?: string } = {}) {
@@ -32,6 +60,9 @@ async function setup(page: Page, options: { timeZone?: string } = {}) {
 		if (path === '/sync/pull') return route.fulfill({ json: {
 			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 		} });
+		if (/^\/(books|wordbooks)\/\d+\/cover$/.test(path)) return route.fulfill({
+			status: 200, contentType: 'image/png', body: Buffer.from(coverPng, 'base64')
+		});
 		if (path.startsWith('/trash')) {
 			if (request.method() !== 'GET') {
 				const { items } = request.postDataJSON() as { items: TrashReference[] };
@@ -183,7 +214,7 @@ test('Trash reveals row checkboxes on hover, keyboard focus and while a selectio
 	const wordbookRow = page.getByTestId('trash-row').filter({ hasText: 'Deleted wordbook' });
 	const wordbook = page.getByRole('checkbox', { name: 'Select Deleted wordbook', exact: true });
 	await expect(wordbook).toHaveCSS('opacity', '0');
-	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
+	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toBeDisabled();
 	await wordbookRow.hover();
 	await expect(wordbook).toHaveCSS('opacity', '1');
 	await page.getByTestId('trash-row').filter({ hasText: 'Old review' }).hover();
@@ -196,7 +227,7 @@ test('Trash reveals row checkboxes on hover, keyboard focus and while a selectio
 	await expect(header.getByRole('button', { name: 'Delete selected permanently', exact: true }).locator('[data-icon="trash"]')).toBeVisible();
 	await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 	await header.getByRole('button', { name: 'Clear selection', exact: true }).click();
-	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
+	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toBeDisabled();
 	await expect(boxes).toHaveCount(7);
 	await expect(wordbook).not.toBeChecked();
 
@@ -213,12 +244,19 @@ test('Trash select-all checkbox covers every row and group actions require a sel
 	await setup(page);
 	await page.goto('/trash');
 	const selectAll = page.getByRole('checkbox', { name: 'Select all results', exact: true });
+	const restoreSelected = page.getByRole('button', { name: 'Restore selected', exact: true });
+	const deleteSelected = page.getByRole('button', { name: 'Delete selected permanently', exact: true });
 	await expect(selectAll).toBeVisible();
 	await expect(selectAll).toBeEnabled();
 	await expect(selectAll).not.toBeChecked();
 	await expect(selectAll).toHaveJSProperty('indeterminate', false);
-	await expect(page.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
+	// The header actions stay mounted so the search field keeps its width; they idle as disabled.
+	await expect(restoreSelected).toBeVisible();
+	await expect(restoreSelected).toBeDisabled();
+	await expect(deleteSelected).toBeDisabled();
 	await page.getByRole('checkbox', { name: 'Select Deleted wordbook', exact: true }).check();
+	await expect(restoreSelected).toBeEnabled();
+	await expect(deleteSelected).toBeEnabled();
 	await expect(selectAll).toHaveJSProperty('indeterminate', true);
 	await selectAll.check();
 	await expect(selectAll).toBeChecked();
@@ -227,12 +265,13 @@ test('Trash select-all checkbox covers every row and group actions require a sel
 	for (const box of await page.getByTestId('trash-row').getByRole('checkbox').all()) await expect(box).toBeChecked();
 	await selectAll.uncheck();
 	await expect(page.getByText('7 selected', { exact: true })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Delete selected permanently', exact: true })).toHaveCount(0);
+	await expect(restoreSelected).toBeDisabled();
+	await expect(deleteSelected).toBeDisabled();
 	await page.getByTestId('trash-row').first().hover();
 	await expect(page.getByRole('checkbox', { name: 'Select Deleted book', exact: true })).toHaveCSS('opacity', '1');
 });
 
+// The backend emits an empty restore target for entries, so the owning wordbook cover names the destination.
 test('Trash restore confirmation names the destination wordbook of an entry', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
@@ -274,7 +313,7 @@ test('Trash groups months with the display time zone used by row dates', async (
 	await expect(page.locator('.trash-month h2')).toHaveText('November 2026');
 });
 
-test('Trash rows show the deletion date, time, detail tag and subtitle without row actions', async ({ page }) => {
+test('Trash rows show the deletion date, time, cover, detail tag and subtitle without row actions', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
 	const book = page.getByTestId('trash-row').filter({ hasText: 'Deleted book' });
@@ -283,29 +322,46 @@ test('Trash rows show the deletion date, time, detail tag and subtitle without r
 	await expect(book.locator('.item-date')).not.toHaveText(await book.locator('.item-time').innerText());
 	await expect(book.locator('.type-badge')).toHaveText('Book');
 	await expect(book.locator('.subtitle')).toHaveText('An author');
-	await expect(book.locator('.color-swatch')).toHaveCount(0);
+	await expect(book.locator('.restore-to')).toHaveText('From Main library');
+	const bookCover = book.locator('.cover-link');
+	await expect(bookCover).toHaveCount(1);
+	// A div, not a span: the cover root is a div, so a span wrapper would nest block content in phrasing content.
+	await expect(bookCover).toHaveJSProperty('tagName', 'DIV');
+	await expect(bookCover).toHaveAttribute('aria-hidden', 'true');
+	await expect(bookCover.locator('.generated-cover')).toHaveCount(1);
 	await expect(book.getByRole('button')).toHaveCount(0);
-	await expect(page.getByTestId('trash-row').filter({ hasText: 'deleted-book.pdf' }).locator('.type-badge')).toHaveText('Format');
+	await expect(book.getByRole('img')).toHaveCount(0);
+	const wordbook = page.getByTestId('trash-row').filter({ hasText: 'Deleted wordbook' });
+	await expect(wordbook.locator('.cover-link .generated-cover')).toHaveCount(1);
+	await expect(wordbook.locator('.cover-link').getByRole('img')).toHaveCount(0);
+	// navy spine #142044 proves the wordbook palette color reaches the generated cloth cover.
+	await expect(wordbook.locator('.cover-link .cover-spine')).toHaveCSS('background-color', 'rgb(20, 32, 68)');
+	await expect(page.locator('.trash-row .color-swatch')).toHaveCount(0);
+	const format = page.getByTestId('trash-row').filter({ hasText: 'deleted-book.pdf' });
+	await expect(format.locator('.subtitle')).toHaveText('PDF');
+	await expect(format.locator('.cover-link img')).toHaveCount(1);
+	await expect(format.locator('.cover-link img')).toHaveAttribute('src', /\/api\/v1\/books\/2\/cover/);
+	await expect(format.locator('.type-badge')).toHaveText('Format');
+	const entry = page.getByTestId('trash-row').filter({ has: page.getByText('Deleted word', { exact: true }) });
+	await expect(entry.locator('.cover-link img')).toHaveCount(1);
+	await expect(entry.locator('.cover-link img')).toHaveAttribute('src', /\/api\/v1\/wordbooks\/2\/cover/);
 	await expect(page.getByTestId('trash-row').filter({ hasText: 'Deleted highlight' }).locator('.type-badge')).toHaveText('Highlight');
 	await expect(page.getByTestId('trash-row').filter({ hasText: 'Old review' }).locator('.type-badge')).toHaveText('Review');
 });
 
-test('Trash rows name the restore target when it differs from the subtitle and paint resolved tints', async ({ page }) => {
+test('Trash keeps entry, annotation and review rows free of subtitle and restore target', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
-	const word = page.getByTestId('trash-row').filter({ has: page.getByText('Deleted word', { exact: true }) });
-	await expect(word.locator('.subtitle')).toHaveCount(0);
-	await expect(word.locator('.restore-to')).toHaveText('From Vocabulary');
-	await expect(word.locator('.color-swatch')).toHaveCount(0);
-	const highlight = page.getByTestId('trash-row').filter({ hasText: 'Deleted highlight' });
-	await expect(highlight.locator('.color-swatch')).toHaveCSS('background-color', 'rgb(20, 184, 166)');
-	const note = page.getByTestId('trash-row').filter({ hasText: 'Deleted annotation' });
-	await expect(note.locator('.subtitle')).toHaveText('A book');
-	await expect(note.locator('.restore-to')).toHaveCount(0);
-	await expect(note.locator('.color-swatch')).toHaveCSS('background-color', 'rgb(96, 165, 250)');
+	for (const title of ['Deleted word', 'Deleted highlight', 'Deleted annotation', 'Old review']) {
+		const row = page.getByTestId('trash-row').filter({ has: page.getByText(title, { exact: true }) });
+		await expect(row.locator('.subtitle')).toHaveCount(0);
+		await expect(row.locator('.restore-to')).toHaveCount(0);
+	}
+	await expect(page.locator('.trash-row .color-swatch')).toHaveCount(0);
 });
 
-test('Trash hides a restore target that repeats the subtitle', async ({ page }) => {
+// Synthetic row: the backend emits an empty restore target for entries, but the UI still hides a target repeating the subtitle.
+test('Trash hides a restore target that repeats the subtitle on a synthetic row', async ({ page }) => {
 	const state = await setup(page);
 	state.items = [{ id: 'note:5', type: 'note', title: 'Repeated target', subtitle: 'A book', restoreTo: 'A book', deletedAt: '2026-10-01T00:00:00Z' }];
 	await page.goto('/trash');
@@ -322,6 +378,7 @@ test('Trash rows keep the deletion time stacked under the date in one metadata c
 	const badge = row.locator('.type-badge');
 	const title = row.locator('.item-title');
 	const select = row.locator('.trash-select');
+	const cover = row.locator('.cover-link');
 	await expect(meta).toHaveCount(1);
 	await expect(meta.locator('time')).toHaveCount(2);
 	await expect(meta.locator('time').first()).toHaveClass(/\bitem-date\b/);
@@ -331,14 +388,14 @@ test('Trash rows keep the deletion time stacked under the date in one metadata c
 	await expect(select).toHaveCSS('opacity', '0');
 
 	async function boxes() {
-		const [rowBox, selectBox, metaBox, dateBox, timeBox, badgeBox, titleBox] = await Promise.all(
-			[row, select, meta, meta.locator('.item-date'), meta.locator('.item-time'), badge, title].map(async (locator) => {
+		const [rowBox, selectBox, metaBox, dateBox, timeBox, coverBox, badgeBox, titleBox] = await Promise.all(
+			[row, select, meta, meta.locator('.item-date'), meta.locator('.item-time'), cover, badge, title].map(async (locator) => {
 				const box = await locator.boundingBox();
 				if (!box) throw new Error('trash row part has no layout box');
 				return box;
 			})
 		);
-		return { rowBox, selectBox, metaBox, dateBox, timeBox, badgeBox, titleBox };
+		return { rowBox, selectBox, metaBox, dateBox, timeBox, coverBox, badgeBox, titleBox };
 	}
 
 	const wide = await boxes();
@@ -346,6 +403,9 @@ test('Trash rows keep the deletion time stacked under the date in one metadata c
 	expect(Math.abs(wide.timeBox.x - wide.dateBox.x)).toBeLessThan(1);
 	expect(wide.selectBox.width).toBeGreaterThanOrEqual(15);
 	expect(wide.selectBox.x + wide.selectBox.width).toBeLessThanOrEqual(wide.metaBox.x);
+	expect(wide.coverBox.x).toBeGreaterThanOrEqual(wide.metaBox.x + wide.metaBox.width);
+	expect(wide.coverBox.width).toBeGreaterThan(30);
+	expect(wide.coverBox.x + wide.coverBox.width).toBeLessThanOrEqual(wide.titleBox.x);
 	expect(wide.titleBox.x).toBeGreaterThanOrEqual(wide.metaBox.x + wide.metaBox.width);
 	expect(wide.badgeBox.y).toBeLessThan(wide.rowBox.y + wide.rowBox.height / 2);
 	expect(wide.badgeBox.x + wide.badgeBox.width).toBeLessThanOrEqual(wide.rowBox.x + wide.rowBox.width);
@@ -355,26 +415,26 @@ test('Trash rows keep the deletion time stacked under the date in one metadata c
 	expect(narrow.timeBox.y).toBeGreaterThanOrEqual(narrow.dateBox.y + narrow.dateBox.height - 1);
 	expect(Math.abs(narrow.timeBox.x - narrow.dateBox.x)).toBeLessThan(1);
 	expect(narrow.selectBox.x + narrow.selectBox.width).toBeLessThanOrEqual(narrow.metaBox.x);
+	expect(narrow.coverBox.x).toBeGreaterThanOrEqual(narrow.metaBox.x + narrow.metaBox.width);
+	expect(narrow.coverBox.width).toBeGreaterThan(30);
+	expect(narrow.coverBox.x + narrow.coverBox.width).toBeLessThanOrEqual(narrow.rowBox.x + narrow.rowBox.width);
 	expect(narrow.titleBox.y).toBeGreaterThanOrEqual(narrow.metaBox.y + narrow.metaBox.height - 1);
 	expect(narrow.titleBox.x + narrow.titleBox.width).toBeLessThanOrEqual(narrow.rowBox.x + narrow.rowBox.width);
 	expect(narrow.badgeBox.y).toBeLessThan(narrow.rowBox.y + narrow.rowBox.height / 2);
 	expect(narrow.badgeBox.x).toBeGreaterThan(narrow.metaBox.x + narrow.metaBox.width);
 });
 
-test('Trash overview counts every group and detail type', async ({ page }) => {
+test('Trash overview counts every top-level group', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
 	const summary = page.locator('.trash-summary');
 	await expect(summary.getByRole('heading', { level: 2, name: 'Trash Overview', exact: true })).toBeVisible();
 	await expect(summary.getByText('7 deleted item(s)', { exact: true })).toBeVisible();
-	for (const [label, count] of [['Book', '1'], ['Format', '1'], ['Wordbook', '1'], ['Word', '1'],
-		['Highlight', '1'], ['Note', '1'], ['Review', '1'], ['Passage', '0']] as const) {
+	for (const [label, count] of [['Books', '2'], ['Wordbooks', '2'], ['Highlights', '1'], ['Notes', '2']] as const) {
 		const row = summary.locator('dt').filter({ hasText: new RegExp(`^${label}$`) }).locator('..');
 		await expect(row.locator('dd')).toHaveText(count);
 	}
-	for (const group of ['Books', 'Wordbooks', 'Highlights', 'Notes']) {
-		await expect(summary.getByRole('heading', { level: 3, name: group, exact: true })).toBeVisible();
-	}
+	await expect(summary.getByRole('heading', { level: 3 })).toHaveCount(0);
 });
 
 test('Trash explains review restore conflicts without losing the selected review', async ({ page }) => {

@@ -2,9 +2,14 @@ package wordbooks
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/base64"
+	"errors"
 	"image/jpeg"
 	"strings"
+
+	"pandalibrary/internal/catalog"
 )
 
 const (
@@ -12,6 +17,31 @@ const (
 	MaxCoverImageBytes = 600 * 1024
 	coverImagePrefix   = "data:image/jpeg;base64,"
 )
+
+// CoverImage returns the decoded JPEG cover of the user's wordbook. The wordbook
+// row may be soft-deleted: a trashed wordbook still shows the cover it had, so no
+// deleted_at filter applies. A missing wordbook, an absent image or a stored
+// value that is not the known data URL shape all read as a missing cover.
+func (s *Service) CoverImage(ctx context.Context, userID, id int64) ([]byte, error) {
+	var image string
+	err := s.writer.QueryRowContext(ctx,
+		`SELECT COALESCE(cover_image, '') FROM wordbooks WHERE user_id = ? AND id = ?`, userID, id).Scan(&image)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, catalog.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	encoded, ok := strings.CutPrefix(image, coverImagePrefix)
+	if !ok {
+		return nil, catalog.ErrNotFound
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, catalog.ErrNotFound
+	}
+	return data, nil
+}
 
 // Empty color and image select the automatic palette and generated cover.
 func validateCover(color, image string) error {

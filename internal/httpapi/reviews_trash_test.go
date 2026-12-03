@@ -89,8 +89,15 @@ func TestReviewTrashRecreationAndModeration(t *testing.T) {
 	}
 	expectShelfStatus(t, f.request(http.MethodDelete, "/api/v1/books/101/reviews/me", nil, f.reader, nil), http.StatusNoContent)
 	items := list(f.reader)
-	if len(items) != 1 || items[0].Title != "old review" {
+	if len(items) != 1 || items[0].Title != "old review" || items[0].Subtitle != "" || items[0].RestoreTo != "" ||
+		items[0].Cover == nil || *items[0].Cover != (trash.Cover{Kind: "book", ID: 101, Title: "Visible",
+		URL: "/api/v1/books/101/cover"}) {
 		t.Fatalf("deleted review trash: %+v", items)
+	}
+	// The book title stays searchable now that no subtitle shows it.
+	res := f.request(http.MethodGet, "/api/v1/trash?type=annotation&search=Visible", nil, f.reader, nil)
+	if found := trashItems(t, res.Body.Bytes()); res.Code != http.StatusOK || len(found) != 1 || found[0].Title != "old review" {
+		t.Fatalf("review search by book title: %d %+v", res.Code, found)
 	}
 	ref := items[0].ID
 	if items := list(f.other); len(items) != 0 {

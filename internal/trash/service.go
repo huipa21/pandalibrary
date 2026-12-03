@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"pandalibrary/internal/blobstore"
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/search"
@@ -24,8 +25,51 @@ type Item struct {
 	Subtitle  string `json:"subtitle,omitempty"`
 	RestoreTo string `json:"restoreTo,omitempty"`
 	DeletedAt string `json:"deletedAt"`
-	// Color is the highlight or page annotation tint. Other item types have none.
+	Cover     *Cover `json:"cover,omitempty"`
+}
+
+// Cover is the display-only cover of a trash item: the book it belongs to, or
+// the wordbook that owns an entry.
+type Cover struct {
+	Kind  string `json:"kind"`
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	// URL is the cover endpoint the server itself builds for a live book or a
+	// stored wordbook image. It stays empty where no endpoint can serve the cover.
+	URL   string `json:"url,omitempty"`
 	Color string `json:"color,omitempty"`
+}
+
+// coverColumns are the trailing columns every trash SELECT appends so one scan
+// shape serves every item family. hasImage is a non-empty marker that a wordbook
+// stores a cover image; the image bytes never enter the trash payload.
+type coverColumns struct {
+	kind, title, hasImage, color, hash string
+	id                                 int64
+}
+
+func (c coverColumns) cover() *Cover {
+	return coverFor(c.kind, c.id, c.title, c.hasImage, c.color, c.hash)
+}
+
+// coverFor assembles the cover of one trash row from a shape the server builds
+// itself, so no stored string ever reaches Cover.URL. A soft-deleted book has no
+// reachable cover endpoint because GET /api/v1/books/{id}/cover answers 404 for
+// it, so those rows are selected with an empty hash and keep the URL empty for
+// the client's generated cloth cover. A trashed wordbook keeps its cover
+// endpoint because that route never filters deleted_at.
+func coverFor(kind string, id int64, title, hasImage, color, hash string) *Cover {
+	if kind == "" {
+		return nil
+	}
+	url := ""
+	switch {
+	case kind == "wordbook" && hasImage != "":
+		url = fmt.Sprintf("/api/v1/wordbooks/%d/cover", id)
+	case kind == "book" && blobstore.ValidHash(hash):
+		url = fmt.Sprintf("/api/v1/books/%d/cover", id)
+	}
+	return &Cover{Kind: kind, ID: id, Title: title, URL: url, Color: color}
 }
 
 type Ref struct {
@@ -148,25 +192,29 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		return nil, err
 	}
 	items := []Item{}
-	matches := func(title, subtitle string) bool {
-		return query == "" || strings.Contains(strings.ToLower(title+" "+subtitle), strings.ToLower(query))
+	// parent is the title of the joined book or wordbook, which stays searchable
+	// even where the listing no longer displays it.
+	matches := func(title, subtitle, parent string) bool {
+		return query == "" || strings.Contains(strings.ToLower(title+" "+subtitle+" "+parent), strings.ToLower(query))
 	}
 	appendRows := func(rows *sql.Rows, typ, prefix string) error {
 		defer rows.Close()
 		for rows.Next() {
 			var id, title, subtitle, restoreTo string
 			var deleted int64
-			if err := rows.Scan(&id, &title, &subtitle, &restoreTo, &deleted); err != nil {
+			var cover coverColumns
+			if err := rows.Scan(&id, &title, &subtitle, &restoreTo, &deleted, &cover.kind, &cover.id,
+				&cover.title, &cover.hasImage, &cover.color, &cover.hash); err != nil {
 				return err
 			}
-			if !matches(title, subtitle) {
+			if !matches(title, subtitle, cover.title) {
 				continue
 			}
 			if typ == "format" {
 				title = fileBaseName(title)
 			}
 			items = append(items, Item{ID: prefix + id, Type: typ, Title: title, Subtitle: subtitle, RestoreTo: restoreTo,
-				DeletedAt: deletedStamp(deleted)})
+				DeletedAt: deletedStamp(deleted), Cover: cover.cover()})
 		}
 		return rows.Err()
 	}
@@ -181,7 +229,8 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		return appendRows(rows, typ, prefix)
 	}
 	if v.IsAdmin {
-		if err := run("book", "", `SELECT CAST(b.id AS TEXT), b.title, COALESCE(b.subtitle,''), COALESCE(l.name,''), b.deleted_at
+		if err := run("book", "", `SELECT CAST(b.id AS TEXT), b.title, COALESCE(b.subtitle,''), COALESCE(l.name,''), b.deleted_at,
+			'book', b.id, b.title, '', '', ''
 			FROM books b LEFT JOIN libraries l ON l.id = b.library_id
 			WHERE b.deleted_at IS NOT NULL AND `+visibleBook,
 			v.UserID, admin(v), v.UserID, v.UserID); err != nil {
@@ -189,9 +238,10 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		}
 		if err := run("format", "", `SELECT CAST(f.id AS TEXT),
 			COALESCE(NULLIF(f.original_filename, ''), b.title || '.' || f.format),
-			b.title || ' · ' || upper(f.format),
-			COALESCE(b.title || ' · ' || l.name, b.title),
-			f.deleted_at
+			upper(f.format),
+			COALESCE(l.name, ''),
+			f.deleted_at,
+			'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 			FROM book_files f JOIN active_books b ON b.id = f.book_id
 			LEFT JOIN libraries l ON l.id = b.library_id
 			WHERE f.deleted_at IS NOT NULL AND `+visibleBook,
@@ -199,12 +249,17 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 			return nil, err
 		}
 	}
-	if err := run("wordbook", "", `SELECT CAST(id AS TEXT), name, '', '', deleted_at FROM wordbooks WHERE user_id = ? AND deleted_at IS NOT NULL`, v.UserID); err != nil {
+	if err := run("wordbook", "", `SELECT CAST(id AS TEXT), name, '', '', deleted_at,
+		'wordbook', id, name, CASE WHEN COALESCE(cover_image, '') = '' THEN '' ELSE '1' END,
+		COALESCE(cover_color, ''), ''
+		FROM wordbooks WHERE user_id = ? AND deleted_at IS NOT NULL`, v.UserID); err != nil {
 		return nil, err
 	}
 	// An entry is listed only while its wordbook is live, mirroring files of a live book.
 	for _, kind := range entryKinds {
-		if err := run(kind, "entry:", `SELECT CAST(e.id AS TEXT), e.text, w.name, w.name, e.deleted_at
+		if err := run(kind, "entry:", `SELECT CAST(e.id AS TEXT), e.text, '', '', e.deleted_at,
+			'wordbook', w.id, w.name, CASE WHEN COALESCE(w.cover_image, '') = '' THEN '' ELSE '1' END,
+			COALESCE(w.cover_color, ''), ''
 			FROM wordbook_entries e JOIN wordbooks w ON w.id = e.wordbook_id
 			WHERE w.user_id = ? AND w.deleted_at IS NULL AND e.deleted_at IS NOT NULL AND e.kind = ?`, v.UserID, kind); err != nil {
 			return nil, err
@@ -219,8 +274,9 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		}
 		items = append(items, foldAnnotations(rows, selected)...)
 	}
-	if err := run("review", "review:", `SELECT CAST(r.id AS TEXT), r.body, b.title, COALESCE(b.title || ' · ' || l.name, b.title), r.deleted_at
-		FROM trash_reviews r JOIN active_books b ON b.id = r.book_id LEFT JOIN libraries l ON l.id = b.library_id
+	if err := run("review", "review:", `SELECT CAST(r.id AS TEXT), r.body, '', '', r.deleted_at,
+		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
+		FROM trash_reviews r JOIN active_books b ON b.id = r.book_id
 		WHERE `+visibleDeletedReview+` AND `+visibleBook,
 		v.UserID, admin(v), v.UserID, admin(v), v.UserID, v.UserID); err != nil {
 		return nil, err
@@ -277,11 +333,12 @@ func wantsAnnotationRows(selected map[string]bool) bool {
 
 // annotationRows collects every trashed annotation of the viewer in the visible
 // books, whatever the requested filter, so folding always sees the newest row.
-func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer, matches func(title, subtitle string) bool) ([]annotationRow, error) {
+func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer, matches func(title, subtitle, parent string) bool) ([]annotationRow, error) {
 	rows := []annotationRow{}
 	highlights, err := s.writer.QueryContext(ctx, `SELECT a.id, a.book_id, a.text, a.style, a.body_md, COALESCE(a.color, ''),
-		a.deleted_at, a.updated_at, b.title, COALESCE(b.title || ' · ' || l.name, b.title)
-		FROM highlights a JOIN active_books b ON b.id = a.book_id LEFT JOIN libraries l ON l.id = b.library_id
+		a.deleted_at, a.updated_at, '', '',
+		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
+		FROM highlights a JOIN active_books b ON b.id = a.book_id
 		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
 		v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
 	if err != nil {
@@ -290,7 +347,9 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer, matches 
 	for highlights.Next() {
 		var id, text, style, body, color, subtitle, restoreTo string
 		var bookID, deleted, updated int64
-		if err := highlights.Scan(&id, &bookID, &text, &style, &body, &color, &deleted, &updated, &subtitle, &restoreTo); err != nil {
+		var cover coverColumns
+		if err := highlights.Scan(&id, &bookID, &text, &style, &body, &color, &deleted, &updated, &subtitle, &restoreTo,
+			&cover.kind, &cover.id, &cover.title, &cover.hasImage, &cover.color, &cover.hash); err != nil {
 			highlights.Close()
 			return nil, err
 		}
@@ -300,12 +359,12 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer, matches 
 		} else if !slices.Contains(highlightStyles, style) {
 			continue
 		}
-		if !matches(text, subtitle) {
+		if !matches(text, subtitle, cover.title) {
 			continue
 		}
 		rows = append(rows, annotationRow{
 			item: Item{ID: annotationItemID("highlights", id), Type: typ, Title: text, Subtitle: subtitle,
-				RestoreTo: restoreTo, DeletedAt: deletedStamp(deleted), Color: color},
+				RestoreTo: restoreTo, DeletedAt: deletedStamp(deleted), Cover: cover.cover()},
 			table: "highlights", bookID: bookID, text: text, foldable: text != "", deleted: deleted, updated: updated,
 		})
 	}
@@ -317,9 +376,9 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer, matches 
 
 	annotations, err := s.writer.QueryContext(ctx, `SELECT a.id, a.book_id, a.kind,
 		COALESCE(json_extract(a.data, '$.text'), ''), COALESCE(json_extract(a.data, '$.text'), a.kind),
-		COALESCE(json_extract(a.data, '$.color'), ''), a.deleted_at, a.updated_at, b.title,
-		COALESCE(b.title || ' · ' || l.name, b.title) FROM page_annotations a
-		JOIN active_books b ON b.id = a.book_id LEFT JOIN libraries l ON l.id = b.library_id
+		COALESCE(json_extract(a.data, '$.color'), ''), a.deleted_at, a.updated_at, '', '',
+		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '') FROM page_annotations a
+		JOIN active_books b ON b.id = a.book_id
 		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
 		v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
 	if err != nil {
@@ -328,16 +387,18 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer, matches 
 	for annotations.Next() {
 		var id, kind, text, title, color, subtitle, restoreTo string
 		var bookID, deleted, updated int64
-		if err := annotations.Scan(&id, &bookID, &kind, &text, &title, &color, &deleted, &updated, &subtitle, &restoreTo); err != nil {
+		var cover coverColumns
+		if err := annotations.Scan(&id, &bookID, &kind, &text, &title, &color, &deleted, &updated, &subtitle, &restoreTo,
+			&cover.kind, &cover.id, &cover.title, &cover.hasImage, &cover.color, &cover.hash); err != nil {
 			annotations.Close()
 			return nil, err
 		}
-		if !matches(title, subtitle) {
+		if !matches(title, subtitle, cover.title) {
 			continue
 		}
 		rows = append(rows, annotationRow{
 			item: Item{ID: annotationItemID("page_annotations", id), Type: "note", Title: title, Subtitle: subtitle,
-				RestoreTo: restoreTo, DeletedAt: deletedStamp(deleted), Color: color},
+				RestoreTo: restoreTo, DeletedAt: deletedStamp(deleted), Cover: cover.cover()},
 			table: "page_annotations", bookID: bookID, text: text,
 			foldable: kind == "text" && text != "", deleted: deleted, updated: updated,
 		})

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -95,16 +96,37 @@ func TestTrashHTTPFilterContract(t *testing.T) {
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"type":"book"`) || !strings.Contains(res.Body.String(), `"type":"format"`) {
 		t.Fatalf("repeated filters: %d %s", res.Code, res.Body.String())
 	}
+	if items := trashItems(t, res.Body.Bytes()); len(items) != 2 {
+		t.Fatalf("repeated filters returned %+v", items)
+	}
+	// The trashed book keeps its library as restore target and exposes no cover
+	// URL because a deleted book has no reachable cover endpoint.
 	res = f.request(http.MethodGet, "/api/v1/trash?filter=book", nil, f.admin, nil)
 	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), `"type":"format"`) {
 		t.Fatalf("single filter: %d %s", res.Code, res.Body.String())
 	}
-	// A file of a trashed book stays out of the format listing (file 201 of trashed
-	// book 101), while a trashed file of a live book is listed (file 202 of book 102).
+	if items := trashItems(t, res.Body.Bytes()); len(items) != 1 || items[0].Subtitle != "" || items[0].RestoreTo != "Main" ||
+		items[0].Cover == nil || *items[0].Cover != (trash.Cover{Kind: "book", ID: 101, Title: "Visible"}) {
+		t.Fatalf("book item = %+v", items)
+	}
+	// A file of a live book carries that book's cover endpoint as its cover.
 	res = f.request(http.MethodGet, "/api/v1/trash?filter=format", nil, f.admin, nil)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"202"`) || !strings.Contains(res.Body.String(), `"type":"format"`) {
 		t.Fatalf("format filter: %d %s", res.Code, res.Body.String())
 	}
+	if items := trashItems(t, res.Body.Bytes()); len(items) != 1 || items[0].Subtitle != "PDF" || items[0].RestoreTo != "Main" ||
+		items[0].Cover == nil || *items[0].Cover != (trash.Cover{Kind: "book", ID: 102, Title: "Hidden",
+		URL: "/api/v1/books/102/cover"}) {
+		t.Fatalf("format item = %+v", items)
+	}
+	// The parent book title stays searchable now that the subtitle no longer shows it.
+	res = f.request(http.MethodGet, "/api/v1/trash?filter=format&search=Hidden", nil, f.admin, nil)
+	if items := trashItems(t, res.Body.Bytes()); res.Code != http.StatusOK || len(items) != 1 || items[0].ID != "202" {
+		t.Fatalf("format search by book title: %d %+v", res.Code, items)
+	}
+	// A file of a trashed book stays out of the format listing (file 201 of
+	// trashed book 101).
+	res = f.request(http.MethodGet, "/api/v1/trash?filter=format", nil, f.admin, nil)
 	if strings.Contains(res.Body.String(), `"id":"201"`) {
 		t.Fatalf("file of trashed book listed: %s", res.Body.String())
 	}
@@ -121,4 +143,16 @@ func TestTrashHTTPFilterContract(t *testing.T) {
 			t.Fatalf("%s = %d %s", query, res.Code, res.Body.String())
 		}
 	}
+}
+
+// trashItems decodes the item list of a GET /api/v1/trash payload.
+func trashItems(t *testing.T, body []byte) []trash.Item {
+	t.Helper()
+	var payload struct {
+		Items []trash.Item `json:"items"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		t.Fatal(err)
+	}
+	return payload.Items
 }

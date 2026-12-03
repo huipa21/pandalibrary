@@ -35,6 +35,7 @@ func WordbookMount(service *wordbooks.Service, history WordHistory, authenticati
 		router.Group(func(secured chi.Router) {
 			secured.Use(SessionMiddleware(authentication, logger))
 			secured.Get("/api/v1/wordbooks", h.withViewer(h.list))
+			secured.Get("/api/v1/wordbooks/{id}/cover", h.withViewer(h.cover))
 			secured.Get("/api/v1/wordbooks/{id}/entries", h.withViewer(h.entries))
 			secured.Get("/api/v1/wordbooks/{id}/export", h.withViewer(h.export))
 			secured.With(cookieProtection).Post("/api/v1/wordbooks", h.withViewer(h.create))
@@ -147,6 +148,28 @@ func (h *wordbookHTTP) patchBook(w http.ResponseWriter, r *http.Request, viewer 
 	}
 	result, err := h.wordbooks.PatchBook(r.Context(), viewer.UserID, id, input)
 	h.respond(w, r, http.StatusOK, result, err)
+}
+
+// cover serves the stored wordbook image, which the trash listing references by
+// URL instead of inlining the data URL into every affected item.
+func (h *wordbookHTTP) cover(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	id, ok := h.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	image, err := h.wordbooks.CoverImage(r.Context(), viewer.UserID, id)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	w.Header().Add("Vary", "Cookie")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(image); err != nil {
+		h.logger.Warn("write wordbook cover", "request_id", RequestID(r), "error", err)
+	}
 }
 
 func (h *wordbookHTTP) entries(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {

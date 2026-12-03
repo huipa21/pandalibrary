@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 
 	"pandalibrary/internal/catalog"
@@ -34,9 +35,15 @@ func fixture(t *testing.T) (*Service, *db.DB) {
 		`INSERT INTO users(id,username,password_hash,role,created_at,updated_at) VALUES (1,'admin','x','admin',1,1),(2,'reader','x','user',1,1),(3,'other','x','user',1,1)`,
 		`INSERT INTO libraries(id,name,slug,created_at,updated_at) VALUES (1,'Library','library',1,1)`,
 		`INSERT INTO library_access(library_id,user_id,granted_at) VALUES (1,2,1)`,
-		`INSERT INTO books(id,library_id,title,sort_title,created_at,updated_at,deleted_at) VALUES (1,1,'Deleted book','deleted book',1,1,123), (2,1,'Active book','active book',1,1,NULL)`,
+		`INSERT INTO books(id,library_id,title,subtitle,sort_title,cover_sha256,created_at,updated_at,deleted_at) VALUES
+			(1,1,'Deleted book','A subtitle','deleted book','cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',1,1,123),
+			(2,1,'Active book','','active book','cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',1,1,NULL)`,
 		`INSERT INTO book_files(id,book_id,sha256,format,size_bytes,original_filename,created_at) VALUES (1,1,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','epub',1,'book.epub',1), (2,2,'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','pdf',2,'active.pdf',1)`,
-		`INSERT INTO wordbooks(id,user_id,name,created_at,updated_at,deleted_at) VALUES (1,2,'Deleted words','x','x',123), (2,2,'Active words','x','x',NULL), (3,3,'Private words','x','x',123), (4,2,'Other trash','x','x',456)`,
+		`INSERT INTO wordbooks(id,user_id,name,cover_color,cover_image,created_at,updated_at,deleted_at) VALUES
+			(1,2,'Deleted words','navy','data:image/jpeg;base64,AAAA','x','x',123),
+			(2,2,'Active words','forest','data:image/jpeg;base64,BBBB','x','x',NULL),
+			(3,3,'Private words','','','x','x',123),
+			(4,2,'Other trash','','','x','x',456)`,
 		`INSERT INTO wordbook_entries(id,wordbook_id,kind,text,dictionary_entries,source,created_at,updated_at,deleted_at) VALUES
 			(1,1,'word','kept','[]','{}','x','x',NULL),
 			(2,2,'word','live word','[]','{}','x','x',NULL),
@@ -167,8 +174,11 @@ func TestFileRestoreAndPurge(t *testing.T) {
 		t.Fatal(err)
 	}
 	items, err := s.List(ctx, admin, []string{"file"}, "")
-	if err != nil || len(items) != 1 || items[0].ID != "2" || items[0].Title != "active.pdf" || items[0].Subtitle != "Active book · PDF" || items[0].RestoreTo != "Active book · Library" {
+	if err != nil || len(items) != 1 || items[0].ID != "2" || items[0].Title != "active.pdf" || items[0].Subtitle != "PDF" || items[0].RestoreTo != "Library" {
 		t.Fatalf("file trash list = %+v, %v", items, err)
+	}
+	if want := (Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover"}); items[0].Cover == nil || *items[0].Cover != want {
+		t.Fatalf("file cover = %+v, want %+v", items[0].Cover, want)
 	}
 	if err := s.Apply(ctx, admin, []Ref{ref}, true); err != nil {
 		t.Fatal(err)
@@ -192,6 +202,111 @@ func TestFileRestoreAndPurge(t *testing.T) {
 	}
 	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 2`).Scan(&books); err != nil || books != 1 {
 		t.Fatalf("file purge removed parent book: %d, %v", books, err)
+	}
+}
+
+// TestListCoversAndSubtitleCleanup pins the display-only cover of every item
+// family together with the parent-free subtitle and restore target.
+func TestListCoversAndSubtitleCleanup(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	reader := catalog.Viewer{UserID: 2}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE book_files SET deleted_at = 777 WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]Item{}
+	// Books and formats are the admin's catalog view; wordbooks, entries and
+	// annotations belong to the reader.
+	for _, view := range []struct {
+		viewer  catalog.Viewer
+		filters []string
+	}{{admin, []string{"book", "format"}}, {reader, nil}} {
+		items, err := s.List(ctx, view.viewer, view.filters, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range items {
+			byID[item.Type+"/"+item.ID] = item
+		}
+	}
+	bookCover := Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover"}
+	wordbookCover := Cover{Kind: "wordbook", ID: 2, Title: "Active words", URL: "/api/v1/wordbooks/2/cover", Color: "forest"}
+	for _, tc := range []struct {
+		key       string
+		subtitle  string
+		restoreTo string
+		cover     Cover
+	}{
+		// A trashed book keeps its URL empty even with a stored hash: its cover
+		// endpoint answers 404 once the book is soft-deleted.
+		{"book/1", "A subtitle", "Library", Cover{Kind: "book", ID: 1, Title: "Deleted book"}},
+		{"format/2", "PDF", "Library", bookCover},
+		{"wordbook/1", "", "", Cover{Kind: "wordbook", ID: 1, Title: "Deleted words",
+			URL: "/api/v1/wordbooks/1/cover", Color: "navy"}},
+		{"wordbook/4", "", "", Cover{Kind: "wordbook", ID: 4, Title: "Other trash"}},
+		{"word/entry:5", "", "", wordbookCover},
+		{"phrase/entry:3", "", "", wordbookCover},
+		{"highlight/highlight:00000000-0000-0000-0000-000000000001", "", "", bookCover},
+		{"underline/highlight:00000000-0000-0000-0000-000000000003", "", "", bookCover},
+		{"strikeout/highlight:00000000-0000-0000-0000-000000000004", "", "", bookCover},
+		{"note/highlight:00000000-0000-0000-0000-000000000005", "", "", bookCover},
+		{"note/page:00000000-0000-0000-0000-000000000006", "", "", bookCover},
+		{"review/review:1", "", "", bookCover},
+	} {
+		item, ok := byID[tc.key]
+		if !ok {
+			t.Fatalf("%s missing from the listing", tc.key)
+		}
+		if item.Subtitle != tc.subtitle || item.RestoreTo != tc.restoreTo {
+			t.Fatalf("%s subtitle/restoreTo = %q/%q, want %q/%q", tc.key, item.Subtitle, item.RestoreTo, tc.subtitle, tc.restoreTo)
+		}
+		if item.Cover == nil || *item.Cover != tc.cover {
+			t.Fatalf("%s cover = %+v, want %+v", tc.key, item.Cover, tc.cover)
+		}
+	}
+	// The parent title leaves the visible subtitle but stays searchable.
+	for _, tc := range []struct {
+		viewer  catalog.Viewer
+		filters []string
+		query   string
+		want    []string
+	}{
+		{admin, []string{"book"}, "Deleted book", []string{"book/1"}},
+		{admin, []string{"format"}, "Active book", []string{"format/2"}},
+		{reader, []string{"word"}, "Active words", []string{"word/entry:5"}},
+		{reader, []string{"phrase"}, "active WORDS", []string{"phrase/entry:3"}},
+		{reader, []string{"highlight", "note", "review"}, "Active book", []string{
+			"highlight/highlight:00000000-0000-0000-0000-000000000001",
+			"note/highlight:00000000-0000-0000-0000-000000000005",
+			"note/page:00000000-0000-0000-0000-000000000006",
+			"review/review:1",
+		}},
+		{reader, []string{"wordbook"}, "Deleted words", []string{"wordbook/1"}},
+	} {
+		got, err := s.List(ctx, tc.viewer, tc.filters, tc.query)
+		if err != nil {
+			t.Fatalf("search %q: %v", tc.query, err)
+		}
+		if ids := itemIDs(got); !reflect.DeepEqual(ids, tc.want) {
+			t.Fatalf("search %q = %v, want %v", tc.query, ids, tc.want)
+		}
+	}
+	// A malformed cover hash leaves the URL empty instead of pointing at a broken
+	// cover endpoint.
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE books SET cover_sha256 = 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	formats, err := s.List(ctx, admin, []string{"format"}, "")
+	if err != nil || len(formats) != 1 || formats[0].Cover == nil || formats[0].Cover.URL != "" {
+		t.Fatalf("invalid cover hash = %+v, %v", formats, err)
+	}
+	// No stored image value ever reaches the payload: a wordbook cover is a route
+	// the server builds itself.
+	for _, item := range byID {
+		if item.Cover != nil && strings.HasPrefix(item.Cover.URL, "data:") {
+			t.Fatalf("%s leaked an inline cover: %+v", item.ID, item.Cover)
+		}
 	}
 }
 
@@ -416,11 +531,14 @@ func TestListFoldsDuplicateAnnotationsToNewest(t *testing.T) {
 	}
 	got := items[0]
 	if got.ID != "highlight:"+note || got.Type != "note" || got.Title != "shared passage" ||
-		got.Subtitle != "Active book" || got.RestoreTo != "Active book · Library" || got.Color != "blue" {
+		got.Subtitle != "" || got.RestoreTo != "" {
 		t.Fatalf("newest note = %+v", got)
 	}
+	if want := (Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover"}); got.Cover == nil || *got.Cover != want {
+		t.Fatalf("note cover = %+v, want %+v", got.Cover, want)
+	}
 	items, err = s.List(ctx, reader, nil, "beta passage")
-	if err != nil || len(items) != 1 || items[0].ID != "page:"+pageNewest || items[0].Type != "note" || items[0].Color != "green" {
+	if err != nil || len(items) != 1 || items[0].ID != "page:"+pageNewest || items[0].Type != "note" {
 		t.Fatalf("newest page annotation = %+v, %v", items, err)
 	}
 }

@@ -26,13 +26,25 @@ export const trashTypes: readonly TrashType[] = [
 ];
 
 export interface TrashReference { id: string; type: TrashType }
+
+/** Owning book or wordbook a trashed record was deleted from, rendered as a cover thumbnail. */
+export interface TrashCover {
+	kind: 'book' | 'wordbook';
+	id: number;
+	title: string;
+	/** Book cover endpoint for a live book, or `GET /api/v1/wordbooks/{id}/cover`; never a data URL. */
+	url?: string;
+	/** Wordbook cover color name; the book row may rely on the generated cloth cover instead. */
+	color?: string;
+}
+
 export interface TrashItem extends TrashReference {
 	title: string;
 	subtitle?: string;
 	restoreTo?: string;
 	deletedAt: string;
-	/** Highlight or page annotation tint; every other item type has none. */
-	color?: string;
+	/** Owning book or wordbook; items with no recoverable owner have none. */
+	cover?: TrashCover;
 }
 export type TrashAction = 'restore' | 'delete';
 

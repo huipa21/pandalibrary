@@ -337,6 +337,47 @@ func TestWordbookCovers(t *testing.T) {
 	}
 }
 
+// wordbookCoverJPEG returns a stored-shape cover image and its decoded bytes.
+func wordbookCoverJPEG(t *testing.T) (cover, raw []byte) {
+	t.Helper()
+	var data bytes.Buffer
+	if err := jpeg.Encode(&data, image.NewRGBA(image.Rect(0, 0, 600, 900)), nil); err != nil {
+		t.Fatal(err)
+	}
+	raw = data.Bytes()
+	return []byte("data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(raw)), raw
+}
+
+// The cover route serves the stored image so a listing can reference it instead
+// of inlining the data URL per item. It is owner-only, and a soft-deleted
+// wordbook keeps its cover reachable because the trash listing still points here.
+func TestWordbookCoverEndpoint(t *testing.T) {
+	f := newWordbookFixture(t)
+	dataURL, raw := wordbookCoverJPEG(t)
+	book := wordbookDecode[wordbooks.Wordbook](t, f.send(http.MethodPost, "/api/v1/wordbooks", map[string]any{
+		"name": "Covered", "cover_image": string(dataURL),
+	}, f.reader), http.StatusCreated)
+	path := fmt.Sprintf("/api/v1/wordbooks/%d/cover", book.ID)
+	res := f.request(http.MethodGet, path, nil, f.reader, nil)
+	if res.Code != http.StatusOK || !bytes.Equal(res.Body.Bytes(), raw) {
+		t.Fatalf("cover = %d, %d bytes: %s", res.Code, res.Body.Len(), res.Body.String())
+	}
+	if contentType := res.Header().Get("Content-Type"); contentType != "image/jpeg" {
+		t.Fatalf("cover content type = %q", contentType)
+	}
+	if cache := res.Header().Get("Cache-Control"); cache != "private, no-cache" {
+		t.Fatalf("cover cache control = %q", cache)
+	}
+	requireProblem(t, f.request(http.MethodGet, path, nil, f.other, nil), http.StatusNotFound)
+	requireProblem(t, f.request(http.MethodGet, fmt.Sprintf("/api/v1/wordbooks/%d/cover", book.ID+1000), nil, f.reader, nil), http.StatusNotFound)
+	plain := wordbookDecode[wordbooks.Wordbook](t, f.send(http.MethodPost, "/api/v1/wordbooks", map[string]any{"name": "Plain"}, f.reader), http.StatusCreated)
+	requireProblem(t, f.request(http.MethodGet, fmt.Sprintf("/api/v1/wordbooks/%d/cover", plain.ID), nil, f.reader, nil), http.StatusNotFound)
+	expectShelfStatus(t, f.request(http.MethodDelete, fmt.Sprintf("/api/v1/wordbooks/%d", book.ID), nil, f.reader, nil), http.StatusNoContent)
+	if res = f.request(http.MethodGet, path, nil, f.reader, nil); res.Code != http.StatusOK || !bytes.Equal(res.Body.Bytes(), raw) {
+		t.Fatalf("deleted wordbook cover = %d, %d bytes", res.Code, res.Body.Len())
+	}
+}
+
 func TestWordbookCountsExcludeForeignAndArchived(t *testing.T) {
 	f := newWordbookFixture(t)
 	id := f.defaultID(t)

@@ -17,7 +17,7 @@ func TestWordbookTrashPreservesEntries(t *testing.T) {
 	f := newWordbookFixture(t)
 	defaultID := f.defaultID(t)
 	expectShelfStatus(t, f.request(http.MethodDelete, fmt.Sprintf("/api/v1/wordbooks/%d", defaultID), nil, f.reader, nil), http.StatusConflict)
-	book := wordbookDecode[wordbooks.Wordbook](t, f.send(http.MethodPost, "/api/v1/wordbooks", map[string]any{"name": "Recover"}, f.reader), http.StatusCreated)
+	book := wordbookDecode[wordbooks.Wordbook](t, f.send(http.MethodPost, "/api/v1/wordbooks", map[string]any{"name": "Recover", "cover_color": "navy"}, f.reader), http.StatusCreated)
 	capture := wordbookCapture("word")
 	capture.WordbookID = &book.ID
 	entry := wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", capture, f.reader), http.StatusCreated)
@@ -26,12 +26,73 @@ func TestWordbookTrashPreservesEntries(t *testing.T) {
 	expectShelfStatus(t, f.request(http.MethodDelete, bookPath, nil, f.other, nil), http.StatusNotFound)
 	expectShelfStatus(t, f.request(http.MethodDelete, bookPath, nil, f.reader, nil), http.StatusNoContent)
 	expectShelfStatus(t, f.request(http.MethodGet, bookPath+"/entries", nil, f.reader, nil), http.StatusNotFound)
+	// The trashed wordbook item carries its cover colour and no subtitle or restore
+	// target, and stays findable by its name.
+	listed := wordbookDecode[struct {
+		Items []trash.Item `json:"items"`
+	}](t, f.request(http.MethodGet, "/api/v1/trash?filter=wordbook&search=Recover", nil, f.reader, nil), http.StatusOK)
+	if len(listed.Items) != 1 || listed.Items[0].Subtitle != "" || listed.Items[0].RestoreTo != "" ||
+		listed.Items[0].Cover == nil || *listed.Items[0].Cover != (trash.Cover{Kind: "wordbook", ID: book.ID, Title: "Recover", Color: "navy"}) {
+		t.Fatalf("trashed wordbook item: %+v", listed.Items)
+	}
 	expectShelfStatus(t, f.send(http.MethodPost, "/api/v1/trash/restore", map[string]any{"items": []trash.Ref{ref}}, f.reader), http.StatusNoContent)
 	result := wordbookDecode[struct {
 		Entries []wordbooks.Entry `json:"entries"`
 	}](t, f.request(http.MethodGet, bookPath+"/entries", nil, f.reader, nil), http.StatusOK)
 	if len(result.Entries) != 1 || result.Entries[0].ID != entry.ID {
 		t.Fatalf("restored entries: %+v", result.Entries)
+	}
+}
+
+// The trash listing references the wordbook cover route instead of inlining the
+// stored data URL into every trashed wordbook and entry.
+func TestWordbookTrashReferencesCoverRoute(t *testing.T) {
+	f := newWordbookFixture(t)
+	cover, _ := wordbookCoverJPEG(t)
+	trashed := wordbookDecode[wordbooks.Wordbook](t, f.send(http.MethodPost, "/api/v1/wordbooks", map[string]any{
+		"name": "Trashed cover", "cover_image": string(cover)}, f.reader), http.StatusCreated)
+	live := wordbookDecode[wordbooks.Wordbook](t, f.send(http.MethodPost, "/api/v1/wordbooks", map[string]any{
+		"name": "Live cover", "cover_image": string(cover), "cover_color": "forest"}, f.reader), http.StatusCreated)
+	capture := wordbookCapture("word")
+	capture.WordbookID = &live.ID
+	entry := wordbookDecode[wordbooks.Entry](t, f.send(http.MethodPost, "/api/v1/wordbooks/entries", capture, f.reader), http.StatusCreated)
+	expectShelfStatus(t, f.request(http.MethodDelete, fmt.Sprintf("/api/v1/wordbooks/%d/entries/%d", live.ID, entry.ID), nil, f.reader, nil), http.StatusNoContent)
+	expectShelfStatus(t, f.request(http.MethodDelete, fmt.Sprintf("/api/v1/wordbooks/%d", trashed.ID), nil, f.reader, nil), http.StatusNoContent)
+
+	res := f.request(http.MethodGet, "/api/v1/trash?filter=wordbook&filter=word", nil, f.reader, nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("trash list: %d %s", res.Code, res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), "data:image/jpeg") {
+		t.Fatalf("trash payload inlines a cover image: %s", res.Body.String())
+	}
+	want := map[string]trash.Cover{
+		fmt.Sprint(trashed.ID): {Kind: "wordbook", ID: trashed.ID, Title: "Trashed cover",
+			URL: fmt.Sprintf("/api/v1/wordbooks/%d/cover", trashed.ID)},
+		"entry:" + fmt.Sprint(entry.ID): {Kind: "wordbook", ID: live.ID, Title: "Live cover",
+			URL: fmt.Sprintf("/api/v1/wordbooks/%d/cover", live.ID), Color: "forest"},
+	}
+	items := trashItems(t, res.Body.Bytes())
+	if len(items) != len(want) {
+		t.Fatalf("trash items = %+v", items)
+	}
+	for _, item := range items {
+		expected, ok := want[item.ID]
+		if !ok || item.Cover == nil || *item.Cover != expected {
+			t.Fatalf("trash item %s cover = %+v, want %+v", item.ID, item.Cover, expected)
+		}
+	}
+	// The merged item colour field is gone: a tint travels only on cover.color.
+	var payload struct {
+		Items []map[string]json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range payload.Items {
+		if _, ok := item["color"]; ok {
+			t.Fatalf("trash item returned a colour key: %v", item)
+		}
 	}
 }
 
