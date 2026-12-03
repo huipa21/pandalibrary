@@ -14,6 +14,7 @@
 	import { TrashState } from './TrashState.svelte.js';
 	import { formatDisplayDate, formatDisplayTime } from '#lib/display/preferences.svelte.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
+	import { renderNoteMarkdown } from '#lib/reader/markdown.js';
 	import { trashKey, type TrashAction, type TrashItem, type TrashReference, type TrashType } from './api.js';
 
 	const trash = new TrashState();
@@ -228,6 +229,7 @@
 									{/if}
 									<div class="item-title">
 										<p class="item-name">{item.title}</p>
+										{#if item.type === 'note' && item.body}<div class="note-body reader-markdown">{@html renderNoteMarkdown(item.body)}</div>{/if}
 										{#if item.subtitle}<p class="subtitle">{item.subtitle}</p>{/if}
 										{#if item.restoreTo && item.restoreTo !== item.subtitle}
 											<p class="restore-to">{m['trash.restore_to']({ target: item.restoreTo })}</p>
@@ -300,6 +302,9 @@
 	.cover-link { grid-area: cover; display: block; width: 2.25rem; }
 	.item-name { display: flex; align-items: center; gap: .4rem; min-width: 0; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
 	.subtitle, .restore-to { font-size: .7rem; font-weight: 400; color: var(--shell-muted); overflow-wrap: anywhere; }
+	/* Comment body of a note, clamped to three lines. `max-height` keeps the row compact where the
+	   line clamp is unsupported, and `min-width: 0` keeps the `title` grid area from widening. */
+	.note-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; min-width: 0; max-height: 4.5em; overflow: hidden; font-size: .7rem; font-weight: 400; line-height: 1.5; color: var(--shell-muted); overflow-wrap: anywhere; }
 	.type-badge { grid-area: tag; align-self: start; justify-self: end; font-size: .65rem; border: 1px solid var(--shell-border); border-radius: 999px; padding: 0 .4rem; white-space: nowrap; }
 	.danger { color: var(--shell-danger, #b91c1c); }
 	.muted { color: var(--shell-muted); }

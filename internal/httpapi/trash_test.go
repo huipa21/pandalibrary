@@ -145,6 +145,46 @@ func TestTrashHTTPFilterContract(t *testing.T) {
 	}
 }
 
+// TestTrashHTTPNoteCarriesCommentBody pins the note payload: a commented
+// highlight exposes the markdown comment body, a plain highlight omits the field
+// so the client never renders an empty comment.
+func TestTrashHTTPNoteCarriesCommentBody(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	authn, err := auth.NewService(ctx, f.db.Writer, f.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := "00000000-0000-0000-0000-000000000061"
+	plain := "00000000-0000-0000-0000-000000000062"
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO highlights(
+		id,user_id,book_id,locator,position,text,color,style,body_md,created_at,updated_at,deleted_at,rev) VALUES
+		(?,2,101,'{}',0.4,'annotated passage','blue','highlight','annotated comment',1,2,3,1),
+		(?,2,101,'{}',0.5,'plain passage','yellow','highlight','',1,2,4,1)`, note, plain); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	f.router, err = NewRouter(RouterOptions{
+		Database: f.db.Reader, Ready: func() bool { return true },
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
+		Logger: logger, MaxBodyBytes: 2 << 20,
+		Mounts: []Mount{TrashMount(trash.NewService(f.db.Writer), authn, logger)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := f.request(http.MethodGet, "/api/v1/trash?filter=note", nil, f.reader, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"highlight:`+note+`"`) ||
+		!strings.Contains(res.Body.String(), `"body":"annotated comment"`) {
+		t.Fatalf("note payload: %d %s", res.Code, res.Body.String())
+	}
+	res = f.request(http.MethodGet, "/api/v1/trash?filter=highlight", nil, f.reader, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"highlight:`+plain+`"`) ||
+		strings.Contains(res.Body.String(), `"body":`) {
+		t.Fatalf("plain highlight payload: %d %s", res.Code, res.Body.String())
+	}
+}
+
 // trashItems decodes the item list of a GET /api/v1/trash payload.
 func trashItems(t *testing.T, body []byte) []trash.Item {
 	t.Helper()

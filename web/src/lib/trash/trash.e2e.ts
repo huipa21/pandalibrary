@@ -10,6 +10,7 @@ const coverPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8
 // Server-shaped rows: books and formats carry a subtitle plus their library as
 // restore target, trashed books have no reachable cover endpoint, and every
 // entry, annotation and review row has an empty subtitle and restore target.
+// Only a note carrying a comment has a markdown `body`; highlights never do.
 const initial: TrashItem[] = [
 	{
 		id: '1', type: 'book', title: 'Deleted book', subtitle: 'An author', restoreTo: 'Main library',
@@ -33,7 +34,8 @@ const initial: TrashItem[] = [
 		cover: { kind: 'book', id: 3, title: 'Highlighted book' }
 	},
 	{
-		id: 'note:1', type: 'note', title: 'Deleted annotation', deletedAt: '2026-10-01T09:00:00Z',
+		id: 'note:1', type: 'note', title: 'Deleted annotation', body: 'A **useful** comment',
+		deletedAt: '2026-10-01T09:00:00Z',
 		cover: { kind: 'book', id: 3, title: 'Highlighted book' }
 	},
 	{
@@ -309,6 +311,9 @@ test('Trash groups months with the display time zone used by row dates', async (
 	const state = await setup(page, { timeZone: 'Pacific/Kiritimati' });
 	state.items = [{ id: 'note:9', type: 'note', title: 'Late October note', deletedAt: '2026-10-31T12:00:00Z' }];
 	await page.goto('/trash');
+	// A note without a comment body still shows its title and renders no markdown body.
+	await expect(page.getByTestId('trash-row').locator('.item-name')).toHaveText('Late October note');
+	await expect(page.getByTestId('trash-row').locator('.note-body')).toHaveCount(0);
 	await expect(page.getByTestId('trash-row').locator('.item-date')).toHaveText('2026-11-01');
 	await expect(page.locator('.trash-month h2')).toHaveText('November 2026');
 });
@@ -346,6 +351,12 @@ test('Trash rows show the deletion date, time, cover, detail tag and subtitle wi
 	await expect(entry.locator('.cover-link img')).toHaveCount(1);
 	await expect(entry.locator('.cover-link img')).toHaveAttribute('src', /\/api\/v1\/wordbooks\/2\/cover/);
 	await expect(page.getByTestId('trash-row').filter({ hasText: 'Deleted highlight' }).locator('.type-badge')).toHaveText('Highlight');
+	// The note's comment body renders as sanitized markdown under the selected text, and a highlight has none.
+	const note = page.getByTestId('trash-row').filter({ has: page.getByText('Deleted annotation', { exact: true }) });
+	await expect(note.locator('.note-body')).toHaveText('A useful comment');
+	await expect(note.locator('.note-body strong')).toHaveText('useful');
+	await expect(note.locator('.subtitle')).toHaveCount(0);
+	await expect(page.getByTestId('trash-row').filter({ hasText: 'Deleted highlight' }).locator('.note-body')).toHaveCount(0);
 	await expect(page.getByTestId('trash-row').filter({ hasText: 'Old review' }).locator('.type-badge')).toHaveText('Review');
 });
 
@@ -357,6 +368,7 @@ test('Trash keeps entry, annotation and review rows free of subtitle and restore
 		await expect(row.locator('.subtitle')).toHaveCount(0);
 		await expect(row.locator('.restore-to')).toHaveCount(0);
 	}
+	await expect(page.locator('.trash-row .note-body')).toHaveCount(1);
 	await expect(page.locator('.trash-row .color-swatch')).toHaveCount(0);
 });
 
@@ -366,6 +378,9 @@ test('Trash hides a restore target that repeats the subtitle on a synthetic row'
 	state.items = [{ id: 'note:5', type: 'note', title: 'Repeated target', subtitle: 'A book', restoreTo: 'A book', deletedAt: '2026-10-01T00:00:00Z' }];
 	await page.goto('/trash');
 	const row = page.getByTestId('trash-row');
+	await expect(row.locator('.item-name')).toHaveText('Repeated target');
+	// The note carries no comment body, so the markdown body element stays out of the row.
+	await expect(row.locator('.note-body')).toHaveCount(0);
 	await expect(row.locator('.subtitle')).toHaveText(['A book']);
 	await expect(row.locator('.restore-to')).toHaveCount(0);
 });

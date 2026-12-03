@@ -45,6 +45,8 @@ export interface TrashItem extends TrashReference {
 	deletedAt: string;
 	/** Owning book or wordbook; items with no recoverable owner have none. */
 	cover?: TrashCover;
+	/** Markdown comment body of a note; absent for highlights and other items. */
+	body?: string;
 }
 export type TrashAction = 'restore' | 'delete';
 

@@ -511,7 +511,7 @@ func highlightCount(t *testing.T, d *db.DB, phrase string) int {
 	return count
 }
 
-func TestListFoldsDuplicateAnnotationsToNewest(t *testing.T) {
+func TestListFoldsDuplicateAnnotationsToCanonical(t *testing.T) {
 	s, d := fixture(t)
 	ctx := context.Background()
 	reader := catalog.Viewer{UserID: 2}
@@ -521,9 +521,9 @@ func TestListFoldsDuplicateAnnotationsToNewest(t *testing.T) {
 	insertTrashedHighlight(t, d, highlight, 2, "shared passage", "highlight", "", "yellow", 100, 100)
 	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"shared passage","color":"pink"}`, 150, 150)
 	insertTrashedHighlight(t, d, note, 2, "shared passage", "underline", "my comment", "blue", 200, 200)
-	pageNewest := "00000000-0000-0000-0000-000000000104"
+	pageCanonical := "00000000-0000-0000-0000-000000000104"
 	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-000000000105", 2, "beta passage", "highlight", "", "yellow", 120, 120)
-	insertTrashedPageAnnotation(t, d, pageNewest, 2, "text", `{"text":"beta passage","color":"green"}`, 300, 300)
+	insertTrashedPageAnnotation(t, d, pageCanonical, 2, "text", `{"text":"beta passage","color":"green"}`, 300, 300)
 
 	items, err := s.List(ctx, reader, nil, "shared passage")
 	if err != nil || len(items) != 1 {
@@ -532,14 +532,14 @@ func TestListFoldsDuplicateAnnotationsToNewest(t *testing.T) {
 	got := items[0]
 	if got.ID != "highlight:"+note || got.Type != "note" || got.Title != "shared passage" ||
 		got.Subtitle != "" || got.RestoreTo != "" {
-		t.Fatalf("newest note = %+v", got)
+		t.Fatalf("canonical note = %+v", got)
 	}
 	if want := (Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover"}); got.Cover == nil || *got.Cover != want {
 		t.Fatalf("note cover = %+v, want %+v", got.Cover, want)
 	}
 	items, err = s.List(ctx, reader, nil, "beta passage")
-	if err != nil || len(items) != 1 || items[0].ID != "page:"+pageNewest || items[0].Type != "note" {
-		t.Fatalf("newest page annotation = %+v, %v", items, err)
+	if err != nil || len(items) != 1 || items[0].ID != "page:"+pageCanonical || items[0].Type != "note" {
+		t.Fatalf("canonical page annotation = %+v, %v", items, err)
 	}
 }
 
@@ -550,7 +550,7 @@ func TestListAnnotationFilterNeverResurrectsDuplicateLoser(t *testing.T) {
 	older := "00000000-0000-0000-0000-000000000201"
 	newer := "00000000-0000-0000-0000-000000000202"
 	insertTrashedHighlight(t, d, older, 2, "gamma words", "highlight", "", "yellow", 100, 100)
-	insertTrashedHighlight(t, d, newer, 2, "gamma words", "highlight", "newest comment", "blue", 200, 200)
+	insertTrashedHighlight(t, d, newer, 2, "gamma words", "highlight", "canonical comment", "blue", 200, 200)
 
 	all, err := s.List(ctx, reader, nil, "gamma words")
 	if err != nil || len(all) != 1 || all[0].ID != "highlight:"+newer || all[0].Type != "note" {
@@ -588,6 +588,27 @@ func TestFoldTieBreaksDeterministically(t *testing.T) {
 		if err != nil || len(items) != 1 || items[0].ID != "highlight:00000000-0000-0000-0000-00000000031c" {
 			t.Fatalf("tie break = %+v, %v", items, err)
 		}
+	}
+}
+
+// TestFoldPrefersLargerRawRowIDAcrossTables pins the last tie-break of the
+// duplicate ranking: with equal body, deletion time and update time across both
+// annotation tables only the raw row ID decides, never the prefixed item ID.
+func TestFoldPrefersLargerRawRowIDAcrossTables(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	highlight := "00000000-0000-0000-0000-000000000321"
+	page := "00000000-0000-0000-0000-000000000320"
+	insertTrashedHighlight(t, d, highlight, 2, "raw id words", "highlight", "", "yellow", 100, 100)
+	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"raw id words","color":"pink"}`, 100, 100)
+
+	items, err := s.List(ctx, reader, nil, "raw id words")
+	if err != nil || len(items) != 1 || items[0].ID != "highlight:"+highlight || items[0].Type != "highlight" {
+		t.Fatalf("raw row ID tie break = %+v, %v", items, err)
+	}
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "page:" + page}}, true); !errors.Is(err, catalog.ErrInvalid) {
+		t.Fatalf("non-canonical page row restore = %v", err)
 	}
 }
 
@@ -670,32 +691,32 @@ func TestFoldLeavesWordbooksAndReviewsSeparate(t *testing.T) {
 	}
 }
 
-func TestRestoreNewestPurgesDuplicateSiblings(t *testing.T) {
+func TestRestoreCanonicalPurgesDuplicateSiblings(t *testing.T) {
 	s, d := fixture(t)
 	ctx := context.Background()
 	reader := catalog.Viewer{UserID: 2}
 	older := "00000000-0000-0000-0000-000000000601"
-	newest := "00000000-0000-0000-0000-000000000602"
+	canonical := "00000000-0000-0000-0000-000000000602"
 	page := "00000000-0000-0000-0000-000000000603"
 	live := "00000000-0000-0000-0000-000000000604"
 	insertTrashedHighlight(t, d, older, 2, "merge words", "highlight", "", "yellow", 100, 100)
-	insertTrashedHighlight(t, d, newest, 2, "merge words", "underline", "note body", "blue", 200, 200)
+	insertTrashedHighlight(t, d, canonical, 2, "merge words", "underline", "note body", "blue", 200, 200)
 	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"merge words","color":"pink"}`, 150, 150)
 	insertLiveHighlight(t, d, live, 2, "merge words")
 	indexHighlight(t, d, older, "stale legacy body")
 
-	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, true); err != nil {
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + canonical}}, true); err != nil {
 		t.Fatal(err)
 	}
 	var deleted sql.NullInt64
 	var text, body, locator string
 	var purged int
 	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,text,body_md,locator,purged FROM highlights WHERE id=?`,
-		newest).Scan(&deleted, &text, &body, &locator, &purged); err != nil {
+		canonical).Scan(&deleted, &text, &body, &locator, &purged); err != nil {
 		t.Fatal(err)
 	}
 	if deleted.Valid || purged != 0 || text != "merge words" || body != "note body" || locator != "{}" {
-		t.Fatalf("restored newest = deleted %v text %q body %q locator %q purged %d", deleted, text, body, locator, purged)
+		t.Fatalf("restored canonical = deleted %v text %q body %q locator %q purged %d", deleted, text, body, locator, purged)
 	}
 	if err := d.Reader.QueryRowContext(ctx, `SELECT text,body_md,locator,chapter,purged FROM highlights WHERE id=?`,
 		older).Scan(&text, &body, &locator, new(sql.NullString), &purged); err != nil {
@@ -730,25 +751,25 @@ func TestRestoreNewestPurgesDuplicateSiblings(t *testing.T) {
 	}
 }
 
-func TestPurgeNewestScrubsWholeDuplicateGroup(t *testing.T) {
+func TestPurgeCanonicalScrubsWholeDuplicateGroup(t *testing.T) {
 	s, d := fixture(t)
 	ctx := context.Background()
 	reader := catalog.Viewer{UserID: 2}
 	older := "00000000-0000-0000-0000-000000000701"
-	newest := "00000000-0000-0000-0000-000000000702"
+	canonical := "00000000-0000-0000-0000-000000000702"
 	page := "00000000-0000-0000-0000-000000000703"
 	live := "00000000-0000-0000-0000-000000000704"
 	insertTrashedHighlight(t, d, older, 2, "purge words", "highlight", "", "yellow", 100, 100)
-	insertTrashedHighlight(t, d, newest, 2, "purge words", "highlight", "purge comment", "blue", 300, 300)
+	insertTrashedHighlight(t, d, canonical, 2, "purge words", "highlight", "purge comment", "blue", 300, 300)
 	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"purge words","color":"pink"}`, 200, 200)
 	insertLiveHighlight(t, d, live, 2, "purge words")
 	indexHighlight(t, d, older, "legacy older body")
-	indexHighlight(t, d, newest, "legacy newest body")
+	indexHighlight(t, d, canonical, "legacy canonical body")
 
-	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, false); err != nil {
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + canonical}}, false); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := d.Reader.QueryContext(ctx, `SELECT text,body_md,purged FROM highlights WHERE id IN (?,?,?) ORDER BY id`, older, newest, live)
+	rows, err := d.Reader.QueryContext(ctx, `SELECT text,body_md,purged FROM highlights WHERE id IN (?,?,?) ORDER BY id`, older, canonical, live)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -780,19 +801,19 @@ func TestPurgeNewestScrubsWholeDuplicateGroup(t *testing.T) {
 	if got := highlightCount(t, d, "legacy"); got != 0 {
 		t.Fatalf("purged group kept search rows: %d", got)
 	}
-	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, true); !errors.Is(err, catalog.ErrNotFound) {
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + canonical}}, true); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("purged canonical restored = %v", err)
 	}
 }
 
-func TestRestoreOlderDuplicateIsRejected(t *testing.T) {
+func TestRestoreNonCanonicalDuplicateIsRejected(t *testing.T) {
 	s, d := fixture(t)
 	ctx := context.Background()
 	reader := catalog.Viewer{UserID: 2}
 	older := "00000000-0000-0000-0000-000000000801"
-	newest := "00000000-0000-0000-0000-000000000802"
+	canonical := "00000000-0000-0000-0000-000000000802"
 	insertTrashedHighlight(t, d, older, 2, "hidden words", "highlight", "", "yellow", 100, 100)
-	insertTrashedHighlight(t, d, newest, 2, "hidden words", "highlight", "", "yellow", 200, 200)
+	insertTrashedHighlight(t, d, canonical, 2, "hidden words", "highlight", "", "yellow", 200, 200)
 
 	for _, restore := range []bool{true, false} {
 		err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + older}}, restore)
@@ -808,7 +829,322 @@ func TestRestoreOlderDuplicateIsRejected(t *testing.T) {
 	if !deleted.Valid || purged != 0 {
 		t.Fatalf("rejected duplicate mutated = deleted %v purged %d", deleted, purged)
 	}
-	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, true); err != nil {
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + canonical}}, true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestFoldFoldsPunctuationVariantOfCommentedNote is the reported regression: a
+// trashed note and a plain highlight of the same passage that differs only by a
+// trailing mark must show as one note row that carries its comment body.
+func TestFoldFoldsPunctuationVariantOfCommentedNote(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	note := "00000000-0000-0000-0000-000000000911"
+	plain := "00000000-0000-0000-0000-000000000912"
+	insertTrashedHighlight(t, d, note, 2, "Don’t read this book", "highlight", "Too late for warnings.", "blue", 100, 100)
+	insertTrashedHighlight(t, d, plain, 2, "Don’t read this book!", "highlight", "", "yellow", 200, 200)
+
+	items, err := s.List(ctx, reader, nil, "read this book")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("folded note = %+v, %v", items, err)
+	}
+	if got := items[0]; got.ID != "highlight:"+note || got.Type != "note" ||
+		got.Title != "Don’t read this book" || got.Body != "Too late for warnings." {
+		t.Fatalf("canonical note = %+v", got)
+	}
+}
+
+// TestListAnnotationSearchRunsOnFoldedCanonicalRow is the reported dead end: the
+// query selects only the plain punctuation variant, while the mutation path picks
+// the comment-carrying sibling. The listing must offer the row a restore or a
+// delete then accepts. A query that folds to nothing cannot match a folded text,
+// so it falls back to the literal search: it reaches the unfoldable
+// punctuation-only row and still never a duplicate-group loser.
+func TestListAnnotationSearchRunsOnFoldedCanonicalRow(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	note := "00000000-0000-0000-0000-000000000961"
+	plain := "00000000-0000-0000-0000-000000000962"
+	marks := "00000000-0000-0000-0000-000000000965"
+	insertTrashedHighlight(t, d, note, 2, "Don't read this book", "highlight", "keep me", "blue", 100, 100)
+	insertTrashedHighlight(t, d, plain, 2, "Don't read this book!", "underline", "", "yellow", 200, 200)
+	insertTrashedHighlight(t, d, marks, 2, "!!!", "highlight", "", "green", 300, 300)
+
+	// Both queries fold to nothing, so the literal fallback alone decides. The
+	// punctuation-only row is unfoldable and therefore listed on its own, while the
+	// plain sibling stays hidden behind its canonical survivor even though its text
+	// literally contains the mark.
+	for _, query := range []string{"!!!", "!"} {
+		items, err := s.List(ctx, reader, nil, query)
+		if err != nil || !reflect.DeepEqual(itemIDs(items), []string{"highlight/highlight:" + marks}) {
+			t.Fatalf("query folding to nothing %q = %v, %v", query, itemIDs(items), err)
+		}
+	}
+	items, err := s.List(ctx, reader, nil, "read this book!")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("folded search = %+v, %v", items, err)
+	}
+	got := items[0]
+	if got.ID != "highlight:"+note || got.Type != "note" || got.Title != "Don't read this book" || got.Body != "keep me" {
+		t.Fatalf("folded search row = %+v", got)
+	}
+	err = s.Apply(ctx, reader, []Ref{{Type: got.Type, ID: got.ID}}, true)
+	if errors.Is(err, catalog.ErrInvalid) {
+		t.Fatalf("listed row rejected on restore: %v", err)
+	}
+	if err != nil {
+		t.Fatalf("listed row restore = %v", err)
+	}
+
+	purged := "00000000-0000-0000-0000-000000000963"
+	purgePlain := "00000000-0000-0000-0000-000000000964"
+	insertTrashedHighlight(t, d, purged, 2, "Leave this shelf", "highlight", "drop me", "blue", 100, 100)
+	insertTrashedHighlight(t, d, purgePlain, 2, "Leave this shelf!!", "underline", "", "yellow", 200, 200)
+	items, err = s.List(ctx, reader, nil, "shelf!!")
+	if err != nil || len(items) != 1 || items[0].ID != "highlight:"+purged || items[0].Body != "drop me" {
+		t.Fatalf("folded search for delete = %+v, %v", items, err)
+	}
+	err = s.Apply(ctx, reader, []Ref{{Type: items[0].Type, ID: items[0].ID}}, false)
+	if errors.Is(err, catalog.ErrInvalid) {
+		t.Fatalf("listed row rejected on delete: %v", err)
+	}
+	if err != nil {
+		t.Fatalf("listed row purge = %v", err)
+	}
+}
+
+// TestFoldNormalizesWhitespaceButNotCaseOrDictionaryText pins what the fold key
+// normalizes: whitespace runs and edge punctuation fold, including a Unicode
+// ellipsis and a long ASCII mark run, while case and dictionary definitions stay
+// apart, and a text that folds to nothing keeps its own row.
+func TestFoldNormalizesWhitespaceButNotCaseOrDictionaryText(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	addLiveBook(t, d, 3, "Second book")
+	spaced := "00000000-0000-0000-0000-000000000921"
+	renormalized := "00000000-0000-0000-0000-000000000922"
+	insertTrashedHighlight(t, d, spaced, 3, "line one\nline two", "highlight", "", "yellow", 100, 100)
+	insertTrashedHighlight(t, d, renormalized, 3, "  line   one line two  ", "highlight", "", "yellow", 200, 200)
+	for _, id := range []string{"00000000-0000-0000-0000-000000000923", "00000000-0000-0000-0000-000000000924"} {
+		text := "Case Words"
+		if strings.HasSuffix(id, "924") {
+			text = "case words"
+		}
+		insertTrashedHighlight(t, d, id, 3, text, "highlight", "", "yellow", 300, 300)
+	}
+	for _, id := range []string{"00000000-0000-0000-0000-000000000925", "00000000-0000-0000-0000-000000000926"} {
+		text := "gorge"
+		if strings.HasSuffix(id, "926") {
+			text = "gorge\ng2:d3\nn. 咽喉"
+		}
+		insertTrashedHighlight(t, d, id, 3, text, "highlight", "", "yellow", 400, 400)
+	}
+	for _, id := range []string{"00000000-0000-0000-0000-000000000927", "00000000-0000-0000-0000-000000000928",
+		"00000000-0000-0000-0000-000000000929"} {
+		text := map[string]string{
+			"00000000-0000-0000-0000-000000000927": "...",
+			"00000000-0000-0000-0000-000000000928": "!!!",
+			"00000000-0000-0000-0000-000000000929": " (" + ") ",
+		}[id]
+		insertTrashedHighlight(t, d, id, 3, text, "highlight", "", "yellow", 500, 500)
+	}
+
+	for id, text := range map[string]string{
+		"00000000-0000-0000-0000-00000000092a": "line",
+		"00000000-0000-0000-0000-00000000092b": "line…",
+		"00000000-0000-0000-0000-00000000092c": "line!!!...",
+	} {
+		insertTrashedHighlight(t, d, id, 3, text, "highlight", "", "yellow", 600, 600)
+	}
+
+	items, err := s.List(ctx, reader, nil, "Second book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"highlight/highlight:" + renormalized,
+		"highlight/highlight:00000000-0000-0000-0000-000000000923",
+		"highlight/highlight:00000000-0000-0000-0000-000000000924",
+		"highlight/highlight:00000000-0000-0000-0000-000000000925",
+		"highlight/highlight:00000000-0000-0000-0000-000000000926",
+		"highlight/highlight:00000000-0000-0000-0000-000000000927",
+		"highlight/highlight:00000000-0000-0000-0000-000000000928",
+		"highlight/highlight:00000000-0000-0000-0000-000000000929",
+		"highlight/highlight:00000000-0000-0000-0000-00000000092c",
+	}
+	if got := itemIDs(items); !reflect.DeepEqual(got, want) {
+		t.Fatalf("folded items = %v, want %v", got, want)
+	}
+	for _, item := range items {
+		if item.ID == "highlight:"+renormalized && item.Title != "  line   one line two  " {
+			t.Fatalf("canonical title = %q", item.Title)
+		}
+	}
+}
+
+// TestRestoreCanonicalNotePurgesNormalizedSiblings restores the comment-carrying
+// row even though a plain punctuation variant was deleted later, and that restore
+// retires the whole normalized group across both annotation tables.
+func TestRestoreCanonicalNotePurgesNormalizedSiblings(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	note := "00000000-0000-0000-0000-000000000931"
+	newer := "00000000-0000-0000-0000-000000000932"
+	page := "00000000-0000-0000-0000-000000000933"
+	live := "00000000-0000-0000-0000-000000000934"
+	insertTrashedHighlight(t, d, note, 2, "Don’t read this book", "highlight", "Too late for warnings.", "blue", 100, 100)
+	insertTrashedHighlight(t, d, newer, 2, "Don’t read this book!", "underline", "", "yellow", 200, 200)
+	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"Don’t read this book?","color":"pink"}`, 150, 150)
+	insertLiveHighlight(t, d, live, 2, "Don’t read this book")
+	indexHighlight(t, d, newer, "stale plain body")
+
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + note}}, true); err != nil {
+		t.Fatal(err)
+	}
+	var deleted sql.NullInt64
+	var text, body string
+	var purged int
+	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,text,body_md,purged FROM highlights WHERE id=?`,
+		note).Scan(&deleted, &text, &body, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if deleted.Valid || purged != 0 || text != "Don’t read this book" || body != "Too late for warnings." {
+		t.Fatalf("restored note = deleted %v text %q body %q purged %d", deleted, text, body, purged)
+	}
+	if err := d.Reader.QueryRowContext(ctx, `SELECT text,body_md,purged FROM highlights WHERE id=?`,
+		newer).Scan(&text, &body, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if purged != 1 || text != "" || body != "" {
+		t.Fatalf("purged sibling = text %q body %q purged %d", text, body, purged)
+	}
+	var data string
+	if err := d.Reader.QueryRowContext(ctx, `SELECT data,purged FROM page_annotations WHERE id=?`, page).Scan(&data, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if purged != 1 || data != "{}" {
+		t.Fatalf("purged page annotation = %q, purged %d", data, purged)
+	}
+	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,text,purged FROM highlights WHERE id=?`, live).
+		Scan(&deleted, &text, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if deleted.Valid || text != "Don’t read this book" || purged != 0 {
+		t.Fatalf("live duplicate damaged = deleted %v text %q purged %d", deleted, text, purged)
+	}
+	if got := highlightCount(t, d, "stale plain body"); got != 0 {
+		t.Fatalf("purged sibling kept its search row: %d", got)
+	}
+	// The restore inserts one search row for the restored note, and no purged
+	// sibling keeps its own.
+	if got := highlightCount(t, d, "Too late for warnings."); got != 1 {
+		t.Fatalf("restored note search rows = %d", got)
+	}
+	items, err := s.List(ctx, reader, nil, "read this book")
+	if err != nil || len(items) != 0 {
+		t.Fatalf("restored group still in trash = %+v, %v", items, err)
+	}
+}
+
+// TestRestoreNonCanonicalPlainSiblingIsRejected pins the other half of the
+// body-first rule: the comment-carrying row is reachable, the plain sibling only
+// through it.
+func TestRestoreNonCanonicalPlainSiblingIsRejected(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	note := "00000000-0000-0000-0000-000000000941"
+	plain := "00000000-0000-0000-0000-000000000942"
+	insertTrashedHighlight(t, d, note, 2, "hidden note", "highlight", "kept comment", "blue", 100, 100)
+	insertTrashedHighlight(t, d, plain, 2, "hidden note!", "highlight", "", "yellow", 200, 200)
+
+	for _, restore := range []bool{true, false} {
+		err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + plain}}, restore)
+		if !errors.Is(err, catalog.ErrInvalid) {
+			t.Fatalf("plain sibling restore=%v = %v", restore, err)
+		}
+	}
+	var deleted sql.NullInt64
+	var purged int
+	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,purged FROM highlights WHERE id=?`, plain).Scan(&deleted, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if !deleted.Valid || purged != 0 {
+		t.Fatalf("rejected sibling mutated = deleted %v purged %d", deleted, purged)
+	}
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + note}}, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestPurgeCanonicalNoteScrubsNormalizedGroup purges one normalized group whole:
+// every tombstoned variant across both tables is scrubbed, its highlight search
+// rows disappear, and live rows stay untouched.
+func TestPurgeCanonicalNoteScrubsNormalizedGroup(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	note := "00000000-0000-0000-0000-000000000951"
+	plain := "00000000-0000-0000-0000-000000000952"
+	spaced := "00000000-0000-0000-0000-000000000953"
+	page := "00000000-0000-0000-0000-000000000954"
+	live := "00000000-0000-0000-0000-000000000955"
+	other := "00000000-0000-0000-0000-000000000956"
+	insertTrashedHighlight(t, d, note, 2, "Don’t read this book", "highlight", "Too late for warnings.", "blue", 100, 100)
+	insertTrashedHighlight(t, d, plain, 2, "Don’t read this book!", "highlight", "", "yellow", 200, 200)
+	insertTrashedHighlight(t, d, spaced, 2, "  Don’t read this   book  ", "underline", "", "yellow", 250, 250)
+	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"Don’t read this book?","color":"pink"}`, 150, 150)
+	insertLiveHighlight(t, d, live, 2, "Don’t read this book")
+	insertTrashedHighlight(t, d, other, 2, "unrelated words", "highlight", "", "yellow", 300, 300)
+	indexHighlight(t, d, plain, "plain sibling body")
+	indexHighlight(t, d, spaced, "spaced sibling body")
+	indexHighlight(t, d, other, "unrelated body")
+
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + note}}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{note, plain, spaced} {
+		var text, body string
+		var purged int
+		if err := d.Reader.QueryRowContext(ctx, `SELECT text,body_md,purged FROM highlights WHERE id=?`, id).
+			Scan(&text, &body, &purged); err != nil {
+			t.Fatal(err)
+		}
+		if purged != 1 || text != "" || body != "" {
+			t.Fatalf("purged highlight %s = text %q body %q purged %d", id, text, body, purged)
+		}
+	}
+	var data string
+	var purged int
+	if err := d.Reader.QueryRowContext(ctx, `SELECT data,purged FROM page_annotations WHERE id=?`, page).Scan(&data, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if purged != 1 || data != "{}" {
+		t.Fatalf("purged page annotation = %q, purged %d", data, purged)
+	}
+	var deleted sql.NullInt64
+	var text string
+	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,text,purged FROM highlights WHERE id=?`, live).
+		Scan(&deleted, &text, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if deleted.Valid || text != "Don’t read this book" || purged != 0 {
+		t.Fatalf("live row damaged = deleted %v text %q purged %d", deleted, text, purged)
+	}
+	if err := d.Reader.QueryRowContext(ctx, `SELECT purged FROM highlights WHERE id=?`, other).Scan(&purged); err != nil || purged != 0 {
+		t.Fatalf("unrelated row purged = %d, %v", purged, err)
+	}
+	for _, phrase := range []string{"plain sibling body", "spaced sibling body"} {
+		if got := highlightCount(t, d, phrase); got != 0 {
+			t.Fatalf("purged group kept the search row %q: %d", phrase, got)
+		}
+	}
+	if got := highlightCount(t, d, "unrelated body"); got != 1 {
+		t.Fatalf("unrelated search row = %d", got)
 	}
 }

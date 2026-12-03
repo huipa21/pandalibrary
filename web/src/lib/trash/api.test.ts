@@ -18,6 +18,20 @@ describe('Trash API', () => {
 		});
 	});
 
+	it('passes a note comment body through the list response unchanged', async () => {
+		const note: TrashItem = {
+			id: 'note:1', type: 'note', title: 'Deleted annotation', body: 'A **useful** comment',
+			deletedAt: '2026-10-01T09:00:00Z'
+		};
+		const highlight: TrashItem = {
+			id: 'highlight:3', type: 'highlight', title: 'Deleted highlight', deletedAt: '2026-10-01T09:00:00Z'
+		};
+		request.mockResolvedValue({ items: [note, highlight] });
+		const items = await trashApi.list();
+		expect(items[0].body).toBe('A **useful** comment');
+		expect(items[1]).not.toHaveProperty('body');
+	});
+
 	it('keeps repeated filters unique and in canonical order', () => {
 		expect(normalizeTrashFilters(['review', 'book', 'review', 'word']))
 			.toEqual(['book', 'word', 'review']);
@@ -28,7 +42,7 @@ describe('Trash API', () => {
 		request.mockResolvedValue(undefined);
 		const book: TrashItem = { id: '8', type: 'book', title: 'Book', deletedAt: '2026-11-15T00:00:00Z' };
 		const entry: TrashItem = { ...book, type: 'word', id: 'entry:a/b' };
-		const note: TrashItem = { ...book, type: 'note', id: 'highlight:a/b' };
+		const note: TrashItem = { ...book, type: 'note', id: 'highlight:a/b', body: 'A **useful** comment' };
 		await trashApi.act('restore', [book]);
 		expect(request).toHaveBeenLastCalledWith('/trash/restore', {
 			method: 'POST', body: { items: [{ id: '8', type: 'book' }] }, signal: undefined
