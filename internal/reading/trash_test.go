@@ -118,3 +118,56 @@ func TestPurgingCommentScrubsBodyAndKeepsSiblings(t *testing.T) {
 		t.Fatalf("purged comment sync replay = %+v, %v", result, err)
 	}
 }
+
+func TestTrashDuplicateRestoreRejectsPurgedSiblingSyncReplay(t *testing.T) {
+	f := newReadingFixture(t)
+	ctx := context.Background()
+	viewer := Viewer{UserID: 2}
+	newer := "018f0f7e-7b00-7000-8000-000000000021"
+	older := "018f0f7e-7b00-7000-8000-000000000022"
+	push := func(mutations ...Mutation) {
+		t.Helper()
+		result, err := f.service.Push(ctx, viewer, PushRequest{Mutations: mutations})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range result.Results {
+			if r.Status != "applied" {
+				t.Fatalf("mutation = %+v", r)
+			}
+		}
+	}
+	push(
+		mutation("highlights", older, "", "upsert",
+			`{"book_id":101,"locator":{"cfi":"b"},"position":0.4,"text":"shared passage","color":"yellow"}`, 1000),
+		mutation("highlights", newer, "", "upsert",
+			`{"book_id":101,"locator":{"cfi":"c"},"position":0.5,"text":"shared passage","color":"blue"}`, 1100),
+		mutation("highlights", older, "", "delete", `{}`, 1200),
+		mutation("highlights", newer, "", "delete", `{}`, 1400),
+	)
+	s := trash.NewService(f.db.Writer)
+	v := catalog.Viewer{UserID: 2}
+	items, err := s.List(ctx, v, []string{"highlight"}, "shared passage")
+	if err != nil || len(items) != 1 || items[0].ID != "highlight:"+newer {
+		t.Fatalf("folded trash = %+v, %v", items, err)
+	}
+	if err := s.Apply(ctx, v, []trash.Ref{{Type: "annotation", ID: "highlight:" + newer}}, true); err != nil {
+		t.Fatal(err)
+	}
+	state, err := f.service.GetBookState(ctx, viewer, 101)
+	if err != nil || len(state.Highlights) != 1 || state.Highlights[0].ID != newer {
+		t.Fatalf("restored state = %+v, %v", state, err)
+	}
+	var text string
+	var purged int
+	if err := f.db.Reader.QueryRowContext(ctx, `SELECT text,purged FROM highlights WHERE id=?`, older).Scan(&text, &purged); err != nil || text != "" || purged != 1 {
+		t.Fatalf("purged sibling = %q, %d, %v", text, purged, err)
+	}
+	result, err := f.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
+		mutation("highlights", older, "", "upsert",
+			`{"book_id":101,"locator":{"cfi":"b"},"position":0.4,"text":"shared passage","color":"yellow"}`, 1600),
+	}})
+	if err != nil || len(result.Results) != 1 || result.Results[0].Status != "rejected" {
+		t.Fatalf("purged sibling sync replay = %+v, %v", result, err)
+	}
+}

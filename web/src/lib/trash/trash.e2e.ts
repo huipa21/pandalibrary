@@ -8,9 +8,9 @@ const initial: TrashItem[] = [
 	{ id: '1', type: 'book', title: 'Deleted book', subtitle: 'An author', deletedAt: '2026-11-15T10:30:00Z' },
 	{ id: '2', type: 'format', title: 'deleted-book.pdf', deletedAt: '2026-11-14T08:05:00Z' },
 	{ id: '1', type: 'wordbook', title: 'Deleted wordbook', deletedAt: '2026-11-13T00:00:00Z' },
-	{ id: 'entry:7', type: 'word', title: 'Deleted word', restoreTo: 'Vocabulary', deletedAt: '2026-11-12T00:00:00Z' },
-	{ id: 'highlight:3', type: 'highlight', title: 'Deleted highlight', deletedAt: '2026-10-02T12:00:00Z' },
-	{ id: 'note:1', type: 'note', title: 'Deleted annotation', subtitle: 'A book', deletedAt: '2026-10-01T09:00:00Z' },
+	{ id: 'entry:7', type: 'word', title: 'Deleted word', restoreTo: 'Vocabulary', deletedAt: '2026-11-12T00:00:00Z', color: 'chartreuse' },
+	{ id: 'highlight:3', type: 'highlight', title: 'Deleted highlight', deletedAt: '2026-10-02T12:00:00Z', color: 'teal' },
+	{ id: 'note:1', type: 'note', title: 'Deleted annotation', subtitle: 'A book', deletedAt: '2026-10-01T09:00:00Z', color: '#60a5fa' },
 	{ id: 'review:42', type: 'review', title: 'Old review', deletedAt: '2026-10-01T00:00:00Z' }
 ];
 
@@ -70,9 +70,17 @@ test('Trash toolbar orders select, search and filter controls and filters by rep
 	await expect(page.getByRole('heading', { level: 1, name: 'Trash', exact: true })).toHaveCount(1);
 	await expect(page.getByRole('heading', { level: 1, name: 'Trash', exact: true })).toHaveClass(/sr-only/);
 	await expect(page.getByRole('searchbox', { name: 'Search Trash' })).toHaveClass(/\bcontrol-field\b/);
-	await expect.poll(() => page.locator('.trash-tools').getByRole('button').evaluateAll(
-		(buttons) => buttons.map((button) => button.getAttribute('aria-label'))
-	)).toEqual(['Toggle multi-select', 'Search', 'Filter']);
+	const selectAll = page.getByRole('checkbox', { name: 'Select all results', exact: true });
+	const filter = page.locator('.trash-filter-trigger');
+	const [selectBox, searchBox, filterBox] = await Promise.all(
+		[selectAll, page.getByRole('searchbox', { name: 'Search Trash' }), filter].map(async (control) => {
+			const box = await control.boundingBox();
+			if (!box) throw new Error('trash toolbar control has no layout box');
+			return box;
+		})
+	);
+	expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(searchBox.x);
+	expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(filterBox.x);
 
 	const { trigger, panel } = await openFilters(page);
 	await expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -144,7 +152,6 @@ test('Trash keeps search alongside the active detail filters', async ({ page }) 
 test('Trash restores mixed selections from the header and permanently deletes a typed group', async ({ page }) => {
 	const state = await setup(page);
 	await page.goto('/trash');
-	await page.getByRole('button', { name: 'Toggle multi-select' }).click();
 	await expect(page.getByTestId('trash-row').getByRole('button')).toHaveCount(0);
 	await page.getByRole('checkbox', { name: 'Select Deleted book', exact: true }).check();
 	await page.getByRole('checkbox', { name: 'Select Deleted annotation', exact: true }).check();
@@ -167,34 +174,34 @@ test('Trash restores mixed selections from the header and permanently deletes a 
 	] });
 });
 
-test('Trash header icons appear only for an active selection and keep retry after failures', async ({ page }) => {
+test('Trash reveals row checkboxes on hover, keyboard focus and while a selection exists, and keeps retry after failures', async ({ page }) => {
 	const state = await setup(page);
 	await page.goto('/trash');
 	const header = page.locator('.trash-toolbar');
-	const toggle = header.getByRole('button', { name: 'Toggle multi-select' });
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-	await expect(toggle.locator('svg')).toBeVisible();
+	const boxes = page.getByTestId('trash-row').getByRole('checkbox');
+	await expect(boxes).toHaveCount(7);
+	const wordbookRow = page.getByTestId('trash-row').filter({ hasText: 'Deleted wordbook' });
+	const wordbook = page.getByRole('checkbox', { name: 'Select Deleted wordbook', exact: true });
+	await expect(wordbook).toHaveCSS('opacity', '0');
 	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
-	await expect(page.getByTestId('trash-row').getByRole('checkbox')).toHaveCount(0);
-	await toggle.click();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-	await expect(page.getByTestId('trash-row').getByRole('checkbox')).toHaveCount(7);
-	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
-	await page.getByRole('checkbox', { name: 'Select Deleted wordbook', exact: true }).check();
+	await wordbookRow.hover();
+	await expect(wordbook).toHaveCSS('opacity', '1');
+	await page.getByTestId('trash-row').filter({ hasText: 'Old review' }).hover();
+	await expect(wordbook).toHaveCSS('opacity', '0');
+	await wordbook.focus();
+	await expect(wordbook).toHaveCSS('opacity', '1');
+	await wordbook.check();
+	await expect(page.getByTestId('trash-row').filter({ hasText: 'Old review' }).getByRole('checkbox')).toHaveCSS('opacity', '1');
 	await expect(header.getByRole('button', { name: 'Restore selected', exact: true }).locator('[data-icon="undo"]')).toBeVisible();
 	await expect(header.getByRole('button', { name: 'Delete selected permanently', exact: true }).locator('[data-icon="trash"]')).toBeVisible();
 	await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 	await header.getByRole('button', { name: 'Clear selection', exact: true }).click();
 	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
-	await page.getByRole('checkbox', { name: 'Select Deleted wordbook', exact: true }).check();
-	await toggle.click();
-	await expect(page.getByTestId('trash-row').getByRole('checkbox')).toHaveCount(0);
-	await expect(header.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
-	await toggle.click();
-	await expect(page.getByRole('checkbox', { name: 'Select Deleted wordbook', exact: true })).not.toBeChecked();
+	await expect(boxes).toHaveCount(7);
+	await expect(wordbook).not.toBeChecked();
 
 	state.failAction = true;
-	await page.getByRole('checkbox', { name: 'Select Deleted wordbook', exact: true }).check();
+	await wordbook.check();
 	await confirmInApp(page, () => header.getByRole('button', { name: 'Delete selected permanently', exact: true }).click());
 	await expect(page.getByRole('alert')).toContainText('The action failed');
 	state.failAction = false;
@@ -205,9 +212,9 @@ test('Trash header icons appear only for an active selection and keep retry afte
 test('Trash select-all checkbox covers every row and group actions require a selection', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
-	await page.getByRole('button', { name: 'Toggle multi-select' }).click();
 	const selectAll = page.getByRole('checkbox', { name: 'Select all results', exact: true });
 	await expect(selectAll).toBeVisible();
+	await expect(selectAll).toBeEnabled();
 	await expect(selectAll).not.toBeChecked();
 	await expect(selectAll).toHaveJSProperty('indeterminate', false);
 	await expect(page.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
@@ -222,14 +229,13 @@ test('Trash select-all checkbox covers every row and group actions require a sel
 	await expect(page.getByText('7 selected', { exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Restore selected', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Delete selected permanently', exact: true })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Toggle multi-select' }).click();
-	await expect(selectAll).toHaveCount(0);
+	await page.getByTestId('trash-row').first().hover();
+	await expect(page.getByRole('checkbox', { name: 'Select Deleted book', exact: true })).toHaveCSS('opacity', '1');
 });
 
 test('Trash restore confirmation names the destination wordbook of an entry', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
-	await page.getByRole('button', { name: 'Toggle multi-select' }).click();
 	await page.getByRole('checkbox', { name: 'Select Deleted word', exact: true }).check();
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click(), true, (message: string) => {
 		expect(message).toContain('Deleted word');
@@ -241,7 +247,6 @@ test('Trash restore confirmation names the destination wordbook of an entry', as
 test('Trash clears the success notice when the filters change or reset', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
-	await page.getByRole('button', { name: 'Toggle multi-select' }).click();
 	await page.getByRole('checkbox', { name: 'Select Deleted word', exact: true }).check();
 	const notice = page.getByText('Restored 1 item(s).', { exact: true });
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click());
@@ -269,7 +274,7 @@ test('Trash groups months with the display time zone used by row dates', async (
 	await expect(page.locator('.trash-month h2')).toHaveText('November 2026');
 });
 
-test('Trash rows show the deletion date, time and detail tag without a subtitle or row actions', async ({ page }) => {
+test('Trash rows show the deletion date, time, detail tag and subtitle without row actions', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
 	const book = page.getByTestId('trash-row').filter({ hasText: 'Deleted book' });
@@ -277,11 +282,36 @@ test('Trash rows show the deletion date, time and detail tag without a subtitle 
 	await expect(book.locator('.item-meta .item-time')).toHaveText(/\d{1,2}:\d{2}/);
 	await expect(book.locator('.item-date')).not.toHaveText(await book.locator('.item-time').innerText());
 	await expect(book.locator('.type-badge')).toHaveText('Book');
-	await expect(book).not.toContainText('An author');
+	await expect(book.locator('.subtitle')).toHaveText('An author');
+	await expect(book.locator('.color-swatch')).toHaveCount(0);
 	await expect(book.getByRole('button')).toHaveCount(0);
 	await expect(page.getByTestId('trash-row').filter({ hasText: 'deleted-book.pdf' }).locator('.type-badge')).toHaveText('Format');
 	await expect(page.getByTestId('trash-row').filter({ hasText: 'Deleted highlight' }).locator('.type-badge')).toHaveText('Highlight');
 	await expect(page.getByTestId('trash-row').filter({ hasText: 'Old review' }).locator('.type-badge')).toHaveText('Review');
+});
+
+test('Trash rows name the restore target when it differs from the subtitle and paint resolved tints', async ({ page }) => {
+	await setup(page);
+	await page.goto('/trash');
+	const word = page.getByTestId('trash-row').filter({ has: page.getByText('Deleted word', { exact: true }) });
+	await expect(word.locator('.subtitle')).toHaveCount(0);
+	await expect(word.locator('.restore-to')).toHaveText('From Vocabulary');
+	await expect(word.locator('.color-swatch')).toHaveCount(0);
+	const highlight = page.getByTestId('trash-row').filter({ hasText: 'Deleted highlight' });
+	await expect(highlight.locator('.color-swatch')).toHaveCSS('background-color', 'rgb(20, 184, 166)');
+	const note = page.getByTestId('trash-row').filter({ hasText: 'Deleted annotation' });
+	await expect(note.locator('.subtitle')).toHaveText('A book');
+	await expect(note.locator('.restore-to')).toHaveCount(0);
+	await expect(note.locator('.color-swatch')).toHaveCSS('background-color', 'rgb(96, 165, 250)');
+});
+
+test('Trash hides a restore target that repeats the subtitle', async ({ page }) => {
+	const state = await setup(page);
+	state.items = [{ id: 'note:5', type: 'note', title: 'Repeated target', subtitle: 'A book', restoreTo: 'A book', deletedAt: '2026-10-01T00:00:00Z' }];
+	await page.goto('/trash');
+	const row = page.getByTestId('trash-row');
+	await expect(row.locator('.subtitle')).toHaveText(['A book']);
+	await expect(row.locator('.restore-to')).toHaveCount(0);
 });
 
 test('Trash rows keep the deletion time stacked under the date in one metadata cell', async ({ page }) => {
@@ -291,26 +321,31 @@ test('Trash rows keep the deletion time stacked under the date in one metadata c
 	const meta = row.locator('.item-meta');
 	const badge = row.locator('.type-badge');
 	const title = row.locator('.item-title');
+	const select = row.locator('.trash-select');
 	await expect(meta).toHaveCount(1);
 	await expect(meta.locator('time')).toHaveCount(2);
 	await expect(meta.locator('time').first()).toHaveClass(/\bitem-date\b/);
 	await expect(meta.locator('time').last()).toHaveClass(/\bitem-time\b/);
 	await expect(meta).toHaveCSS('flex-direction', 'column');
+	await expect(select).toHaveCount(1);
+	await expect(select).toHaveCSS('opacity', '0');
 
 	async function boxes() {
-		const [rowBox, metaBox, dateBox, timeBox, badgeBox, titleBox] = await Promise.all(
-			[row, meta, meta.locator('.item-date'), meta.locator('.item-time'), badge, title].map(async (locator) => {
+		const [rowBox, selectBox, metaBox, dateBox, timeBox, badgeBox, titleBox] = await Promise.all(
+			[row, select, meta, meta.locator('.item-date'), meta.locator('.item-time'), badge, title].map(async (locator) => {
 				const box = await locator.boundingBox();
 				if (!box) throw new Error('trash row part has no layout box');
 				return box;
 			})
 		);
-		return { rowBox, metaBox, dateBox, timeBox, badgeBox, titleBox };
+		return { rowBox, selectBox, metaBox, dateBox, timeBox, badgeBox, titleBox };
 	}
 
 	const wide = await boxes();
 	expect(wide.timeBox.y).toBeGreaterThanOrEqual(wide.dateBox.y + wide.dateBox.height - 1);
 	expect(Math.abs(wide.timeBox.x - wide.dateBox.x)).toBeLessThan(1);
+	expect(wide.selectBox.width).toBeGreaterThanOrEqual(15);
+	expect(wide.selectBox.x + wide.selectBox.width).toBeLessThanOrEqual(wide.metaBox.x);
 	expect(wide.titleBox.x).toBeGreaterThanOrEqual(wide.metaBox.x + wide.metaBox.width);
 	expect(wide.badgeBox.y).toBeLessThan(wide.rowBox.y + wide.rowBox.height / 2);
 	expect(wide.badgeBox.x + wide.badgeBox.width).toBeLessThanOrEqual(wide.rowBox.x + wide.rowBox.width);
@@ -319,6 +354,7 @@ test('Trash rows keep the deletion time stacked under the date in one metadata c
 	const narrow = await boxes();
 	expect(narrow.timeBox.y).toBeGreaterThanOrEqual(narrow.dateBox.y + narrow.dateBox.height - 1);
 	expect(Math.abs(narrow.timeBox.x - narrow.dateBox.x)).toBeLessThan(1);
+	expect(narrow.selectBox.x + narrow.selectBox.width).toBeLessThanOrEqual(narrow.metaBox.x);
 	expect(narrow.titleBox.y).toBeGreaterThanOrEqual(narrow.metaBox.y + narrow.metaBox.height - 1);
 	expect(narrow.titleBox.x + narrow.titleBox.width).toBeLessThanOrEqual(narrow.rowBox.x + narrow.rowBox.width);
 	expect(narrow.badgeBox.y).toBeLessThan(narrow.rowBox.y + narrow.rowBox.height / 2);
@@ -348,7 +384,6 @@ test('Trash explains review restore conflicts without losing the selected review
 	state.errorStatus = 409;
 	state.errorDetail = 'a review already exists for this book and user';
 	await page.goto('/trash');
-	await page.getByRole('button', { name: 'Toggle multi-select' }).click();
 	const checkbox = page.getByRole('checkbox', { name: 'Select Old review', exact: true });
 	await checkbox.check();
 	await confirmInApp(page, () =>

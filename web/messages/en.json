@@ -1,7 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"trash.title": "Trash",
-	"trash.multi_select": "Toggle multi-select",
 	"trash.filter": "Filter",
 	"trash.filter_count": "Filter, {count} selected",
 	"trash.all": "All Types",
@@ -25,6 +24,7 @@
 	"trash.restore_selected": "Restore selected",
 	"trash.delete_selected": "Delete selected permanently",
 	"trash.select": "Select {title}",
+	"trash.restore_to": "From {target}",
 	"trash.select_all": "Select all results",
 	"trash.selected": "{count} selected",
 	"trash.clear_selection": "Clear selection",

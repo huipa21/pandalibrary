@@ -13,14 +13,15 @@
 	import { notifyWordbooksChanged } from '#lib/wordbooks/api.js';
 	import { TrashState } from './TrashState.svelte.js';
 	import { formatDisplayDate, formatDisplayTime } from '#lib/display/preferences.svelte.js';
+	import { canonicalColor, isMarkColor, resolveMarkColor } from '#lib/reader/annotations.js';
 	import { trashKey, type TrashAction, type TrashItem, type TrashReference, type TrashType } from './api.js';
 
 	const trash = new TrashState();
 	let draft = $state('');
 	let notice = $state('');
-	let selecting = $state(false);
 	let lastAction = $state<{ action: TrashAction; items: TrashReference[] } | null>(null);
 	const disabled = $derived(trash.loading || trash.busy);
+	const hasSelection = $derived(trash.selectedItems.length > 0);
 	const reviewRestoreConflict = $derived(lastAction?.action === 'restore' && trash.actionError instanceof ApiError
 		&& trash.actionError.status === 409 && trash.actionError.problem?.detail === 'a review already exists for this book and user');
 	const labels: Record<TrashType, () => string> = {
@@ -65,9 +66,10 @@
 		void trash.load(draft);
 	}
 
-	function toggleSelection() {
-		selecting = !selecting;
-		if (!selecting) trash.selected = [];
+	/** Known palette names, legacy preset hexes and custom hexes resolve to their swatch color; unknown values render no swatch. */
+	function swatchColor(value: string | undefined): string | null {
+		const canonical = canonicalColor(value ?? '');
+		return canonical && isMarkColor(canonical) ? resolveMarkColor(canonical) : null;
 	}
 
 	function changeFilters(change: () => void) {
@@ -122,10 +124,9 @@
 		<header class="trash-toolbar">
 			<h1 id="trash-heading" class="sr-only">{m['trash.title']()}</h1>
 			<form class="trash-tools" role="search" aria-label={m['trash.search']()} onsubmit={search}>
-				<button type="button" class={iconControlClass} aria-label={m['trash.multi_select']()} title={m['trash.multi_select']()}
-					aria-pressed={selecting} {disabled} onclick={toggleSelection}>
-					<Icon name="check" class={controlIconClass} />
-				</button>
+				<input class="trash-select-all" type="checkbox" aria-label={m['trash.select_all']()} title={m['trash.select_all']()}
+					checked={trash.allSelected} indeterminate={hasSelection && !trash.allSelected}
+					{disabled} onchange={() => trash.toggleAll()} />
 				<SearchField
 					id="trash-search" name="search" label={m['trash.search']()} placeholder={m['trash.search']()}
 					class="min-w-40 flex-1" bind:value={draft} {disabled}
@@ -173,23 +174,15 @@
 					{/snippet}
 				</HeaderMenu>
 			</form>
-			{#if selecting}
+			{#if hasSelection}
 				<div class="trash-actions">
-					<label class="trash-select-all">
-						<input type="checkbox" checked={trash.allSelected}
-							indeterminate={trash.selectedItems.length > 0 && !trash.allSelected}
-							{disabled} onchange={() => trash.toggleAll()} />
-						<span>{m['trash.select_all']()}</span>
-					</label>
-					{#if trash.selectedItems.length > 0}
-						<span class="selection-count">{m['trash.selected']({ count: trash.selectedItems.length })}</span>
-						<button type="button" class={iconControlClass} aria-label={m['trash.clear_selection']()} title={m['trash.clear_selection']()}
-							{disabled} onclick={() => trash.selected = []}><Icon name="x" class={controlIconClass} /></button>
-						<button type="button" class={iconControlClass} aria-label={m['trash.restore_selected']()} title={m['trash.restore_selected']()}
-							{disabled} onclick={() => act('restore', trash.selectedItems)}><Icon name="undo" class={controlIconClass} /></button>
-						<button type="button" class="{iconControlClass} danger" aria-label={m['trash.delete_selected']()} title={m['trash.delete_selected']()}
-							{disabled} onclick={() => act('delete', trash.selectedItems)}><Icon name="trash" class={controlIconClass} /></button>
-					{/if}
+					<span class="selection-count">{m['trash.selected']({ count: trash.selectedItems.length })}</span>
+					<button type="button" class={iconControlClass} aria-label={m['trash.clear_selection']()} title={m['trash.clear_selection']()}
+						{disabled} onclick={() => trash.selected = []}><Icon name="x" class={controlIconClass} /></button>
+					<button type="button" class={iconControlClass} aria-label={m['trash.restore_selected']()} title={m['trash.restore_selected']()}
+						{disabled} onclick={() => act('restore', trash.selectedItems)}><Icon name="undo" class={controlIconClass} /></button>
+					<button type="button" class="{iconControlClass} danger" aria-label={m['trash.delete_selected']()} title={m['trash.delete_selected']()}
+						{disabled} onclick={() => act('delete', trash.selectedItems)}><Icon name="trash" class={controlIconClass} /></button>
 				</div>
 			{/if}
 		</header>
@@ -226,16 +219,24 @@
 						<h2 id={`trash-month-${month}`}>{monthLabel(month)}</h2>
 						<ul>
 							{#each items as item (trashKey(item))}
-								<li class="trash-row" class:selection-mode={selecting} class:selected={trash.has(item)} data-testid="trash-row">
-									{#if selecting}
-										<input class="trash-select" type="checkbox" aria-label={m['trash.select']({ title: item.title })} checked={trash.has(item)}
-											{disabled} onchange={() => trash.toggle(item)} />
-									{/if}
+								{@const swatch = swatchColor(item.color)}
+								<li class="trash-row" class:has-selection={hasSelection} class:selected={trash.has(item)} data-testid="trash-row">
+									<input class="trash-select" type="checkbox" aria-label={m['trash.select']({ title: item.title })} checked={trash.has(item)}
+										{disabled} onchange={() => trash.toggle(item)} />
 									<div class="item-meta">
 										<time class="item-date" datetime={item.deletedAt}>{formatDisplayDate(item.deletedAt)}</time>
 										<time class="item-time" datetime={item.deletedAt}>{formatDisplayTime(item.deletedAt)}</time>
 									</div>
-									<p class="item-title">{item.title}</p>
+									<div class="item-title">
+										<p class="item-name">
+											{#if swatch}<span class="color-swatch" style:background-color={swatch} aria-hidden="true"></span>{/if}
+											{item.title}
+										</p>
+										{#if item.subtitle}<p class="subtitle">{item.subtitle}</p>{/if}
+										{#if item.restoreTo && item.restoreTo !== item.subtitle}
+											<p class="restore-to">{m['trash.restore_to']({ target: item.restoreTo })}</p>
+										{/if}
+									</div>
 									<span class="type-badge">{labels[item.type]()}</span>
 								</li>
 							{/each}
@@ -272,7 +273,7 @@
 	.trash-tools { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; align-items: center; gap: .75rem; }
 	.trash-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 	.selection-count { font-size: .75rem; }
-	.trash-select-all { display: flex; align-items: center; gap: .4rem; font-size: .75rem; cursor: pointer; }
+	.trash-select-all { flex-shrink: 0; }
 	.trash-filter-trigger { position: relative; }
 	.filter-count { position: absolute; top: -.3rem; right: -.3rem; min-width: 1rem; padding: 0 .2rem; border-radius: 999px; background: var(--shell-active); color: var(--shell-surface); font-size: .6rem; line-height: 1rem; text-align: center; }
 	.trash-filters { display: grid; gap: .5rem; font-size: .8rem; }
@@ -290,12 +291,16 @@
 	.trash-content { padding: 0 1rem; }
 	.trash-month { margin-bottom: 1.5rem; }
 	.trash-month h2 { padding: .75rem 0; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; border-bottom: 1px solid var(--shell-border); }
-	.trash-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; grid-template-areas: "meta title tag"; gap: .8rem; align-items: center; padding: .85rem .65rem; border-bottom: 1px solid var(--shell-border); }
-	.trash-row.selection-mode { grid-template-columns: 1rem max-content minmax(0, 1fr) auto; grid-template-areas: "select meta title tag"; }
+	.trash-row { display: grid; grid-template-columns: 1rem max-content minmax(0, 1fr) auto; grid-template-areas: "select meta title tag"; gap: .8rem; align-items: center; padding: .85rem .65rem; border-bottom: 1px solid var(--shell-border); }
 	.trash-row:hover, .trash-row.selected { background: var(--shell-hover); }
-	.trash-select { grid-area: select; }
+	.trash-select { grid-area: select; opacity: 0; transition: opacity 150ms ease-out; }
+	.trash-row:hover .trash-select, .trash-row:focus-within .trash-select, .trash-row.has-selection .trash-select { opacity: 1; }
+	@media (hover: none) { .trash-select { opacity: 1; } }
 	.item-meta { grid-area: meta; display: flex; flex-direction: column; font-size: .7rem; color: var(--shell-muted); font-variant-numeric: tabular-nums; }
-	.item-title { grid-area: title; min-width: 0; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+	.item-title { grid-area: title; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+	.item-name { display: flex; align-items: center; gap: .4rem; min-width: 0; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+	.color-swatch { flex-shrink: 0; width: .7rem; height: .7rem; border-radius: .15rem; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .15); }
+	.subtitle, .restore-to { font-size: .7rem; font-weight: 400; color: var(--shell-muted); overflow-wrap: anywhere; }
 	.type-badge { grid-area: tag; align-self: start; justify-self: end; font-size: .65rem; border: 1px solid var(--shell-border); border-radius: 999px; padding: 0 .4rem; white-space: nowrap; }
 	.danger { color: var(--shell-danger, #b91c1c); }
 	.muted { color: var(--shell-muted); }
@@ -315,7 +320,6 @@
 	@media (max-width: 30rem) {
 		.trash-toolbar { padding: .75rem; }
 		.trash-content { padding: 0 .75rem; }
-		.trash-row { grid-template-columns: max-content minmax(0, 1fr); grid-template-areas: "meta tag" "title title"; gap: .35rem .6rem; padding: .75rem .25rem; }
-		.trash-row.selection-mode { grid-template-columns: 1rem max-content minmax(0, 1fr); grid-template-areas: "select meta tag" "select title title"; }
+		.trash-row { grid-template-columns: 1rem max-content minmax(0, 1fr); grid-template-areas: "select meta tag" "select title title"; gap: .35rem .6rem; padding: .75rem .25rem; }
 	}
 </style>

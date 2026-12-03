@@ -31,6 +31,8 @@ export interface TrashItem extends TrashReference {
 	subtitle?: string;
 	restoreTo?: string;
 	deletedAt: string;
+	/** Highlight or page annotation tint; every other item type has none. */
+	color?: string;
 }
 export type TrashAction = 'restore' | 'delete';
 

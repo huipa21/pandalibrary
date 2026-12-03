@@ -1,7 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"trash.title": "回收站",
-	"trash.multi_select": "切换多选模式",
 	"trash.filter": "筛选",
 	"trash.filter_count": "筛选（已选 {count} 项）",
 	"trash.all": "全部类型",
@@ -25,6 +24,7 @@
 	"trash.restore_selected": "恢复所选项目",
 	"trash.delete_selected": "永久删除所选项目",
 	"trash.select": "选择 {title}",
+	"trash.restore_to": "来自 {target}",
 	"trash.select_all": "选择全部结果",
 	"trash.selected": "已选择 {count} 项",
 	"trash.clear_selection": "取消选择",

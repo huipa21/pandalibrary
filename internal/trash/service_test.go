@@ -2,9 +2,12 @@ package trash
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"reflect"
+	"slices"
 	"sort"
+	"strconv"
 	"testing"
 
 	"pandalibrary/internal/catalog"
@@ -336,5 +339,358 @@ func TestWordbookEntryRestoreAndPurge(t *testing.T) {
 	var count int
 	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM wordbook_entries WHERE id = 3`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("entry purge left %d rows, %v", count, err)
+	}
+}
+
+// addLiveBook seeds one more visible book so folding can be scoped by book.
+func addLiveBook(t *testing.T, d *db.DB, id int64, title string) {
+	t.Helper()
+	if _, err := d.Writer.ExecContext(context.Background(), `INSERT INTO books(
+		id,library_id,title,sort_title,created_at,updated_at,deleted_at) VALUES (?,1,?,?,1,1,NULL)`, id, title, title); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func insertTrashedHighlight(t *testing.T, d *db.DB, id string, bookID int64, text, style, body, color string, deleted, updated int64) {
+	t.Helper()
+	if _, err := d.Writer.ExecContext(context.Background(), `INSERT INTO highlights(
+		id,user_id,book_id,locator,position,text,color,style,body_md,created_at,updated_at,deleted_at,rev)
+		VALUES (?,2,?,'{}',0.4,?,?,?,?,1,?,?,1)`, id, bookID, text, color, style, body, updated, deleted); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func insertLiveHighlight(t *testing.T, d *db.DB, id string, bookID int64, text string) {
+	t.Helper()
+	if _, err := d.Writer.ExecContext(context.Background(), `INSERT INTO highlights(
+		id,user_id,book_id,locator,position,text,color,style,body_md,created_at,updated_at,rev)
+		VALUES (?,2,?,'{}',0.4,?,'yellow','highlight','',1,1,1)`, id, bookID, text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func insertTrashedPageAnnotation(t *testing.T, d *db.DB, id string, bookID int64, kind, data string, deleted, updated int64) {
+	t.Helper()
+	if _, err := d.Writer.ExecContext(context.Background(), `INSERT INTO page_annotations(
+		id,user_id,book_id,kind,locator,position,data,created_at,updated_at,deleted_at,rev)
+		VALUES (?,2,?,?,'{}',0.4,?,1,?,?,1)`, id, bookID, kind, data, updated, deleted); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func indexHighlight(t *testing.T, d *db.DB, id, body string) {
+	t.Helper()
+	if _, err := d.Writer.ExecContext(context.Background(), `INSERT INTO highlights_fts(rowid,text,body,user_id,book_id)
+		SELECT seq,text,?,user_id,book_id FROM highlights WHERE id = ?`, body, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func highlightCount(t *testing.T, d *db.DB, phrase string) int {
+	t.Helper()
+	var count int
+	if err := d.Reader.QueryRowContext(context.Background(),
+		`SELECT count(*) FROM highlights_fts WHERE highlights_fts MATCH ?`, `"`+phrase+`"`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func TestListFoldsDuplicateAnnotationsToNewest(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	highlight := "00000000-0000-0000-0000-000000000101"
+	note := "00000000-0000-0000-0000-000000000102"
+	page := "00000000-0000-0000-0000-000000000103"
+	insertTrashedHighlight(t, d, highlight, 2, "shared passage", "highlight", "", "yellow", 100, 100)
+	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"shared passage","color":"pink"}`, 150, 150)
+	insertTrashedHighlight(t, d, note, 2, "shared passage", "underline", "my comment", "blue", 200, 200)
+	pageNewest := "00000000-0000-0000-0000-000000000104"
+	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-000000000105", 2, "beta passage", "highlight", "", "yellow", 120, 120)
+	insertTrashedPageAnnotation(t, d, pageNewest, 2, "text", `{"text":"beta passage","color":"green"}`, 300, 300)
+
+	items, err := s.List(ctx, reader, nil, "shared passage")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("folded duplicates = %+v, %v", items, err)
+	}
+	got := items[0]
+	if got.ID != "highlight:"+note || got.Type != "note" || got.Title != "shared passage" ||
+		got.Subtitle != "Active book" || got.RestoreTo != "Active book · Library" || got.Color != "blue" {
+		t.Fatalf("newest note = %+v", got)
+	}
+	items, err = s.List(ctx, reader, nil, "beta passage")
+	if err != nil || len(items) != 1 || items[0].ID != "page:"+pageNewest || items[0].Type != "note" || items[0].Color != "green" {
+		t.Fatalf("newest page annotation = %+v, %v", items, err)
+	}
+}
+
+func TestListAnnotationFilterNeverResurrectsDuplicateLoser(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	older := "00000000-0000-0000-0000-000000000201"
+	newer := "00000000-0000-0000-0000-000000000202"
+	insertTrashedHighlight(t, d, older, 2, "gamma words", "highlight", "", "yellow", 100, 100)
+	insertTrashedHighlight(t, d, newer, 2, "gamma words", "highlight", "newest comment", "blue", 200, 200)
+
+	all, err := s.List(ctx, reader, nil, "gamma words")
+	if err != nil || len(all) != 1 || all[0].ID != "highlight:"+newer || all[0].Type != "note" {
+		t.Fatalf("unfiltered fold = %+v, %v", all, err)
+	}
+	filtered, err := s.List(ctx, reader, []string{"highlight"}, "gamma words")
+	if err != nil || len(filtered) != 0 {
+		t.Fatalf("highlight filter resurrected a hidden duplicate = %+v, %v", filtered, err)
+	}
+	notes, err := s.List(ctx, reader, []string{"underline", "note"}, "gamma words")
+	if err != nil || !reflect.DeepEqual(itemIDs(notes), []string{"note/highlight:" + newer}) {
+		t.Fatalf("note filter = %+v, %v", notes, err)
+	}
+	unfiltered, err := s.List(ctx, reader, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range itemIDs(all) {
+		if !slices.Contains(itemIDs(unfiltered), item) {
+			t.Fatalf("filtered item %q is absent from the unfiltered list", item)
+		}
+	}
+}
+
+func TestFoldTieBreaksDeterministically(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-00000000031a", 2, "tie words", "highlight", "", "yellow", 200, 20)
+	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-00000000031b", 2, "tie words", "highlight", "", "yellow", 200, 10)
+	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-00000000031c", 2, "tie words", "highlight", "", "yellow", 200, 20)
+
+	for range 3 {
+		items, err := s.List(ctx, reader, nil, "tie words")
+		if err != nil || len(items) != 1 || items[0].ID != "highlight:00000000-0000-0000-0000-00000000031c" {
+			t.Fatalf("tie break = %+v, %v", items, err)
+		}
+	}
+}
+
+func TestFoldScopesDuplicatesToBookAndText(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	addLiveBook(t, d, 3, "Second book")
+	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-000000000401", 2, "scope words", "highlight", "", "yellow", 100, 100)
+	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-000000000402", 3, "scope words", "highlight", "", "yellow", 200, 200)
+	insertTrashedHighlight(t, d, "00000000-0000-0000-0000-000000000403", 2, "other words", "highlight", "", "yellow", 300, 300)
+
+	items, err := s.List(ctx, reader, nil, "scope words")
+	if err != nil || len(items) != 2 {
+		t.Fatalf("cross-book duplicates = %+v, %v", items, err)
+	}
+	if !reflect.DeepEqual(itemIDs(items), []string{
+		"highlight/highlight:00000000-0000-0000-0000-000000000401",
+		"highlight/highlight:00000000-0000-0000-0000-000000000402",
+	}) {
+		t.Fatalf("cross-book items = %v", itemIDs(items))
+	}
+	items, err = s.List(ctx, reader, nil, "other words")
+	if err != nil || !reflect.DeepEqual(itemIDs(items), []string{"highlight/highlight:00000000-0000-0000-0000-000000000403"}) {
+		t.Fatalf("different text same book = %+v, %v", items, err)
+	}
+}
+
+func TestUnfoldablePageAnnotationsStayPerRow(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	addLiveBook(t, d, 3, "Second book")
+	insertTrashedPageAnnotation(t, d, "00000000-0000-0000-0000-000000000501", 3, "text", `{"text":"","color":"red"}`, 100, 100)
+	insertTrashedPageAnnotation(t, d, "00000000-0000-0000-0000-000000000502", 3, "text", `{"text":"","color":"blue"}`, 200, 200)
+	insertTrashedPageAnnotation(t, d, "00000000-0000-0000-0000-000000000503", 3, "ink", `{"color":"black"}`, 300, 300)
+	insertTrashedPageAnnotation(t, d, "00000000-0000-0000-0000-000000000504", 3, "ink", `{"color":"black"}`, 400, 400)
+	insertTrashedPageAnnotation(t, d, "00000000-0000-0000-0000-000000000505", 3, "image", `{"asset":"a"}`, 500, 500)
+	insertTrashedPageAnnotation(t, d, "00000000-0000-0000-0000-000000000506", 3, "image", `{"asset":"a"}`, 600, 600)
+
+	items, err := s.List(ctx, reader, []string{"note"}, "Second Book")
+	if err != nil || len(items) != 6 {
+		t.Fatalf("unfoldable annotations = %+v, %v", items, err)
+	}
+	seen := map[string]bool{}
+	for _, item := range items {
+		if seen[item.ID] || item.Type != "note" {
+			t.Fatalf("unexpected item = %+v", item)
+		}
+		seen[item.ID] = true
+	}
+}
+
+func TestFoldLeavesWordbooksAndReviewsSeparate(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	if _, err := d.Writer.ExecContext(ctx, `INSERT INTO wordbook_entries(
+		id,wordbook_id,kind,text,dictionary_entries,source,created_at,updated_at,deleted_at) VALUES
+		(6,2,'word','dup word','[]','{}','x','x',110),(7,2,'word','dup word','[]','{}','x','x',120),
+		(8,2,'phrase','dup phrase','[]','{}','x','x',130),(9,2,'phrase','dup phrase','[]','{}','x','x',140)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `INSERT INTO trash_reviews(
+		id,original_id,book_id,user_id,deleted_by,body,created_at,updated_at,deleted_at) VALUES
+		(2,10,2,2,2,'same review body',1,2,110),(3,11,2,2,2,'same review body',1,2,120)`); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.List(ctx, reader, []string{"word"}, "dup word")
+	if err != nil || len(items) != 2 {
+		t.Fatalf("wordbook entries = %+v, %v", items, err)
+	}
+	items, err = s.List(ctx, reader, []string{"phrase"}, "dup phrase")
+	if err != nil || len(items) != 2 {
+		t.Fatalf("phrase entries = %+v, %v", items, err)
+	}
+	items, err = s.List(ctx, reader, []string{"review"}, "same review body")
+	if err != nil || len(items) != 2 {
+		t.Fatalf("reviews = %+v, %v", items, err)
+	}
+}
+
+func TestRestoreNewestPurgesDuplicateSiblings(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	older := "00000000-0000-0000-0000-000000000601"
+	newest := "00000000-0000-0000-0000-000000000602"
+	page := "00000000-0000-0000-0000-000000000603"
+	live := "00000000-0000-0000-0000-000000000604"
+	insertTrashedHighlight(t, d, older, 2, "merge words", "highlight", "", "yellow", 100, 100)
+	insertTrashedHighlight(t, d, newest, 2, "merge words", "underline", "note body", "blue", 200, 200)
+	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"merge words","color":"pink"}`, 150, 150)
+	insertLiveHighlight(t, d, live, 2, "merge words")
+	indexHighlight(t, d, older, "stale legacy body")
+
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, true); err != nil {
+		t.Fatal(err)
+	}
+	var deleted sql.NullInt64
+	var text, body, locator string
+	var purged int
+	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,text,body_md,locator,purged FROM highlights WHERE id=?`,
+		newest).Scan(&deleted, &text, &body, &locator, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if deleted.Valid || purged != 0 || text != "merge words" || body != "note body" || locator != "{}" {
+		t.Fatalf("restored newest = deleted %v text %q body %q locator %q purged %d", deleted, text, body, locator, purged)
+	}
+	if err := d.Reader.QueryRowContext(ctx, `SELECT text,body_md,locator,chapter,purged FROM highlights WHERE id=?`,
+		older).Scan(&text, &body, &locator, new(sql.NullString), &purged); err != nil {
+		t.Fatal(err)
+	}
+	if purged != 1 || text != "" || body != "" || locator != "{}" {
+		t.Fatalf("scrubbed sibling = text %q body %q locator %q purged %d", text, body, locator, purged)
+	}
+	var data string
+	if err := d.Reader.QueryRowContext(ctx, `SELECT data,purged FROM page_annotations WHERE id=?`, page).Scan(&data, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if purged != 1 || data != "{}" {
+		t.Fatalf("scrubbed page annotation = %q, purged %d", data, purged)
+	}
+	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,text,purged FROM highlights WHERE id=?`, live).
+		Scan(&deleted, &text, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if deleted.Valid || text != "merge words" || purged != 0 {
+		t.Fatalf("live duplicate damaged = deleted %v text %q purged %d", deleted, text, purged)
+	}
+	items, err := s.List(ctx, reader, nil, "merge words")
+	if err != nil || len(items) != 0 {
+		t.Fatalf("restored group still in trash = %+v, %v", items, err)
+	}
+	if got := highlightCount(t, d, "stale legacy body"); got != 0 {
+		t.Fatalf("purged sibling kept its search row: %d", got)
+	}
+	if got := highlightCount(t, d, "merge words"); got != 1 {
+		t.Fatalf("restored highlight search rows = %d", got)
+	}
+}
+
+func TestPurgeNewestScrubsWholeDuplicateGroup(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	older := "00000000-0000-0000-0000-000000000701"
+	newest := "00000000-0000-0000-0000-000000000702"
+	page := "00000000-0000-0000-0000-000000000703"
+	live := "00000000-0000-0000-0000-000000000704"
+	insertTrashedHighlight(t, d, older, 2, "purge words", "highlight", "", "yellow", 100, 100)
+	insertTrashedHighlight(t, d, newest, 2, "purge words", "highlight", "purge comment", "blue", 300, 300)
+	insertTrashedPageAnnotation(t, d, page, 2, "text", `{"text":"purge words","color":"pink"}`, 200, 200)
+	insertLiveHighlight(t, d, live, 2, "purge words")
+	indexHighlight(t, d, older, "legacy older body")
+	indexHighlight(t, d, newest, "legacy newest body")
+
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, false); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.Reader.QueryContext(ctx, `SELECT text,body_md,purged FROM highlights WHERE id IN (?,?,?) ORDER BY id`, older, newest, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var states []string
+	for rows.Next() {
+		var text, body string
+		var purged int
+		if err := rows.Scan(&text, &body, &purged); err != nil {
+			t.Fatal(err)
+		}
+		states = append(states, text+"|"+body+"|"+strconv.Itoa(purged))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"||1", "||1", "purge words||0"}
+	if !reflect.DeepEqual(states, want) {
+		t.Fatalf("highlight states = %v, want %v", states, want)
+	}
+	var data string
+	var purged int
+	if err := d.Reader.QueryRowContext(ctx, `SELECT data,purged FROM page_annotations WHERE id=?`, page).Scan(&data, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if purged != 1 || data != "{}" {
+		t.Fatalf("purged page annotation = %q, purged %d", data, purged)
+	}
+	if got := highlightCount(t, d, "legacy"); got != 0 {
+		t.Fatalf("purged group kept search rows: %d", got)
+	}
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, true); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("purged canonical restored = %v", err)
+	}
+}
+
+func TestRestoreOlderDuplicateIsRejected(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	reader := catalog.Viewer{UserID: 2}
+	older := "00000000-0000-0000-0000-000000000801"
+	newest := "00000000-0000-0000-0000-000000000802"
+	insertTrashedHighlight(t, d, older, 2, "hidden words", "highlight", "", "yellow", 100, 100)
+	insertTrashedHighlight(t, d, newest, 2, "hidden words", "highlight", "", "yellow", 200, 200)
+
+	for _, restore := range []bool{true, false} {
+		err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + older}}, restore)
+		if !errors.Is(err, catalog.ErrInvalid) {
+			t.Fatalf("older duplicate restore=%v = %v", restore, err)
+		}
+	}
+	var deleted sql.NullInt64
+	var purged int
+	if err := d.Reader.QueryRowContext(ctx, `SELECT deleted_at,purged FROM highlights WHERE id=?`, older).Scan(&deleted, &purged); err != nil {
+		t.Fatal(err)
+	}
+	if !deleted.Valid || purged != 0 {
+		t.Fatalf("rejected duplicate mutated = deleted %v purged %d", deleted, purged)
+	}
+	if err := s.Apply(ctx, reader, []Ref{{Type: "annotation", ID: "highlight:" + newest}}, true); err != nil {
+		t.Fatal(err)
 	}
 }
