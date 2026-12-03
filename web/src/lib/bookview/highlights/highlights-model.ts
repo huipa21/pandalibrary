@@ -1,9 +1,9 @@
 import type { BookFile } from '#lib/catalog/types.js';
 import { canonicalColor, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, isMarkColor, MARK_PRESETS, markGroup, resolveMarkColor } from '#lib/reader/annotations.js';
-import { isPdfLocator, type Highlight, type Note } from '#lib/reader/types.js';
+import { isPdfLocator, type Highlight } from '#lib/reader/types.js';
 
-/** One comment or plain highlight; `rows` holds every highlight row of its group. */
-export type Mark = Highlight & { notes: Note[]; rows?: Highlight[] };
+/** One comment or plain mark; `rows` holds every highlight row of its group. */
+export type Mark = Highlight & { rows?: Highlight[] };
 export type MarkSort = 'reading' | 'newest' | 'oldest';
 export const MARK_SORTS: readonly MarkSort[] = ['reading', 'newest', 'oldest'];
 export const ANNOTATION_TYPES = ['comment', 'highlight', 'underline', 'strikeout', 'inserts'] as const;
@@ -54,18 +54,11 @@ export function parseMarkSort(value: string | null): MarkSort {
 }
 
 /**
- * Live highlights with their live attached notes; book-level notes are excluded.
- * A multi-page PDF selection emits one mark per group: its `rows` are sorted by page,
- * its own fields come from the row that owns the notes, else from the lowest page.
+ * Live highlights folded into marks, one per annotation. A multi-page PDF selection emits one
+ * mark per group: its `rows` are sorted by page, and its own fields come from the row that owns
+ * the comment body (the group owner), else from the lowest page.
  */
-export function buildMarks(highlights: readonly Highlight[], notes: readonly Note[]): Mark[] {
-	const attached = new Map<string, Note[]>();
-	for (const note of notes) {
-		if (note.deleted_at || note.highlight_id === null) continue;
-		const list = attached.get(note.highlight_id) ?? [];
-		list.push(note);
-		attached.set(note.highlight_id, list);
-	}
+export function buildMarks(highlights: readonly Highlight[]): Mark[] {
 	const groups = new Map<string, Highlight[]>();
 	for (const highlight of highlights) {
 		if (highlight.deleted_at) continue;
@@ -76,11 +69,10 @@ export function buildMarks(highlights: readonly Highlight[], notes: readonly Not
 	}
 	return [...groups.values()].map((group) => {
 		const rows = group.length === 1 ? group : group.toSorted(byPage);
-		const primary = rows.find((row) => (attached.get(row.id) ?? []).length > 0) ?? rows[0];
+		const primary = rows.find((row) => row.body_md.trim()) ?? rows[0];
 		return {
 			...primary,
 			style: primary.style ?? 'highlight',
-			notes: (attached.get(primary.id) ?? []).toSorted((a, b) => a.created_at.localeCompare(b.created_at)),
 			rows
 		};
 	});
@@ -96,9 +88,9 @@ export function foldText(text: string): string {
 	return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-/** Filter type of a mark: a mark carrying notes counts as its comment, never its style. */
+/** Filter type of a mark: a mark carrying a comment body counts as its comment, never its style. */
 export function markFilterType(mark: Mark): Exclude<AnnotationType, 'inserts'> {
-	return mark.notes.length > 0 ? 'comment' : (mark.style ?? 'highlight');
+	return mark.body_md.trim() ? 'comment' : (mark.style ?? 'highlight');
 }
 
 export function filterMarks(marks: readonly Mark[], filter: MarkFilter): Mark[] {
@@ -107,7 +99,7 @@ export function filterMarks(marks: readonly Mark[], filter: MarkFilter): Mark[] 
 		if (filter.colors.size > 0 && !filter.colors.has(colorKey(mark.color))) return false;
 		if (filter.types?.size && !filter.types.has(markFilterType(mark))) return false;
 		if (!query) return true;
-		return foldText(mark.text).includes(query) || mark.notes.some((note) => foldText(note.body_md).includes(query));
+		return foldText(mark.text).includes(query) || foldText(mark.body_md).includes(query);
 	});
 }
 

@@ -145,7 +145,7 @@ async function mockApi(page: Page, state: MockState) {
 		}
 		if (path === '/sync/pull') return route.fulfill({ json: {
 			cursor: Number(url.searchParams.get('cursor') ?? 0),
-			user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: []
+			user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 		} });
 		if (path === '/sync/push') {
 			const body = request.postDataJSON() as { mutations: MockState['pushes'] };
@@ -208,7 +208,7 @@ async function mockApi(page: Page, state: MockState) {
 				state.releaseUserBook = null;
 			}
 			return route.fulfill({ json: {
-				user_book: state.userBooks.get(id) ?? null, highlights: [], bookmarks: [], notes: [],
+				user_book: state.userBooks.get(id) ?? null, highlights: [], bookmarks: [],
 				progress: id === 2 ? {
 					book_file_id: 201, source: 'web', locator: null, percentage: 0.4,
 					device: 'Web', device_id: 'device', updated_at: timestamp, rev: 1
@@ -593,8 +593,7 @@ test('shows status and progress on hover, including zero and finished cases', as
 	await expect(generated.locator('.cover-progress-visibility')).toHaveCSS('opacity', '1');
 	const progress = generated.getByRole('progressbar', { name: '42% read' });
 	await expect(progress).toHaveAttribute('value', '42');
-	await expect(progress).toContainText('42%');
-	await expect(progress.locator('[style*="width"]')).toHaveAttribute('style', /width:\s*42%/);
+	await expect(generated.getByText('42%', { exact: true })).toBeVisible();
 	const screenshot = testInfo.outputPath('bc4-cover-hover.png');
 	await generated.screenshot({ path: screenshot });
 	await testInfo.attach('BC4 cover hover', { path: screenshot, contentType: 'image/png' });

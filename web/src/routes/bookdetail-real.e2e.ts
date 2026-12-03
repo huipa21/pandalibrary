@@ -81,7 +81,7 @@ async function state(api: APIRequestContext, bookID: number) {
 	return await response.json() as {
 		user_book: { status: string; started_at: string | null };
 		progress: { percentage: number; locator: unknown };
-		notes: Array<{ body_md: string }>;
+		highlights: Array<{ body_md: string }>;
 	};
 }
 
@@ -280,15 +280,12 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 				{
 					entity: 'highlights', id: highlightId, op: 'upsert', updated_at: Date.now(),
 					data: { book_id: data.book.id, book_file_id: data.book.files[0].id,
-						locator: { type: 'pdf', page: 1 }, position: 0, text: 'Private passage', color: 'yellow' }
-				},
-				{
-					entity: 'notes', id: uuidv7(), op: 'upsert', updated_at: Date.now(),
-					data: { book_id: data.book.id, highlight_id: highlightId, body_md: 'BD8 STRICTLY PRIVATE COMMENT' }
+						locator: { type: 'pdf', page: 1 }, position: 0, text: 'Private passage', color: 'yellow',
+						body_md: 'BD8 STRICTLY PRIVATE COMMENT' }
 				}
 			]);
-			expect((await state(reader.request, data.book.id)).notes.map((note) => note.body_md)).toContain('BD8 STRICTLY PRIVATE COMMENT');
-			expect((await state(page.request, data.book.id)).notes.map((note) => note.body_md)).not.toContain('BD8 STRICTLY PRIVATE COMMENT');
+			expect((await state(reader.request, data.book.id)).highlights.map((row) => row.body_md)).toContain('BD8 STRICTLY PRIVATE COMMENT');
+			expect((await state(page.request, data.book.id)).highlights.map((row) => row.body_md)).not.toContain('BD8 STRICTLY PRIVATE COMMENT');
 			await page.reload();
 			await expect(page.getByText('BD8 STRICTLY PRIVATE COMMENT', { exact: true })).toHaveCount(0);
 			const readerReview = reviews(page).locator('article').filter({ hasText: 'BD8 public reader review' });

@@ -13,26 +13,19 @@ vi.mock('#lib/sync/client.js', () => ({
 vi.mock('#lib/sync/state.js', () => ({ readerState: vi.fn() }));
 
 import type { Book } from '#lib/catalog/types.js';
-import type { BookState, Note, Progress } from '#lib/reader/types.js';
+import type { BookState, Progress } from '#lib/reader/types.js';
 import { offlineAvailable } from '#lib/sync/client.js';
 import { readerState } from '#lib/sync/state.js';
 import { loadCachedDetailsState, loadDetailsState, loadRelated } from './details-data.js';
 
 const stamp = '2026-11-07T10:00:00Z';
 const emptyState: BookState = {
-	user_book: null, progress: null, notes: [], highlights: [], bookmarks: []
+	user_book: null, progress: null, highlights: [], bookmarks: []
 };
 const progress: Progress = {
 	book_file_id: 31, source: 'web', locator: null, percentage: 0.21, device: 'Web',
 	device_id: 'device', updated_at: stamp, rev: 1
 };
-
-function note(id: string): Note {
-	return {
-		id, book_id: 21, highlight_id: 'highlight', body_md: id, created_at: stamp,
-		updated_at: stamp, deleted_at: null, rev: 1
-	};
-}
 
 function book(id: number, index: number | null = id): Book {
 	return {
@@ -85,7 +78,7 @@ describe('details state', () => {
 	});
 
 	it('loads only the reader book state and never exposes private comments', async () => {
-		const state: BookState = { ...emptyState, progress, notes: [note('private')] };
+		const state: BookState = { ...emptyState, progress };
 		fetchMock.mockImplementation(async () => json(state));
 		const controller = new AbortController();
 		const result = await loadDetailsState(21, controller.signal);
@@ -101,8 +94,7 @@ describe('details state', () => {
 			user_book: {
 				status: 'reading', rating: 7, started_at: Date.parse(stamp), finished_at: null,
 				updated_at: stamp, rev: 0
-			},
-			notes: [note('offline')]
+			}
 		};
 		vi.mocked(readerState).mockResolvedValue({ state: offlineState, settings: [] });
 		const result = await loadDetailsState(21, undefined, true);

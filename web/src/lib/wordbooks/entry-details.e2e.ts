@@ -13,7 +13,7 @@ test('entry summaries open accessible details and preserve the exact reader loca
 		const path = new URL(route.request().url()).pathname;
 		if (path.endsWith('/setup')) return route.fulfill({ json: { required: false } });
 		if (path.endsWith('/auth/me')) return route.fulfill({ json: { user: { id: 1, username: 'test', display_name: 'Test', role: 'user', locale: 'en' } } });
-		if (path.endsWith('/sync/pull')) return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: [] } });
+		if (path.endsWith('/sync/pull')) return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: [] } });
 		if (path.endsWith('/wordbooks')) return route.fulfill({ json: { wordbooks: [{
 			id: 1, name: 'Vocabulary', description: '', is_default: true, archived: false,
 			entry_count: 1, book_count: 1, created_at: entry.created_at, updated_at: entry.updated_at
@@ -71,7 +71,7 @@ test('dictionary meanings can be updated, removed, restored, and shown on multip
 		const path = new URL(request.url()).pathname;
 		if (path.endsWith('/setup')) return route.fulfill({ json: { required: false } });
 		if (path.endsWith('/auth/me')) return route.fulfill({ json: { user: { id: 1, username: 'test', display_name: 'Test', role: 'user', locale: 'en' } } });
-		if (path.endsWith('/sync/pull')) return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: [] } });
+		if (path.endsWith('/sync/pull')) return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: [] } });
 		if (path.endsWith('/wordbooks')) return route.fulfill({ json: { wordbooks: [{
 			id: 1, name: 'Vocabulary', description: '', is_default: true, archived: false,
 			entry_count: 1, book_count: 0, created_at: entry.created_at, updated_at: entry.updated_at

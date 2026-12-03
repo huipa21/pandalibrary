@@ -112,14 +112,14 @@ async function setup(page: Page, options: { empty?: boolean; locale?: 'en' | 'zh
 				state.releaseProgress = null;
 			}
 			if (state.progressStatus !== 200) return route.fulfill({ status: state.progressStatus, json: { title: 'Failed' } });
-			return route.fulfill({ json: { user_book: null, progress: state.progress, highlights: [], bookmarks: [], notes: [] } });
+			return route.fulfill({ json: { user_book: null, progress: state.progress, highlights: [], bookmarks: [] } });
 		}
 		if (path === '/me/settings') return route.fulfill({ json: { settings: [] } });
 		if (path === '/sync/pull') {
 			const cursor = Number(url.searchParams.get('cursor') ?? 0);
 			const revision = Math.max(cursor, state.progress?.rev ?? 0);
 			return route.fulfill({ json: {
-				cursor: revision, user_books: [], highlights: [], bookmarks: [], notes: [], user_settings: [],
+				cursor: revision, user_books: [], highlights: [], bookmarks: [], user_settings: [],
 				reading_progress: state.progress && state.progress.rev > cursor
 					? [{ ...state.progress, book_id: 21 }]
 					: []

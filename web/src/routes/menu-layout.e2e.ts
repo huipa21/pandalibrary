@@ -32,7 +32,7 @@ async function mockApi(page: Page, state: MockState) {
 			version: 'test', commit: 'test', commit_date: timestamp, dirty: false, release: null
 		} });
 		if (path === '/sync/pull') return route.fulfill({ json: {
-			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: []
+			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 		} });
 		if (path === '/me/settings') return route.fulfill({ json: { settings: [] } });
 		if (path === '/me/profile') return route.fulfill({ json: { user: viewer } });

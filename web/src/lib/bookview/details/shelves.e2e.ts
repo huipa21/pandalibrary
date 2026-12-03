@@ -57,7 +57,7 @@ async function mount(page: Page, locale: 'en' | 'zh' = 'en') {
 			id: 1, username: 'reader', display_name: '', role: 'user', locale
 		} } });
 		if (path === '/sync/pull') return route.fulfill({ json: {
-			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: []
+			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 		} });
 		if (path === '/shelves') return route.fulfill({ json: { items: all, next_cursor: null } });
 		if (path.startsWith('/shelves/system/')) return route.fulfill({ json: {

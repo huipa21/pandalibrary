@@ -112,8 +112,7 @@ async function offlineSummaries(account: number, ids: number[]): Promise<Map<num
 			user_book: userBooks.get(id) ?? null,
 			progress: progress.get(id) ?? null,
 			highlights: [],
-			bookmarks: [],
-			notes: []
+			bookmarks: []
 		};
 		const { state } = replayMutations(id, base, [], relevant);
 		const userBook = state.user_book;

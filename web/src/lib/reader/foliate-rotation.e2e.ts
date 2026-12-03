@@ -28,7 +28,7 @@ async function setup(page: Page, format: 'epub' | 'cbz') {
 		}
 		if (path === '/api/v1/me/books/21') {
 			return route.fulfill({ json: {
-				user_book: null, progress: null, highlights: [], notes: [], bookmarks: [], page_annotations: []
+				user_book: null, progress: null, highlights: [], bookmarks: [], page_annotations: []
 			} });
 		}
 		if (path === '/api/v1/me/settings') {
@@ -39,7 +39,7 @@ async function setup(page: Page, format: 'epub' | 'cbz') {
 		if (path === '/api/v1/sync/pull') {
 			return route.fulfill({ json: {
 				cursor: 1, user_books: [], reading_progress: [], user_settings: [],
-				highlights: [], notes: [], bookmarks: [], page_annotations: []
+				highlights: [], bookmarks: [], page_annotations: []
 			} });
 		}
 		if (path === '/api/v1/sync/push') {

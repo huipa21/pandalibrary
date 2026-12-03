@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import type { Book } from '#lib/catalog/types.js';
-import type { Note, Progress } from '#lib/reader/types.js';
+import type { Highlight, Progress } from '#lib/reader/types.js';
 import type { Shelf } from '#lib/shelves/types.js';
 import type { UserBook } from '../user-book.js';
 
@@ -97,7 +97,7 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 		online: boolean;
 		userBook: UserBook | null;
 		progress: Progress;
-		notes: Note[];
+		highlights: Highlight[];
 		mutations: CapturedMutation[];
 		rejectNext: boolean;
 		shelfAdds: number;
@@ -114,7 +114,7 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 		online: true,
 		userBook: { status: 'reading', rating: 6, started_at: null, finished_at: null, updated_at: stamp, rev: 1 },
 		progress: { book_file_id: 31, source: 'web', locator: null, percentage: 0.21, device: 'Web', device_id: 'device', updated_at: stamp, rev: 1 },
-		notes: [],
+		highlights: [],
 		mutations: [],
 		rejectNext: false,
 		shelfAdds: 0,
@@ -134,7 +134,7 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 		const path = url.pathname.slice('/api/v1'.length);
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: { id: 1, username: role, display_name: role, role, locale } } });
-		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: [] } });
+		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: [] } });
 		if (path === '/sync/push') {
 			const { mutations } = route.request().postDataJSON() as { mutations: CapturedMutation[] };
 			state.mutations.push(...mutations);
@@ -154,16 +154,18 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 						status: statusValue(status), rating, started_at: timestamp(started_at),
 						finished_at: timestamp(finished_at), updated_at: updated, rev
 					};
-				} else if (mutation.entity === 'notes') {
+				} else if (mutation.entity === 'highlights') {
 					const id = mutation.id;
-					if (!id) throw new TypeError('Missing note ID.');
-					const existing = state.notes.find((note) => note.id === id);
-					state.notes = state.notes.filter((note) => note.id !== id);
+					if (!id) throw new TypeError('Missing highlight ID.');
+					const existing = state.highlights.find((row) => row.id === id);
+					state.highlights = state.highlights.filter((row) => row.id !== id);
 					if (mutation.op !== 'delete') {
-						if (typeof mutation.data.body_md !== 'string') throw new TypeError('Missing note body.');
-						if (typeof mutation.data.highlight_id !== 'string') throw new TypeError('Missing note highlight.');
-						state.notes.push({
-							id, book_id: 21, highlight_id: mutation.data.highlight_id, body_md: mutation.data.body_md,
+						if (typeof mutation.data.body_md !== 'string') throw new TypeError('Missing highlight body.');
+						state.highlights.push({
+							// The fixture server stores the locator verbatim; any JSON value is a valid row here.
+							id, book_id: 21, book_file_id: 31, locator: (mutation.data.locator ?? { type: 'pdf', page: 1 }) as Highlight['locator'],
+							position: 0, text: String(mutation.data.text ?? ''), body_md: mutation.data.body_md,
+							color: String(mutation.data.color ?? 'yellow'), style: 'highlight', chapter: null,
 							created_at: existing?.created_at ?? updated, updated_at: updated, deleted_at: null, rev
 						});
 					}
@@ -213,7 +215,7 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 			return route.fulfill({ json: { shelves: shelves.filter((shelf) => state.members.includes(shelf.id)) } });
 		}
 		if (path === '/books/21/reviews') return route.fulfill({ json: { mine: null, items: [], next_cursor: null, total: 0 } });
-		if (path === '/me/books/21') return route.fulfill({ json: { user_book: state.userBook, progress: state.progress, highlights: [], bookmarks: [], notes: state.notes } });
+		if (path === '/me/books/21') return route.fulfill({ json: { user_book: state.userBook, progress: state.progress, highlights: state.highlights, bookmarks: [] } });
 		return route.fulfill({ status: 404, json: { title: 'Unknown fixture endpoint', status: 404 } });
 	});
 	return state;
@@ -880,9 +882,10 @@ test('resumes the saved readable format', async ({ page }) => {
 
 test('persists rating and status without showing private comments as a review', async ({ page }) => {
 	const state = await setup(page);
-	state.notes = [{
-		id: 'private-comment', book_id: 21, highlight_id: 'highlight', body_md: 'A private comment.',
-		created_at: stamp, updated_at: stamp, deleted_at: null, rev: 1
+	state.highlights = [{
+		id: 'private-comment', book_id: 21, book_file_id: 31, locator: { type: 'epub', cfi: 'epubcfi(/6/2)' },
+		position: 0.2, text: 'A marked passage', body_md: 'A private comment.', color: 'yellow',
+		style: 'highlight', chapter: null, created_at: stamp, updated_at: stamp, deleted_at: null, rev: 1
 	}];
 	await page.goto('/books/21');
 	await expect(page.getByRole('region', { name: 'Reviews', exact: true })).toContainText('No reviews yet.');

@@ -39,12 +39,10 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 	const locator = { type: 'pdf', page: 5, rect: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 } };
 	const updatedAt = Date.now();
 	const mutations = [
+		// One annotation: the comment body travels on the highlight row.
 		{ entity: 'highlights', id: highlightID, op: 'upsert', updated_at: updatedAt, data: {
 			book_id: bookID, book_file_id: fileID, locator: { type: 'pdf', page: 5 },
-			position: 0.8, text: 'Coze 平台实战', color: 'yellow'
-		} },
-		{ entity: 'notes', id: uuidv7(), op: 'upsert', updated_at: updatedAt, data: {
-			book_id: bookID, highlight_id: highlightID, body_md: 'AI实战使用扣子'
+			position: 0.8, text: 'Coze 平台实战', body_md: 'AI实战使用扣子', color: 'yellow'
 		} },
 		{ entity: 'page_annotations', id: uuidv7(), op: 'upsert', updated_at: updatedAt, data: {
 			book_id: bookID, book_file_id: fileID, kind: 'text', locator, position: 0.8,
@@ -59,17 +57,18 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 	expect(pushed.ok()).toBe(true);
 	const { results } = await pushed.json() as { results: Array<{ status: string }> };
 	expect(results.map((result) => result.status)).toEqual(mutations.map(() => 'applied'));
-	const standalone = await page.request.post('/api/v1/sync/push', { data: { mutations: [{
+	// A client that predates the merge still sends a notes mutation; the server rejects it.
+	const stale = await page.request.post('/api/v1/sync/push', { data: { mutations: [{
 		entity: 'notes', id: uuidv7(), op: 'upsert', updated_at: Date.now(),
-		data: { book_id: bookID, highlight_id: null, body_md: 'Unsupported standalone note' }
+		data: { book_id: bookID, highlight_id: highlightID, body_md: 'Unsupported note row' }
 	}] } });
-	expect(standalone.ok()).toBe(true);
-	expect((await standalone.json() as { results: Array<{ status: string; reason?: string }> }).results)
-		.toEqual([expect.objectContaining({ status: 'rejected', reason: 'notes must be attached to a highlight' })]);
+	expect(stale.ok()).toBe(true);
+	expect((await stale.json() as { results: Array<{ status: string; reason?: string }> }).results)
+		.toEqual([expect.objectContaining({ status: 'rejected', reason: 'notes are merged into highlights' })]);
 
 	const ownerState = await page.request.get(`/api/v1/me/books/${bookID}`);
 	expect(ownerState.ok()).toBe(true);
-	expect((await ownerState.json() as { notes: Array<{ body_md: string }> }).notes)
+	expect((await ownerState.json() as { highlights: Array<{ body_md: string }> }).highlights)
 		.toContainEqual(expect.objectContaining({ body_md: 'AI实战使用扣子' }));
 	const username = 'notes-reader';
 	const password = 'notes-reader-test-password';
@@ -87,7 +86,7 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 		expect(login.ok()).toBe(true);
 		const otherState = await other.get(`/api/v1/me/books/${bookID}`);
 		expect(otherState.ok()).toBe(true);
-		expect((await otherState.json() as { notes: unknown[] }).notes).toEqual([]);
+		expect((await otherState.json() as { highlights: unknown[] }).highlights).toEqual([]);
 	} finally {
 		await other.dispose();
 	}

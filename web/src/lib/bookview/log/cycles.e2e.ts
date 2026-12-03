@@ -53,7 +53,7 @@ async function mockApi(page: Page): Promise<{ sessionRequests: URLSearchParams[]
 			user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale: 'en' }
 		} });
 		if (path === '/sync/pull') return route.fulfill({ json: {
-			cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+			cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 		} });
 		if (path === '/version') return route.fulfill({ json: {
 			version: 'test', commit: 'test', commit_date: '2026-01-01', dirty: false, release: null
@@ -67,7 +67,7 @@ async function mockApi(page: Page): Promise<{ sessionRequests: URLSearchParams[]
 		if (path === '/me/books/21') return route.fulfill({ json: {
 			user_book: { status: 'reading', rating: null, started_at: '2026-06-10T10:00:00Z',
 				finished_at: null, updated_at: '2026-06-10T10:00:00Z', rev: 1 },
-			progress: null, highlights: [], bookmarks: [], notes: []
+			progress: null, highlights: [], bookmarks: []
 		} });
 		if (path === '/me/books/21/reading-summary') return route.fulfill({ json: { summary: summary() } });
 		if (path === '/me/books/21/sessions') {

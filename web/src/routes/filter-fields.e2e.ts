@@ -19,7 +19,7 @@ const shelf = {
 };
 const highlight = {
 	id: 'highlight-1', book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 },
-	position: 0.1, text: 'Example highlight', color: 'yellow', chapter: null,
+	position: 0.1, text: 'Example highlight', body_md: '', color: 'yellow', chapter: null,
 	created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 1
 };
 
@@ -32,7 +32,7 @@ async function mockApi(page: Page) {
 			id: 1, username: 'admin', display_name: 'Admin', role: 'admin', locale: 'en'
 		} } });
 		if (path === '/sync/pull') return route.fulfill({ json: {
-			cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [],
+			cursor: 0, user_books: [], reading_progress: [], highlights: [],
 			bookmarks: [], page_annotations: [], user_settings: []
 		} });
 		if (path === '/admin/bookheap/scan') return route.fulfill({ json: { scan: null } });
@@ -45,7 +45,7 @@ async function mockApi(page: Page) {
 			library: { id: 1, name: 'Library', slug: 'library', created_at: timestamp, updated_at: timestamp }
 		} });
 		if (path === '/me/books/21') return route.fulfill({ json: {
-			user_book: null, progress: null, bookmarks: [], highlights: [highlight], notes: [], page_annotations: []
+			user_book: null, progress: null, bookmarks: [], highlights: [highlight], page_annotations: []
 		} });
 		if (path === '/books/21/reviews') return route.fulfill({ json: {
 			mine: null, items: [], next_cursor: null, total: 0

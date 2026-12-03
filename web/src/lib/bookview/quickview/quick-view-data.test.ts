@@ -41,7 +41,7 @@ const progress = (fileId: number | null): Progress => ({
 	device: 'Web', device_id: 'device', updated_at: timestamp, rev: 1
 } as Progress);
 const state = (overrides: Partial<BookState> = {}): BookState => ({
-	user_book: userBook, progress: progress(51), highlights: [], bookmarks: [], notes: [], ...overrides
+	user_book: userBook, progress: progress(51), highlights: [], bookmarks: [], ...overrides
 });
 const shelf = (id: number, name: string, systemKey: string | null = null): Shelf => ({
 	id, kind: 'private', owner_id: 1, name, description: null, created_by: 1, visible_book_count: 1,

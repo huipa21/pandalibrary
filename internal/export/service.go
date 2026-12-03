@@ -70,17 +70,13 @@ type highlight struct {
 	position float64
 	text     string
 	style    string
+	body     string
 }
 
 type pageAnnotation struct {
 	page int
 	kind string
 	text string
-}
-
-type note struct {
-	highlightID string
-	body        string
 }
 
 // Export exports all live annotations for the requested visible books.
@@ -160,22 +156,13 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 	if len(highlightRows) > maxAnnotationRows {
 		return Result{}, ErrTooLarge
 	}
-	noteRows, err := queries.ExportNotes(ctx, sqlc.ExportNotesParams{
-		Userid: viewer.UserID, Isadmin: isAdmin, Bookidsjson: string(bookIDsJSON),
-	})
-	if err != nil {
-		return Result{}, fmt.Errorf("query export notes: %w", err)
-	}
-	if len(noteRows) > maxAnnotationRows {
-		return Result{}, ErrTooLarge
-	}
 	pageRows, err := queries.ExportPageAnnotations(ctx, sqlc.ExportPageAnnotationsParams{
 		Userid: viewer.UserID, Isadmin: isAdmin, Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("query export page annotations: %w", err)
 	}
-	if len(highlightRows)+len(noteRows)+len(pageRows) > maxAnnotationRows {
+	if len(highlightRows)+len(pageRows) > maxAnnotationRows {
 		return Result{}, ErrTooLarge
 	}
 	if err := tx.Commit(); err != nil {
@@ -185,7 +172,7 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 	byBookHighlights := make(map[int64][]highlight, len(books))
 	for _, row := range highlightRows {
 		byBookHighlights[row.BookID] = append(byBookHighlights[row.BookID], highlight{
-			id: row.ID, position: row.Position, text: row.Text, style: row.Style,
+			id: row.ID, position: row.Position, text: row.Text, style: row.Style, body: row.BodyMd,
 		})
 	}
 	byBookPages := make(map[int64][]pageAnnotation, len(books))
@@ -209,19 +196,13 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 			page: locator.Page, kind: row.Kind, text: data.Text,
 		})
 	}
-	byBookNotes := make(map[int64][]note, len(books))
-	for _, row := range noteRows {
-		byBookNotes[row.BookID] = append(byBookNotes[row.BookID], note{
-			highlightID: row.HighlightID.String, body: row.BodyMd,
-		})
-	}
 	date := s.now().UTC().Format("2006-01-02")
 	if len(books) == 1 {
 		filename := markdownFilename(books[0].title, books[0].authors)
 		var output bytes.Buffer
 		writer := &limitedWriter{writer: &output, limit: maxGeneratedBytes}
-		if err := writeDocument(writer, books[0], byBookNotes[books[0].id],
-			byBookHighlights[books[0].id], byBookPages[books[0].id], date); err != nil {
+		if err := writeDocument(writer, books[0], byBookHighlights[books[0].id],
+			byBookPages[books[0].id], date); err != nil {
 			return Result{}, err
 		}
 		return Result{ContentType: "text/markdown; charset=utf-8", Filename: filename, Body: output.Bytes()}, nil
@@ -237,8 +218,8 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 			return Result{}, fmt.Errorf("create notes archive entry: %w", err)
 		}
 		uncompressed.writer = entry
-		if err := writeDocument(uncompressed, item, byBookNotes[item.id],
-			byBookHighlights[item.id], byBookPages[item.id], date); err != nil {
+		if err := writeDocument(uncompressed, item, byBookHighlights[item.id],
+			byBookPages[item.id], date); err != nil {
 			_ = zipWriter.Close()
 			return Result{}, err
 		}
@@ -294,7 +275,7 @@ func (w *countingWriter) Write(data []byte) (int, error) {
 	return written, err
 }
 
-func writeDocument(writer io.Writer, item book, notes []note, highlights []highlight, pages []pageAnnotation, date string) error {
+func writeDocument(writer io.Writer, item book, highlights []highlight, pages []pageAnnotation, date string) error {
 	if _, err := io.WriteString(writer, "---\ntitle: "+yamlString(item.title)+"\nauthor:"); err != nil {
 		return err
 	}
@@ -346,10 +327,6 @@ func writeDocument(writer io.Writer, item book, notes []note, highlights []highl
 		item.id, date, oneLine(item.title)); err != nil {
 		return err
 	}
-	notesByHighlight := make(map[string][]note)
-	for _, entry := range notes {
-		notesByHighlight[entry.highlightID] = append(notesByHighlight[entry.highlightID], entry)
-	}
 	for _, entry := range highlights {
 		// Explicit labels preserve arbitrary multiline text without introducing HTML or delimiters.
 		if entry.style == "underline" || entry.style == "strikeout" {
@@ -364,8 +341,8 @@ func writeDocument(writer io.Writer, item book, notes []note, highlights []highl
 		if err := writeBlockquote(writer, entry.text, entry.id); err != nil {
 			return err
 		}
-		for _, attached := range notesByHighlight[entry.id] {
-			if err := writeMarkdownBody(writer, attached.body); err != nil {
+		if entry.body != "" {
+			if err := writeMarkdownBody(writer, entry.body); err != nil {
 				return err
 			}
 		}

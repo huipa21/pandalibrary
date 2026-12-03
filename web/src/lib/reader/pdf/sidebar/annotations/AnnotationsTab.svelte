@@ -3,7 +3,7 @@
 	import { onMount, tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import SearchField from '#lib/search/SearchField.svelte';
-	import { isPdfLocator, type Note } from '../../../types.js';
+	import { isPdfLocator, type Highlight } from '../../../types.js';
 	import { getPdfReaderContext } from '../../context.js';
 	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry, type MarkEntry } from './annotations-list.js';
 	import { VIRTUAL_THRESHOLD } from './virtual-window.js';
@@ -28,7 +28,7 @@
 	const guards = new Set<DraftGuard>();
 
 	const list = $derived(buildAnnotationList({
-		highlights: controller.highlights, notes: controller.notes,
+		highlights: controller.highlights,
 		pageAnnotations: [...controller.pageAnnotations, ...controller.otherPageAnnotations],
 		fileId: controller.file?.id ?? -1
 	}));
@@ -128,15 +128,13 @@
 	async function remove(entry: AnnotationEntry): Promise<boolean> {
 		if (!await canDiscard()) return false;
 		if (isMarkEntry(entry)) {
-			// Closing a dialog with a never-saved blank comment already removed its own highlight.
-			if (!controller.highlights.some((row) => row.id === entry.row.id)) return true;
 			// A comment deletes as one unit and the controller asks with the comment wording; the row's
-			// own two-step button is the confirmation for a plain highlight.
+			// own two-step button is the confirmation for a plain mark.
 			const removed = entry.kind === 'comment'
 				? await controller.removeHighlight(entry.row)
 				: await controller.removeHighlight(entry.row, { confirm: false });
 			if (removed) {
-				offerUndo({ kind: 'mark', row: entry.row, rows: entry.rows ?? [entry.row], notes: entry.notes });
+				offerUndo({ kind: 'mark', row: entry.row, rows: entry.rows ?? [entry.row] });
 				return true;
 			}
 		} else if (await controller.removePageAnnotation(entry.row)) {
@@ -145,21 +143,15 @@
 		}
 		return false;
 	}
-	async function removeNote(note: Note) {
+	/** One annotation, one delete: removing the comment removes its highlight group. */
+	async function removeComment(row: Highlight) {
 		if (!await canDiscard()) return;
-		// Capture the owning group first: the delete drops the note from the list.
-		const owner = [...list.entries, ...list.otherFile]
-			.find((entry): entry is MarkEntry => isMarkEntry(entry) && entry.notes.some((row) => row.id === note.id));
-		if (!await controller.deleteNote(note)) return;
-		// The last comment of a group takes the highlight with it, so note-only undo would throw.
-		if (owner && !controller.highlights.some((row) => row.id === owner.row.id)) {
-			// The cascade also dropped the highlight this dialog edits, so close it before the undo offer:
-			// an editor left on a dead `highlightId` would swallow every later save without a word.
-			void closeDialog(false, false);
-			offerUndo({ kind: 'mark', row: owner.row, rows: owner.rows ?? [owner.row], notes: owner.notes });
-			return;
-		}
-		offerUndo({ kind: 'note', row: note });
+		const entry = [...list.entries, ...list.otherFile]
+			.find((item): item is MarkEntry => isMarkEntry(item) && item.id === row.id);
+		if (!await controller.removeHighlight(row)) return;
+		// The dialog edits this annotation, so close it before offering an undo on a removed row.
+		void closeDialog(false, false);
+		if (entry) offerUndo({ kind: 'mark', row: entry.row, rows: entry.rows ?? [entry.row] });
 	}
 	async function restore() {
 		if (!undo) return;
@@ -208,7 +200,7 @@
 		const target = ctx.sidebar.target;
 		if (!target || target.seq === handledReveal || !ctx.sidebar.open || ctx.sidebar.tab !== 'annotations') return;
 		const matches = (entry: AnnotationEntry) => target.kind === 'note'
-			? isMarkEntry(entry) && entry.notes.some((note) => note.id === target.id)
+			? isMarkEntry(entry) && entry.id === target.id
 			: target.kind === 'mark' ? isMarkEntry(entry) && entry.id === target.id
 				: target.kind === 'insert' && !isMarkEntry(entry) && entry.id === target.id;
 		const current = list.entries.find(matches);
@@ -284,7 +276,7 @@
 		editComments={selected.editing}
 		{controller}
 		{registerGuard}
-		ondeleteNote={removeNote}
+		ondeleteComment={removeComment}
 		onclose={closeDialog}
 		onjump={dialogJump}
 		ondelete={remove}

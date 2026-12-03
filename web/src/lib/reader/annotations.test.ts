@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	annotationForReader, canonicalColor, chapterTitle, DEFAULT_NOTE_COLOR, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, highlightColor, isMarkColor,
-	isNoteColor, makeHighlight, makeNote, markGroup, markInk, MARK_PRESETS, NOTE_COLORS, NOTE_HEX, noteBackground, noteColor,
+	isNoteColor, makeHighlight, markGroup, markInk, MARK_PRESETS, NOTE_COLORS, NOTE_HEX, noteBackground, noteColor,
 	resolveMarkColor, sameReflowRange, tintFor, type NoteColor
 } from './annotations.js';
 import type { Highlight, ReaderSelection } from './types.js';
@@ -125,7 +125,7 @@ describe('mark colours', () => {
 	it('groups the part highlights of one PDF comment behind their shared key', () => {
 		const row: Highlight = {
 			id: 'part-one', book_id: 1, book_file_id: 2, locator: { type: 'pdf', page: 3, group: 'comment-7' }, position: 0.5,
-			text: 'A passage', color: 'yellow', chapter: null, created_at: '', updated_at: '', deleted_at: null, rev: 1
+			text: 'A passage', body_md: '', color: 'yellow', chapter: null, created_at: '', updated_at: '', deleted_at: null, rev: 1
 		};
 		expect(markGroup(row)).toBe('comment-7');
 		expect(markGroup({ ...row, locator: { type: 'pdf', page: 3 } })).toBe('part-one');
@@ -146,7 +146,7 @@ describe('mark colours', () => {
 		expect(() => makeHighlight(1, 2, selection, 'chartreuse')).toThrow('Invalid highlight color');
 		const row: Highlight = {
 			id: 'one', book_id: 1, book_file_id: 2, locator: selection.locator, position: 0.5,
-			text: selection.text, color: '#FF0000', chapter: null,
+			text: selection.text, body_md: '', color: '#FF0000', chapter: null,
 			created_at: '', updated_at: '', deleted_at: null, rev: 1
 		};
 		expect(annotationForReader(row, 2, 'pdf')?.color).toBe('#FF0000');
@@ -202,24 +202,23 @@ describe('note colours', () => {
 	});
 
 	it('accepts every preset name and legacy hex, and rejects unknown names', () => {
-		const id = '018f0f7e-7b00-7000-8000-000000000009';
 		for (const color of ['teal', 'lime', 'gray', 'red']) {
-			expect(makeNote(1, 'Body', 'highlight-id', id, color)).toMatchObject({ data: { color } });
-			expect(makeNote(1, 'Body', 'highlight-id', id, color.toUpperCase())).toMatchObject({ data: { color } });
+			expect(makeHighlight(1, 2, selection, color)).toMatchObject({ data: { color } });
 		}
-		expect(makeNote(1, 'Body', 'highlight-id', id, '#FACC15')).toMatchObject({ data: { color: '#facc15' } });
-		expect(() => makeNote(1, 'Body', 'highlight-id', id, 'chartreuse')).toThrow('Invalid note color.');
+		expect(makeHighlight(1, 2, selection, '#FACC15')).toMatchObject({ data: { color: '#facc15' } });
+		expect(() => makeHighlight(1, 2, selection, 'chartreuse')).toThrow('Invalid highlight color');
 	});
 
-	it('stores the chosen sticky-note tint and defaults to yellow', () => {
-		expect(makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009'))
-			.toMatchObject({ entity: 'notes', data: { color: 'yellow' } });
-		expect(makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009', 'GREEN'))
-			.toMatchObject({ data: { color: 'green' } });
-		expect(makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009', '#FACC15'))
-			.toMatchObject({ data: { color: '#facc15' } });
-		expect(() => makeNote(1, 'Body', 'highlight-id', '018f0f7e-7b00-7000-8000-000000000009', 'chartreuse'))
-			.toThrow('Invalid note color.');
+	it('stores one body on the annotation row and keeps it empty for a plain mark', () => {
+		expect(makeHighlight(1, 2, selection, 'yellow')).toMatchObject({ entity: 'highlights', data: { body_md: '' } });
+		expect(makeHighlight(1, 2, selection, 'yellow', undefined, 'highlight', 'Body 中文'))
+			.toMatchObject({ entity: 'highlights', data: { body_md: 'Body 中文' } });
+		const existing: Highlight = {
+			id: 'one', book_id: 1, book_file_id: 2, locator: selection.locator, position: 0.5,
+			text: selection.text, body_md: 'Stored body', color: 'yellow', chapter: null,
+			created_at: '', updated_at: '', deleted_at: null, rev: 1
+		};
+		expect(makeHighlight(1, 2, selection, 'green', existing)).toMatchObject({ data: { body_md: 'Stored body', color: 'green' } });
 	});
 
 	it('resolves preset names to sticker tints and falls back for legacy rows', () => {

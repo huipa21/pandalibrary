@@ -4,7 +4,7 @@ import {
 } from '#lib/bookview/user-book.js';
 import { isHighlightStyle } from '#lib/reader/annotations.js';
 import { validatePageAnnotationInput } from '#lib/reader/page-annotations.js';
-import type { Bookmark, BookState, Highlight, Note, PageAnnotation, Progress, Setting } from '#lib/reader/types.js';
+import type { Bookmark, BookState, Highlight, PageAnnotation, Progress, Setting } from '#lib/reader/types.js';
 import { OfflineStorageError, outbox, rows } from './db.js';
 import type { OutboxEntry, StoredRow, SyncMutation, UserBookRow } from './types.js';
 
@@ -26,7 +26,7 @@ function nullableText(data: SyncMutation['data'], key: string): string | null {
 	throw new OfflineStorageError(`Invalid queued ${key}.`);
 }
 
-/** Optional field: queued mutations from an older client omit note colours. */
+/** Optional field: queued mutations from a client that predates comments carry no body. */
 function optionalText(data: SyncMutation['data'], key: string): string | null {
 	const value = data[key];
 	if (value === undefined || value === null) return null;
@@ -75,7 +75,6 @@ export function replayMutations(
 			knownPages.set(item.id, item);
 		}
 	}
-	const notes = new Map(base.notes.map((item) => [item.id, item]));
 	const settings = new Map(baseSettings.map((item) => [item.key, item]));
 
 	for (const { mutation, status } of entries) {
@@ -165,9 +164,6 @@ export function replayMutations(
 		} else if (entity === 'highlights' && 'id' in mutation) {
 			if (op === 'delete') {
 				highlights.delete(mutation.id);
-				for (const [id, note] of notes) {
-					if (note.highlight_id === mutation.id) notes.delete(id);
-				}
 			} else if (data.book_id === bookId) {
 				const previous = highlights.get(mutation.id);
 				const style = data.style === undefined ? (previous?.style ?? 'highlight') : data.style;
@@ -179,6 +175,7 @@ export function replayMutations(
 					locator: json(data, 'locator'),
 					position: number(data, 'position'),
 					text: text(data, 'text'),
+					body_md: optionalText(data, 'body_md') ?? previous?.body_md ?? '',
 					color: text(data, 'color'),
 					style,
 					chapter: nullableText(data, 'chapter'),
@@ -235,23 +232,6 @@ export function replayMutations(
 				knownPages.set(mutation.id, value);
 				pageClocks.set(mutation.id, mutation.updated_at);
 			}
-		} else if (entity === 'notes' && 'id' in mutation) {
-			if (op === 'delete') {
-				notes.delete(mutation.id);
-			} else if (data.book_id === bookId) {
-				const previous = notes.get(mutation.id);
-				notes.set(mutation.id, {
-					id: mutation.id,
-					book_id: bookId,
-					highlight_id: nullableText(data, 'highlight_id'),
-					body_md: text(data, 'body_md'),
-					color: optionalText(data, 'color') ?? previous?.color ?? 'yellow',
-					created_at: previous?.created_at ?? updatedAt,
-					updated_at: updatedAt,
-					deleted_at: null,
-					rev: previous?.rev ?? 0
-				});
-			}
 		}
 	}
 	return {
@@ -259,8 +239,7 @@ export function replayMutations(
 			user_book: userBook, progress, highlights: [...highlights.values()], bookmarks: [...bookmarks.values()],
 			page_annotations: [...pageAnnotations.values()].sort((a, b) =>
 				a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-			),
-			notes: [...notes.values()]
+			)
 		},
 		settings: [...settings.values()]
 	};
@@ -272,7 +251,6 @@ function snapshot(bookId: number, saved: StoredRow[]): { state: BookState; setti
 	const highlights: Highlight[] = [];
 	const bookmarks: Bookmark[] = [];
 	const pageAnnotations: PageAnnotation[] = [];
-	const notes: Note[] = [];
 	const settings: Setting[] = [];
 	for (const row of saved) {
 		switch (row.entity) {
@@ -291,15 +269,12 @@ function snapshot(bookId: number, saved: StoredRow[]): { state: BookState; setti
 			case 'page_annotations':
 				if (row.value.book_id === bookId && !row.value.deleted_at) pageAnnotations.push(row.value);
 				break;
-			case 'notes':
-				if (row.value.book_id === bookId && !row.value.deleted_at) notes.push(row.value);
-				break;
 			case 'user_settings':
 				settings.push(row.value);
 				break;
 		}
 	}
-	return { state: { user_book: userBook, progress, highlights, bookmarks, page_annotations: pageAnnotations, notes }, settings };
+	return { state: { user_book: userBook, progress, highlights, bookmarks, page_annotations: pageAnnotations }, settings };
 }
 
 export async function readerState(

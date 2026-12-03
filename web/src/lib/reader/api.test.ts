@@ -13,10 +13,10 @@ const file: BookFile = {
 	created_at: '2026-11-01T00:00:00Z'
 };
 const mutation: Mutation = {
-	entity: 'notes',
+	entity: 'highlights',
 	id: 'id',
 	op: 'upsert',
-	data: { book_id: 2, body_md: 'note' },
+	data: { book_id: 2, body_md: 'comment' },
 	updated_at: 100
 };
 
@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe('reader API', () => {
 	it('normalizes missing annotation collections from an older server', async () => {
-		vi.spyOn(api, 'request').mockResolvedValue({ user_book: null, progress: null, highlights: [], notes: [] });
+		vi.spyOn(api, 'request').mockResolvedValue({ user_book: null, progress: null, highlights: [] });
 		await expect(getBookState(2)).resolves.toMatchObject({ bookmarks: [], page_annotations: [] });
 	});
 

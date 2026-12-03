@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Book } from '#lib/catalog/types.js';
-import type { BookState, Highlight, Note, PageAnnotation } from '#lib/reader/types.js';
+import type { BookState, Highlight, PageAnnotation } from '#lib/reader/types.js';
 import { filterBookAnnotations, otherBookAnnotations } from './book-annotations.js';
 import type { AnnotationType } from './highlights-model.js';
 import { markStats } from './highlights-model.js';
@@ -14,16 +14,15 @@ const book: Book = {
 const created_at = '2026-11-01T10:00:00Z';
 const common = { book_id: 7, created_at, updated_at: created_at, deleted_at: null, rev: 1 };
 const highlight: Highlight = {
-	...common, id: 'h', book_file_id: 70, locator: {}, position: 0.1, text: 'Passage', color: 'yellow', chapter: null
+	...common, id: 'h', book_file_id: 70, locator: {}, position: 0.1, text: 'Passage',
+	body_md: 'Café note', color: 'yellow', chapter: null
 };
-const note: Note = { ...common, id: 'note', highlight_id: null, body_md: 'Café note' };
 const text: PageAnnotation = {
 	...common, id: 'text', book_file_id: 70, locator: { type: 'pdf', page: 1, rect: { x: 0, y: 0, width: 1, height: 1 } },
 	position: 0.5, kind: 'text', data: { text: 'Inserted text', color: '#112233', size: 0.02 }
 };
 const state: BookState = {
 	user_book: null, progress: null, bookmarks: [], highlights: [highlight],
-	notes: [note, { ...note, id: 'attached', highlight_id: 'h' }],
 	page_annotations: [
 		text,
 		{ ...text, id: 'ink', kind: 'ink', data: { color: '#112233', width: 0.01, strokes: [[0, 0, 1, 1]] } },
@@ -33,7 +32,7 @@ const state: BookState = {
 const filter = { query: '', types: new Set<AnnotationType>(), sort: 'reading' as const };
 
 describe('other book annotations', () => {
-	it('carries only page annotations without exposing legacy notes or repeating attached comments', () => {
+	it('carries only page annotations and never a highlight comment', () => {
 		const entries = otherBookAnnotations(book, state);
 		expect(entries.map((entry) => entry.kind)).toEqual(['text', 'ink', 'image']);
 		expect(entries.find((entry) => entry.kind === 'ink')?.data?.strokes).toEqual([[0, 0, 1, 1]]);
@@ -46,7 +45,7 @@ describe('other book annotations', () => {
 	it('excludes deleted and foreign-book entries', () => {
 		const entries = otherBookAnnotations(book, {
 			...state,
-			notes: [{ ...note, book_id: 8 }, { ...note, deleted_at: created_at }],
+			highlights: [{ ...highlight, book_id: 8 }, { ...highlight, deleted_at: created_at }],
 			page_annotations: [{ ...text, book_id: 8 }, { ...text, deleted_at: created_at }]
 		});
 		expect(entries).toEqual([]);

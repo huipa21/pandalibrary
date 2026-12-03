@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPdfLocator, type Highlight, type Note } from '#lib/reader/types.js';
+import { isPdfLocator, type Highlight } from '#lib/reader/types.js';
 import {
 	buildMarks,
 	colorCounts,
@@ -25,6 +25,7 @@ function highlight(id: string, overrides: Partial<Highlight> = {}): Highlight {
 		locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/2/1:0)' },
 		position: 0.5,
 		text: `Text ${id}`,
+		body_md: '',
 		color: 'yellow',
 		chapter: 'One',
 		created_at: '2026-11-01T10:00:00Z',
@@ -35,61 +36,37 @@ function highlight(id: string, overrides: Partial<Highlight> = {}): Highlight {
 	};
 }
 
-function note(id: string, highlightId: string | null, body: string, overrides: Partial<Note> = {}): Note {
-	return {
-		id,
-		book_id: 7,
-		highlight_id: highlightId,
-		body_md: body,
-		created_at: '2026-11-01T10:00:00Z',
-		updated_at: '2026-11-01T10:00:00Z',
-		deleted_at: null,
-		rev: 1,
-		...overrides
-	};
-}
-
-function mark(id: string, overrides: Partial<Highlight> = {}, notes: Note[] = []): Mark {
-	return { ...highlight(id, overrides), notes };
+function mark(id: string, overrides: Partial<Highlight> = {}): Mark {
+	return highlight(id, overrides);
 }
 
 describe('buildMarks', () => {
-	it('keeps live highlights and attaches only their live notes in creation order', () => {
-		const marks = buildMarks(
-			[highlight('a'), highlight('b', { deleted_at: '2026-11-02T00:00:00Z' }), highlight('c')],
-			[
-				note('n2', 'a', 'second', { created_at: '2026-11-03T00:00:00Z' }),
-				note('n1', 'a', 'first', { created_at: '2026-11-02T00:00:00Z' }),
-				note('gone', 'a', 'deleted', { deleted_at: '2026-11-04T00:00:00Z' }),
-				note('orphan', 'b', 'on a deleted highlight'),
-				note('book', null, 'book-level review')
-			]
-		);
+	it('keeps live highlights and drops deleted ones', () => {
+		const marks = buildMarks([highlight('a'), highlight('b', { deleted_at: '2026-11-02T00:00:00Z' }), highlight('c')]);
 		expect(marks.map((item) => item.id)).toEqual(['a', 'c']);
-		expect(marks[0].notes.map((item) => item.id)).toEqual(['n1', 'n2']);
-		expect(marks[1].notes).toEqual([]);
+		expect(marks[1].body_md).toBe('');
 	});
 
 	it('returns an empty list for an empty book', () => {
-		expect(buildMarks([], [note('book', null, 'review')])).toEqual([]);
+		expect(buildMarks([])).toEqual([]);
 	});
 
-	it('emits one mark per PDF group with its rows sorted by page and the notes on the primary', () => {
-		const part = (id: string, page: number): Highlight =>
-			highlight(id, { locator: { type: 'pdf', page, group: 'comment-1' } });
-		const marks = buildMarks([part('third', 3), part('first', 1), part('second', 2)], [note('n1', 'second', 'Owns the note')]);
+	it('emits one mark per PDF group with its rows sorted by page and the body on the primary', () => {
+		const part = (id: string, page: number, body = ''): Highlight =>
+			highlight(id, { locator: { type: 'pdf', page, group: 'comment-1' }, body_md: body });
+		const marks = buildMarks([part('third', 3), part('first', 1), part('second', 2, 'Owns the comment')]);
 
 		expect(marks).toHaveLength(1);
 		expect(marks[0].id).toBe('second');
 		expect(marks[0].rows?.map((row) => row.id)).toEqual(['first', 'second', 'third']);
-		expect(marks[0].notes.map((item) => item.id)).toEqual(['n1']);
+		expect(marks[0].body_md).toBe('Owns the comment');
 		expect(marks[0].rows?.map((row) => row.color)).toEqual(['yellow', 'yellow', 'yellow']);
 	});
 
-	it('uses the lowest page as primary when no group member owns a note and keeps ungrouped rows alone', () => {
+	it('uses the lowest page as primary when no group member owns a body and keeps ungrouped rows alone', () => {
 		const part = (id: string, page: number): Highlight =>
 			highlight(id, { locator: { type: 'pdf', page, group: 'comment-2' } });
-		const marks = buildMarks([part('high', 4), part('low', 2), highlight('plain')], []);
+		const marks = buildMarks([part('high', 4), part('low', 2), highlight('plain')]);
 
 		expect(marks.map((item) => item.id)).toEqual(['low', 'plain']);
 		expect(marks[0].rows?.map((row) => (isPdfLocator(row.locator) ? row.locator.page : null))).toEqual([2, 4]);
@@ -105,29 +82,29 @@ describe('filterMarks', () => {
 			highlight('legacy'),
 			highlight('underlined', { style: 'underline', color: 'green' }),
 			highlight('struck', { style: 'strikeout' })
-		], []);
+		]);
 		expect(marks[0].style).toBe('highlight');
 		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['highlight']) }).map((row) => row.id)).toEqual(['legacy']);
 		expect(filterMarks(marks, { query: 'underlined', colors: new Set(['green']), types: new Set(['underline', 'strikeout']) }).map((row) => row.id)).toEqual(['underlined']);
 		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['strikeout']) }).map((row) => row.id)).toEqual(['struck']);
 	});
 
-	it('counts a mark carrying notes as its comment and never as its style', () => {
+	it('counts a mark carrying a comment body as its comment and never as its style', () => {
 		const marks = [
 			mark('plain', { style: 'highlight' }),
-			mark('noted', { style: 'highlight' }, [note('n1', 'noted', 'Own thought')])
+			mark('noted', { style: 'highlight', body_md: 'Own thought' })
 		];
 		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['comment']) }).map((row) => row.id)).toEqual(['noted']);
 		expect(filterMarks(marks, { query: '', colors: new Set(), types: new Set(['highlight']) }).map((row) => row.id)).toEqual(['plain']);
 	});
 	const marks = [
 		mark('a', { text: 'Le café était fermé', color: 'yellow' }),
-		mark('b', { text: 'Nothing special', color: 'blue' }, [note('n', 'b', 'A **Résumé** idea')]),
+		mark('b', { text: 'Nothing special', body_md: 'A **Résumé** idea', color: 'blue' }),
 		mark('c', { text: 'Another line', color: 'red' })
 	];
 	const none = new Set<string>();
 
-	it('matches text and notes case- and diacritic-insensitively', () => {
+	it('matches text and comment bodies case- and diacritic-insensitively', () => {
 		expect(filterMarks(marks, { query: 'CAFE ETAIT', colors: none }).map((m) => m.id)).toEqual(['a']);
 		expect(filterMarks(marks, { query: 'resume', colors: none }).map((m) => m.id)).toEqual(['b']);
 		expect(filterMarks(marks, { query: '  ', colors: none })).toHaveLength(3);

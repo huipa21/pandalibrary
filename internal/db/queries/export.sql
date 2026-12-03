@@ -38,7 +38,7 @@ AND b.id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
 ORDER BY b.id;
 
 -- name: ExportHighlights :many
-SELECT h.book_id, h.id, h.position, h.text, h.style
+SELECT h.book_id, h.id, h.position, h.text, h.style, h.body_md
 FROM highlights h
 JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = sqlc.arg(UserID)
@@ -71,32 +71,10 @@ AND p.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT
 ORDER BY p.book_id, p.position, p.id
 LIMIT 10001;
 
--- name: ExportNotes :many
-SELECT n.book_id, n.id, n.highlight_id, n.body_md, n.created_at, n.updated_at
-FROM notes n
-JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = sqlc.arg(UserID)
-AND n.deleted_at IS NULL
-AND EXISTS (
-    SELECT 1 FROM highlights h
-    WHERE h.id = n.highlight_id AND h.user_id = n.user_id AND h.book_id = n.book_id
-    AND h.deleted_at IS NULL
-)
-AND (CAST(sqlc.arg(UserID) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(UserID) OR (b.visibility = 'library' AND (CAST(sqlc.arg(IsAdmin) AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(UserID)
-)))))
-AND NOT EXISTS (
-    SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-)
-AND n.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
-ORDER BY n.book_id, n.highlight_id, n.created_at, n.id
-LIMIT 10001;
-
 -- name: ExportContentBytes :one
 SELECT
     COALESCE((
-        SELECT SUM(length(CAST(h.text AS BLOB)))
+        SELECT SUM(length(CAST(h.text AS BLOB)) + length(CAST(h.body_md AS BLOB)))
         FROM highlights h
         JOIN active_books b ON b.id = h.book_id
         WHERE h.user_id = sqlc.arg(UserID)
@@ -109,27 +87,6 @@ SELECT
             SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
         )
         AND h.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
-    ), 0)
-    +
-    COALESCE((
-        SELECT SUM(length(CAST(n.body_md AS BLOB)))
-        FROM notes n
-        JOIN active_books b ON b.id = n.book_id
-        WHERE n.user_id = sqlc.arg(UserID)
-        AND n.deleted_at IS NULL
-        AND EXISTS (
-            SELECT 1 FROM highlights h
-            WHERE h.id = n.highlight_id AND h.user_id = n.user_id AND h.book_id = n.book_id
-            AND h.deleted_at IS NULL
-        )
-        AND (CAST(sqlc.arg(UserID) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(UserID) OR (b.visibility = 'library' AND (CAST(sqlc.arg(IsAdmin) AS INTEGER) = 1 OR EXISTS (
-            SELECT 1 FROM library_access la
-            WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(UserID)
-        )))))
-        AND NOT EXISTS (
-            SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-        )
-        AND n.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
     ), 0)
     +
     COALESCE((

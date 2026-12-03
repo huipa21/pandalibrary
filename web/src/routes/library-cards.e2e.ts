@@ -30,7 +30,7 @@ async function authenticate(page: Page, role = 'admin') {
 		route.fulfill({ json: { user: { id: 1, username: 'viewer', display_name: 'Viewer', role, locale: 'en' } } })
 	);
 	await page.route('**/api/v1/sync/pull?*', (route) =>
-		route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: [] } })
+		route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: [] } })
 	);
 	await page.route('**/api/v1/libraries?*', (route) =>
 		route.fulfill({ json: { items: [library(1, 'Main', 12)], next_cursor: null } })

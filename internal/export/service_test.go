@@ -70,20 +70,12 @@ func newExportFixture(t *testing.T) exportFixture {
 		`INSERT INTO book_identifiers (book_id, scheme, value) VALUES
 			(101, 'isbn10', 'old-isbn'), (101, 'isbn13', '9780000000001')`,
 		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1)`,
-		`INSERT INTO highlights (id, user_id, book_id, locator, position, text, created_at, updated_at, deleted_at, rev) VALUES
-			('0190f5c2-7a00-7000-8000-000000000002', 2, 101, '{}', 0.5, 'Later' || char(10) || 'quoted', 10, 10, NULL, 1),
-			('0190f5c2-7a00-7000-8000-000000000001', 2, 101, '{}', 0.1, 'First highlight', 10, 10, NULL, 2),
-			('0190f5c2-7a00-7000-8000-000000000003', 2, 101, '{}', 0.2, 'Deleted highlight', 10, 10, 99, 3),
-			('0190f5c2-7a00-7000-8000-000000000004', 3, 101, '{}', 0.3, 'Another user highlight', 10, 10, NULL, 4),
-			('0190f5c2-7a00-7000-8000-000000000005', 3, 103, '{}', 0.1, 'Secret highlight', 10, 10, NULL, 5)`,
-		`INSERT INTO notes (id, user_id, book_id, highlight_id, body_md, created_at, updated_at, deleted_at, rev) VALUES
-			('0190f5c2-7a00-7000-8000-000000000011', 2, 101, NULL, 'Old note', 10, 10, NULL, 1),
-			('0190f5c2-7a00-7000-8000-000000000012', 2, 101, NULL, 'New **note**', 20, 30, NULL, 2),
-			('0190f5c2-7a00-7000-8000-000000000013', 2, 101, '0190f5c2-7a00-7000-8000-000000000001', '*Attached note*', 15, 15, NULL, 3),
-			('0190f5c2-7a00-7000-8000-000000000014', 2, 101, '0190f5c2-7a00-7000-8000-000000000003', 'Orphaned note', 16, 16, NULL, 4),
-			('0190f5c2-7a00-7000-8000-000000000015', 2, 101, NULL, 'Deleted note', 40, 40, 41, 5),
-			('0190f5c2-7a00-7000-8000-000000000016', 3, 101, NULL, 'Another user note', 50, 50, NULL, 6),
-			('0190f5c2-7a00-7000-8000-000000000017', 3, 103, NULL, 'Secret note', 50, 50, NULL, 7)`,
+		`INSERT INTO highlights (id, user_id, book_id, locator, position, text, body_md, created_at, updated_at, deleted_at, rev) VALUES
+			('0190f5c2-7a00-7000-8000-000000000002', 2, 101, '{}', 0.5, 'Later' || char(10) || 'quoted', '', 10, 10, NULL, 1),
+			('0190f5c2-7a00-7000-8000-000000000001', 2, 101, '{}', 0.1, 'First highlight', '*Attached note*', 10, 10, NULL, 2),
+			('0190f5c2-7a00-7000-8000-000000000003', 2, 101, '{}', 0.2, 'Deleted highlight', 'Deleted comment', 10, 10, 99, 3),
+			('0190f5c2-7a00-7000-8000-000000000004', 3, 101, '{}', 0.3, 'Another user highlight', 'Another user comment', 10, 10, NULL, 4),
+			('0190f5c2-7a00-7000-8000-000000000005', 3, 103, '{}', 0.1, 'Secret highlight', 'Secret comment', 10, 10, NULL, 5)`,
 	} {
 		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("seed export fixture: %v", err)
@@ -131,25 +123,31 @@ exported: 2026-11-03
 	if string(result.Body) != want {
 		t.Fatalf("Markdown document mismatch\n--- got ---\n%s\n--- want ---\n%s", result.Body, want)
 	}
-	for _, forbidden := range []string{"Old note", "New **note**", "Deleted highlight", "Orphaned note", "Deleted note", "Another user", "Secret"} {
+	for _, forbidden := range []string{"Deleted highlight", "Deleted comment", "Another user", "Secret"} {
 		if strings.Contains(string(result.Body), forbidden) {
 			t.Errorf("export leaked %q: %s", forbidden, result.Body)
 		}
 	}
 }
 
-func TestLegacyNotesDoNotCountAgainstExportLimits(t *testing.T) {
+func TestExportCommentBodyByteBudget(t *testing.T) {
 	fixture := newExportFixture(t)
 	ctx := context.Background()
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO notes
-		(id, user_id, book_id, body_md, created_at, updated_at, rev)
-		VALUES ('0190f5c2-7a00-7000-8000-999999999990', 2, 104, ?, 1, 1, 1)`,
-		strings.Repeat("x", maxAnnotationBytes+1)); err != nil {
+	body := strings.Repeat("x", maxAnnotationBytes)
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
+		(id, user_id, book_id, locator, text, body_md, created_at, updated_at, rev)
+		VALUES ('0190f5c2-7a00-7000-8000-999999999990', 2, 104, '{}', '', ?, 1, 1, 1)`, body); err != nil {
 		t.Fatal(err)
 	}
-	result, err := fixture.service.Export(ctx, Viewer{UserID: 2}, []int64{104})
-	if err != nil || bytes.Contains(result.Body, []byte("xxxx")) {
-		t.Fatalf("legacy note affected export: %v", err)
+	if _, err := fixture.service.Export(ctx, Viewer{UserID: 2}, []int64{104}); err != nil {
+		t.Fatalf("exact comment byte budget failed: %v", err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx,
+		`UPDATE highlights SET body_md = body_md || 'x' WHERE id = '0190f5c2-7a00-7000-8000-999999999990'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.service.Export(ctx, Viewer{UserID: 2}, []int64{104}); err != ErrTooLarge {
+		t.Fatalf("one byte over comment budget = %v", err)
 	}
 }
 
@@ -221,7 +219,7 @@ func TestExportRejectsInvisibleBooksAndInvalidSelections(t *testing.T) {
 
 func TestExportUsesReadOnlyDatabaseAccess(t *testing.T) {
 	fixture := newExportFixture(t)
-	_, err := fixture.db.Reader.ExecContext(context.Background(), `DELETE FROM notes`)
+	_, err := fixture.db.Reader.ExecContext(context.Background(), `DELETE FROM highlights`)
 	if err == nil {
 		t.Fatal("reader pool allowed a write")
 	}
@@ -345,14 +343,14 @@ func TestExportCombinedAnnotationRowBudget(t *testing.T) {
 	if _, err := fixture.service.Export(ctx, Viewer{UserID: 2}, []int64{104}); err != nil {
 		t.Fatalf("exact combined row budget failed: %v", err)
 	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO notes (id,user_id,book_id,highlight_id,body_md,created_at,updated_at,rev) VALUES
-			('0190f5c2-7a00-7000-8000-999999999991',2,104,'0190f5c2-7a00-7000-8000-999999999992','Note',1,1,1)`); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights (id,user_id,book_id,locator,text,body_md,created_at,updated_at,rev) VALUES
+			('0190f5c2-7a00-7000-8000-999999999991',2,104,'{}','Comment','Commented',1,1,1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.service.Export(ctx, Viewer{UserID: 2}, []int64{104}); err != ErrTooLarge {
 		t.Fatalf("combined budget + 1 = %v", err)
 	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM notes WHERE book_id=104; DELETE FROM highlights WHERE book_id=104`); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM highlights WHERE book_id=104`); err != nil {
 		t.Fatal(err)
 	}
 	for i := maxAnnotationRows; i <= maxAnnotationRows+1; i++ {
@@ -372,12 +370,12 @@ func TestExportCombinedAnnotationRowBudget(t *testing.T) {
 func TestExportPageGeneratedByteBudget(t *testing.T) {
 	var content bytes.Buffer
 	pages := []pageAnnotation{{page: 1, kind: "text", text: "Multiline\n中文\n"}, {page: 2, kind: "ink"}}
-	if err := writeDocument(&content, book{id: 1, title: "Test"}, nil, nil, pages, "2026-11-09"); err != nil {
+	if err := writeDocument(&content, book{id: 1, title: "Test"}, nil, pages, "2026-11-09"); err != nil {
 		t.Fatal(err)
 	}
 	for _, delta := range []int{0, -1} {
 		writer := &limitedWriter{writer: io.Discard, limit: content.Len() + delta}
-		err := writeDocument(writer, book{id: 1, title: "Test"}, nil, nil, pages, "2026-11-09")
+		err := writeDocument(writer, book{id: 1, title: "Test"}, nil, pages, "2026-11-09")
 		if delta == 0 && err != nil || delta < 0 && err != ErrTooLarge {
 			t.Fatalf("generated byte boundary %d = %v", delta, err)
 		}

@@ -55,7 +55,7 @@ async function setLegacyCursor(cursor: number, pulledAt: number): Promise<void> 
 }
 
 function pull(cursor = 0): PullResponse {
-	return { cursor, user_books: [], reading_progress: [], highlights: [], bookmarks: [], page_annotations: [], notes: [], user_settings: [] };
+	return { cursor, user_books: [], reading_progress: [], highlights: [], bookmarks: [], page_annotations: [], user_settings: [] };
 }
 
 function progress(percentage = 0.5, book = 21): SyncMutation {
@@ -91,12 +91,8 @@ afterEach(() => {
 });
 
 describe('durable R1 synchronization', () => {
-	it('preserves pre-bookmark version-1 notes and reader settings when reopening the database', async () => {
+	it('preserves pre-bookmark version-1 reader settings when reopening the database', async () => {
 		const { bookmarks: _bookmarks, ...oldSnapshot } = pull(2);
-		oldSnapshot.notes.push({
-			id: 'old-note', book_id: 21, highlight_id: null, body_md: 'Keep my note',
-			created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 1
-		});
 		oldSnapshot.user_settings.push({ key: 'reader.pdf', value: { zoom: 1.5 }, updated_at: timestamp, rev: 2 });
 		await persistPull(1, 0, parsePullResponse(oldSnapshot, 0), true);
 		await setActiveViewer(null);
@@ -104,7 +100,6 @@ describe('durable R1 synchronization', () => {
 		await persistPull(1, 2, pull(3), false);
 		const state = (await readerState(1, 21)).state;
 		expect(state.bookmarks).toEqual([]);
-		expect(state.notes).toMatchObject([{ id: 'old-note', body_md: 'Keep my note' }]);
 		expect(await rows(1)).toEqual(expect.arrayContaining([
 			expect.objectContaining({ entity: 'user_settings', value: expect.objectContaining({ key: 'reader.pdf', value: { zoom: 1.5 } }) })
 		]));
@@ -225,7 +220,7 @@ describe('durable R1 synchronization', () => {
 		}).mockResolvedValueOnce(pull(12));
 		await synchronize(1, client, 10_000);
 		expect(client.pull).toHaveBeenNthCalledWith(1, 0, 1);
-		expect(await cursorState(1)).toMatchObject({ cursor: 11, schema: 2 });
+		expect(await cursorState(1)).toMatchObject({ cursor: 11, schema: 3 });
 		expect((await readerState(1, 21)).state.page_annotations).toMatchObject([{ id: pageAnnotation.id }]);
 		expect(await outbox(1)).toMatchObject([{ status: 'pending', mutation: progress() }]);
 		await synchronize(1, client, 11_000);
@@ -237,7 +232,7 @@ describe('durable R1 synchronization', () => {
 	it('reopens the outbox without changing UUIDs, natural keys, timestamps or tombstones', async () => {
 		const mutations: SyncMutation[] = [
 			progress(),
-			{ entity: 'notes', id: '019a4d48-cc00-7000-8000-000000000001', op: 'delete', data: {}, updated_at: 123 },
+			{ entity: 'bookmarks', id: '019a4d48-cc00-7000-8000-000000000001', op: 'delete', data: {}, updated_at: 123 },
 			{ entity: 'user_settings', key: 'reader.book.21', op: 'upsert', data: { value: { theme: 'dark' } }, updated_at: 456 }
 		];
 		for (const mutation of mutations) await enqueue(1, mutation);
@@ -311,7 +306,7 @@ describe('durable R1 synchronization', () => {
 		await enqueue(1, otherFile);
 		expect((await outbox(1)).slice(2).map((entry) => entry.mutation)).toEqual([progress(0.45), otherFile]);
 
-		await enqueue(1, { entity: 'notes', id: 'note', op: 'upsert', updated_at: 1, data: { body_md: 'x' } });
+		await enqueue(1, { entity: 'bookmarks', id: 'bookmark', op: 'delete', updated_at: 1, data: {} });
 		const entries = await outbox(1);
 		await discardMutation(1, entries[4].sequence);
 		await expect(recordResults(1, entries, [{ index: 4, status: 'applied' }])).rejects.toThrow('changed while synchronizing');
@@ -335,17 +330,20 @@ describe('durable R1 synchronization', () => {
 			entity: 'user_settings', key: 'reader.pdf', op: 'upsert', updated_at: Date.parse(timestamp),
 			data: { value: { layout: ['single', 'split'], theme: 'dark' } }
 		};
-		const note: SyncMutation = {
-			entity: 'notes', id: '019a4d48-cc00-7000-8000-000000000001',
+		const annotation: SyncMutation = {
+			entity: 'highlights', id: '019a4d48-cc00-7000-8000-000000000001',
 			op: 'upsert', updated_at: Date.parse(timestamp),
-			data: { book_id: 21, highlight_id: 'highlight', body_md: 'Saved note' }
+			data: {
+				book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+				text: 'Marked', body_md: 'Saved comment', color: 'yellow', style: 'highlight', chapter: null
+			}
 		};
 		const session: SyncMutation = {
 			entity: 'reading_sessions', id: '019a4d48-cc00-7000-8000-000000000002',
 			op: 'upsert', updated_at: Date.parse(timestamp),
 			data: { book_id: 21, source: 'web', started_at: 1, ended_at: 2, active_seconds: 1 }
 		};
-		for (const mutation of [progress(), setting, note, session]) await enqueue(1, mutation);
+		for (const mutation of [progress(), setting, annotation, session]) await enqueue(1, mutation);
 		const response = pull(3);
 		response.reading_progress.push({
 			book_id: 21, book_file_id: 31, source: 'web', locator: { cfi: 'position', type: 'epub' },
@@ -354,9 +352,11 @@ describe('durable R1 synchronization', () => {
 		response.user_settings.push({
 			key: 'reader.pdf', value: { theme: 'dark', layout: ['single', 'split'] }, updated_at: timestamp, rev: 2
 		});
-		response.notes.push({
-			id: '019a4d48-cc00-7000-8000-000000000001', book_id: 21, highlight_id: 'highlight',
-			body_md: 'Saved note', created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 3
+		response.highlights.push({
+			id: '019a4d48-cc00-7000-8000-000000000001', book_id: 21, book_file_id: 31,
+			locator: { type: 'pdf', page: 1 }, position: 0.4, text: 'Marked', body_md: 'Saved comment',
+			color: 'yellow', style: 'highlight', chapter: null,
+			created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 3
 		});
 		const client = transport(response);
 		vi.mocked(client.push).mockResolvedValue({
@@ -373,9 +373,12 @@ describe('durable R1 synchronization', () => {
 			data: { value: { theme: 'dark' } }
 		};
 		const rejected: SyncMutation = {
-			entity: 'notes', id: '019a4d48-cc00-7000-8000-000000000001',
+			entity: 'highlights', id: '019a4d48-cc00-7000-8000-000000000001',
 			op: 'upsert', updated_at: Date.parse(timestamp),
-			data: { book_id: 21, highlight_id: 'highlight', body_md: 'Unsent' }
+			data: {
+				book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+				text: 'Marked', body_md: 'Unsent', color: 'yellow', style: 'highlight', chapter: null
+			}
 		};
 		for (const mutation of [setting, progress(0.7), rejected]) await enqueue(1, mutation);
 		await recordResults(1, await outbox(1), [
@@ -388,9 +391,11 @@ describe('durable R1 synchronization', () => {
 			book_id: 21, book_file_id: 31, source: 'web', locator: { type: 'epub', cfi: 'position' },
 			percentage: 0.5, device: 'Web', device_id: 'device', updated_at: timestamp, rev: 2
 		});
-		response.notes.push({
-			id: '019a4d48-cc00-7000-8000-000000000001', book_id: 21, highlight_id: 'highlight',
-			body_md: 'Unsent', created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 3
+		response.highlights.push({
+			id: '019a4d48-cc00-7000-8000-000000000001', book_id: 21, book_file_id: 31,
+			locator: { type: 'pdf', page: 1 }, position: 0.4, text: 'Marked', body_md: 'Unsent',
+			color: 'yellow', style: 'highlight', chapter: null,
+			created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 3
 		});
 		const client = transport(response);
 		vi.mocked(client.pull).mockRejectedValueOnce(new TypeError('Interrupted pull')).mockResolvedValueOnce(response);
@@ -407,18 +412,22 @@ describe('durable R1 synchronization', () => {
 
 	it('reconciles a stale delete only when the pulled row is already deleted', async () => {
 		const id = '019a4d48-cc00-7000-8000-000000000001';
-		const deletion: SyncMutation = { entity: 'notes', id, op: 'delete', data: {}, updated_at: 123 };
+		const deletion: SyncMutation = { entity: 'highlights', id, op: 'delete', data: {}, updated_at: 123 };
 		const edit: SyncMutation = {
-			entity: 'notes', id, op: 'upsert', updated_at: 124,
-			data: { book_id: 21, highlight_id: 'highlight', body_md: 'Keep this edit' }
+			entity: 'highlights', id, op: 'upsert', updated_at: 124,
+			data: {
+				book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+				text: 'Marked', body_md: 'Keep this edit', color: 'yellow', style: 'highlight', chapter: null
+			}
 		};
 		await enqueue(1, deletion);
 		await enqueue(1, edit);
 		await recordResults(1, await outbox(1), [{ index: 0, status: 'stale' }, { index: 1, status: 'stale' }]);
 		const response = pull(1);
-		response.notes.push({
-			id, book_id: 21, highlight_id: 'highlight', body_md: 'Old note', created_at: timestamp,
-			updated_at: timestamp, deleted_at: timestamp, rev: 1
+		response.highlights.push({
+			id, book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+			text: 'Marked', body_md: 'Old comment', color: 'yellow', style: 'highlight', chapter: null,
+			created_at: timestamp, updated_at: timestamp, deleted_at: timestamp, rev: 1
 		});
 		await expect(synchronize(1, transport(response))).resolves.toEqual({ applied: 0, issues: 1 });
 		expect(await outbox(1)).toMatchObject([{ mutation: edit, status: 'stale' }]);
@@ -464,7 +473,7 @@ describe('durable R1 synchronization', () => {
 		});
 		response.highlights.push({
 			id: highlightId, book_id: 21, book_file_id: 31, locator, position: 0.3,
-			text: 'Marked', color: 'yellow', style: 'underline', chapter: null, created_at: timestamp,
+			text: 'Marked', body_md: '', color: 'yellow', style: 'underline', chapter: null, created_at: timestamp,
 			updated_at: timestamp, deleted_at: null, rev: 2
 		});
 		response.bookmarks.push({
@@ -510,18 +519,29 @@ describe('durable R1 synchronization', () => {
 	it('retains stale mutations with unrecognized or missing fields', async () => {
 		const id = '019a4d48-cc00-7000-8000-000000000001';
 		const changes: SyncMutation[] = [
-			{ entity: 'notes', id, op: 'upsert', updated_at: 123, data: { book_id: 21, body_md: 'Saved' } },
 			{
-				entity: 'notes', id, op: 'upsert', updated_at: 124,
-				data: { book_id: 21, highlight_id: 'highlight', body_md: 'Saved', future_field: true }
+				// No text: a mutation missing a required field cannot prove it matches the pulled row.
+				entity: 'highlights', id, op: 'upsert', updated_at: 123,
+				data: {
+					book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+					body_md: 'Saved', color: 'yellow', style: 'highlight', chapter: null
+				}
+			},
+			{
+				entity: 'highlights', id, op: 'upsert', updated_at: 124,
+				data: {
+					book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+					text: 'Marked', body_md: 'Saved', color: 'yellow', style: 'highlight', chapter: null, future_field: true
+				}
 			}
 		];
 		for (const change of changes) await enqueue(1, change);
 		await recordResults(1, await outbox(1), [{ index: 0, status: 'stale' }, { index: 1, status: 'stale' }]);
 		const response = pull(1);
-		response.notes.push({
-			id, book_id: 21, highlight_id: 'highlight', body_md: 'Saved', created_at: timestamp,
-			updated_at: timestamp, deleted_at: null, rev: 1
+		response.highlights.push({
+			id, book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+			text: 'Marked', body_md: 'Saved', color: 'yellow', style: 'highlight', chapter: null,
+			created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 1
 		});
 		await expect(synchronize(1, transport(response))).resolves.toEqual({ applied: 0, issues: 2 });
 		expect((await outbox(1)).map((entry) => entry.mutation)).toEqual(changes);
@@ -568,8 +588,11 @@ describe('durable R1 synchronization', () => {
 	it('bounds encoded request bytes and retains oversized unsent writes', async () => {
 		for (let i = 0; i < 3; i++) {
 			await enqueue(1, {
-				entity: 'notes', id: String(i), op: 'upsert', updated_at: 123,
-				data: { book_id: 21, body_md: '书'.repeat(250_000) }
+				entity: 'highlights', id: String(i), op: 'upsert', updated_at: 123,
+				data: {
+					book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+					text: 'Marked', body_md: '书'.repeat(250_000), color: 'yellow', style: 'highlight', chapter: null
+				}
 			});
 		}
 		const client = transport();
@@ -579,21 +602,28 @@ describe('durable R1 synchronization', () => {
 		for (const batch of batches) {
 			expect(new TextEncoder().encode(JSON.stringify({ mutations: batch })).length).toBeLessThan(2 * 1024 * 1024);
 		}
-		await enqueue(1, { entity: 'notes', id: 'large', op: 'upsert', updated_at: 123, data: { body_md: 'x'.repeat(2_000_000) } });
+		await enqueue(1, {
+			entity: 'highlights', id: 'large', op: 'upsert', updated_at: 123,
+			data: {
+				book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+				text: 'Marked', body_md: 'x'.repeat(2_000_000), color: 'yellow', style: 'highlight', chapter: null
+			}
+		});
 		await expect(synchronize(1, client)).rejects.toThrow('size limit');
 		expect(await outbox(1)).toMatchObject([{ mutation: { id: 'large' }, status: 'pending' }]);
 	});
 
 	it('accepts revision gaps and persists tombstones with the cursor', async () => {
 		const response = pull(100);
-		response.notes.push({
-			id: 'note', book_id: 21, highlight_id: 'highlight', body_md: '', created_at: timestamp,
-			updated_at: timestamp, deleted_at: timestamp, rev: 17
+		response.highlights.push({
+			id: 'note', book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+			text: 'Marked', body_md: '', color: 'yellow', style: 'highlight', chapter: null,
+			created_at: timestamp, updated_at: timestamp, deleted_at: timestamp, rev: 17
 		});
 		await persistPull(1, 0, parsePullResponse(response, 0), true);
 		expect(await cursorState(1)).toMatchObject({ cursor: 100 });
-		expect(await rows(1)).toMatchObject([{ entity: 'notes', value: { deleted_at: timestamp, rev: 17 } }]);
-		expect((await readerState(1, 21)).state.notes).toEqual([]);
+		expect(await rows(1)).toMatchObject([{ entity: 'highlights', value: { deleted_at: timestamp, rev: 17 } }]);
+		expect((await readerState(1, 21)).state.highlights).toEqual([]);
 		expect(() => parsePullResponse({ ...response, cursor: 16 }, 0)).toThrow('revision');
 	});
 

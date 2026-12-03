@@ -1,16 +1,15 @@
 <script lang="ts">
 	import { confirmAction, type DraftGuard } from '#lib/shell/confirmation.js';
 	import { onMount, tick } from 'svelte';
-	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { annotationAssetUrl, releaseAnnotationAssetUrl } from '../../../assets/asset-cache.js';
 	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
-	import type { HighlightStyle, Note, TextData } from '../../../types.js';
+	import type { Highlight, HighlightStyle, TextData } from '../../../types.js';
 	import type { NoteDraft, ReaderController } from '../../../session/reader-controller.svelte.js';
 	import StickyNote from '../../../StickyNote.svelte';
-	import { canonicalColor, highlightColor, noteBackground, noteColor, type NoteColor } from '../../../annotations.js';
+	import { highlightColor, noteBackground, noteColor, type NoteColor } from '../../../annotations.js';
 	import { renderNoteMarkdown } from '../../../markdown.js';
 	import ColorPalette from '../../marks/ColorPalette.svelte';
 	import { strokePath } from '../../insert/ink.js';
@@ -19,12 +18,12 @@
 	import { noteColorName } from '../../../note-labels.js';
 	import DeleteButton from './DeleteButton.svelte';
 
-	let { entry, readonly, controller, registerGuard, ondeleteNote, onclose, onjump, ondelete, editComments = false }: {
+	let { entry, readonly, controller, registerGuard, ondeleteComment, onclose, onjump, ondelete, editComments = false }: {
 		entry: AnnotationEntry;
 		readonly: boolean;
 		controller: ReaderController;
 		registerGuard: (guard: DraftGuard) => () => void;
-		ondeleteNote: (note: Note) => Promise<void>;
+		ondeleteComment: (row: Highlight) => Promise<void>;
 		onclose: (restoreFocus: boolean, checkDraft?: boolean) => void;
 		onjump: (entry: AnnotationEntry) => Promise<boolean>;
 		ondelete: (entry: AnnotationEntry) => Promise<boolean>;
@@ -42,16 +41,15 @@
 	let textDraft = $state<TextData | null>(null);
 	let textOriginal = $state('');
 	/**
-	 * Flushes the note draft and answers whether a dirty text draft may be dropped. This dialog only
-	 * opens entries that already exist, so it never removes a highlight: closing a blank, never-saved
-	 * comment leaves the anchor that the surface Comment action or an earlier highlight created.
+	 * Flushes the comment draft and answers whether a dirty text draft may be dropped. Closing a
+	 * never-saved comment leaves its mark on the page, which is what the surface Comment action created.
 	 */
 	async function guard(): Promise<boolean> {
 		flushDraft();
 		const dirty = textDraft && JSON.stringify(textDraft) !== textOriginal;
 		return !dirty || await confirmAction(m['reader.note.discard_confirm']());
 	}
-	/** Writes the open note draft through the controller and drops the editor; closing never prompts. */
+	/** Writes the open comment draft through the controller and drops the editor; closing never prompts. */
 	function flushDraft(): NoteDraft | null {
 		const current = draft;
 		if (!current) return null;
@@ -60,46 +58,43 @@
 		controller.flushNoteDraft({ ...current, body: current.body });
 		return current;
 	}
-	/** Every close path saves the note first, so no typed comment is lost on the way out. */
+	/** Every close path saves the comment first, so no typed body is lost on the way out. */
 	function close(restoreFocus: boolean) {
 		// The dialog closes only after the guard settles, so a dirty text draft asks once and then obeys.
 		void guard().then((ok) => { if (ok) onclose(restoreFocus, false); });
 	}
-	function editNote(note?: Note) {
-		// Switching comments keeps this draft; it must not delete the highlight of an unsaved blank one.
+	/** The entry's own highlight row owns the comment body and its only colour. */
+	function editComment() {
+		if (!isMarkEntry(entry)) return;
+		// Switching comments keeps this draft; it must not delete the mark of an unsaved blank one.
 		flushDraft();
 		draft = {
-			id: note?.id ?? uuidv7(), highlightId: entry.id, body: note?.body_md ?? '',
-			original: note?.body_md ?? '', editing: !!note,
-			// A new comment inherits the comment's or the mark's hue, so saving it cannot recolour the group.
-			color: noteColor(note?.color ?? entry.notes[0]?.color ?? (isMarkEntry(entry) ? canonicalColor(entry.row.color) : undefined))
+			id: entry.row.id, highlightId: entry.row.id, body: entry.row.body_md,
+			original: entry.row.body_md, editing: entry.row.body_md.trim() !== '',
+			color: noteColor(entry.row.color)
 		};
 	}
 	async function changeNoteColor(color: NoteColor) {
 		if (!draft) return;
-		const note = controller.notes.find((row) => row.id === draft?.id);
-		if (!note) {
+		const row = controller.highlights.find((item) => item.id === draft?.highlightId);
+		if (!row) {
 			draft.color = color;
 			return;
 		}
 		noteSaving = true;
 		try {
-			if (await controller.updateNoteColor(note, color)) draft.color = color;
+			if (await controller.updateNoteColor(row, color)) draft.color = color;
 		} finally {
 			noteSaving = false;
 		}
 	}
-	async function deleteDraftNote() {
-		const note = draft && controller.notes.find((row) => row.id === draft?.id);
-		if (!note) return;
+	/** One annotation, one delete: the comment body lives on the row, so the row group goes. */
+	async function deleteComment() {
+		if (!isMarkEntry(entry)) return;
+		const row = entry.row;
 		// Deleting wins over flushing: dropping the draft first stops the guard from writing it back.
 		draft = null;
-		await ondeleteNote(note);
-	}
-	/** Deleting one note card closes its editor; only a close auto-saves, so no blank draft loses a highlight. */
-	async function deleteCardNote(note: Note) {
-		flushDraft();
-		await ondeleteNote(note);
+		await ondeleteComment(row);
 	}
 	async function saveNote(body: string) {
 		// The card can close while the write is in flight (Escape or close bypasses the saving guard and
@@ -112,7 +107,7 @@
 			if (!await controller.saveNote(current)) return;
 			if (draft !== current) return;
 			// Keep the editor open and mounted; the committed body becomes the baseline, so a second
-			// save updates this note and closing has nothing left to flush.
+			// save updates this comment and closing has nothing left to flush.
 			current.body = body;
 			current.original = body;
 			current.editing = true;
@@ -135,8 +130,8 @@
 	const color = $derived(entry.kind === 'mark' ? entry.swatch.hex
 		: entry.kind === 'comment' ? null
 			: entry.row.kind === 'text' || entry.row.kind === 'ink' ? entry.row.data.color : null);
-	/** The first comment of a comment entry, whose tint labels the row instead of the mark colour. */
-	const noteTint = $derived(entry.kind === 'comment' ? entry.notes[0] : null);
+	/** The comment entry's own row, whose colour is the only colour the annotation has. */
+	const commentTint = $derived(entry.kind === 'comment' ? entry.row.color : null);
 	const imageHash = $derived(entry.kind === 'image' && entry.row.kind === 'image' ? entry.row.data.asset : null);
 
 	function fullStamp(value: string) {
@@ -147,7 +142,7 @@
 		const unregister = registerGuard(guard);
 		dialog?.showModal();
 		closeButton?.focus();
-		if (editComments && isMarkEntry(entry) && !readonly) editNote(entry.notes[0]);
+		if (editComments && isMarkEntry(entry) && !readonly) editComment();
 		else if (editComments && !isMarkEntry(entry) && entry.row.kind === 'text' && !readonly) {
 			textDraft = { ...entry.row.data };
 			textOriginal = JSON.stringify(textDraft);
@@ -235,8 +230,8 @@
 			</div>
 		{/if}
 		<dl class="rp7-metadata">
-			{#if noteTint}
-				<div><dt>{m['rp7.note_color']()}</dt><dd><span class="rp7-color-chip" style:background-color={noteBackground(noteTint.color)}></span>{noteColorName(noteColor(noteTint.color))}</dd></div>
+			{#if commentTint}
+				<div><dt>{m['rp7.note_color']()}</dt><dd><span class="rp7-color-chip" style:background-color={noteBackground(commentTint)}></span>{noteColorName(noteColor(commentTint))}</dd></div>
 			{:else if color}
 				<div><dt>{m['rp7.color']()}</dt><dd><span class="rp7-color-chip" style:background-color={color}></span>{markColorName(color)}</dd></div>
 			{/if}
@@ -302,23 +297,23 @@
 		{#if isMarkEntry(entry)}
 			<section aria-labelledby="rp7-comments-title" class="rp7-dialog-comments">
 				<h3 id="rp7-comments-title">{m['rp7.comments']()}</h3>
-				{#each entry.notes as note (note.id)}
-					<div class="rp7-note-card my-3" style:--note-bg={noteBackground(note.color)} data-note-id={note.id}>
-						<div class="reader-markdown break-words text-sm">{@html renderNoteMarkdown(note.body_md)}</div>
+				{#if entry.row.body_md.trim()}
+					<div class="rp7-note-card my-3" style:--note-bg={noteBackground(entry.row.color)} data-note-id={entry.row.id}>
+						<div class="reader-markdown break-words text-sm">{@html renderNoteMarkdown(entry.row.body_md)}</div>
 						{#if !readonly}
 							<div class="mt-2 flex gap-3 text-xs">
-								<button type="button" disabled={controller.busy} onclick={() => editNote(note)}>{m['reader.note.edit']()}</button>
-								<button type="button" disabled={controller.busy} onclick={() => void deleteCardNote(note)}>{m['reader.annotations.delete']()}</button>
+								<button type="button" disabled={controller.busy} onclick={editComment}>{m['reader.note.edit']()}</button>
+								<button type="button" disabled={controller.busy} onclick={() => void deleteComment()}>{m['reader.annotations.delete']()}</button>
 							</div>
 						{/if}
 					</div>
-				{/each}
+				{/if}
 				{#if draft}
 					{#key draft.id}
-						<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={(body) => { if (draft) draft.body = body; void guard(); }} />
+						<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} onchange={(body) => { if (draft) draft.body = body; }} oncolor={(color) => void changeNoteColor(color)} ondelete={draft.editing ? () => void deleteComment() : undefined} onsave={(body) => { void saveNote(body); }} oncancel={(body) => { if (draft) draft.body = body; void guard(); }} />
 					{/key}
-				{:else if !readonly}
-					<button type="button" class="rp7-link" disabled={controller.busy} onclick={() => editNote()}>{m['rp7.add_comment']()}</button>
+				{:else if !readonly && !entry.row.body_md.trim()}
+					<button type="button" class="rp7-link" disabled={controller.busy} onclick={editComment}>{m['rp7.add_comment']()}</button>
 				{/if}
 			</section>
 		{/if}

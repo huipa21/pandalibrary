@@ -344,10 +344,6 @@ func (m *Maintenance) cleanupExpiredAt(ctx context.Context, instant time.Time) e
 		return rollback(tx, fmt.Errorf("prune completed import history: %w", err))
 	}
 	// Trash and scrubbed sync tombstones must survive retention cleanup.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM notes_fts WHERE rowid IN
-		(SELECT seq FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < ?)`, tombstoneCutoff); err != nil {
-		return rollback(tx, fmt.Errorf("remove expired note search entries: %w", err))
-	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM highlights_fts WHERE rowid IN
 		(SELECT seq FROM highlights WHERE deleted_at IS NOT NULL AND deleted_at < ?)`, tombstoneCutoff); err != nil {
 		return rollback(tx, fmt.Errorf("remove expired highlight search entries: %w", err))
@@ -444,7 +440,7 @@ func (m *Maintenance) optimize(ctx context.Context) error {
 }
 
 func (m *Maintenance) checkFTS(ctx context.Context) error {
-	for _, table := range []string{"books_fts", "highlights_fts", "notes_fts"} {
+	for _, table := range []string{"books_fts", "highlights_fts"} {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

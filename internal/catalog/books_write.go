@@ -363,9 +363,6 @@ func (s *Service) DeleteBook(ctx context.Context, viewer Viewer, id int64) error
 		}
 		// sqlc's SQLite parser does not expose FTS rowid.
 		for _, statement := range []string{
-			`DELETE FROM notes_fts WHERE rowid IN (
-				SELECT seq FROM notes WHERE book_id = ?1
-				OR highlight_id IN (SELECT id FROM highlights WHERE book_id = ?1))`,
 			`DELETE FROM highlights_fts WHERE rowid IN (SELECT seq FROM highlights WHERE book_id = ?)`,
 			`DELETE FROM books_fts WHERE rowid = ?`,
 		} {

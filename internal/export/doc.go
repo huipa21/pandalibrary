@@ -1,2 +1,2 @@
-// Package export creates user-scoped Obsidian Markdown exports of notes and highlights.
+// Package export creates user-scoped Obsidian Markdown exports of highlights, comments, and page annotations.
 package export

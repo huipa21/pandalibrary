@@ -8,7 +8,7 @@
 	import { requestNotesExport, saveBlob } from '#lib/notes/export.js';
 	import type { BookFile } from '#lib/catalog/types.js';
 	import { getBookState } from '#lib/reader/api.js';
-	import { isPdfLocator, type BookState, type Highlight, type Note } from '#lib/reader/types.js';
+	import { isPdfLocator, type BookState, type Highlight } from '#lib/reader/types.js';
 	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
 	import { currentAccount, offlineAvailable } from '#lib/sync/client.js';
 	import { readerState } from '#lib/sync/state.js';
@@ -38,7 +38,6 @@
 	const locale = $derived(getLocale());
 
 	let highlights = $state<Highlight[]>([]);
-	let notes = $state<Note[]>([]);
 	let otherAnnotations = $state<BookAnnotation[]>([]);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let colors = $state<ReadonlySet<string>>(new Set());
@@ -67,7 +66,7 @@
 		return titleForPage(titles, mark.locator.page);
 	};
 
-	const marks = $derived(buildMarks(highlights, notes));
+	const marks = $derived(buildMarks(highlights));
 	const readingOrder = $derived(sortMarks(marks, 'reading'));
 	const allChapters = $derived(groupByChapter(readingOrder, untitled, sectionResolver));
 	const chapterIds = $derived(new Map(allChapters.map((group, index) => [chapterKey(group), `highlights-chapter-${index}`])));
@@ -104,7 +103,6 @@
 			const state = await fetchState(id);
 			if (version !== requestVersion) return;
 			highlights = state.highlights.filter((row) => row.book_id === id);
-			notes = state.notes.filter((row) => row.book_id === id);
 			otherAnnotations = otherBookAnnotations(currentBook, state);
 			now = new Date();
 			status = 'ready';

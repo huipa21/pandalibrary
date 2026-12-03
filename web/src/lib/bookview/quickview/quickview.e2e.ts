@@ -79,7 +79,7 @@ async function mockApi(page: Page, state: MockState) {
 		} } });
 		if (path === '/sync/pull') return route.fulfill({ json: {
 			cursor: Number(url.searchParams.get('cursor') ?? 0),
-			user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: []
+			user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 		} });
 		if (path === '/sync/push') {
 			const body = request.postDataJSON() as { mutations: MockState['pushes'] };
@@ -142,7 +142,7 @@ async function mockApi(page: Page, state: MockState) {
 			const id = Number(bookState[1]);
 			if (!books.some((item) => item.id === id)) return problem(route, 404);
 			return route.fulfill({ json: {
-				user_book: state.userBooks.get(id) ?? null, highlights: [], bookmarks: [], notes: [],
+				user_book: state.userBooks.get(id) ?? null, highlights: [], bookmarks: [],
 				progress: id === 2 ? {
 					book_file_id: 201, source: 'web', locator: null, percentage: 0.42,
 					device: 'Web', device_id: 'device', updated_at: timestamp, rev: 1

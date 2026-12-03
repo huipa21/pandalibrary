@@ -5,7 +5,7 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 async function authenticate(page: Page, role = 'user', locale = 'en') {
 	await page.route('**/api/v1/me/book-states**', (route) => route.fulfill({ json: { items: [] } }));
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
-		cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+		cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 	} }));
 	await page.route('**/api/v1/setup', (route) => route.fulfill({ json: { required: false } }));
 	await page.route('**/api/v1/auth/me', (route) =>

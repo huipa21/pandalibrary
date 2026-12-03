@@ -370,7 +370,7 @@ async function exerciseSelectionActions(page: Page, book: Book, text: string) {
 		const saved = await state(page.request, book.id);
 		return {
 			styles: saved.highlights.map((row) => row.style).sort(),
-			notes: saved.notes.map((row) => row.body_md),
+			notes: saved.highlights.filter((row) => row.body_md).map((row) => row.body_md),
 			bookmarks: saved.bookmarks.length
 		};
 	}).toEqual({

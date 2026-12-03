@@ -1,5 +1,5 @@
 import { isHighlightStyle, tintFor, type MarkColor } from '../../annotations.js';
-import { isPdfLocator, type Highlight, type HighlightStyle, type Note } from '../../types.js';
+import { isPdfLocator, type Highlight, type HighlightStyle } from '../../types.js';
 import type { NormalizedRect, PageLayerPainter } from '../types.js';
 import { observeMarkTone, paintMarkColor } from './mark-paint.js';
 
@@ -14,10 +14,8 @@ export interface TextMark {
 }
 
 /** Live PDF marks of one file, oldest first, so that the newest mark is painted on top. */
-export function textMarks(highlights: readonly Highlight[], notes: readonly Note[], fileId: number | null | undefined): TextMark[] {
+export function textMarks(highlights: readonly Highlight[], fileId: number | null | undefined): TextMark[] {
 	if (fileId === null || fileId === undefined) return [];
-	const commented = new Set(notes.filter((note) => !note.deleted_at && note.highlight_id && note.body_md.trim())
-		.map((note) => note.highlight_id));
 	return highlights
 		.filter((row) => !row.deleted_at && row.book_file_id === fileId && isPdfLocator(row.locator) && row.locator.rects?.length)
 		.map((row) => {
@@ -29,7 +27,7 @@ export function textMarks(highlights: readonly Highlight[], notes: readonly Note
 				color: row.color,
 				style: isHighlightStyle(row.style) ? row.style : 'highlight',
 				createdAt: row.created_at,
-				hasNote: commented.has(row.id)
+				hasNote: row.body_md.trim() !== ''
 			} satisfies TextMark;
 		})
 		.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

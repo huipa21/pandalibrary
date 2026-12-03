@@ -17,8 +17,9 @@ export function annotationHref(item: AnnotationEntry): string {
 	return `/books/${item.book_id}${item.kind === 'review' ? '#book-reviews-heading' : ''}`;
 }
 
+/** Server kinds map to the one client vocabulary: a body-carrying annotation is a comment. */
 export function annotationKind(item: AnnotationEntry): string {
-	return item.kind === 'note' ? 'comment' : item.kind;
+	return item.kind === 'note' || item.kind === 'comment' ? 'comment' : item.kind;
 }
 
 export function annotationTagClass(kind: string): string {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 import zh from '../../../messages/zh.json';
-import { annotationForReader, deleteAnnotation, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, makeHighlight, makeNote } from './annotations.js';
+import { annotationForReader, deleteAnnotation, HIGHLIGHT_COLORS, HIGHLIGHT_HEX, makeHighlight } from './annotations.js';
 import { createReader, readerFormat } from './index.js';
 import { fraction, progressMutation, ProgressWriter, restorePosition } from './progress.js';
 import { DEFAULT_SETTINGS, loadReaderSettings, mergeBookSettings } from './settings.js';
@@ -142,7 +142,7 @@ describe('reader settings and annotations', () => {
 		expect(() => mergeBookSettings({}, { ...DEFAULT_SETTINGS, spacing: 0 })).toThrow();
 	});
 
-	it('uses UUIDv7 and validates the server byte limits for highlights and notes', () => {
+	it('uses UUIDv7 and validates the server byte limits for a mark and its comment body', () => {
 		const selection: ReaderSelection = {
 			text: 'A selected passage',
 			fraction: 0.25,
@@ -155,23 +155,22 @@ describe('reader settings and annotations', () => {
 			data: { book_id: 7, book_file_id: 3, text: selection.text, position: 0.25, color: 'blue', chapter: null }
 		});
 		expect('id' in highlight && highlight.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-		const note = makeNote(7, '**Markdown**', 'highlight');
-		expect(note).toMatchObject({ entity: 'notes', data: { book_id: 7, highlight_id: 'highlight', body_md: '**Markdown**' } });
-		expect(() => makeNote(7, '中'.repeat(21846), 'highlight')).toThrow();
-		expect(() => makeNote(7, 'comment', '')).toThrow('A comment must be attached to a highlight.');
+		expect(makeHighlight(7, 3, selection, 'blue', undefined, 'highlight', '**Markdown**'))
+			.toMatchObject({ entity: 'highlights', data: { body_md: '**Markdown**' } });
+		expect(() => makeHighlight(7, 3, selection, 'blue', undefined, 'highlight', '中'.repeat(21846))).toThrow();
 		expect(() => makeHighlight(7, 3, { ...selection, text: '中'.repeat(11000) }, 'yellow')).toThrow();
 		expect(makeHighlight(7, 3, { ...selection, chapter: 'Part One' }, 'yellow').data.chapter).toBe('Part One');
 		const capped = String(makeHighlight(7, 3, { ...selection, chapter: '中'.repeat(200) }, 'yellow').data.chapter);
 		expect(new TextEncoder().encode(capped).length).toBeLessThanOrEqual(512);
 		expect(capped).toBe('中'.repeat(170));
-		expect(deleteAnnotation('notes', 'id')).toMatchObject({ entity: 'notes', id: 'id', op: 'delete', data: {} });
+		expect(deleteAnnotation('id')).toMatchObject({ entity: 'highlights', id: 'id', op: 'delete', data: {} });
 	});
 
 	it('renders only compatible highlights for the selected file', () => {
 		const highlight: Highlight = {
 			id: 'one', book_id: 7, book_file_id: 3,
 			locator: { type: 'pdf', page: 2, rects: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.1 }] },
-			position: 0.5, text: 'text', color: 'blue', chapter: null,
+			position: 0.5, text: 'text', body_md: '', color: 'blue', chapter: null,
 			created_at: '', updated_at: '', deleted_at: null, rev: 1
 		};
 		expect(annotationForReader(highlight, 3, 'pdf')).toMatchObject({ id: 'one', color: 'blue' });
@@ -185,7 +184,7 @@ describe('reader settings and annotations', () => {
 		};
 		const existing: Highlight = {
 			id: 'one', book_id: 7, book_file_id: 3, locator: selection.locator,
-			position: 0.5, text: selection.text, color: 'orange', style: 'underline', chapter: null,
+			position: 0.5, text: selection.text, body_md: '', color: 'orange', style: 'underline', chapter: null,
 			created_at: '', updated_at: '', deleted_at: null, rev: 1
 		};
 		expect(makeHighlight(7, 3, selection, 'yellow')).toMatchObject({ data: { style: 'highlight' } });

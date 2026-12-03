@@ -4,9 +4,12 @@ import { get } from 'svelte/store';
 
 const viewer = { id: 1, username: 'reader', display_name: '', role: 'user', locale: 'en' as const };
 const mutation = {
-	entity: 'notes' as const, id: '019a4d48-cc00-7000-8000-000000000001',
+	entity: 'highlights' as const, id: '019a4d48-cc00-7000-8000-000000000001',
 	op: 'upsert' as const, updated_at: 123,
-	data: { book_id: 21, highlight_id: 'highlight', body_md: 'Offline note' }
+	data: {
+		book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+		text: 'Marked', body_md: 'Offline comment', color: 'yellow', style: 'highlight', chapter: null
+	}
 };
 
 async function setup(backgroundSync = true) {

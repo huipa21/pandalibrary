@@ -116,7 +116,7 @@ func TestBookAndAnnotationRestoreAndPurge(t *testing.T) {
 	if err := s.Apply(ctx, reader, []Ref{ref}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM highlights_fts WHERE text='Deleted highlight'`).Scan(&count); err != nil || count != 1 {
+	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM highlights_fts WHERE highlights_fts MATCH '"Deleted highlight"'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("highlight not reindexed: %d %v", count, err)
 	}
 	if _, err := d.Writer.ExecContext(ctx, `UPDATE highlights SET deleted_at=5 WHERE user_id=2; DELETE FROM highlights_fts`); err != nil {

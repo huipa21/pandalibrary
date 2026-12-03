@@ -276,10 +276,12 @@ type Highlight struct {
 	Rev        int64
 	Style      string
 	Purged     int64
+	BodyMd     string
 }
 
 type HighlightsFt struct {
 	Text   string
+	Body   string
 	UserID string
 	BookID string
 }
@@ -341,28 +343,6 @@ type MetadataProvider struct {
 	BaseUrl   sql.NullString
 	Priority  int64
 	UpdatedAt int64
-}
-
-type Note struct {
-	Seq         int64
-	ID          string
-	UserID      int64
-	BookID      int64
-	HighlightID sql.NullString
-	BodyMd      string
-	CreatedAt   int64
-	UpdatedAt   int64
-	DeletedAt   sql.NullInt64
-	Rev         int64
-	Purged      int64
-	Color       string
-}
-
-type NotesFt struct {
-	Body          string
-	HighlightText string
-	UserID        string
-	BookID        string
 }
 
 type PageAnnotation struct {
@@ -478,12 +458,6 @@ type Tag struct {
 	ID        int64
 	Name      string
 	CreatedAt int64
-}
-
-type TrashHighlightNote struct {
-	HighlightID string
-	NoteID      string
-	DeletedRev  int64
 }
 
 type TrashReview struct {

@@ -23,13 +23,11 @@ var (
 )
 
 const (
-	maxPushMutations  = 500
-	maxSettingBytes   = 64 << 10
-	maxLocatorBytes   = 16 << 10
-	maxNoteBytes      = 64 << 10
-	maxNoteColorBytes = 32
-	defaultNoteColor  = "yellow"
-	maxHighlightText  = 32 << 10
+	maxPushMutations = 500
+	maxSettingBytes  = 64 << 10
+	maxLocatorBytes  = 16 << 10
+	maxNoteBytes     = 64 << 10
+	maxHighlightText = 32 << 10
 )
 
 // Service owns reading-state persistence and synchronization.
@@ -131,16 +129,8 @@ func toHighlight(row sqlc.Highlight) Highlight {
 	return Highlight{
 		ID: row.ID, BookID: row.BookID, BookFileID: nullableInt(row.BookFileID),
 		Locator: json.RawMessage(row.Locator), Position: row.Position, Text: row.Text, Color: row.Color, Style: row.Style,
-		Chapter: nullableString(row.Chapter), CreatedAt: timestamp(row.CreatedAt),
+		Chapter: nullableString(row.Chapter), BodyMD: row.BodyMd, CreatedAt: timestamp(row.CreatedAt),
 		UpdatedAt: timestamp(row.UpdatedAt), DeletedAt: nullableTime(row.DeletedAt), Rev: row.Rev,
-	}
-}
-
-func toNote(row sqlc.Note) Note {
-	return Note{
-		ID: row.ID, BookID: row.BookID, HighlightID: nullableString(row.HighlightID),
-		Body: row.BodyMd, Color: row.Color, CreatedAt: timestamp(row.CreatedAt), UpdatedAt: timestamp(row.UpdatedAt),
-		DeletedAt: nullableTime(row.DeletedAt), Rev: row.Rev,
 	}
 }
 
@@ -192,7 +182,6 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 	state.Highlights = []Highlight{}
 	state.Bookmarks = []Bookmark{}
 	state.PageAnnotations = []PageAnnotation{}
-	state.Notes = []Note{}
 	err := readSnapshot(ctx, s.reader, func(tx *sql.Tx) error {
 		q := sqlc.New(tx)
 		args := sqlc.ReadingVisibleBookParams{BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID}
@@ -246,15 +235,6 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 		}
 		for _, row := range pageAnnotations {
 			state.PageAnnotations = append(state.PageAnnotations, toPageAnnotation(row))
-		}
-		notes, err := q.ReadingListNotes(ctx, sqlc.ReadingListNotesParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer),
-		})
-		if err != nil {
-			return fmt.Errorf("list reading notes: %w", err)
-		}
-		for _, row := range notes {
-			state.Notes = append(state.Notes, toNote(row))
 		}
 		return nil
 	})
@@ -354,15 +334,8 @@ type highlightData struct {
 	Color      string          `json:"color"`
 	Style      *string         `json:"style"`
 	Chapter    *string         `json:"chapter"`
+	BodyMD     *string         `json:"body_md"`
 	CreatedAt  *int64          `json:"created_at"`
-}
-
-type noteData struct {
-	BookID      int64   `json:"book_id"`
-	HighlightID *string `json:"highlight_id"`
-	Body        string  `json:"body_md"`
-	Color       *string `json:"color"`
-	CreatedAt   *int64  `json:"created_at"`
 }
 
 type settingData struct {
@@ -498,8 +471,11 @@ func (s *Service) applyMutation(
 	if mutation.Op != "upsert" && mutation.Op != "delete" {
 		return reject("operation is unsupported")
 	}
+	if mutation.Entity == "notes" {
+		return reject("notes are merged into highlights")
+	}
 	switch mutation.Entity {
-	case "highlights", "notes", "page_annotations":
+	case "highlights", "page_annotations":
 		var purged int
 		err := tx.QueryRowContext(ctx, "SELECT purged FROM "+mutation.Entity+" WHERE id = ? AND user_id = ?", mutationID(mutation), viewer.UserID).Scan(&purged)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -766,7 +742,8 @@ func (s *Service) applyMutation(
 			math.IsNaN(data.Position) || math.IsInf(data.Position, 0) || data.Position < 0 || data.Position > 1 ||
 			len(data.Text) > maxHighlightText || len(data.Color) == 0 || len(data.Color) > 32 ||
 			(style != "highlight" && style != "underline" && style != "strikeout") ||
-			data.Chapter != nil && len(*data.Chapter) > 512 {
+			data.Chapter != nil && len(*data.Chapter) > 512 ||
+			data.BodyMD != nil && (len(*data.BodyMD) > maxNoteBytes || !utf8.ValidString(*data.BodyMD)) {
 			return reject("highlight fields are invalid")
 		}
 		if exists && existing.BookID != data.BookID {
@@ -796,19 +773,23 @@ func (s *Service) applyMutation(
 			}
 			createdAt = min(*data.CreatedAt, now)
 		}
+		body := ""
+		if exists {
+			body = existing.BodyMd
+		}
+		if data.BodyMD != nil {
+			body = *data.BodyMD
+		}
 		rev, err := db.NextRev(ctx, tx)
 		if err != nil {
 			return "", "", err
-		}
-		if err := q.ReadingRefreshHighlightNotesFTS(ctx, sql.NullString{String: id, Valid: true}); err != nil {
-			return "", "", fmt.Errorf("remove stale note search rows: %w", err)
 		}
 		rows, err := q.ReadingUpsertHighlight(ctx, sqlc.ReadingUpsertHighlightParams{
 			ID: id, UserID: viewer.UserID, BookID: data.BookID, IsAdmin: adminFlag(viewer),
 			BookFileID: nullableIntInput(data.BookFileID), Locator: string(data.Locator),
 			Position: data.Position, Text: data.Text, Color: data.Color, Style: style,
-			Chapter: nullableStringInput(data.Chapter), CreatedAt: createdAt, UpdatedAt: updatedAt,
-			Rev: rev,
+			Chapter: nullableStringInput(data.Chapter), BodyMd: body, CreatedAt: createdAt,
+			UpdatedAt: updatedAt, Rev: rev,
 		})
 		if err != nil {
 			return "", "", fmt.Errorf("upsert highlight: %w", err)
@@ -821,118 +802,6 @@ func (s *Service) applyMutation(
 		}
 		if err := q.ReadingIndexHighlightFTS(ctx, id); err != nil {
 			return "", "", fmt.Errorf("index highlight: %w", err)
-		}
-		if err := q.ReadingReindexHighlightNotesFTS(ctx, sql.NullString{String: id, Valid: true}); err != nil {
-			return "", "", fmt.Errorf("reindex notes for highlight: %w", err)
-		}
-		return applied()
-
-	case "notes":
-		id := mutationID(mutation)
-		if !validUUIDv7(id) {
-			return reject("note ID must be a UUIDv7")
-		}
-		owner, err := q.ReadingGetNoteOwner(ctx, id)
-		exists := err == nil
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return "", "", fmt.Errorf("check note ownership: %w", err)
-		}
-		if exists && owner != viewer.UserID {
-			return reject("note is owned by another user")
-		}
-		var existing sqlc.Note
-		if exists {
-			existing, err = q.ReadingGetOwnedNote(ctx, sqlc.ReadingGetOwnedNoteParams{
-				ID: id, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
-			})
-			if errors.Is(err, sql.ErrNoRows) {
-				return reject("note book is unavailable")
-			}
-			if err != nil {
-				return "", "", fmt.Errorf("get owned note: %w", err)
-			}
-			if !existing.HighlightID.Valid {
-				return reject("standalone notes are no longer supported")
-			}
-			if updatedAt <= existing.UpdatedAt {
-				return stale()
-			}
-		}
-		if mutation.Op == "delete" {
-			if !exists {
-				return reject("note does not exist")
-			}
-			return s.deleteNote(ctx, q, tx, viewer, existing, updatedAt)
-		}
-		var data noteData
-		if err := decodeMutationData(mutation.Data, &data); err != nil {
-			return reject("note data is invalid")
-		}
-		if data.BookID < 1 || len(data.Body) > maxNoteBytes || !utf8.ValidString(data.Body) {
-			return reject("note fields are invalid")
-		}
-		color := defaultNoteColor
-		if exists {
-			color = existing.Color
-		}
-		if data.Color != nil {
-			color = strings.TrimSpace(*data.Color)
-		}
-		if color == "" || len(color) > maxNoteColorBytes {
-			return reject("note color is invalid")
-		}
-		if data.HighlightID == nil {
-			return reject("notes must be attached to a highlight")
-		}
-		if exists && existing.BookID != data.BookID {
-			return reject("note cannot be moved to another book")
-		}
-		if err := s.requireVisibleBook(ctx, q, viewer, data.BookID); errors.Is(err, ErrNotFound) {
-			return reject("book is unavailable")
-		} else if err != nil {
-			return "", "", err
-		}
-		highlight, err := q.ReadingGetOwnedHighlight(ctx, sqlc.ReadingGetOwnedHighlightParams{
-			ID: *data.HighlightID, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return reject("highlight is unavailable")
-		}
-		if err != nil {
-			return "", "", fmt.Errorf("check note highlight: %w", err)
-		}
-		if highlight.BookID != data.BookID || highlight.DeletedAt.Valid {
-			return reject("highlight is unavailable")
-		}
-		createdAt := now
-		if exists {
-			createdAt = existing.CreatedAt
-		} else if data.CreatedAt != nil {
-			if *data.CreatedAt < 0 {
-				return reject("created_at must be non-negative")
-			}
-			createdAt = min(*data.CreatedAt, now)
-		}
-		rev, err := db.NextRev(ctx, tx)
-		if err != nil {
-			return "", "", err
-		}
-		if err := q.ReadingDeleteNoteFTS(ctx, id); err != nil {
-			return "", "", fmt.Errorf("remove stale note search row: %w", err)
-		}
-		rows, err := q.ReadingUpsertNote(ctx, sqlc.ReadingUpsertNoteParams{
-			ID: id, UserID: viewer.UserID, BookID: data.BookID, IsAdmin: adminFlag(viewer),
-			HighlightID: nullableStringInput(data.HighlightID), BodyMd: data.Body, Color: color,
-			CreatedAt: createdAt, UpdatedAt: updatedAt, Rev: rev,
-		})
-		if err != nil {
-			return "", "", fmt.Errorf("upsert note: %w", err)
-		}
-		if rows != 1 {
-			return reject("book is unavailable")
-		}
-		if err := q.ReadingIndexNoteFTS(ctx, id); err != nil {
-			return "", "", fmt.Errorf("index note: %w", err)
 		}
 		return applied()
 
@@ -1194,46 +1063,15 @@ func writeResult(rows int64, err error) (string, string, error) {
 func (s *Service) deleteHighlight(
 	ctx context.Context, q *sqlc.Queries, tx *sql.Tx, viewer Viewer, highlight sqlc.Highlight, updatedAt int64,
 ) (string, string, error) {
-	if !highlight.DeletedAt.Valid {
-		children, err := q.ReadingGetNoteHighlights(ctx, sqlc.ReadingGetNoteHighlightsParams{
-			UserID: viewer.UserID, HighlightID: sql.NullString{String: highlight.ID, Valid: true},
-		})
-		if err != nil {
-			return "", "", fmt.Errorf("list notes for highlight cascade: %w", err)
-		}
-		for _, child := range children {
-			rev, err := db.NextRev(ctx, tx)
-			if err != nil {
-				return "", "", err
-			}
-			if err := q.ReadingDeleteNoteFTS(ctx, child.ID); err != nil {
-				return "", "", fmt.Errorf("remove cascaded note from search: %w", err)
-			}
-			tombstoneAt := max(updatedAt, child.UpdatedAt)
-			if err := q.ReadingTombstoneNote(ctx, sqlc.ReadingTombstoneNoteParams{
-				ID: child.ID, UserID: viewer.UserID, UpdatedAt: tombstoneAt, DeletedAt: sql.NullInt64{
-					Int64: tombstoneAt, Valid: true,
-				}, Rev: rev,
-			}); err != nil {
-				return "", "", fmt.Errorf("tombstone note for deleted highlight: %w", err)
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO trash_highlight_notes(highlight_id, note_id, deleted_rev) VALUES (?, ?, ?)`, highlight.ID, child.ID, rev); err != nil {
-				return "", "", fmt.Errorf("record deleted highlight note: %w", err)
-			}
-		}
-	}
 	rev, err := db.NextRev(ctx, tx)
 	if err != nil {
 		return "", "", err
-	}
-	if err := q.ReadingRefreshHighlightNotesFTS(ctx, sql.NullString{String: highlight.ID, Valid: true}); err != nil {
-		return "", "", fmt.Errorf("remove highlight notes from search: %w", err)
 	}
 	rows, err := q.ReadingUpsertHighlight(ctx, sqlc.ReadingUpsertHighlightParams{
 		ID: highlight.ID, UserID: viewer.UserID, BookID: highlight.BookID, IsAdmin: adminFlag(viewer),
 		BookFileID: highlight.BookFileID, Locator: highlight.Locator, Position: highlight.Position,
 		Text: highlight.Text, Color: highlight.Color, Style: highlight.Style, Chapter: highlight.Chapter,
-		CreatedAt: highlight.CreatedAt, UpdatedAt: updatedAt,
+		BodyMd: highlight.BodyMd, CreatedAt: highlight.CreatedAt, UpdatedAt: updatedAt,
 		DeletedAt: sql.NullInt64{Int64: updatedAt, Valid: true}, Rev: rev,
 	})
 	if err != nil {
@@ -1244,30 +1082,6 @@ func (s *Service) deleteHighlight(
 	}
 	if err := q.ReadingDeleteHighlightFTS(ctx, highlight.ID); err != nil {
 		return "", "", fmt.Errorf("remove deleted highlight from search: %w", err)
-	}
-	return applied()
-}
-
-func (s *Service) deleteNote(
-	ctx context.Context, q *sqlc.Queries, tx *sql.Tx, viewer Viewer, note sqlc.Note, updatedAt int64,
-) (string, string, error) {
-	rev, err := db.NextRev(ctx, tx)
-	if err != nil {
-		return "", "", err
-	}
-	if err := q.ReadingDeleteNoteFTS(ctx, note.ID); err != nil {
-		return "", "", fmt.Errorf("remove deleted note from search: %w", err)
-	}
-	rows, err := q.ReadingUpsertNote(ctx, sqlc.ReadingUpsertNoteParams{
-		ID: note.ID, UserID: viewer.UserID, BookID: note.BookID, IsAdmin: adminFlag(viewer),
-		HighlightID: note.HighlightID, BodyMd: note.BodyMd, Color: note.Color, CreatedAt: note.CreatedAt,
-		UpdatedAt: updatedAt, DeletedAt: sql.NullInt64{Int64: updatedAt, Valid: true}, Rev: rev,
-	})
-	if err != nil {
-		return "", "", fmt.Errorf("tombstone note: %w", err)
-	}
-	if rows != 1 {
-		return reject("book is unavailable")
 	}
 	return applied()
 }
@@ -1292,7 +1106,7 @@ func (s *Service) deleteBookmark(
 func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullResponse, error) {
 	result := PullResponse{
 		UserBooks: []UserBookRow{}, Progress: []ProgressRow{}, Highlights: []Highlight{},
-		Bookmarks: []Bookmark{}, PageAnnotations: []PageAnnotation{}, Notes: []Note{}, Settings: []Setting{},
+		Bookmarks: []Bookmark{}, PageAnnotations: []PageAnnotation{}, Settings: []Setting{},
 	}
 	if err := checkViewer(viewer); err != nil {
 		return result, err
@@ -1358,15 +1172,6 @@ func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullRe
 		for _, row := range pageAnnotations {
 			result.PageAnnotations = append(result.PageAnnotations, toPageAnnotation(row))
 		}
-		notes, err := q.ReadingPullNotes(ctx, sqlc.ReadingPullNotesParams{
-			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IsAdmin: adminFlag(viewer),
-		})
-		if err != nil {
-			return fmt.Errorf("pull notes: %w", err)
-		}
-		for _, row := range notes {
-			result.Notes = append(result.Notes, toNote(row))
-		}
 		settings, err := q.ReadingPullSettings(ctx, sqlc.ReadingPullSettingsParams{
 			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater,
 		})
@@ -1414,18 +1219,6 @@ func (s *Service) SearchAnnotations(
 					Position: row.Position, CreatedAt: timestamp(row.CreatedAt),
 				})
 			}
-			notes, err := q.ReadingSearchNotesFTS(ctx, sqlc.ReadingSearchNotesFTSParams{
-				Query: phrase, UserID: viewer.UserID, IsAdmin: adminFlag(viewer), PageSize: 100, Kind: kind,
-			})
-			if err != nil {
-				return fmt.Errorf("search note FTS: %w", err)
-			}
-			for _, row := range notes {
-				results = append(results, AnnotationResult{
-					ID: row.ID, BookID: row.BookID, Kind: row.Kind, Content: row.Content,
-					Position: float64(row.Position), CreatedAt: timestamp(row.CreatedAt),
-				})
-			}
 		} else {
 			pattern := "%" + escapeLike(query) + "%"
 			highlights, err := q.ReadingSearchHighlightsLike(ctx, sqlc.ReadingSearchHighlightsLikeParams{
@@ -1438,18 +1231,6 @@ func (s *Service) SearchAnnotations(
 				results = append(results, AnnotationResult{
 					ID: row.ID, BookID: row.BookID, Kind: row.Kind, Content: row.Content,
 					Position: row.Position, CreatedAt: timestamp(row.CreatedAt),
-				})
-			}
-			notes, err := q.ReadingSearchNotesLike(ctx, sqlc.ReadingSearchNotesLikeParams{
-				UserID: viewer.UserID, Pattern: pattern, IsAdmin: adminFlag(viewer), PageSize: 100, Kind: kind,
-			})
-			if err != nil {
-				return fmt.Errorf("search notes: %w", err)
-			}
-			for _, row := range notes {
-				results = append(results, AnnotationResult{
-					ID: row.ID, BookID: row.BookID, Kind: row.Kind, Content: row.Content,
-					Position: float64(row.Position), CreatedAt: timestamp(row.CreatedAt),
 				})
 			}
 		}
@@ -1518,18 +1299,15 @@ func (s *Service) SearchAnnotations(
 			var fileID sql.NullInt64
 			var highlightID sql.NullString
 			switch item.Kind {
-			case "note":
-				if err := tx.QueryRowContext(ctx, `SELECT h.book_file_id, n.highlight_id, COALESCE(h.text, '')
-					FROM notes n LEFT JOIN highlights h ON h.id = n.highlight_id AND h.deleted_at IS NULL
-					AND h.user_id = n.user_id AND h.book_id = n.book_id
-					WHERE n.id = ? AND n.user_id = ?`, item.ID, viewer.UserID).
-					Scan(&fileID, &highlightID, &item.Anchor); err != nil {
-					return fmt.Errorf("read comment destination: %w", err)
-				}
-			case "highlight":
-				if err := tx.QueryRowContext(ctx, `SELECT book_file_id, id, style FROM highlights WHERE id = ? AND user_id = ?`,
-					item.ID, viewer.UserID).Scan(&fileID, &highlightID, &item.Kind); err != nil {
+			case "comment", "highlight", "underline", "strikeout":
+				var anchor string
+				if err := tx.QueryRowContext(ctx, `SELECT book_file_id, id, text FROM highlights
+					WHERE id = ? AND user_id = ?`, item.ID, viewer.UserID).
+					Scan(&fileID, &highlightID, &anchor); err != nil {
 					return fmt.Errorf("read highlight destination: %w", err)
+				}
+				if item.Kind == "comment" {
+					item.Anchor = anchor
 				}
 			case "text":
 				var locator string

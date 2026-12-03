@@ -27,7 +27,7 @@ async function setup(page: Page) {
 		online: true, denial: 0, fileDenial: 0, account: 1, authenticated: true, rev: 0,
 		rejection: null as string | null,
 		progress: null as Record<string, unknown> | null,
-		notes: [] as Record<string, unknown>[],
+		highlights: [] as Record<string, unknown>[],
 		mutations: [] as Mutation[], calls: [] as string[]
 	};
 	// Exercise the online/visible retry path used by browsers without Background Sync.
@@ -71,7 +71,7 @@ async function setup(page: Page) {
 		if (path === '/libraries/1') return route.fulfill({ json: { library: { id: 1, name: 'Offline library', slug: 'offline', created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z' } } });
 		if (path === '/shelves') return route.fulfill({ json: { items: [], next_cursor: null } });
 		if (path === '/me/books/21') {
-			return route.fulfill({ json: { user_book: null, progress: state.progress, highlights: [], notes: state.notes } });
+			return route.fulfill({ json: { user_book: null, progress: state.progress, highlights: state.highlights } });
 		}
 		if (path === '/me/books/21/reading-summary') return route.fulfill({ json: { summary: {
 			progress: 0, sessions: 0, total_seconds: 0, average_seconds: 0, active_days: 0, span_days: 0,
@@ -94,9 +94,9 @@ async function setup(page: Page) {
 				state.rev += 1;
 				if (mutation.entity === 'reading_progress') {
 					state.progress = { ...mutation.data, updated_at: now, rev: state.rev };
-				} else if (mutation.entity === 'notes') {
-					state.notes = state.notes.filter((note) => note.id !== mutation.id);
-					state.notes.push({
+				} else if (mutation.entity === 'highlights') {
+					state.highlights = state.highlights.filter((row) => row.id !== mutation.id);
+					state.highlights.push({
 						...mutation.data, id: mutation.id, created_at: now, updated_at: now,
 						deleted_at: mutation.op === 'delete' ? now : null, rev: state.rev
 					});
@@ -108,9 +108,9 @@ async function setup(page: Page) {
 			state.calls.push('pull');
 			const cursor = Number(url.searchParams.get('cursor'));
 			return route.fulfill({ json: {
-				cursor: state.rev, user_books: [], highlights: [], user_settings: [],
-				reading_progress: state.progress && Number(state.progress.rev) > cursor ? [state.progress] : [],
-				notes: state.notes.filter((note) => Number(note.rev) > cursor)
+				cursor: state.rev, user_books: [], user_settings: [],
+				highlights: state.highlights.filter((row) => Number(row.rev) > cursor),
+				reading_progress: state.progress && Number(state.progress.rev) > cursor ? [state.progress] : []
 			} });
 		}
 		return route.fulfill({ status: 404, json: { title: 'Unknown fixture endpoint', status: 404 } });
@@ -170,8 +170,9 @@ test('a genuine rejection links to its reason and can be discarded explicitly', 
 	expect(state.calls).not.toContain('pull');
 	state.rejection = 'book is unavailable';
 	await queueFixture(page, {
-		entity: 'notes', id: '019a4d48-cc00-7000-8000-000000000001', op: 'upsert',
-		data: { book_id: 21, highlight_id: 'highlight', body_md: 'Unsynced note' }, updated_at: Date.now()
+		entity: 'highlights', id: '019a4d48-cc00-7000-8000-000000000001', op: 'upsert',
+		data: { book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.1, text: 'Unsynced passage', body_md: 'Unsynced comment', color: 'yellow' },
+		updated_at: Date.now()
 	}, 'pending');
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));
 	await expect(page.getByText('Some changes were rejected or conflicted. Review them in offline storage settings.')).toBeVisible();
@@ -208,7 +209,7 @@ test('conflicts settings refresh when an explicit sync reconciles an existing co
 		await held;
 		await route.fulfill({ json: {
 			cursor: 1, user_books: [], reading_progress: [], highlights: [], bookmarks: [],
-			page_annotations: [], notes: [],
+			page_annotations: [],
 			user_settings: [{ key: 'reader.pdf', value: { theme: 'dark' }, updated_at: '2026-11-03T00:00:00Z', rev: 1 }]
 		} });
 	});
@@ -243,9 +244,11 @@ async function download(page: Page) {
 test('book details use synced state and the cached cover while offline', async ({ page, context }) => {
 	const state = await setup(page);
 	state.rev = 1;
-	state.notes.push({
-		id: '019a4d48-cc00-7000-8000-000000000001', book_id: 21, highlight_id: 'highlight',
-		body_md: 'A synchronized review', created_at: '2026-11-03T00:00:00Z',
+	state.highlights.push({
+		id: '019a4d48-cc00-7000-8000-000000000001', book_id: 21, book_file_id: 31,
+		locator: { type: 'pdf', page: 1 }, position: 0.1, text: 'A synchronized passage',
+		body_md: 'A synchronized review', color: 'yellow', chapter: null,
+		created_at: '2026-11-03T00:00:00Z',
 		updated_at: '2026-11-03T00:00:00Z', deleted_at: null, rev: 1
 	});
 	await download(page);
@@ -265,7 +268,7 @@ test('book details use synced state and the cached cover while offline', async (
 	await expect(page.getByText('Reading details are read-only while offline.')).toBeVisible();
 });
 
-test('offline progress survives reload and reconnect without a standalone book note writer', async ({ page, context }) => {
+test('offline progress survives reload and reconnect without a standalone book comment writer', async ({ page, context }) => {
 	test.setTimeout(120_000);
 	const state = await setup(page);
 	await download(page);

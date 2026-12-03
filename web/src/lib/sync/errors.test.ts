@@ -13,8 +13,8 @@ describe('sync failure diagnostics', () => {
 
 	it('distinguishes connectivity, protocol, storage and account failures', () => {
 		expect(syncFailureMessage(new TypeError('Failed to fetch'))).toContain('connection');
-		expect(syncFailureMessage(new SyncProtocolError('The pull response is missing notes.')))
-			.toContain('invalid response. Retry syncing or contact your administrator. The pull response is missing notes.');
+		expect(syncFailureMessage(new SyncProtocolError('The pull response is missing highlights.')))
+			.toContain('invalid response. Retry syncing or contact your administrator. The pull response is missing highlights.');
 		expect(syncFailureMessage(new OfflineStorageError('IndexedDB is unavailable.'))).toContain('offline storage');
 		expect(syncFailureMessage(new DOMException('Full', 'QuotaExceededError'))).toContain('offline storage');
 		for (const error of [new AccountChangedError(), new ApiError(401, 'Unauthorized', '')]) {

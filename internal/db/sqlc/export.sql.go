@@ -100,7 +100,7 @@ func (q *Queries) ExportBooks(ctx context.Context, arg ExportBooksParams) ([]Exp
 const exportContentBytes = `-- name: ExportContentBytes :one
 SELECT
     COALESCE((
-        SELECT SUM(length(CAST(h.text AS BLOB)))
+        SELECT SUM(length(CAST(h.text AS BLOB)) + length(CAST(h.body_md AS BLOB)))
         FROM highlights h
         JOIN active_books b ON b.id = h.book_id
         WHERE h.user_id = ?1
@@ -113,27 +113,6 @@ SELECT
             SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
         )
         AND h.book_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
-    ), 0)
-    +
-    COALESCE((
-        SELECT SUM(length(CAST(n.body_md AS BLOB)))
-        FROM notes n
-        JOIN active_books b ON b.id = n.book_id
-        WHERE n.user_id = ?1
-        AND n.deleted_at IS NULL
-        AND EXISTS (
-            SELECT 1 FROM highlights h
-            WHERE h.id = n.highlight_id AND h.user_id = n.user_id AND h.book_id = n.book_id
-            AND h.deleted_at IS NULL
-        )
-        AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-            SELECT 1 FROM library_access la
-            WHERE la.library_id = b.library_id AND la.user_id = ?1
-        )))))
-        AND NOT EXISTS (
-            SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-        )
-        AND n.book_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
     ), 0)
     +
     COALESCE((
@@ -167,7 +146,7 @@ func (q *Queries) ExportContentBytes(ctx context.Context, arg ExportContentBytes
 }
 
 const exportHighlights = `-- name: ExportHighlights :many
-SELECT h.book_id, h.id, h.position, h.text, h.style
+SELECT h.book_id, h.id, h.position, h.text, h.style, h.body_md
 FROM highlights h
 JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = ?1
@@ -196,6 +175,7 @@ type ExportHighlightsRow struct {
 	Position float64
 	Text     string
 	Style    string
+	BodyMd   string
 }
 
 func (q *Queries) ExportHighlights(ctx context.Context, arg ExportHighlightsParams) ([]ExportHighlightsRow, error) {
@@ -213,74 +193,7 @@ func (q *Queries) ExportHighlights(ctx context.Context, arg ExportHighlightsPara
 			&i.Position,
 			&i.Text,
 			&i.Style,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const exportNotes = `-- name: ExportNotes :many
-SELECT n.book_id, n.id, n.highlight_id, n.body_md, n.created_at, n.updated_at
-FROM notes n
-JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = ?1
-AND n.deleted_at IS NULL
-AND EXISTS (
-    SELECT 1 FROM highlights h
-    WHERE h.id = n.highlight_id AND h.user_id = n.user_id AND h.book_id = n.book_id
-    AND h.deleted_at IS NULL
-)
-AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND NOT EXISTS (
-    SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
-AND n.book_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
-ORDER BY n.book_id, n.highlight_id, n.created_at, n.id
-LIMIT 10001
-`
-
-type ExportNotesParams struct {
-	Userid      int64
-	Isadmin     int64
-	Bookidsjson string
-}
-
-type ExportNotesRow struct {
-	BookID      int64
-	ID          string
-	HighlightID sql.NullString
-	BodyMd      string
-	CreatedAt   int64
-	UpdatedAt   int64
-}
-
-func (q *Queries) ExportNotes(ctx context.Context, arg ExportNotesParams) ([]ExportNotesRow, error) {
-	rows, err := q.db.QueryContext(ctx, exportNotes, arg.Userid, arg.Isadmin, arg.Bookidsjson)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ExportNotesRow{}
-	for rows.Next() {
-		var i ExportNotesRow
-		if err := rows.Scan(
-			&i.BookID,
-			&i.ID,
-			&i.HighlightID,
 			&i.BodyMd,
-			&i.CreatedAt,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

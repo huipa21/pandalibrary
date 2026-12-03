@@ -40,14 +40,14 @@ async function setup(page: Page, bookmarks: Bookmark[] = [], width = 1280, local
 		if (path === '/api/v1/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale } } });
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
-		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress: null, highlights: [], notes: [], bookmarks, page_annotations: [] } });
+		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks, page_annotations: [] } });
 		if (path === '/api/v1/me/settings') return route.fulfill({ json: { settings: [
 			{ key: 'reader.pdf', value: { pdfLayout: 'single', pdfZoom: 'page-fit' }, updated_at: base.updated_at, rev: 1 }
 		] } });
 		if (path === '/api/v1/sync/pull') {
 			const since = Number(new URL(route.request().url()).searchParams.get('cursor') ?? 0);
 			return route.fulfill({ json: {
-				cursor, user_books: [], reading_progress: [], highlights: [], notes: [],
+				cursor, user_books: [], reading_progress: [], highlights: [],
 				bookmarks: bookmarks.filter((row) => row.rev > since), page_annotations: [], user_settings: []
 			} });
 		}

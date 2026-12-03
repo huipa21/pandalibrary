@@ -49,7 +49,7 @@ async function setup(page: Page, role: 'user' | 'admin' = 'user') {
 		const path = url.pathname.slice('/api/v1'.length);
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: viewer } });
-		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: [] } });
+		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: [] } });
 		if (path === '/libraries/1') return route.fulfill({ json: { library: { id: 1, name: 'Fiction', slug: 'fiction', created_at: stamp, updated_at: stamp } } });
 		if (path === '/books') {
 			const items = url.searchParams.has('author_id') ? [...books.values()] : [];
@@ -61,7 +61,7 @@ async function setup(page: Page, role: 'user' | 'admin' = 'user') {
 		const book = books.get(bookId);
 		if (!bookMatch || !book) return route.fulfill({ status: 404, json: { title: 'Unknown fixture endpoint', status: 404 } });
 		const [, me, , rest = ''] = bookMatch;
-		if (me) return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [], notes: [] } });
+		if (me) return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [] } });
 		if (rest === '') return route.fulfill({ json: { book } });
 		if (rest === '/shelves') return route.fulfill({ json: { shelves: [] } });
 		if (rest === '/reviews' && request.method() === 'GET') {

@@ -15,24 +15,19 @@ const base = {
 	created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-02T10:00:00Z', deleted_at: null, rev: 1
 };
 const fullText = `First English mark 中文 ${'long content '.repeat(25)}ending`;
+const commentBody = 'Original **comment** <img src=x onerror="window.__unsafe=1">';
 const initialHighlights = [
-	{ ...base, id: id(1), locator: { type: 'pdf', page: 1, rects: [rect] }, text: fullText, style: 'underline', color: '#000000', chapter: null },
+	{ ...base, id: id(1), locator: { type: 'pdf', page: 1, rects: [rect] }, text: fullText, style: 'underline', color: '#000000', chapter: null, body_md: commentBody },
 	{ ...base, id: id(2), locator: { type: 'pdf', page: 2, rects: [rect] }, position: 1, text: 'Second page strikeout', style: 'strikeout', color: 'pink', chapter: null },
 	{ ...base, id: id(3), book_file_id: 32, locator: { type: 'pdf', page: 1 }, text: 'Other file mark', color: 'yellow', chapter: null },
 	{ ...base, id: id(4), locator: { type: 'pdf', page: 1, rects: [{ ...rect, y: 0.1 }] }, text: 'Yellow highlight', style: 'highlight', color: 'yellow', chapter: null }
 ];
-const initialNotes = [
-	{ ...base, id: id(11), highlight_id: id(1), body_md: 'Original **comment** <img src=x onerror="window.__unsafe=1">' },
-	{ ...base, id: id(13), highlight_id: id(1), body_md: 'Second [comment](https://example.org)' },
-	{ ...base, id: id(12), highlight_id: null, body_md: 'Book-level note' }
-];
 const bookmark = { ...base, id: id(21), locator: { type: 'pdf', page: 2 }, position: 1, label: 'Saved position', chapter: null };
-// One selection across two pages: the note owns the page-2 part, the list keeps a single comment entry.
+// One selection across two pages: the page-2 part owns the body, so the list keeps a single comment entry.
 const spanning = [
 	{ ...base, id: id(41), locator: { type: 'pdf', page: 1, group: 'spanning', rects: [{ ...rect, y: 0.6 }] }, text: 'Spanning selection, first page', style: 'highlight', color: 'green', chapter: null },
-	{ ...base, id: id(42), position: 1, locator: { type: 'pdf', page: 2, group: 'spanning', rects: [{ ...rect, y: 0.6 }] }, text: 'Spanning selection, second page', style: 'highlight', color: 'green', chapter: null }
+	{ ...base, id: id(42), position: 1, locator: { type: 'pdf', page: 2, group: 'spanning', rects: [{ ...rect, y: 0.6 }] }, text: 'Spanning selection, second page', style: 'highlight', color: 'green', chapter: null, body_md: 'Spanning comment' }
 ];
-const spanningNote = { ...base, id: id(43), highlight_id: id(42), body_md: 'Spanning comment', color: 'green' };
 const inserts = [
 	{ ...base, id: id(31), locator: { type: 'pdf', page: 1, rect: { ...rect, y: 0.4 } }, kind: 'text', data: { text: 'Inserted 中文 text\nSecond line', color: '#112233', size: 0.02 } },
 	{ ...base, id: id(32), locator: { type: 'pdf', page: 2, rect }, position: 1, kind: 'ink', data: { color: '#112233', width: 0.01, strokes: [[0.1, 0.2, 0.2, 0.23], [0.2, 0.2, 0.3, 0.24]] } },
@@ -41,7 +36,7 @@ const inserts = [
 ];
 
 type Push = { entity: string; id: string; op: string; data: Record<string, unknown> };
-async function setup(page: Page, options: { large?: boolean; splitOther?: boolean; failImage?: boolean; width?: number; notes?: typeof initialNotes; spanning?: boolean } = {}) {
+async function setup(page: Page, options: { large?: boolean; splitOther?: boolean; failImage?: boolean; width?: number; comment?: string; spanning?: boolean } = {}) {
 	await page.setViewportSize({ width: options.width ?? 1280, height: 800 });
 	const bytes = pdfFixture();
 	const file = { id: 31, format: 'pdf', size_bytes: bytes.length, download_url: `/api/v1/books/21/files/31?v=${'a'.repeat(64)}` };
@@ -62,8 +57,8 @@ async function setup(page: Page, options: { large?: boolean; splitOther?: boolea
 		cursor: 1,
 		highlights: options.large
 			? many.map((row, index) => options.splitOther && index >= 300 ? { ...row, book_file_id: 32 } : row)
-			: options.spanning ? [...initialHighlights, ...spanning] : initialHighlights,
-		notes: options.large ? [] : options.spanning ? [...(options.notes ?? initialNotes), spanningNote] : (options.notes ?? initialNotes),
+			: [...(options.spanning ? [...initialHighlights, ...spanning] : initialHighlights)]
+				.map((row) => options.comment !== undefined && row.id === id(1) ? { ...row, body_md: options.comment } : row),
 		inserts: options.large ? [] : inserts.map((row) => ({ ...row }))
 	};
 	await page.route('**/api/v1/**', async (route) => {
@@ -73,7 +68,7 @@ async function setup(page: Page, options: { large?: boolean; splitOther?: boolea
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
 		if (path === '/api/v1/me/books/21') return route.fulfill({ json: {
-			user_book: null, progress: null, highlights: state.highlights, notes: state.notes,
+			user_book: null, progress: null, highlights: state.highlights,
 			bookmarks: options.large ? [] : [bookmark], page_annotations: state.inserts
 		} });
 		if (path === '/api/v1/me/settings') return route.fulfill({ json: { settings: [
@@ -82,7 +77,7 @@ async function setup(page: Page, options: { large?: boolean; splitOther?: boolea
 		if (path === '/api/v1/sync/pull') {
 			const since = Number(new URL(route.request().url()).searchParams.get('cursor') ?? 0);
 			return route.fulfill({ json: {
-				cursor: state.cursor, user_books: [], reading_progress: [], highlights: [], notes: [], bookmarks: [],
+				cursor: state.cursor, user_books: [], reading_progress: [], highlights: [], bookmarks: [],
 				page_annotations: state.inserts.filter((row) => row.rev > since), user_settings: []
 			} });
 		}
@@ -129,7 +124,7 @@ test('shows compact rows for every annotation kind, without categories or bookma
 	await expect(drawer.locator('.rp7-content > .rp7-list > [data-panel-entry]')).toHaveCount(6);
 	await expect(entry(page, 4).locator('.rp7-swatch')).toHaveClass(/rp7-fill/);
 	await expect(entry(page, 4).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
-	// A highlighted passage carrying comments is one Comment row tinted by its first note.
+	// A passage carrying a body is one Comment row tinted by its annotation colour.
 	await expect(entry(page, 1)).toHaveAttribute('data-panel-kind', 'comment');
 	await expect(entry(page, 1).locator('.rp7-swatch')).toHaveClass(/rp7-note-swatch/);
 	await expect(entry(page, 1).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(255, 243, 175)');
@@ -162,7 +157,7 @@ test('shows compact rows for every annotation kind, without categories or bookma
 	await expect(entry(page, 2)).toBeVisible();
 	await drawer.getByRole('searchbox').fill('中文');
 	await expect(drawer.locator('[data-panel-entry]')).toHaveCount(2);
-	await drawer.getByRole('searchbox').fill('Second comment');
+	await drawer.getByRole('searchbox').fill('Original comment');
 	await expect(entry(page, 1)).toBeVisible();
 	await drawer.getByRole('searchbox').fill('not found');
 	await expect(drawer.getByText('No annotations match your search.')).toBeVisible();
@@ -182,7 +177,7 @@ test('row Edit precedes Delete and opens comment editing without Markdown', asyn
 	await dialog.getByRole('textbox').fill('A plain **comment**');
 	await dialog.getByRole('button', { name: 'Save note' }).click();
 	await expect.poll(() => state.pushes.some((row) =>
-		row.entity === 'notes' && row.data.highlight_id === id(4) && row.data.body_md === 'A plain **comment**'
+		row.entity === 'highlights' && row.id === id(4) && row.op === 'upsert' && row.data.body_md === 'A plain **comment**'
 	)).toBe(true);
 	await dialog.getByRole('button', { name: 'Close annotation details' }).click();
 	await expect(edit).toBeFocused();
@@ -268,7 +263,7 @@ test('a comment selection across two pages is one entry, and deleting it removes
 	const state = await setup(page, { spanning: true });
 	const drawer = panel(page);
 	await expect(drawer.getByText('7 annotations')).toBeVisible();
-	// Both parts collapse into the comment that owns them, labelled by the page of its note's part.
+	// Both parts collapse into the comment that owns them, labelled by the page of the part that carries the body.
 	await expect(drawer.locator('.rp7-content > .rp7-list > [data-panel-entry]')).toHaveCount(7);
 	const row = entry(page, 42);
 	await expect(row).toHaveAttribute('data-panel-kind', 'comment');
@@ -279,7 +274,6 @@ test('a comment selection across two pages is one entry, and deleting it removes
 	await expect(row).toHaveCount(0);
 	await expect.poll(() => state.pushes.filter((push) => push.entity === 'highlights' && push.op === 'delete')
 		.map((push) => push.id).sort()).toEqual([id(41), id(42)]);
-	await expect.poll(() => state.pushes.some((push) => push.entity === 'notes' && push.id === id(43) && push.op === 'delete')).toBe(true);
 	await panel(page).getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(row.locator('.rp7-comment')).toHaveText('Spanning comment');
 });
@@ -294,13 +288,12 @@ test('dialog shows full text and renders sanitized note markdown, traps focus, e
 	await expect(dialog.getByText('Note Color', { exact: true })).toBeVisible();
 	await expect(dialog.getByText('Yellow', { exact: true })).toBeVisible();
 	const cards = dialog.locator('[data-note-id]');
-	await expect(cards).toHaveCount(2);
-	// Note bodies render as sanitized markdown: formatting is real, tags and images never survive.
+	await expect(cards).toHaveCount(1);
+	// The body renders as sanitized markdown: formatting is real, tags and images never survive.
 	await expect(cards.first().locator('.reader-markdown strong')).toHaveText(['comment']);
 	await expect(cards.first()).toContainText('Original comment');
 	expect(await cards.first().innerText()).not.toContain('**');
 	await expect(cards.first().locator('img')).toHaveCount(0);
-	await expect(cards.nth(1)).toContainText('Second comment');
 	expect(await page.evaluate(() => (window as Window & { __unsafe?: number }).__unsafe)).toBeUndefined();
 	await expect(dialog.getByRole('button', { name: 'Close annotation details' })).toBeFocused();
 	await page.keyboard.press('Shift+Tab');
@@ -308,14 +301,16 @@ test('dialog shows full text and renders sanitized note markdown, traps focus, e
 	await page.keyboard.press('Tab');
 	await expect(dialog.getByRole('button', { name: 'Close annotation details' })).toBeFocused();
 
-	await dialog.locator(`[data-note-id="${id(11)}"]`).getByRole('button', { name: 'Edit note' }).click();
+	await dialog.locator(`[data-note-id="${id(1)}"]`).getByRole('button', { name: 'Edit note' }).click();
 	await dialog.getByRole('textbox').fill('Edited **中文** comment');
 	await dialog.getByRole('button', { name: 'Save note' }).click();
 	await expect(cards.first().locator('.reader-markdown strong')).toHaveText(['中文']);
 	await expect(cards.first()).toContainText('Edited 中文 comment');
 	expect(await cards.first().innerText()).not.toContain('**');
 	await expect(entry(page, 1).locator('.rp7-comment')).toHaveText('Edited 中文 comment');
-	await expect.poll(() => state.pushes.some((row) => row.entity === 'notes' && row.data.body_md === 'Edited **中文** comment')).toBe(true);
+	await expect.poll(() => state.pushes.some((row) =>
+		row.entity === 'highlights' && row.id === id(1) && row.op === 'upsert' && row.data.body_md === 'Edited **中文** comment'
+	)).toBe(true);
 	// Saving keeps the editor open under its saved name, and the note now owns a delete action.
 	const editor = dialog.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(editor.getByRole('textbox')).toHaveValue('Edited **中文** comment');
@@ -338,7 +333,7 @@ test('dialog shows full text and renders sanitized note markdown, traps focus, e
 test('the detail card renders underline and strikethrough through the real sanitizer', async ({ page }) => {
 	// The unit test mocks DOMPurify, so this proves the formatted output survives the real one.
 	const body = '<u>under</u> ~~gone~~ <img src=x onerror="window.__noteUnsafe=1"><script>window.__noteUnsafe=1</script>';
-	await setup(page, { notes: [{ ...initialNotes[0], body_md: body }] });
+	await setup(page, { comment: body });
 	await expand(page, 1).click();
 	const card = detail(page).locator('.reader-markdown');
 	await expect(card.locator('u')).toHaveText('under');
@@ -350,19 +345,19 @@ test('the detail card renders underline and strikethrough through the real sanit
 
 test('closing the dialog auto-saves a typed comment instead of asking to discard it', async ({ page }) => {
 	const state = await setup(page);
-	await expand(page, 1).click();
+	await expand(page, 2).click();
 	await detail(page).getByRole('button', { name: 'Add comment' }).click();
 	await detail(page).getByRole('textbox').fill('Unfinished comment');
 	await page.keyboard.press('Escape');
 	await expect(detail(page)).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
-	await expect(expand(page, 1)).toBeFocused();
-	// The row excerpt is the oldest comment of the group, so the saved note is anchored by its own id.
+	await expect(expand(page, 2)).toBeFocused();
+	// The body rides on the annotation row, so the saved comment is the same row it started from.
 	const saved = () => state.pushes.find((row) =>
-		row.entity === 'notes' && row.data.highlight_id === id(1) && row.data.body_md === 'Unfinished comment');
-	await expect.poll(() => saved()?.id).toBeTruthy();
-	await expand(page, 1).click();
-	await expect(detail(page).locator(`[data-note-id="${saved()?.id}"]`)).toContainText('Unfinished comment');
+		row.entity === 'highlights' && row.id === id(2) && row.op === 'upsert' && row.data.body_md === 'Unfinished comment');
+	await expect.poll(() => saved()).toBeTruthy();
+	await expand(page, 2).click();
+	await expect(detail(page).locator(`[data-note-id="${id(2)}"]`)).toContainText('Unfinished comment');
 });
 
 test('closing a never-saved blank comment keeps the highlight that already existed', async ({ page }) => {
@@ -384,18 +379,18 @@ test('clearing a saved note to blank keeps the comment and its stored body', asy
 	const state = await setup(page);
 	await expand(page, 1).click();
 	const dialog = detail(page);
-	const card = dialog.locator(`[data-note-id="${id(11)}"]`);
+	const card = dialog.locator(`[data-note-id="${id(1)}"]`);
 	await expect(card).toContainText('Original comment');
 	await card.getByRole('button', { name: 'Edit note', exact: true }).click();
 	const editor = dialog.getByRole('dialog', { name: 'Edit comment', exact: true });
-	await expect(editor.getByRole('textbox')).toHaveValue(initialNotes[0].body_md);
+	await expect(editor.getByRole('textbox')).toHaveValue(commentBody);
 	await editor.getByRole('textbox').fill('   ');
 	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(editor).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 	// A saved note cleared to blank is a revert: the entry, the highlight and the body all stay.
 	await expect(dialog).toBeVisible();
-	await expect(dialog.locator('[data-note-id]')).toHaveCount(2);
+	await expect(dialog.locator('[data-note-id]')).toHaveCount(1);
 	await expect(card).toContainText('Original comment');
 	await page.waitForTimeout(300);
 	expect(state.pushes).toEqual([]);
@@ -403,7 +398,7 @@ test('clearing a saved note to blank keeps the comment and its stored body', asy
 	await expect(entry(page, 1).locator('.rp7-comment')).toHaveText('Original comment');
 	// Reopening the editor shows the stored body, not the blank that was typed over it.
 	await card.getByRole('button', { name: 'Edit note', exact: true }).click();
-	await expect(dialog.getByRole('dialog', { name: 'Edit comment', exact: true }).getByRole('textbox')).toHaveValue(initialNotes[0].body_md);
+	await expect(dialog.getByRole('dialog', { name: 'Edit comment', exact: true }).getByRole('textbox')).toHaveValue(commentBody);
 });
 
 test('cancelling a comment delete keeps the annotation and its note', async ({ page }) => {
@@ -424,17 +419,12 @@ test('cancelling a comment delete keeps the annotation and its note', async ({ p
 	await expect(entry(page, 4).locator('.rp7-comment')).toHaveText('Keep me');
 	await expect(detail(page).locator('[data-note-id]')).toHaveCount(1);
 
-	// With a second comment the delete is a plain note delete, whose cancel leaves both rows alone.
-	await detail(page).getByRole('button', { name: 'Add comment' }).click();
-	await detail(page).getByRole('textbox').fill('Second **comment**');
-	await detail(page).getByRole('button', { name: 'Save note' }).click();
-	await expect(detail(page).locator('[data-note-id]')).toHaveCount(2);
-	await detail(page).getByRole('button', { name: 'Cancel', exact: true }).click();
-	await confirmInApp(page, () => detail(page).locator('[data-note-id]').first().getByRole('button', { name: 'Delete', exact: true }).click(), false, (message) => {
-		expect(message).toBe('Delete this note?');
+	// A second delete offer on the same annotation cancels the same way: one row, one body, no pushes.
+	await confirmInApp(page, () => detail(page).locator('[data-note-id]').getByRole('button', { name: 'Delete', exact: true }).click(), false, (message) => {
+		expect(message).toBe('Delete this comment and its highlight?');
 	});
 	await expect(entry(page, 4).locator('.rp7-comment')).toHaveText('Keep me');
-	await expect(detail(page).locator('[data-note-id]')).toHaveCount(2);
+	await expect(detail(page).locator('[data-note-id]')).toHaveCount(1);
 	expect(state.pushes.some((row) => row.op === 'delete')).toBe(false);
 });
 
@@ -508,7 +498,7 @@ test('opening a comment marker opens only the inline popover and focuses its tex
 	const popover = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(popover).toBeVisible();
 	await expect(popover.getByRole('textbox')).toBeFocused();
-	await expect(popover.getByRole('textbox')).toHaveValue(initialNotes[0].body_md);
+	await expect(popover.getByRole('textbox')).toHaveValue(commentBody);
 	// The marker click belongs to the popover alone: the sidebar must not reveal the entry behind the filter.
 	await expect(panel(page).getByRole('searchbox')).toHaveValue('not present');
 	await expect(entry(page, 1)).toHaveCount(0);
@@ -554,7 +544,7 @@ test('note and insert targets clear a hiding search and reveal their entries, in
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await expect(panel(page).getByText('6 annotations')).toBeVisible();
 	const cases = [
-		{ kind: 'note', id: id(11), target: 1, selector: '[data-panel-jump]' },
+		{ kind: 'mark', id: id(1), target: 1, selector: '[data-panel-jump]' },
 		{ kind: 'insert', id: id(31), target: 31, selector: '[data-panel-jump]' },
 		{ kind: 'insert', id: id(34), target: 34, selector: '[data-rp7-expand]' }
 	];
@@ -566,9 +556,9 @@ test('note and insert targets clear a hiding search and reveal their entries, in
 		await expect(entry(page, item.target)).toHaveClass(/rp7-entry-flash/);
 	}
 	await page.evaluate((id) => window.dispatchEvent(new CustomEvent('rp7-reveal', {
-		detail: { kind: 'note', id }
+		detail: { kind: 'mark', id }
 	})), id(12));
-	await expect(panel(page).locator(`[data-note-id="${id(12)}"]`)).toHaveCount(0);
+	await expect(panel(page).locator('.rp7-entry-flash')).toHaveCount(0);
 });
 
 test('a reduced-motion page jump uses a static outline and collapses the overlay', async ({ page }) => {

@@ -199,15 +199,8 @@ func TestDeleteBookPreservesDependentsAndFTSRollback(t *testing.T) {
 		`INSERT INTO highlights (seq, id, user_id, book_id, locator, text, created_at, updated_at, rev) VALUES
 			(11, '00000000-0000-0000-0000-000000000011', 2, 101, '{}', 'first highlight', 1, 1, 1),
 			(12, '00000000-0000-0000-0000-000000000012', 2, 104, '{}', 'keep highlight', 1, 1, 1)`,
-		`INSERT INTO notes (seq, id, user_id, book_id, highlight_id, body_md, created_at, updated_at, rev) VALUES
-			(21, '00000000-0000-0000-0000-000000000021', 2, 101, NULL, 'direct note', 1, 1, 1),
-			(22, '00000000-0000-0000-0000-000000000022', 2, 104, '00000000-0000-0000-0000-000000000011', 'linked note', 1, 1, 1),
-			(23, '00000000-0000-0000-0000-000000000023', 2, 104, NULL, 'keep note', 1, 1, 1)`,
 		`INSERT INTO highlights_fts (rowid, text, user_id, book_id) VALUES
 			(11, 'first highlight', 2, 101), (12, 'keep highlight', 2, 104)`,
-		`INSERT INTO notes_fts (rowid, body, highlight_text, user_id, book_id) VALUES
-			(21, 'direct note', '', 2, 101), (22, 'linked note', 'first highlight', 2, 104),
-			(23, 'keep note', '', 2, 104)`,
 		`CREATE TRIGGER fail_book_delete BEFORE UPDATE OF deleted_at ON books WHEN OLD.id = 101
 			BEGIN SELECT RAISE(ABORT, 'forced delete failure'); END`,
 	}
@@ -223,8 +216,6 @@ func TestDeleteBookPreservesDependentsAndFTSRollback(t *testing.T) {
 		`SELECT count(*) FROM books WHERE id = 101`,
 		`SELECT count(*) FROM books_fts WHERE rowid = 101`,
 		`SELECT count(*) FROM highlights_fts WHERE rowid = 11`,
-		`SELECT count(*) FROM notes_fts WHERE rowid = 21`,
-		`SELECT count(*) FROM notes_fts WHERE rowid = 22`,
 	} {
 		assertCount(t, fixture.db.Reader, query, 1)
 	}
@@ -238,7 +229,6 @@ func TestDeleteBookPreservesDependentsAndFTSRollback(t *testing.T) {
 		`SELECT count(*) FROM active_books WHERE id = 101`,
 		`SELECT count(*) FROM books_fts WHERE rowid = 101`,
 		`SELECT count(*) FROM highlights_fts WHERE rowid = 11`,
-		`SELECT count(*) FROM notes_fts WHERE rowid IN (21, 22)`,
 	} {
 		assertCount(t, fixture.db.Reader, query, 0)
 	}
@@ -250,13 +240,11 @@ func TestDeleteBookPreservesDependentsAndFTSRollback(t *testing.T) {
 		`SELECT count(*) FROM highlights WHERE seq = 11`,
 		`SELECT count(*) FROM books_fts WHERE rowid = 104`,
 		`SELECT count(*) FROM highlights_fts WHERE rowid = 12`,
-		`SELECT count(*) FROM notes_fts WHERE rowid = 23`,
 		`SELECT count(*) FROM authors WHERE id = 1`,
 	} {
 		assertCount(t, fixture.db.Reader, query, 1)
 	}
 	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM user_books WHERE book_id = 101`, 2)
-	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM notes WHERE seq IN (21, 22)`, 2)
 	file, err := fixture.store.OpenBook(fileHash, "epub")
 	if err != nil {
 		t.Fatalf("deleted book's shared blob was removed: %v", err)

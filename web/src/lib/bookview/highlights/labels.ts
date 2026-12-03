@@ -44,9 +44,9 @@ export function typeOptionLabel(type: AnnotationType): string {
 	}
 }
 
-/** One type label per mark: a mark carrying notes reads as a comment, otherwise its style. */
-export function typeLabel(style: string | undefined, noteCount: number): string {
-	if (noteCount > 0) return m['notes.kind.note']();
+/** One type label per mark: a mark carrying a comment body reads as a comment, otherwise its style. */
+export function typeLabel(style: string | undefined, body: string): string {
+	if (body.trim()) return m['notes.kind.note']();
 	return style !== undefined && Object.hasOwn(STYLE_NAMES, style) ? STYLE_NAMES[style]() : m['pv10.highlight']();
 }
 

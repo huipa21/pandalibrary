@@ -52,39 +52,23 @@ WITH activity AS (
 	))))
 	AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?)
 	UNION ALL
-	SELECT 'comment' AS kind,
-		n.id, n.book_id, b.title AS book_title, b.cover_sha256, n.body_md AS content,
-		COALESCE(h.text, '') AS anchor, n.created_at, n.updated_at, h.book_file_id, '', '', n.highlight_id
-	FROM notes n
-	JOIN active_books b ON b.id = n.book_id
-	LEFT JOIN highlights h ON h.id = n.highlight_id AND h.user_id = n.user_id
-		AND h.book_id = n.book_id AND h.deleted_at IS NULL
-	WHERE n.user_id = ? AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-	AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND (? = 1 OR EXISTS (
-		SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?
-	))))
-	AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?)
-	UNION ALL
-	SELECT h.style, h.id, h.book_id, b.title, b.cover_sha256, h.text, '',
+	SELECT CASE WHEN h.body_md <> '' THEN 'comment' ELSE h.style END,
+		h.id, h.book_id, b.title, b.cover_sha256,
+		CASE WHEN h.body_md <> '' THEN h.body_md ELSE h.text END,
+		CASE WHEN h.body_md <> '' THEN h.text ELSE '' END,
 		h.created_at, h.updated_at, h.book_file_id, '', '', h.id
 	FROM highlights h JOIN active_books b ON b.id = h.book_id
 	WHERE h.user_id = ? AND h.deleted_at IS NULL
-	-- A commented highlight is listed once, by the 'comment' arm above. Multi-page PDF
-	-- comments store the note on the first part only, so every part of the same group
-	-- (locator $.group, else the row id) is suppressed as well.
+	-- A multi-part PDF annotation is stored as one highlight per page; list only the
+	-- part that carries the comment, or else the first part, so a group appears once.
 	AND NOT EXISTS (
-		SELECT 1 FROM notes n
-		JOIN highlights hn ON hn.id = n.highlight_id AND hn.user_id = n.user_id
-			AND hn.book_id = n.book_id AND hn.deleted_at IS NULL
-		WHERE n.user_id = h.user_id AND n.deleted_at IS NULL AND hn.book_id = h.book_id
-		AND (
-			hn.id = h.id
-			OR (
-				json_extract(h.locator, '$.group') IS NOT NULL
-				AND json_extract(h.locator, '$.group') <> ''
-				AND json_extract(hn.locator, '$.group') = json_extract(h.locator, '$.group')
-			)
-		)
+		SELECT 1 FROM highlights o
+		WHERE o.user_id = h.user_id AND o.book_id = h.book_id AND o.deleted_at IS NULL AND o.id <> h.id
+		AND json_extract(h.locator, '$.group') IS NOT NULL
+		AND json_extract(h.locator, '$.group') <> ''
+		AND json_extract(o.locator, '$.group') = json_extract(h.locator, '$.group')
+		AND (CASE WHEN o.body_md <> '' THEN 0 ELSE 1 END, o.position, o.id)
+			< (CASE WHEN h.body_md <> '' THEN 0 ELSE 1 END, h.position, h.id)
 	)
 	AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND (? = 1 OR EXISTS (
 		SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?
@@ -146,7 +130,6 @@ func (s *Service) ListPersonalActivity(ctx context.Context, viewer Viewer, optio
 
 	admin := adminFlag(viewer)
 	args := []any{
-		viewer.UserID, viewer.UserID, admin, viewer.UserID, viewer.UserID,
 		viewer.UserID, viewer.UserID, admin, viewer.UserID, viewer.UserID,
 		viewer.UserID, viewer.UserID, admin, viewer.UserID, viewer.UserID,
 		viewer.UserID, viewer.UserID, admin, viewer.UserID, viewer.UserID,

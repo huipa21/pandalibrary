@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,7 +81,7 @@ func TestReadingVisibilityOwnershipAndEmptyState(t *testing.T) {
 	ctx := context.Background()
 	visible, err := fixture.service.GetBookState(ctx, Viewer{UserID: 2}, 101)
 	if err != nil || visible.UserBook != nil || visible.Progress != nil ||
-		visible.Highlights == nil || visible.Notes == nil {
+		visible.Highlights == nil {
 		t.Fatalf("empty visible state = %+v, %v", visible, err)
 	}
 	for _, bookID := range []int64{102, 103, 999} {
@@ -97,59 +98,32 @@ func TestReadingVisibilityOwnershipAndEmptyState(t *testing.T) {
 	}
 }
 
-func TestStandaloneNotesAreRejectedAndHiddenWithoutDeletingRecords(t *testing.T) {
+func TestNotesEntityIsRejectedAsMerged(t *testing.T) {
 	fixture := newReadingFixture(t)
 	ctx := context.Background()
 	viewer := Viewer{UserID: 2}
-	const legacyID = "018f0f7e-7b00-7000-8000-000000000001"
-	for _, statement := range []string{
-		`UPDATE sync_counter SET value = 1 WHERE id = 1`,
-		`INSERT INTO notes (id, user_id, book_id, body_md, created_at, updated_at, rev)
-			VALUES ('` + legacyID + `', 2, 101, 'legacy content', 10, 10, 1)`,
-		`INSERT INTO notes_fts (rowid, body, highlight_text, user_id, book_id)
-			SELECT seq, body_md, '', user_id, book_id FROM notes`,
-	} {
-		if _, err := fixture.db.Writer.ExecContext(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
+	const noteID = "018f0f7e-7b00-7000-8000-000000000002"
 	result, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
-		mutation("notes", "018f0f7e-7b00-7000-8000-000000000002", "", "upsert",
-			`{"book_id":101,"body_md":"missing highlight"}`, 1000),
-		mutation("notes", "018f0f7e-7b00-7000-8000-000000000003", "", "upsert",
-			`{"book_id":101,"highlight_id":null,"body_md":"null highlight"}`, 1000),
-		mutation("notes", legacyID, "", "upsert",
-			`{"book_id":101,"highlight_id":"018f0f7e-7b00-7000-8000-000000000004","body_md":"changed"}`, 1000),
-		mutation("notes", legacyID, "", "delete", `{}`, 1000),
+		mutation("notes", noteID, "", "upsert",
+			`{"book_id":101,"highlight_id":"018f0f7e-7b00-7000-8000-000000000004","body_md":"merged"}`, 1000),
+		mutation("notes", noteID, "", "delete", `{}`, 1000),
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Results) != 4 {
-		t.Fatalf("expected four mutation results, got %+v", result.Results)
+	if len(result.Results) != 2 {
+		t.Fatalf("expected two mutation results, got %+v", result.Results)
 	}
 	for _, row := range result.Results {
-		if row.Status != "rejected" || row.Reason == "" {
-			t.Fatalf("standalone mutation was not explicitly rejected: %+v", row)
+		if row.Status != "rejected" || row.Reason != "notes are merged into highlights" {
+			t.Fatalf("note mutation = %+v", row)
 		}
 	}
-	state, err := fixture.service.GetBookState(ctx, viewer, 101)
-	if err != nil || len(state.Notes) != 0 {
-		t.Fatalf("book state contains legacy notes: %+v, %v", state.Notes, err)
-	}
-	pull, err := fixture.service.Pull(ctx, viewer, 0)
-	if err != nil || pull.Cursor != 1 || len(pull.Notes) != 0 {
-		t.Fatalf("sync contains legacy notes: %+v, %v", pull, err)
-	}
-	for _, query := range []string{"legacy", "le"} {
-		results, err := fixture.service.SearchAnnotations(ctx, viewer, query, "")
-		if err != nil || len(results) != 0 {
-			t.Fatalf("search %q contains legacy notes: %+v, %v", query, results, err)
-		}
-	}
-	var body string
-	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT body_md FROM notes WHERE id = ? AND deleted_at IS NULL`, legacyID).Scan(&body); err != nil || body != "legacy content" {
-		t.Fatalf("legacy record was changed or removed: %q, %v", body, err)
+	// The rejection precedes the purged-row lookup, so the dropped notes table is never queried.
+	var tables int
+	if err := fixture.db.Reader.QueryRowContext(ctx,
+		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'notes'`).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("notes table = %d, %v", tables, err)
 	}
 }
 
@@ -158,16 +132,13 @@ func TestPushLWWClockClampPullAndAnnotationCascade(t *testing.T) {
 	ctx := context.Background()
 	viewer := Viewer{UserID: 2}
 	highlightID := "018f0f7e-7b00-7000-8000-000000000001"
-	noteID := "018f0f7e-7b00-7000-8000-000000000002"
 	push, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
 		mutation("user_books", "", "101", "upsert",
 			`{"status":"reading","rating":8,"book_id":101}`, 9000),
 		mutation("reading_progress", "", "101", "upsert",
 			`{"book_id":101,"source":"web","locator":{"cfi":"a"},"percentage":0.4}`, 1200),
 		mutation("highlights", highlightID, "", "upsert",
-			`{"book_id":101,"locator":{"cfi":"b"},"position":0.4,"text":"alpha highlight","color":"yellow"}`, 1400),
-		mutation("notes", noteID, "", "upsert",
-			`{"book_id":101,"highlight_id":"018f0f7e-7b00-7000-8000-000000000001","body_md":"alpha note"}`, 1800),
+			`{"book_id":101,"locator":{"cfi":"b"},"position":0.4,"text":"alpha highlight","color":"yellow","body_md":"alpha comment"}`, 1800),
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +151,7 @@ func TestPushLWWClockClampPullAndAnnotationCascade(t *testing.T) {
 	state, err := fixture.service.GetBookState(ctx, viewer, 101)
 	if err != nil || state.UserBook == nil || state.Progress == nil ||
 		state.UserBook.UpdatedAt.UnixMilli() != 2000 || state.Progress.UpdatedAt.UnixMilli() != 1200 ||
-		len(state.Highlights) != 1 || len(state.Notes) != 1 {
+		len(state.Highlights) != 1 || state.Highlights[0].BodyMD != "alpha comment" {
 		t.Fatalf("book state after push = %+v, %v", state, err)
 	}
 	tied, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
@@ -219,39 +190,39 @@ func TestPushLWWClockClampPullAndAnnotationCascade(t *testing.T) {
 		t.Fatalf("clamped session times = (%d, %d), %v", sessionStart, sessionEnd, err)
 	}
 	search, err := fixture.service.SearchAnnotations(ctx, viewer, "alpha", "")
-	if err != nil || len(search) != 2 {
+	if err != nil || len(search) != 1 || search[0].Kind != "comment" || search[0].Content != "alpha comment" ||
+		search[0].Anchor != "alpha highlight" || search[0].HighlightID == nil || *search[0].HighlightID != highlightID {
 		t.Fatalf("annotation FTS results = %+v, %v", search, err)
 	}
 	cursor, err := fixture.service.Pull(ctx, viewer, 0)
 	if err != nil || cursor.Cursor == 0 || len(cursor.UserBooks) != 1 ||
-		len(cursor.Progress) != 1 || len(cursor.Highlights) != 1 || len(cursor.Notes) != 1 ||
+		len(cursor.Progress) != 1 || len(cursor.Highlights) != 1 ||
 		cursor.UserBooks[0].UpdatedAt.UnixMilli() != 2000 {
 		t.Fatalf("pull snapshot = %+v, %v", cursor, err)
 	}
 	deleteResult, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
-		mutation("highlights", highlightID, "", "delete", `{}`, 1600),
+		mutation("highlights", highlightID, "", "delete", `{}`, 1900),
 	}})
 	if err != nil || deleteResult.Results[0].Status != "applied" {
 		t.Fatalf("highlight deletion = %+v, %v", deleteResult, err)
 	}
 	state, err = fixture.service.GetBookState(ctx, viewer, 101)
-	if err != nil || len(state.Highlights) != 0 || len(state.Notes) != 0 {
-		t.Fatalf("state after highlight cascade = %+v, %v", state, err)
+	if err != nil || len(state.Highlights) != 0 {
+		t.Fatalf("state after highlight tombstone = %+v, %v", state, err)
 	}
 	search, err = fixture.service.SearchAnnotations(ctx, viewer, "alpha", "")
 	if err != nil || len(search) != 0 {
 		t.Fatalf("search after tombstone = %+v, %v", search, err)
 	}
-	oldNoteEdit, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
-		mutation("notes", noteID, "", "upsert",
-			`{"book_id":101,"highlight_id":"018f0f7e-7b00-7000-8000-000000000001","body_md":"an older note edit"}`, 1700),
+	olderEdit, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
+		mutation("highlights", highlightID, "", "upsert",
+			`{"book_id":101,"locator":{"cfi":"b"},"position":0.4,"text":"alpha highlight","color":"yellow","body_md":"an older comment edit"}`, 1700),
 	}})
-	if err != nil || oldNoteEdit.Results[0].Status != "stale" {
-		t.Fatalf("older edit after highlight cascade = %+v, %v", oldNoteEdit, err)
+	if err != nil || olderEdit.Results[0].Status != "stale" {
+		t.Fatalf("older edit after tombstone = %+v, %v", olderEdit, err)
 	}
 	after, err := fixture.service.Pull(ctx, viewer, cursor.Cursor)
-	if err != nil || len(after.Highlights) != 1 || after.Highlights[0].DeletedAt == nil ||
-		len(after.Notes) != 1 || after.Notes[0].DeletedAt == nil {
+	if err != nil || len(after.Highlights) != 1 || after.Highlights[0].DeletedAt == nil {
 		t.Fatalf("pull tombstones = %+v, %v", after, err)
 	}
 }
@@ -264,52 +235,39 @@ func TestPushRejectsForeignRowsAndFiltersSyncVisibility(t *testing.T) {
 		userID int64
 		bookID int64
 		text   string
+		body   string
 	}{
-		{"018f0f7e-7b00-7000-8000-000000000004", 3, 101, "alpha foreign user"},
-		{"018f0f7e-7b00-7000-8000-000000000005", 2, 102, "alpha hidden book"},
-		{"018f0f7e-7b00-7000-8000-000000000006", 2, 103, "alpha inaccessible book"},
-		{"018f0f7e-7b00-7000-8000-000000000007", 2, 101, "alpha visible"},
-		{"018f0f7e-7b00-7000-8000-00000000000c", 2, 101, "100% literal"},
+		{"018f0f7e-7b00-7000-8000-000000000004", 3, 101, "alpha foreign user", "alpha foreign comment"},
+		{"018f0f7e-7b00-7000-8000-000000000005", 2, 102, "alpha hidden book", "alpha hidden comment"},
+		{"018f0f7e-7b00-7000-8000-000000000006", 2, 103, "alpha inaccessible book", ""},
+		{"018f0f7e-7b00-7000-8000-000000000007", 2, 101, "alpha visible", "alpha visible comment"},
+		{"018f0f7e-7b00-7000-8000-00000000000c", 2, 101, "100% literal", ""},
 	}
 	for _, row := range highlightIDs {
 		if _, err := fixture.db.Writer.ExecContext(ctx, `
-			INSERT INTO highlights (id, user_id, book_id, locator, position, text, color, created_at, updated_at, rev)
-			VALUES (?, ?, ?, '{"page":1}', 0.2, ?, 'yellow', 10, 10, 1)
-		`, row.id, row.userID, row.bookID, row.text); err != nil {
+			INSERT INTO highlights (id, user_id, book_id, locator, position, text, color, body_md, created_at, updated_at, rev)
+			VALUES (?, ?, ?, '{"page":1}', 0.2, ?, 'yellow', ?, 10, 10, 1)
+		`, row.id, row.userID, row.bookID, row.text, row.body); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := fixture.db.Writer.ExecContext(ctx, `
-			INSERT INTO highlights_fts (rowid, text, user_id, book_id)
-			SELECT seq, text, user_id, book_id FROM highlights WHERE id = ?
+			INSERT INTO highlights_fts (rowid, text, body, user_id, book_id)
+			SELECT seq, text, body_md, user_id, book_id FROM highlights WHERE id = ?
 		`, row.id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO notes (id, user_id, book_id, highlight_id, body_md, created_at, updated_at, rev)
-		VALUES ('018f0f7e-7b00-7000-8000-000000000008', 2, 101, '018f0f7e-7b00-7000-8000-000000000007', 'alpha visible note', 10, 10, 1),
-		       ('018f0f7e-7b00-7000-8000-000000000009', 2, 102, '018f0f7e-7b00-7000-8000-000000000005', 'alpha hidden note', 10, 10, 1),
-		       ('018f0f7e-7b00-7000-8000-00000000000b', 3, 101, '018f0f7e-7b00-7000-8000-000000000004', 'alpha foreign user note', 10, 10, 1)
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO notes_fts (rowid, body, highlight_text, user_id, book_id)
-		SELECT seq, body_md, '', user_id, book_id FROM notes
-	`); err != nil {
-		t.Fatal(err)
-	}
 	result, err := fixture.service.Push(ctx, Viewer{UserID: 2}, PushRequest{Mutations: []Mutation{
 		mutation("highlights", highlightIDs[0].id, "", "delete", `{}`, 100),
 		mutation("notes", "018f0f7e-7b00-7000-8000-00000000000b", "", "delete", `{}`, 100),
-		mutation("notes", "018f0f7e-7b00-7000-8000-00000000000a", "", "upsert",
-			`{"book_id":103,"highlight_id":"018f0f7e-7b00-7000-8000-000000000006","body_md":"private"}`, 100),
+		mutation("highlights", "018f0f7e-7b00-7000-8000-00000000000a", "", "upsert",
+			`{"book_id":103,"locator":{"page":2},"position":0.1,"text":"private","color":"yellow"}`, 100),
 		mutation("user_books", "", "102", "upsert",
 			`{"status":"reading","book_id":102}`, 100),
 	}})
 	if err != nil || result.Results[0].Status != "rejected" ||
-		result.Results[1].Status != "rejected" || result.Results[2].Status != "rejected" ||
-		result.Results[3].Status != "rejected" {
+		result.Results[1].Reason != "notes are merged into highlights" ||
+		result.Results[2].Status != "rejected" || result.Results[3].Status != "rejected" {
 		t.Fatalf("rejected hidden/foreign writes = %+v, %v", result, err)
 	}
 	adminRows, err := fixture.service.Push(ctx, Viewer{UserID: 1, IsAdmin: true}, PushRequest{Mutations: []Mutation{
@@ -325,7 +283,7 @@ func TestPushRejectsForeignRowsAndFiltersSyncVisibility(t *testing.T) {
 	for _, test := range []struct {
 		query string
 		count int
-	}{{"alpha", 2}, {"al", 3}} {
+	}{{"alpha", 1}, {"al", 2}} {
 		results, err := fixture.service.SearchAnnotations(ctx, Viewer{UserID: 2}, test.query, "")
 		if err != nil || len(results) != test.count {
 			t.Fatalf("visible-only search %q = %+v, %v", test.query, results, err)
@@ -455,52 +413,47 @@ func TestIdenticalSettingReplayAcknowledgesWithoutNewRevision(t *testing.T) {
 	}
 }
 
-func TestNoteColorDefaultsUpdatesAndValidation(t *testing.T) {
+func TestCommentBodyDefaultsUpdatesAndValidation(t *testing.T) {
 	fixture := newReadingFixture(t)
 	ctx := context.Background()
 	viewer := Viewer{UserID: 2}
 	highlightID := "018f0f7e-7b00-7000-8000-0000000000c1"
-	noteID := "018f0f7e-7b00-7000-8000-0000000000c2"
 	clock := int64(1300)
-	push := func(note string, want string) Note {
+	push := func(data string, want string) Highlight {
 		t.Helper()
 		clock += 10
 		result, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
-			mutation("notes", noteID, "", "upsert", note, clock),
+			mutation("highlights", highlightID, "", "upsert", data, clock),
 		}})
 		if err != nil || result.Results[0].Status != want {
-			t.Fatalf("note push %q = %+v, %v", note, result, err)
+			t.Fatalf("highlight push %q = %+v, %v", data, result, err)
+		}
+		if want != "applied" {
+			return Highlight{}
 		}
 		state, err := fixture.service.GetBookState(ctx, viewer, 101)
-		if err != nil || len(state.Notes) != 1 {
+		if err != nil || len(state.Highlights) != 1 {
 			t.Fatalf("book state = %+v, %v", state, err)
 		}
-		return state.Notes[0]
+		return state.Highlights[0]
 	}
-	seed, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
-		mutation("highlights", highlightID, "", "upsert",
-			`{"book_id":101,"locator":{"cfi":"c"},"position":0.5,"text":"colour highlight","color":"yellow"}`, 1200),
-		mutation("notes", noteID, "", "upsert",
-			`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note"}`, 1250),
-	}})
-	if err != nil || seed.Results[1].Status != "applied" {
-		t.Fatalf("seed = %+v, %v", seed, err)
+	base := `"book_id":101,"locator":{"cfi":"c"},"position":0.5,"text":"commented passage","color":"green"`
+	created := push(`{`+base+`,"body_md":"first comment"}`, "applied")
+	if created.BodyMD != "first comment" || created.Color != "green" {
+		t.Fatalf("created comment = %+v", created)
 	}
-	state, err := fixture.service.GetBookState(ctx, viewer, 101)
-	if err != nil || len(state.Notes) != 1 || state.Notes[0].Color != "yellow" {
-		t.Fatalf("default note colour = %+v, %v", state.Notes, err)
+	// A payload without body_md keeps the stored comment, as an older client sends.
+	kept := push(`{`+base+`}`, "applied")
+	if kept.BodyMD != "first comment" || kept.Color != "green" {
+		t.Fatalf("comment after bodyless edit = %+v", kept)
 	}
-
-	green := push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note","color":"green"}`, "applied")
-	if green.Color != "green" {
-		t.Fatalf("note colour after update = %q", green.Color)
+	cleared := push(`{`+base+`,"body_md":""}`, "applied")
+	if cleared.BodyMD != "" {
+		t.Fatalf("comment after explicit clear = %+v", cleared)
 	}
-	// A body-only update from an older client keeps the stored tint.
-	kept := push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note edited"}`, "applied")
-	if kept.Color != "green" || kept.Body != "tinted note edited" {
-		t.Fatalf("note after body edit = %+v", kept)
+	restored := push(`{`+base+`,"body_md":"second comment"}`, "applied")
+	if restored.BodyMD != "second comment" {
+		t.Fatalf("comment after rewrite = %+v", restored)
 	}
-	push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note","color":"`+
-		"0123456789012345678901234567890123"+`"}`, "rejected")
-	push(`{"book_id":101,"highlight_id":"`+highlightID+`","body_md":"tinted note","color":""}`, "rejected")
+	push(`{`+base+`,"body_md":"`+strings.Repeat("b", maxNoteBytes+1)+`"}`, "rejected")
 }

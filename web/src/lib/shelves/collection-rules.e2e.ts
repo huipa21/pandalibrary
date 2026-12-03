@@ -34,7 +34,7 @@ async function mockCollection(page: Page, locale = 'en', kind: Shelf['kind'] = '
 
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale } } });
-		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: [] } });
+		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: [] } });
 		if (path === '/me/settings') return route.fulfill({ json: { settings: [] } });
 		if (path === '/version') return route.fulfill({ json: { version: 'test', commit: 'test', commit_date: timestamp, dirty: false, release: null } });
 		if (path === '/libraries/1') return route.fulfill({ json: { library: { id: 1, name: 'Selected library', slug: 'selected', visible_book_count: 0, created_at: timestamp, updated_at: timestamp } } });

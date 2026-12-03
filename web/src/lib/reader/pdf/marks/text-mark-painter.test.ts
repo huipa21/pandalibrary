@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Highlight, Note } from '../../types.js';
+import type { Highlight } from '../../types.js';
 import { percentCss } from '../page-layers.js';
 import { changedPages, textMarkPainter, textMarks } from './text-mark-painter.js';
 import { ocrNeedsRerun } from './ocr-wiring.js';
@@ -9,14 +9,7 @@ const rect = { x: 0.1, y: 0.2, width: 0.3, height: 0.02 };
 function highlight(id: string, patch: Partial<Highlight> = {}): Highlight {
 	return {
 		id, book_id: 1, book_file_id: 31, locator: { type: 'pdf', page: 1, rects: [rect] }, position: 0, text: id,
-		color: 'yellow', style: 'highlight', chapter: null, created_at: `2024-01-01T00:00:0${id.length}Z`,
-		updated_at: '2024-01-01T00:00:00Z', deleted_at: null, rev: 0, ...patch
-	};
-}
-
-function note(id: string, highlightId: string | null, patch: Partial<Note> = {}): Note {
-	return {
-		id, book_id: 1, highlight_id: highlightId, body_md: 'Body', created_at: '2024-01-01T00:00:00Z',
+		body_md: '', color: 'yellow', style: 'highlight', chapter: null, created_at: `2024-01-01T00:00:0${id.length}Z`,
 		updated_at: '2024-01-01T00:00:00Z', deleted_at: null, rev: 0, ...patch
 	};
 }
@@ -31,34 +24,33 @@ describe('textMarks', () => {
 			highlight('epub', { locator: { type: 'cfi', value: 'epubcfi(/6/2)' } }),
 			highlight('no-rects', { locator: { type: 'pdf', page: 2 } })
 		];
-		const marks = textMarks(rows, [], 31);
+		const marks = textMarks(rows, 31);
 		expect(marks.map((mark) => mark.id)).toEqual(['older', 'newer']);
 		expect(marks[1]).toMatchObject({ page: 1, color: 'blue', style: 'underline', hasNote: false, rects: [rect] });
 	});
 
 	it('keeps stored colours and falls back to the highlight style for unknown styles', () => {
-		const [mark] = textMarks([highlight('a', { color: 'teal', style: 'wavy' as never })], [], 31);
+		const [mark] = textMarks([highlight('a', { color: 'teal', style: 'wavy' as never })], 31);
 		expect(mark).toMatchObject({ color: 'teal', style: 'highlight' });
-		expect(textMarks([highlight('hex', { color: '#AABBCC' })], [], 31)[0].color).toBe('#AABBCC');
+		expect(textMarks([highlight('hex', { color: '#AABBCC' })], 31)[0].color).toBe('#AABBCC');
 	});
 
-	it('flags marks with a live, non-empty note', () => {
-		const marks = textMarks([highlight('a'), highlight('b'), highlight('c')], [
-			note('n1', 'a'),
-			note('n2', 'b', { deleted_at: '2024-01-02T00:00:00Z' }),
-			note('n3', 'c', { body_md: '   ' }),
-			note('n4', null)
+	it('flags a mark whose annotation carries a non-empty comment body', () => {
+		const marks = textMarks([
+			highlight('a', { body_md: 'Body' }),
+			highlight('b'),
+			highlight('c', { body_md: '   ' })
 		], 31);
 		expect(marks.map((mark) => mark.hasNote)).toEqual([true, false, false]);
 	});
 
 	it('is empty without a file', () => {
-		expect(textMarks([highlight('a')], [], null)).toEqual([]);
+		expect(textMarks([highlight('a')], null)).toEqual([]);
 	});
 });
 
 describe('changedPages', () => {
-	const marksOf = (...rows: Highlight[]) => textMarks(rows, [], 31);
+	const marksOf = (...rows: Highlight[]) => textMarks(rows, 31);
 	const onPage = (id: string, page: number, patch: Partial<Highlight> = {}) =>
 		highlight(id, { locator: { type: 'pdf', page, rects: [rect] }, ...patch });
 
@@ -74,9 +66,9 @@ describe('changedPages', () => {
 		expect([...changedPages(first.signatures, marksOf(onPage('a', 2), onPage('b', 3))).pages].sort()).toEqual([1, 2]);
 	});
 
-	it('repaints when a note is added', () => {
-		const first = changedPages(new Map(), textMarks([onPage('a', 4)], [], 31));
-		expect([...changedPages(first.signatures, textMarks([onPage('a', 4)], [note('n', 'a')], 31)).pages]).toEqual([4]);
+	it('repaints when a comment body is added', () => {
+		const first = changedPages(new Map(), textMarks([onPage('a', 4)], 31));
+		expect([...changedPages(first.signatures, textMarks([onPage('a', 4, { body_md: 'Body' })], 31)).pages]).toEqual([4]);
 	});
 });
 
@@ -98,14 +90,14 @@ describe('textMarkPainter', () => {
 		closest() { return null; }
 	}
 
-	function paint(rows: Highlight[], notes: Note[], width: number, height: number) {
+	function paint(rows: Highlight[], width: number, height: number) {
 		const layer = new Element('layer');
 		vi.stubGlobal('document', {
 			createElement: (tag: string) => tag === 'layer' ? layer : new Element(tag),
 			createElementNS: (_namespace: string, tag: string) => new Element(tag),
 			createDocumentFragment: () => new Element('fragment')
 		});
-		const marks = textMarks(rows, notes, 31);
+		const marks = textMarks(rows, 31);
 		textMarkPainter(() => marks, () => 'Open comment').paint({
 			page: 1, layer: document.createElement('layer'), width, height, rotation: 90,
 			toCss: percentCss, fromClient: (x, y) => ({ x, y })
@@ -115,9 +107,9 @@ describe('textMarkPainter', () => {
 
 	it('batches marks and comment markers in paint order with unchanged marks and labels', () => {
 		const painted = paint([
-			highlight('a', { style: 'underline' }),
+			highlight('a', { style: 'underline', body_md: 'Body' }),
 			highlight('b', { color: 'blue', locator: { type: 'pdf', page: 2, rects: [rect] } })
-		], [note('n', 'a')], 600, 800);
+		], 600, 800);
 		expect(painted).toHaveLength(2);
 		const mark = painted[0]!;
 		const comment = painted[1]!;
@@ -138,15 +130,15 @@ describe('textMarkPainter', () => {
 		expect(comment.children[0]!.children[0]!.tag).toBe('path');
 	});
 
-	it('tints the comment marker with the note pastel while the mark keeps the saturated colour', () => {
-		const painted = paint([highlight('a', { color: 'green' })], [note('n', 'a', { color: 'green' })], 600, 800);
+	it('tints the comment marker with the pastel of the row colour while the mark keeps the saturated ink', () => {
+		const painted = paint([highlight('a', { color: 'green', body_md: 'Body' })], 600, 800);
 		expect(painted[0]!.dataset.markColor).toBe('#4ade80');
 		expect(painted[0]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#4ade80');
 		expect(painted[1]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#d9f2d0');
 	});
 
 	it('places the comment marker in the gap after the last rect, centred on the line', () => {
-		const comment = paint([highlight('a')], [note('n', 'a')], 600, 800)[1]!;
+		const comment = paint([highlight('a', { body_md: 'Body' })], 600, 800)[1]!;
 		// Right edge 240px + 4px gap; the 22px marker centres on the 160..176px line box.
 		expect(parseFloat(comment.style.left)).toBeCloseTo((244 / 600) * 100);
 		expect(parseFloat(comment.style.top)).toBeCloseTo((157 / 800) * 100);
@@ -154,7 +146,7 @@ describe('textMarkPainter', () => {
 
 	it('flips the comment marker left of the selection at the right page edge', () => {
 		const flush = { x: 0.7, y: 0.2, width: 0.3, height: 0.02 };
-		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [flush] } })], [note('n', 'a')], 600, 800)[1]!;
+		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [flush] }, body_md: 'Body' })], 600, 800)[1]!;
 		// 604px would leave the page, so the marker moves into the 4px gap on the left: 420 - 4 - 22.
 		expect(parseFloat(comment.style.left)).toBeCloseTo((394 / 600) * 100);
 		expect(parseFloat(comment.style.top)).toBeCloseTo((157 / 800) * 100);
@@ -162,7 +154,7 @@ describe('textMarkPainter', () => {
 
 	it('clamps the comment marker inside the bottom page edge', () => {
 		const bottom = { x: 0.1, y: 0.99, width: 0.3, height: 0.01 };
-		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [bottom] } })], [note('n', 'a')], 600, 800)[1]!;
+		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [bottom] }, body_md: 'Body' })], 600, 800)[1]!;
 		// Centring would put it at 785px; the marker stops at 800 - 22.
 		expect(parseFloat(comment.style.left)).toBeCloseTo((244 / 600) * 100);
 		expect(parseFloat(comment.style.top)).toBeCloseTo((778 / 800) * 100);

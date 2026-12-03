@@ -289,7 +289,7 @@ function matchesSavedState(mutation: SyncMutation, row: StoredRow): boolean {
 	if (mutation.entity !== row.entity) return false;
 	if (mutation.op === 'delete') {
 		return (row.entity === 'highlights' || row.entity === 'bookmarks' ||
-			row.entity === 'page_annotations' || row.entity === 'notes') && row.value.deleted_at !== null;
+			row.entity === 'page_annotations') && row.value.deleted_at !== null;
 	}
 	const data = mutation.data;
 	switch (row.entity) {
@@ -311,7 +311,7 @@ function matchesSavedState(mutation: SyncMutation, row: StoredRow): boolean {
 			return row.value.deleted_at === null && matchesData(data, {
 				book_id: row.value.book_id, book_file_id: row.value.book_file_id, locator: row.value.locator,
 				position: row.value.position, text: row.value.text, color: row.value.color, chapter: row.value.chapter
-			}, { style: row.value.style ?? 'highlight', created_at: Date.parse(row.value.created_at) });
+			}, { style: row.value.style ?? 'highlight', created_at: Date.parse(row.value.created_at), body_md: row.value.body_md });
 		case 'bookmarks':
 			return row.value.deleted_at === null && matchesData(data, {
 				book_id: row.value.book_id, book_file_id: row.value.book_file_id, locator: row.value.locator,
@@ -322,10 +322,6 @@ function matchesSavedState(mutation: SyncMutation, row: StoredRow): boolean {
 				book_id: row.value.book_id, book_file_id: row.value.book_file_id, kind: row.value.kind,
 				locator: row.value.locator, position: row.value.position, data: row.value.data
 			}, { created_at: Date.parse(row.value.created_at) });
-		case 'notes':
-			return row.value.deleted_at === null && matchesData(data, {
-				book_id: row.value.book_id, highlight_id: row.value.highlight_id, body_md: row.value.body_md
-			}, { created_at: Date.parse(row.value.created_at), color: row.value.color ?? 'yellow' });
 	}
 }
 
@@ -359,9 +355,6 @@ export async function persistPull(
 		}
 		for (const value of response.page_annotations) {
 			await result(store.put({ account, entity: 'page_annotations', key: value.id, value } satisfies StoredRow));
-		}
-		for (const value of response.notes) {
-			await result(store.put({ account, entity: 'notes', key: value.id, value } satisfies StoredRow));
 		}
 		for (const value of response.user_settings) {
 			await result(store.put({ account, entity: 'user_settings', key: value.key, value } satisfies StoredRow));

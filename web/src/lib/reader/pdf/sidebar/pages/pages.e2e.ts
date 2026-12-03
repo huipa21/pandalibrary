@@ -36,7 +36,7 @@ async function setup(page: Page, pageCount: number) {
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
 		if (path === '/api/v1/me/books/21') {
-			return route.fulfill({ json: { user_book: null, progress: null, highlights: [], notes: [], bookmarks: [], page_annotations: [] } });
+			return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [], page_annotations: [] } });
 		}
 		if (path === '/api/v1/me/settings') {
 			return route.fulfill({ json: { settings: [
@@ -45,7 +45,7 @@ async function setup(page: Page, pageCount: number) {
 		}
 		if (path === '/api/v1/sync/pull') {
 			return route.fulfill({ json: {
-				cursor: 1, user_books: [], reading_progress: [], highlights: [], notes: [], bookmarks: [], page_annotations: [], user_settings: []
+				cursor: 1, user_books: [], reading_progress: [], highlights: [], bookmarks: [], page_annotations: [], user_settings: []
 			} });
 		}
 		if (path === '/api/v1/sync/push') {

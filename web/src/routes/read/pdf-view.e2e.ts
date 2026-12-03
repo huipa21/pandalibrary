@@ -36,14 +36,14 @@ async function setup(page: Page, initial: Record<string, unknown> = {}, pages = 
 		if (path === '/api/v1/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale: 'en' } } });
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
-		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress, highlights: [], notes: [], bookmarks: [], page_annotations: [] } });
+		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress, highlights: [], bookmarks: [], page_annotations: [] } });
 		if (path === '/api/v1/me/settings') return route.fulfill({ json: { settings } });
 		if (path === '/api/v1/sync/pull') {
 			const cursor = Number(new URL(route.request().url()).searchParams.get('cursor'));
 			return route.fulfill({ json: {
 				cursor: revision, user_books: [],
 				reading_progress: progress && Number(progress.rev) > cursor ? [{ ...progress, book_id: 21 }] : [],
-				highlights: [], notes: [], bookmarks: [], page_annotations: [],
+				highlights: [], bookmarks: [], page_annotations: [],
 				user_settings: settings.filter((row) => row.rev > cursor)
 			} });
 		}

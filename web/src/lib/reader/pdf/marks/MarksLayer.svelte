@@ -31,13 +31,12 @@
 
 	interface CommentTarget {
 		highlightId: string;
-		noteId: string;
-		/** Last committed note body; the editor's baseline, replaced on every successful save. */
+		/** Last committed comment body; the editor's baseline, replaced on every successful save. */
 		initial: string;
 		/** Live textarea text, kept so a re-render or anchor refresh cannot drop the draft. */
 		draft: string;
 		editing: boolean;
-		/** Sticky-note tint chosen for this comment. */
+		/** Sticky-note tint chosen for this comment; it is the comment's highlight colour. */
 		color: NoteColor;
 		/** Marks created by the Comment action; removed again when it is cancelled empty. */
 		created: Highlight[];
@@ -52,7 +51,7 @@
 	/** Set while the popover's own save is in flight, so unrelated controller work cannot freeze it. */
 	let saving = $state(false);
 	let error = $state<string | null>(null);
-	const commentNote = $derived(comment ? controller.notes.find((note) => note.id === comment?.noteId) ?? null : null);
+	const commentRow = $derived(comment ? controller.highlights.find((row) => row.id === comment?.highlightId && !row.deleted_at) ?? null : null);
 	let lookup = $state.raw<{ text: string; anchor: RectLike; kind: WordKind; source: LookupSource } | null>(null);
 	let toast = $state<{ message: string; undo: () => void } | null>(null);
 	let working = $state(false);
@@ -84,11 +83,11 @@
 	let flowSession: FlowSession | null = null;
 	let customSelection = false;
 
-	const marks = $derived(textMarks(controller.highlights, controller.notes, controller.file?.id));
+	const marks = $derived(textMarks(controller.highlights, controller.file?.id));
 	const markRow = $derived(markTarget ? controller.highlights.find((row) => row.id === markTarget!.id && !row.deleted_at) ?? null : null);
 	const busy = $derived(working || controller.busy);
-	const liveNote = (highlightId: string) =>
-		controller.notes.find((note) => note.highlight_id === highlightId && !note.deleted_at && note.body_md.trim());
+	const liveComment = (highlightId: string) =>
+		controller.highlights.find((row) => row.id === highlightId && !row.deleted_at && row.body_md.trim());
 
 	let signatures = new Map<string, string>();
 	$effect(() => {
@@ -331,7 +330,7 @@
 			if (!created) return;
 			clearSelection();
 			comment = {
-				highlightId: created[0].id, noteId: uuidv7(), initial: '', draft: '', editing: false,
+				highlightId: created[0].id, initial: '', draft: '', editing: false,
 				color, created, anchor: markAnchor(created[0].id) ?? chosen.anchor
 			};
 			error = null;
@@ -361,7 +360,7 @@
 		const body = target.draft;
 		if (body.trim() !== target.initial.trim()) {
 			controller.flushNoteDraft({
-				id: target.noteId, highlightId: target.highlightId, body, original: target.initial,
+				id: target.highlightId, highlightId: target.highlightId, body, original: target.initial,
 				editing: target.editing, color: target.color
 			});
 			// The queued write took this body, so flushing unchanged text a second time must not upsert again.
@@ -378,14 +377,14 @@
 
 	function openComment(highlightId: string, anchor: RectLike) {
 		flushComment(comment);
-		const note = liveNote(highlightId);
-		// A mark without a note inherits its own hue, so saving the first comment cannot recolour the group.
+		// A mark without a body inherits its own hue, so saving the first comment cannot recolour the group.
 		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
+		const body = row?.body_md ?? '';
 		markTarget = null;
 		error = null;
 		comment = {
-			highlightId, noteId: note?.id ?? uuidv7(), initial: note?.body_md ?? '', draft: note?.body_md ?? '',
-			editing: !!note, color: noteColor(note?.color ?? (row ? canonicalColor(row.color) : undefined)), created: [], anchor
+			highlightId, initial: body, draft: body, editing: body.trim() !== '',
+			color: noteColor(row ? canonicalColor(row.color) : undefined), created: [], anchor
 		};
 	}
 
@@ -398,14 +397,14 @@
 			try {
 				await idle();
 				const saved = await controller.saveNote({
-					id: target.noteId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing, color: target.color
+					id: target.highlightId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing, color: target.color
 				});
 				if (!saved) {
 					error = m['reader.error.save']();
 					return;
 				}
 				error = null;
-				// Keep the popover open on the saved note: `draft`/`initial` both take the committed body
+				// Keep the popover open on the saved comment: `draft`/`initial` both take the committed body
 				// and a later Cancel must not tear down the marks created by the Comment action. Clearing
 				// `created` is what stops that cancel from deleting the now-saved anchor highlight.
 				comment = { ...target, draft: body, initial: body, editing: true, created: [] };
@@ -422,29 +421,29 @@
 		const previous = target.color;
 		error = null;
 		target.color = color;
-		const note = commentNote;
-		// An unsaved comment has no row yet; its tint is applied when the note is first saved.
-		if (!note || color === previous) return;
+		const row = commentRow;
+		// An unsaved comment has no body yet; its tint is applied when the body is first saved.
+		if (!row?.body_md.trim() || color === previous) return;
 		void run(async () => {
 			await idle();
-			if (await controller.updateNoteColor(note, color)) return;
+			if (await controller.updateNoteColor(row, color)) return;
 			target.color = previous;
 			error = m['reader.error.save']();
 		});
 	}
 
 	function deleteComment() {
-		const note = commentNote;
-		if (!comment || !note) return;
+		const row = commentRow;
+		if (!comment || !row) return;
 		error = null;
 		// Deleting inside `run` keeps the popover locked while the confirmation and the write are
-		// pending; a declined or failed delete leaves it open so the note is still there to read.
-		// `controller.deleteNote` asks first and cascades a last comment into its whole annotation.
+		// pending; a declined or failed delete leaves it open so the comment is still there to read.
+		// One comment is one annotation, so `removeHighlight` deletes the whole group after one confirm.
 		void run(async () => {
 			saving = true;
 			try {
 				await idle();
-				if (await controller.deleteNote(note) !== true) return;
+				if (await controller.removeHighlight(row) !== true) return;
 				comment = null;
 				focusViewport();
 			} finally {
@@ -481,12 +480,10 @@
 		// A comment spans every page part: the delete, its confirmation and the undo all move the group.
 		const key = markGroup(row);
 		const rows = controller.highlights.filter((item) => !item.deleted_at && markGroup(item) === key);
-		const ids = new Set(rows.map((item) => item.id));
-		const notes = controller.notes.filter((note) => !note.deleted_at && note.highlight_id !== null && ids.has(note.highlight_id));
 		void run(async () => {
 			await idle();
 			// Only a comment asks first; a plain highlight keeps its single-step delete.
-			if (!await controller.removeHighlight(row, { confirm: notes.length > 0 })) return;
+			if (!await controller.removeHighlight(row, { confirm: rows.some((item) => item.body_md.trim()) })) return;
 			markTarget = null;
 			focusViewport();
 			showToast(m['pv8.deleted'](), () => {
@@ -494,7 +491,7 @@
 				toast = null;
 				void run(async () => {
 					await idle();
-					if (await controller.restoreDeletedAnnotation({ kind: 'mark', row, rows, notes })) ctx.announce(m['pv8.restored']());
+					if (await controller.restoreDeletedAnnotation({ kind: 'mark', row, rows })) ctx.announce(m['pv8.restored']());
 				});
 			});
 		});
@@ -758,7 +755,7 @@
 			mark={row}
 			anchor={markTarget.anchor}
 			{bounds}
-			hasNote={!!liveNote(row.id)}
+			hasNote={!!liveComment(row.id)}
 			disabled={busy}
 			oncolor={(color) => changeMark(row, { color })}
 			onstyle={(style) => changeMark(row, { style })}
@@ -771,7 +768,7 @@
 {/if}
 
 {#if comment}
-	{#key comment.noteId}
+	{#key comment.highlightId}
 		<CommentPopover
 			anchor={comment.anchor}
 			{bounds}
@@ -785,7 +782,7 @@
 			oncancel={cancelComment}
 			onchange={(body) => { if (comment) comment.draft = body; }}
 			oncolor={changeCommentColor}
-			ondelete={commentNote ? deleteComment : undefined}
+			ondelete={commentRow?.body_md.trim() ? deleteComment : undefined}
 		/>
 	{/key}
 {/if}

@@ -94,22 +94,11 @@ export interface Highlight {
 	locator: JsonValue;
 	position: number;
 	text: string;
+	/** Comment body; empty on a plain mark. One colour serves the mark and its comment. */
+	body_md: string;
 	color: string;
 	style?: HighlightStyle;
 	chapter: string | null;
-	created_at: string;
-	updated_at: string;
-	deleted_at: string | null;
-	rev: number;
-}
-
-export interface Note {
-	id: string;
-	book_id: number;
-	highlight_id: string | null;
-	body_md: string;
-	/** Sticky-note tint preset; absent on legacy rows and treated as `yellow`. */
-	color?: string;
 	created_at: string;
 	updated_at: string;
 	deleted_at: string | null;
@@ -168,7 +157,6 @@ export interface BookState {
 	highlights: Highlight[];
 	bookmarks: Bookmark[];
 	page_annotations?: PageAnnotation[];
-	notes: Note[];
 }
 
 export interface Setting {

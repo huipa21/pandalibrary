@@ -53,13 +53,13 @@ async function setup(page: Page, options: Options = {}) {
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
 		if (path === '/api/v1/me/books/21') {
-			return route.fulfill({ json: { user_book: null, progress: null, highlights: state.highlights, notes: [], bookmarks: [], page_annotations: [] } });
+			return route.fulfill({ json: { user_book: null, progress: null, highlights: state.highlights, bookmarks: [], page_annotations: [] } });
 		}
 		if (path === '/api/v1/me/settings') {
 			return route.fulfill({ json: { settings: [{ key: 'reader.pdf', value: state.settings, updated_at: base.updated_at, rev: 1 }] } });
 		}
 		if (path === '/api/v1/sync/pull') {
-			return route.fulfill({ json: { cursor: 1, user_books: [], reading_progress: [], highlights: [], notes: [], bookmarks: [], page_annotations: [], user_settings: [] } });
+			return route.fulfill({ json: { cursor: 1, user_books: [], reading_progress: [], highlights: [], bookmarks: [], page_annotations: [], user_settings: [] } });
 		}
 		if (path === '/api/v1/sync/push') {
 			const { mutations }: { mutations: Push[] } = route.request().postDataJSON();
@@ -459,16 +459,16 @@ test('comment saves a note with a marker, and closing an empty comment removes t
 	await expect(saved.getByRole('textbox')).toHaveValue('A **useful** comment');
 	await expect(saved.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
 	const mark = highlightPushes(state)[0];
-	const noteWrites = () => state.pushes.filter((row) => row.entity === 'notes' && row.op === 'upsert');
-	await expect.poll(() => noteWrites().length).toBe(1);
-	expect(noteWrites()[0].data).toMatchObject({ highlight_id: mark.id, body_md: 'A **useful** comment' });
-	const noteId = noteWrites()[0].id;
-	// A second save updates the same note row instead of creating another one.
+	// The body travels on the annotation row itself: saving adds no second entity.
+	await expect.poll(() => highlightPushes(state).length).toBe(2);
+	expect(highlightPushes(state).at(-1)?.id).toBe(mark.id);
+	expect(highlightPushes(state).at(-1)?.data).toMatchObject({ body_md: 'A **useful** comment' });
+	// A second save updates the same annotation instead of creating another one.
 	await saved.getByRole('textbox').fill('A **useful** comment, edited');
 	await saved.getByRole('button', { name: 'Save note' }).click();
-	await expect.poll(() => noteWrites().length).toBe(2);
-	expect(noteWrites().every((row) => row.id === noteId)).toBe(true);
-	await expect.poll(() => noteWrites().at(-1)?.data.body_md).toBe('A **useful** comment, edited');
+	await expect.poll(() => highlightPushes(state).length).toBe(3);
+	expect(highlightPushes(state).every((row) => row.id === mark.id)).toBe(true);
+	await expect.poll(() => highlightPushes(state).at(-1)?.data.body_md).toBe('A **useful** comment, edited');
 	const marker = page.locator(`.pv-mark-comment[data-annotation-id="${mark.id}"]`);
 	await expect(marker).toBeVisible();
 	await expect(marker.locator('svg')).toHaveCount(1);
@@ -523,10 +523,10 @@ test('commenting an existing red mark keeps its colour instead of recolouring it
 
 	await popover.locator('textarea').fill('A red mark keeps its hue');
 	await popover.getByRole('button', { name: 'Save note', exact: true }).click();
-	const noteWrites = () => state.pushes.filter((row) => row.entity === 'notes' && row.op === 'upsert');
-	await expect.poll(() => noteWrites().length).toBe(1);
-	expect(noteWrites()[0].data).toMatchObject({ highlight_id: mark.id, body_md: 'A red mark keeps its hue', color: 'red' });
-	// Saving the note writes no yellow upsert, so the mark keeps its red ink and its red tint.
+	// Saving the body upserts the mark itself, so the row keeps its red ink and tint.
+	await expect.poll(() => highlightPushes(state).length).toBe(2);
+	expect(highlightPushes(state).at(-1)?.id).toBe(mark.id);
+	expect(highlightPushes(state).at(-1)?.data).toMatchObject({ body_md: 'A red mark keeps its hue', color: 'red' });
 	await expect.poll(() => highlightPushes(state).filter((row) => row.data.color !== 'red').length).toBe(0);
 	expect(highlightPushes(state).map((row) => row.data.color)).not.toContain('yellow');
 	await expect(painted).toHaveAttribute('data-mark-color', '#ef4444');
@@ -543,8 +543,7 @@ test('closing a comment with text auto-saves the note instead of asking to disca
 	await expect(page.getByTestId('pv8-comment')).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 	const mark = highlightPushes(state)[0];
-	const noteWrites = () => state.pushes.filter((row) => row.entity === 'notes' && row.op === 'upsert');
-	await expect.poll(() => noteWrites().some((row) => row.data.highlight_id === mark.id && row.data.body_md === 'Kept by auto-save')).toBe(true);
+	await expect.poll(() => highlightPushes(state).some((row) => row.id === mark.id && row.data.body_md === 'Kept by auto-save')).toBe(true);
 	// The comment keeps its highlight, and the marker reopens the saved body.
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
 	const marker = page.locator(`.pv-mark-comment[data-annotation-id="${mark.id}"]`);
@@ -553,10 +552,10 @@ test('closing a comment with text auto-saves the note instead of asking to disca
 	const reopened = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(reopened.getByRole('textbox')).toHaveValue('Kept by auto-save');
 	// Closing an already saved comment with unchanged text writes nothing new.
-	const writes = noteWrites().length;
+	const writes = highlightPushes(state).length;
 	await page.keyboard.press('Escape');
 	await expect(reopened).toHaveCount(0);
-	expect(noteWrites().length).toBe(writes);
+	expect(highlightPushes(state).length).toBe(writes);
 });
 
 test('clearing a saved comment to blank reverts to its stored body when the card closes', async ({ page }) => {
@@ -571,8 +570,10 @@ test('clearing a saved comment to blank reverts to its stored body when the card
 	await saved.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByTestId('pv8-comment')).toHaveCount(0);
 	const mark = highlightPushes(state)[0];
-	const noteWrites = () => state.pushes.filter((row) => row.entity === 'notes' && row.op === 'upsert');
-	await expect.poll(() => noteWrites().length).toBe(1);
+	// Creating the comment and saving its body are two upserts of the same annotation.
+	await expect.poll(() => highlightPushes(state).length).toBe(2);
+	expect(highlightPushes(state).at(-1)?.data.body_md).toBe('Stored body');
+	const writes = highlightPushes(state).length;
 	const marker = page.locator(`.pv-mark-comment[data-annotation-id="${mark.id}"]`);
 	await expect(marker).toBeVisible();
 
@@ -586,7 +587,7 @@ test('clearing a saved comment to blank reverts to its stored body when the card
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 	await page.waitForTimeout(300);
 	// Nothing was written and nothing was deleted, so the marker still reopens the stored body.
-	expect(noteWrites()).toHaveLength(1);
+	expect(highlightPushes(state)).toHaveLength(writes);
 	expect(state.pushes.filter((row) => row.op === 'delete')).toEqual([]);
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
 	await expect(marker).toBeVisible();
@@ -688,9 +689,7 @@ test('note preview renders the Markdown and the Preview toggle hands the same so
 	await expect(previewToggle).toHaveAttribute('aria-pressed', 'true');
 	await page.keyboard.press('ControlOrMeta+Enter');
 	await expect(page.getByTestId('pv8-comment')).toBeVisible();
-	await expect.poll(() => state.pushes.find((row) => row.entity === 'notes')?.data).toMatchObject({
-		highlight_id: highlightPushes(state)[0].id, body_md: '**hello**'
-	});
+	await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ body_md: '**hello**' });
 	await page.keyboard.press('Escape');
 	await expect(page.getByTestId('pv8-comment')).toHaveCount(0);
 
@@ -740,9 +739,7 @@ test('sticky note palette recolours a new comment and the format toggles wrap th
 	// The card stays open on the saved note under its new name, keeping the stored body.
 	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(saved.getByRole('textbox')).toHaveValue('**hello**\n- item');
-	await expect.poll(() => state.pushes.find((row) => row.entity === 'notes')?.data).toMatchObject({
-		highlight_id: highlightPushes(state)[0].id, color: 'green', body_md: '**hello**\n- item'
-	});
+	await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ color: 'green', body_md: '**hello**\n- item' });
 	await saved.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(saved).toHaveCount(0);
 });

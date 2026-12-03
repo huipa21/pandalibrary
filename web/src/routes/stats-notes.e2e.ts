@@ -7,7 +7,7 @@ async function authenticate(page: Page, locale = 'en') {
 	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
-		cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+		cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 	} }));
 	await page.route('**/api/v1/setup', (route) => route.fulfill({ json: { required: false } }));
 	await page.route('**/api/v1/version', (route) => route.fulfill({ json: {
@@ -155,10 +155,10 @@ test('stats recover from connection failures and expired sessions', async ({ pag
 	await expect(page.getByRole('region', { name: 'Reading Time and Sessions for Each Day' }).getByRole('row')).toHaveCount(8);
 });
 
-const annotation = (id: string, bookId: number, kind: 'highlight' | 'note' | 'review' | 'text', content: string, position = 0) => ({
+const annotation = (id: string, bookId: number, kind: 'highlight' | 'comment' | 'review' | 'text', content: string, position = 0) => ({
 	id, book_id: bookId, book_title: `Book ${bookId}`, cover_url: null, kind, content, position,
 	book_file_id: kind === 'review' ? undefined : 31,
-	highlight_id: kind === 'highlight' || kind === 'note' ? id : undefined,
+	highlight_id: kind === 'highlight' || kind === 'comment' ? id : undefined,
 	created_at: '2026-11-03T08:00:00Z'
 });
 
@@ -172,7 +172,7 @@ test('searches annotations with unified entries and no export panel', async ({ p
 		if (params.get('q') === 'spice') {
 			return route.fulfill({ json: { items: [
 				annotation('h-1', 101, 'highlight', 'The spice must flow.', 0.425),
-				annotation('n-1', 104, 'note', '<img src=x onerror="window.__xss=1"> **spice** notes'),
+				{ ...annotation('n-1', 104, 'comment', '<img src=x onerror="window.__xss=1"> **spice** notes'), anchor: 'spice passage' },
 				annotation('h-2', 101, 'highlight', 'Spice everywhere', 0.9)
 			] } });
 		}
@@ -304,7 +304,7 @@ test('Notes shows inserted text and drawing previews and searches reviews using 
 		return route.fulfill({ json: { items: [
 			annotation('review', 21, 'review', '这是一个扣子的大纲'),
 			{ ...annotation('text', 21, 'text', '扣子已经关闭了', 0.5), locator, created_at: base.created_at },
-			annotation('comment', 21, 'note', 'AI实战使用扣子')
+			annotation('comment', 21, 'comment', 'AI实战使用扣子')
 		] } });
 	});
 	await page.goto('/notes');

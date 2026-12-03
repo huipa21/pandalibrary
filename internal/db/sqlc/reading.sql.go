@@ -111,15 +111,6 @@ func (q *Queries) ReadingDeleteHighlightFTS(ctx context.Context, id string) erro
 	return err
 }
 
-const readingDeleteNoteFTS = `-- name: ReadingDeleteNoteFTS :exec
-DELETE FROM notes_fts WHERE rowid = (SELECT seq FROM notes WHERE id = ?1)
-`
-
-func (q *Queries) ReadingDeleteNoteFTS(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, readingDeleteNoteFTS, id)
-	return err
-}
-
 const readingGetAnnotationAsset = `-- name: ReadingGetAnnotationAsset :one
 SELECT sha256 FROM annotation_assets WHERE user_id = ?1 AND sha256 = ?2
 `
@@ -190,72 +181,6 @@ func (q *Queries) ReadingGetHighlightOwner(ctx context.Context, id string) (int6
 	return user_id, err
 }
 
-const readingGetNoteClock = `-- name: ReadingGetNoteClock :one
-SELECT updated_at FROM notes WHERE id = ?1 AND user_id = ?2
-`
-
-type ReadingGetNoteClockParams struct {
-	ID     string
-	UserID int64
-}
-
-func (q *Queries) ReadingGetNoteClock(ctx context.Context, arg ReadingGetNoteClockParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, readingGetNoteClock, arg.ID, arg.UserID)
-	var updated_at int64
-	err := row.Scan(&updated_at)
-	return updated_at, err
-}
-
-const readingGetNoteHighlights = `-- name: ReadingGetNoteHighlights :many
-SELECT id, updated_at FROM notes
-WHERE user_id = ?1 AND highlight_id = ?2 AND deleted_at IS NULL
-ORDER BY id
-`
-
-type ReadingGetNoteHighlightsParams struct {
-	UserID      int64
-	HighlightID sql.NullString
-}
-
-type ReadingGetNoteHighlightsRow struct {
-	ID        string
-	UpdatedAt int64
-}
-
-func (q *Queries) ReadingGetNoteHighlights(ctx context.Context, arg ReadingGetNoteHighlightsParams) ([]ReadingGetNoteHighlightsRow, error) {
-	rows, err := q.db.QueryContext(ctx, readingGetNoteHighlights, arg.UserID, arg.HighlightID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ReadingGetNoteHighlightsRow{}
-	for rows.Next() {
-		var i ReadingGetNoteHighlightsRow
-		if err := rows.Scan(&i.ID, &i.UpdatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const readingGetNoteOwner = `-- name: ReadingGetNoteOwner :one
-SELECT user_id FROM notes WHERE id = ?1
-`
-
-func (q *Queries) ReadingGetNoteOwner(ctx context.Context, id string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, readingGetNoteOwner, id)
-	var user_id int64
-	err := row.Scan(&user_id)
-	return user_id, err
-}
-
 const readingGetOwnedBookmark = `-- name: ReadingGetOwnedBookmark :one
 SELECT bm.seq, bm.id, bm.user_id, bm.book_id, bm.book_file_id, bm.locator, bm.position, bm.label, bm.chapter, bm.created_at, bm.updated_at, bm.deleted_at, bm.rev FROM bookmarks bm
 JOIN active_books b ON b.id = bm.book_id
@@ -294,7 +219,7 @@ func (q *Queries) ReadingGetOwnedBookmark(ctx context.Context, arg ReadingGetOwn
 }
 
 const readingGetOwnedHighlight = `-- name: ReadingGetOwnedHighlight :one
-SELECT h.seq, h.id, h.user_id, h.book_id, h.book_file_id, h.locator, h.position, h.text, h.color, h.chapter, h.created_at, h.updated_at, h.deleted_at, h.rev, h.style, h.purged FROM highlights h
+SELECT h.seq, h.id, h.user_id, h.book_id, h.book_file_id, h.locator, h.position, h.text, h.color, h.chapter, h.created_at, h.updated_at, h.deleted_at, h.rev, h.style, h.purged, h.body_md FROM highlights h
 JOIN active_books b ON b.id = h.book_id
 WHERE h.id = ?1 AND h.user_id = ?2
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
@@ -329,42 +254,7 @@ func (q *Queries) ReadingGetOwnedHighlight(ctx context.Context, arg ReadingGetOw
 		&i.Rev,
 		&i.Style,
 		&i.Purged,
-	)
-	return i, err
-}
-
-const readingGetOwnedNote = `-- name: ReadingGetOwnedNote :one
-SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged, n.color FROM notes n
-JOIN active_books b ON b.id = n.book_id
-WHERE n.id = ?1 AND n.user_id = ?2
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2)
-`
-
-type ReadingGetOwnedNoteParams struct {
-	ID      string
-	UserID  int64
-	IsAdmin int64
-}
-
-func (q *Queries) ReadingGetOwnedNote(ctx context.Context, arg ReadingGetOwnedNoteParams) (Note, error) {
-	row := q.db.QueryRowContext(ctx, readingGetOwnedNote, arg.ID, arg.UserID, arg.IsAdmin)
-	var i Note
-	err := row.Scan(
-		&i.Seq,
-		&i.ID,
-		&i.UserID,
-		&i.BookID,
-		&i.HighlightID,
 		&i.BodyMd,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.Rev,
-		&i.Purged,
-		&i.Color,
 	)
 	return i, err
 }
@@ -576,25 +466,13 @@ func (q *Queries) ReadingGetUserBookClock(ctx context.Context, arg ReadingGetUse
 }
 
 const readingIndexHighlightFTS = `-- name: ReadingIndexHighlightFTS :exec
-INSERT INTO highlights_fts (rowid, text, user_id, book_id)
-SELECT seq, text, user_id, book_id FROM highlights
+INSERT INTO highlights_fts (rowid, text, body, user_id, book_id)
+SELECT seq, text, body_md, user_id, book_id FROM highlights
 WHERE id = ?1 AND deleted_at IS NULL
 `
 
 func (q *Queries) ReadingIndexHighlightFTS(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, readingIndexHighlightFTS, id)
-	return err
-}
-
-const readingIndexNoteFTS = `-- name: ReadingIndexNoteFTS :exec
-INSERT INTO notes_fts (rowid, body, highlight_text, user_id, book_id)
-SELECT n.seq, n.body_md, coalesce(h.text, ''), n.user_id, n.book_id
-FROM notes n LEFT JOIN highlights h ON h.id = n.highlight_id AND h.deleted_at IS NULL
-WHERE n.id = ?1 AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-`
-
-func (q *Queries) ReadingIndexNoteFTS(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, readingIndexNoteFTS, id)
 	return err
 }
 
@@ -838,7 +716,7 @@ func (q *Queries) ReadingListBookmarksByBookID(ctx context.Context, arg ReadingL
 }
 
 const readingListHighlights = `-- name: ReadingListHighlights :many
-SELECT h.seq, h.id, h.user_id, h.book_id, h.book_file_id, h.locator, h.position, h.text, h.color, h.chapter, h.created_at, h.updated_at, h.deleted_at, h.rev, h.style, h.purged FROM highlights h
+SELECT h.seq, h.id, h.user_id, h.book_id, h.book_file_id, h.locator, h.position, h.text, h.color, h.chapter, h.created_at, h.updated_at, h.deleted_at, h.rev, h.style, h.purged, h.body_md FROM highlights h
 JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = ?1 AND h.book_id = ?2
 AND h.deleted_at IS NULL
@@ -885,64 +763,7 @@ func (q *Queries) ReadingListHighlights(ctx context.Context, arg ReadingListHigh
 			&i.Rev,
 			&i.Style,
 			&i.Purged,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const readingListNotes = `-- name: ReadingListNotes :many
-SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged, n.color FROM notes n
-JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = ?1 AND n.book_id = ?2
-AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND NOT EXISTS (
-    SELECT 1 FROM book_hidden hidden
-    WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
-ORDER BY n.created_at, n.id
-`
-
-type ReadingListNotesParams struct {
-	UserID  int64
-	BookID  int64
-	IsAdmin int64
-}
-
-func (q *Queries) ReadingListNotes(ctx context.Context, arg ReadingListNotesParams) ([]Note, error) {
-	rows, err := q.db.QueryContext(ctx, readingListNotes, arg.UserID, arg.BookID, arg.IsAdmin)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Note{}
-	for rows.Next() {
-		var i Note
-		if err := rows.Scan(
-			&i.Seq,
-			&i.ID,
-			&i.UserID,
-			&i.BookID,
-			&i.HighlightID,
 			&i.BodyMd,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
-			&i.Rev,
-			&i.Purged,
-			&i.Color,
 		); err != nil {
 			return nil, err
 		}
@@ -1277,7 +1098,7 @@ func (q *Queries) ReadingPullBookmarks(ctx context.Context, arg ReadingPullBookm
 }
 
 const readingPullHighlights = `-- name: ReadingPullHighlights :many
-SELECT h.seq, h.id, h.user_id, h.book_id, h.book_file_id, h.locator, h.position, h.text, h.color, h.chapter, h.created_at, h.updated_at, h.deleted_at, h.rev, h.style, h.purged FROM highlights h JOIN active_books b ON b.id = h.book_id
+SELECT h.seq, h.id, h.user_id, h.book_id, h.book_file_id, h.locator, h.position, h.text, h.color, h.chapter, h.created_at, h.updated_at, h.deleted_at, h.rev, h.style, h.purged, h.body_md FROM highlights h JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = ?1 AND h.rev > ?2 AND h.rev <= ?3
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
@@ -1324,65 +1145,7 @@ func (q *Queries) ReadingPullHighlights(ctx context.Context, arg ReadingPullHigh
 			&i.Rev,
 			&i.Style,
 			&i.Purged,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const readingPullNotes = `-- name: ReadingPullNotes :many
-SELECT n.seq, n.id, n.user_id, n.book_id, n.highlight_id, n.body_md, n.created_at, n.updated_at, n.deleted_at, n.rev, n.purged, n.color FROM notes n JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = ?1 AND n.rev > ?2 AND n.rev <= ?3
-AND n.highlight_id IS NOT NULL
-AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1)
-ORDER BY n.rev, n.id
-`
-
-type ReadingPullNotesParams struct {
-	UserID    int64
-	Cursor    int64
-	HighWater int64
-	IsAdmin   int64
-}
-
-func (q *Queries) ReadingPullNotes(ctx context.Context, arg ReadingPullNotesParams) ([]Note, error) {
-	rows, err := q.db.QueryContext(ctx, readingPullNotes,
-		arg.UserID,
-		arg.Cursor,
-		arg.HighWater,
-		arg.IsAdmin,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Note{}
-	for rows.Next() {
-		var i Note
-		if err := rows.Scan(
-			&i.Seq,
-			&i.ID,
-			&i.UserID,
-			&i.BookID,
-			&i.HighlightID,
 			&i.BodyMd,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
-			&i.Rev,
-			&i.Purged,
-			&i.Color,
 		); err != nil {
 			return nil, err
 		}
@@ -1610,29 +1373,6 @@ func (q *Queries) ReadingPullUserBooks(ctx context.Context, arg ReadingPullUserB
 	return items, nil
 }
 
-const readingRefreshHighlightNotesFTS = `-- name: ReadingRefreshHighlightNotesFTS :exec
-DELETE FROM notes_fts WHERE rowid IN (
-    SELECT seq FROM notes WHERE highlight_id = ?1
-)
-`
-
-func (q *Queries) ReadingRefreshHighlightNotesFTS(ctx context.Context, highlightID sql.NullString) error {
-	_, err := q.db.ExecContext(ctx, readingRefreshHighlightNotesFTS, highlightID)
-	return err
-}
-
-const readingReindexHighlightNotesFTS = `-- name: ReadingReindexHighlightNotesFTS :exec
-INSERT INTO notes_fts (rowid, body, highlight_text, user_id, book_id)
-SELECT n.seq, n.body_md, coalesce(h.text, ''), n.user_id, n.book_id
-FROM notes n JOIN highlights h ON h.id = n.highlight_id
-WHERE n.highlight_id = ?1 AND n.deleted_at IS NULL AND h.deleted_at IS NULL
-`
-
-func (q *Queries) ReadingReindexHighlightNotesFTS(ctx context.Context, highlightID sql.NullString) error {
-	_, err := q.db.ExecContext(ctx, readingReindexHighlightNotesFTS, highlightID)
-	return err
-}
-
 const readingResetProgress = `-- name: ReadingResetProgress :exec
 UPDATE reading_progress
 SET percentage = 0, locator = NULL, updated_at = ?1, rev = ?2
@@ -1657,12 +1397,17 @@ func (q *Queries) ReadingResetProgress(ctx context.Context, arg ReadingResetProg
 }
 
 const readingSearchHighlightsFTS = `-- name: ReadingSearchHighlightsFTS :many
-SELECT h.id, h.book_id, h.text AS content, 'highlight' AS kind, h.position, h.created_at
+SELECT h.id, h.book_id,
+       CAST(CASE WHEN h.body_md <> '' THEN h.body_md ELSE h.text END AS TEXT) AS content,
+       CAST(CASE WHEN h.body_md <> '' THEN 'comment' ELSE h.style END AS TEXT) AS kind,
+       h.position, h.created_at
 FROM highlights_fts(?1) f JOIN highlights h ON h.seq = f.rowid
 JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = ?2
 AND h.deleted_at IS NULL
-AND (CAST(?3 AS TEXT) = '' OR h.style = ?3)
+AND (CAST(?3 AS TEXT) = ''
+    OR (?3 = 'comment' AND h.body_md <> '')
+    OR (?3 <> 'comment' AND h.body_md = '' AND h.style = ?3))
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
@@ -1724,11 +1469,17 @@ func (q *Queries) ReadingSearchHighlightsFTS(ctx context.Context, arg ReadingSea
 }
 
 const readingSearchHighlightsLike = `-- name: ReadingSearchHighlightsLike :many
-SELECT h.id, h.book_id, h.text AS content, 'highlight' AS kind, h.position, h.created_at
+SELECT h.id, h.book_id,
+       CAST(CASE WHEN h.body_md <> '' THEN h.body_md ELSE h.text END AS TEXT) AS content,
+       CAST(CASE WHEN h.body_md <> '' THEN 'comment' ELSE h.style END AS TEXT) AS kind,
+       h.position, h.created_at
 FROM highlights h JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = ?1 AND h.deleted_at IS NULL
-AND (CAST(?2 AS TEXT) = '' OR h.style = ?2)
-AND ((h.text LIKE ?3 ESCAPE '\'))
+AND (CAST(?2 AS TEXT) = ''
+    OR (?2 = 'comment' AND h.body_md <> '')
+    OR (?2 <> 'comment' AND h.body_md = '' AND h.style = ?2))
+AND ((h.text LIKE ?3 ESCAPE '\')
+    OR (h.body_md LIKE ?3 ESCAPE '\'))
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
@@ -1789,144 +1540,6 @@ func (q *Queries) ReadingSearchHighlightsLike(ctx context.Context, arg ReadingSe
 	return items, nil
 }
 
-const readingSearchNotesFTS = `-- name: ReadingSearchNotesFTS :many
-SELECT n.id, n.book_id, n.body_md AS content, 'note' AS kind, 0.0 AS position, n.created_at
-FROM notes_fts(?1) f JOIN notes n ON n.seq = f.rowid
-JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = ?2
-AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-AND (CAST(?3 AS TEXT) = '' OR ?3 = 'comment')
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2)
-ORDER BY f.rank, n.id LIMIT ?5
-`
-
-type ReadingSearchNotesFTSParams struct {
-	Query    interface{}
-	UserID   int64
-	Kind     string
-	IsAdmin  int64
-	PageSize int64
-}
-
-type ReadingSearchNotesFTSRow struct {
-	ID        string
-	BookID    int64
-	Content   string
-	Kind      string
-	Position  int64
-	CreatedAt int64
-}
-
-func (q *Queries) ReadingSearchNotesFTS(ctx context.Context, arg ReadingSearchNotesFTSParams) ([]ReadingSearchNotesFTSRow, error) {
-	rows, err := q.db.QueryContext(ctx, readingSearchNotesFTS,
-		arg.Query,
-		arg.UserID,
-		arg.Kind,
-		arg.IsAdmin,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ReadingSearchNotesFTSRow{}
-	for rows.Next() {
-		var i ReadingSearchNotesFTSRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.BookID,
-			&i.Content,
-			&i.Kind,
-			&i.Position,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const readingSearchNotesLike = `-- name: ReadingSearchNotesLike :many
-SELECT n.id, n.book_id, n.body_md AS content, 'note' AS kind, 0.0 AS position, n.created_at
-FROM notes n JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = ?1 AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-AND (CAST(?2 AS TEXT) = '' OR ?2 = 'comment')
-AND ((n.body_md LIKE ?3 ESCAPE '\')
-    OR EXISTS (
-        SELECT 1 FROM highlights h
-        WHERE h.id = n.highlight_id AND h.deleted_at IS NULL
-        AND (h.text LIKE ?3 ESCAPE '\')
-    ))
-AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1)
-ORDER BY n.created_at DESC, n.id LIMIT ?5
-`
-
-type ReadingSearchNotesLikeParams struct {
-	UserID   int64
-	Kind     string
-	Pattern  string
-	IsAdmin  int64
-	PageSize int64
-}
-
-type ReadingSearchNotesLikeRow struct {
-	ID        string
-	BookID    int64
-	Content   string
-	Kind      string
-	Position  int64
-	CreatedAt int64
-}
-
-func (q *Queries) ReadingSearchNotesLike(ctx context.Context, arg ReadingSearchNotesLikeParams) ([]ReadingSearchNotesLikeRow, error) {
-	rows, err := q.db.QueryContext(ctx, readingSearchNotesLike,
-		arg.UserID,
-		arg.Kind,
-		arg.Pattern,
-		arg.IsAdmin,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ReadingSearchNotesLikeRow{}
-	for rows.Next() {
-		var i ReadingSearchNotesLikeRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.BookID,
-			&i.Content,
-			&i.Kind,
-			&i.Position,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const readingSyncHighWater = `-- name: ReadingSyncHighWater :one
 SELECT value FROM sync_counter WHERE id = 1
 `
@@ -1953,31 +1566,6 @@ type ReadingTombstoneBookmarkParams struct {
 
 func (q *Queries) ReadingTombstoneBookmark(ctx context.Context, arg ReadingTombstoneBookmarkParams) error {
 	_, err := q.db.ExecContext(ctx, readingTombstoneBookmark,
-		arg.UpdatedAt,
-		arg.DeletedAt,
-		arg.Rev,
-		arg.ID,
-		arg.UserID,
-	)
-	return err
-}
-
-const readingTombstoneNote = `-- name: ReadingTombstoneNote :exec
-UPDATE notes SET updated_at = ?1, deleted_at = ?2,
-    rev = ?3
-WHERE id = ?4 AND user_id = ?5 AND deleted_at IS NULL
-`
-
-type ReadingTombstoneNoteParams struct {
-	UpdatedAt int64
-	DeletedAt sql.NullInt64
-	Rev       int64
-	ID        string
-	UserID    int64
-}
-
-func (q *Queries) ReadingTombstoneNote(ctx context.Context, arg ReadingTombstoneNoteParams) error {
-	_, err := q.db.ExecContext(ctx, readingTombstoneNote,
 		arg.UpdatedAt,
 		arg.DeletedAt,
 		arg.Rev,
@@ -2074,15 +1662,15 @@ func (q *Queries) ReadingUpsertBookmark(ctx context.Context, arg ReadingUpsertBo
 
 const readingUpsertHighlight = `-- name: ReadingUpsertHighlight :execrows
 INSERT INTO highlights (
-    id, user_id, book_id, book_file_id, locator, position, text, color, style, chapter,
+    id, user_id, book_id, book_file_id, locator, position, text, color, style, chapter, body_md,
     created_at, updated_at, deleted_at, rev
 )
 SELECT ?1, ?2, b.id, ?3, ?4,
        ?5, ?6, ?7, ?8, ?9,
-       ?10, ?11, ?12, ?13
+       ?10, ?11, ?12, ?13, ?14
 FROM active_books b
-WHERE b.id = ?14
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?15 AS INTEGER) = 1 OR EXISTS (
+WHERE b.id = ?15
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?16 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
@@ -2092,7 +1680,8 @@ AND NOT EXISTS (
 ON CONFLICT (id) DO UPDATE SET
     book_id = excluded.book_id, book_file_id = excluded.book_file_id,
     locator = excluded.locator, position = excluded.position, text = excluded.text,
-    color = excluded.color, style = excluded.style, chapter = excluded.chapter, updated_at = excluded.updated_at,
+    color = excluded.color, style = excluded.style, chapter = excluded.chapter,
+    body_md = excluded.body_md, updated_at = excluded.updated_at,
     deleted_at = excluded.deleted_at, rev = excluded.rev
 WHERE highlights.user_id = excluded.user_id AND excluded.updated_at > highlights.updated_at
 `
@@ -2107,6 +1696,7 @@ type ReadingUpsertHighlightParams struct {
 	Color      string
 	Style      string
 	Chapter    sql.NullString
+	BodyMd     string
 	CreatedAt  int64
 	UpdatedAt  int64
 	DeletedAt  sql.NullInt64
@@ -2126,62 +1716,7 @@ func (q *Queries) ReadingUpsertHighlight(ctx context.Context, arg ReadingUpsertH
 		arg.Color,
 		arg.Style,
 		arg.Chapter,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-		arg.DeletedAt,
-		arg.Rev,
-		arg.BookID,
-		arg.IsAdmin,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const readingUpsertNote = `-- name: ReadingUpsertNote :execrows
-INSERT INTO notes (
-    id, user_id, book_id, highlight_id, body_md, color, created_at, updated_at, deleted_at, rev
-)
-SELECT ?1, ?2, b.id, ?3, ?4, ?5,
-       ?6, ?7, ?8, ?9
-FROM active_books b
-WHERE b.id = ?10
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?11 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND NOT EXISTS (
-    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
-)
-ON CONFLICT (id) DO UPDATE SET
-    book_id = excluded.book_id, highlight_id = excluded.highlight_id,
-    body_md = excluded.body_md, color = excluded.color, updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at, rev = excluded.rev
-WHERE notes.user_id = excluded.user_id AND excluded.updated_at > notes.updated_at
-`
-
-type ReadingUpsertNoteParams struct {
-	ID          string
-	UserID      int64
-	HighlightID sql.NullString
-	BodyMd      string
-	Color       string
-	CreatedAt   int64
-	UpdatedAt   int64
-	DeletedAt   sql.NullInt64
-	Rev         int64
-	BookID      int64
-	IsAdmin     int64
-}
-
-func (q *Queries) ReadingUpsertNote(ctx context.Context, arg ReadingUpsertNoteParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, readingUpsertNote,
-		arg.ID,
-		arg.UserID,
-		arg.HighlightID,
 		arg.BodyMd,
-		arg.Color,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.DeletedAt,

@@ -43,7 +43,7 @@ const visibleDeletedReview = `((r.user_id = ? AND r.deleted_by = r.user_id) OR
 	(? = 1 AND COALESCE(r.deleted_by, 0) != r.user_id))`
 
 var annotationTables = map[string]string{
-	"highlight": "highlights", "note": "notes", "page": "page_annotations",
+	"highlight": "highlights", "page": "page_annotations",
 }
 
 func admin(v catalog.Viewer) int {
@@ -112,15 +112,12 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, kind, query string
 	}
 	if kind == "" || kind == "annotation" {
 		for _, a := range []struct{ prefix, table, title string }{
-			{"highlight:", "highlights", "a.text"}, {"note:", "notes", "a.body_md"},
+			{"highlight:", "highlights", "a.text"},
 			{"page:", "page_annotations", "COALESCE(json_extract(a.data, '$.text'), a.kind)"},
 		} {
 			sql := `SELECT a.id, ` + a.title + `, b.title, COALESCE(b.title || ' · ' || l.name, b.title), a.deleted_at FROM ` + a.table + ` a
 				JOIN active_books b ON b.id = a.book_id LEFT JOIN libraries l ON l.id = b.library_id
 				WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND ` + visibleBook
-			if a.table == "notes" {
-				sql += ` AND NOT EXISTS (SELECT 1 FROM trash_highlight_notes t JOIN highlights h ON h.id=t.highlight_id WHERE t.note_id=a.id AND t.deleted_rev=a.rev AND h.deleted_at IS NOT NULL AND h.purged=0)`
-			}
 			if err := run("annotation", a.prefix, sql, v.UserID, v.UserID, admin(v), v.UserID, v.UserID); err != nil {
 				return nil, err
 			}
@@ -223,14 +220,8 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			if err := search.IndexBook(ctx, tx, id); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO highlights_fts(rowid,text,user_id,book_id) SELECT seq,text,user_id,book_id FROM highlights WHERE book_id = ? AND deleted_at IS NULL`, id); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO notes_fts(rowid,body,highlight_text,user_id,book_id)
-				SELECT n.seq,n.body_md,COALESCE(h.text,''),n.user_id,n.book_id FROM notes n
-				LEFT JOIN highlights h ON h.id=n.highlight_id AND h.deleted_at IS NULL
-				JOIN active_books b ON b.id=n.book_id
-				WHERE n.deleted_at IS NULL AND (n.book_id = ? OR h.book_id = ?)`, id, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO highlights_fts(rowid,text,body,user_id,book_id)
+				SELECT seq,text,body_md,user_id,book_id FROM highlights WHERE book_id = ? AND deleted_at IS NULL`, id); err != nil {
 				return err
 			}
 			return nil
@@ -326,15 +317,6 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			return err
 		}
 		if restore {
-			if table == "notes" {
-				var blocked int
-				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM notes n JOIN highlights h ON h.id=n.highlight_id WHERE n.id=? AND (h.deleted_at IS NOT NULL OR h.purged != 0))`, parts[1]).Scan(&blocked); err != nil {
-					return err
-				}
-				if blocked != 0 {
-					return fmt.Errorf("%w: restore the highlight before its note", catalog.ErrConflict)
-				}
-			}
 			rev, err := db.NextRev(ctx, tx)
 			if err != nil {
 				return err
@@ -343,67 +325,19 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			if err := changed(tx.ExecContext(ctx, `UPDATE `+table+` SET deleted_at = NULL, updated_at = ?, rev = ? WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL AND purged = 0`, stamp, rev, parts[1], v.UserID)); err != nil {
 				return err
 			}
-			if table == "highlights" {
-				_, err = tx.ExecContext(ctx, `INSERT INTO highlights_fts(rowid,text,user_id,book_id) SELECT seq,text,user_id,book_id FROM highlights WHERE id = ?`, parts[1])
-			} else if table == "notes" {
-				_, err = tx.ExecContext(ctx, `INSERT INTO notes_fts(rowid,body,highlight_text,user_id,book_id) SELECT n.seq,n.body_md,h.text,n.user_id,n.book_id FROM notes n JOIN highlights h ON h.id=n.highlight_id AND h.deleted_at IS NULL WHERE n.id = ?`, parts[1])
+			if table != "highlights" {
+				return nil
 			}
-			if err != nil || table != "highlights" {
-				return err
-			}
-			rows, err := tx.QueryContext(ctx, `SELECT n.id,n.updated_at FROM trash_highlight_notes t JOIN notes n ON n.id=t.note_id
-				WHERE t.highlight_id=? AND n.user_id=? AND n.deleted_at IS NOT NULL AND n.purged=0 AND n.rev=t.deleted_rev`, parts[1], v.UserID)
-			if err != nil {
-				return err
-			}
-			type child struct {
-				id      string
-				updated int64
-			}
-			var children []child
-			for rows.Next() {
-				var c child
-				if err := rows.Scan(&c.id, &c.updated); err != nil {
-					rows.Close()
-					return err
-				}
-				children = append(children, c)
-			}
-			err = rows.Err()
-			rows.Close()
-			if err != nil {
-				return err
-			}
-			for _, c := range children {
-				rev, err := db.NextRev(ctx, tx)
-				if err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, `UPDATE notes SET deleted_at=NULL, updated_at=?, rev=? WHERE id=?`, max(time.Now().UTC().UnixMilli(), c.updated+1), rev, c.id); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO notes_fts(rowid,body,highlight_text,user_id,book_id)
-					SELECT n.seq,n.body_md,h.text,n.user_id,n.book_id FROM notes n JOIN highlights h ON h.id=n.highlight_id WHERE n.id=?`, c.id); err != nil {
-					return err
-				}
-			}
-			_, err = tx.ExecContext(ctx, `DELETE FROM trash_highlight_notes WHERE highlight_id=?`, parts[1])
+			_, err = tx.ExecContext(ctx, `INSERT INTO highlights_fts(rowid,text,body,user_id,book_id)
+				SELECT seq,text,body_md,user_id,book_id FROM highlights WHERE id = ?`, parts[1])
 			return err
 		}
 		// Keep a content-free sync tombstone so offline devices cannot resurrect the item.
 		scrub := map[string]string{
-			"highlights":       `text='', chapter=NULL, locator='{}'`,
-			"notes":            `body_md=''`,
+			"highlights":       `text='', body_md='', chapter=NULL, locator='{}'`,
 			"page_annotations": `data='{}', locator='{}', asset_sha256=NULL`,
 		}[table]
 		if err := changed(tx.ExecContext(ctx, `UPDATE `+table+` SET purged=1, `+scrub+` WHERE id=? AND user_id=? AND deleted_at IS NOT NULL AND purged=0`, parts[1], v.UserID)); err != nil {
-			return err
-		}
-		if table == "highlights" {
-			if _, err := tx.ExecContext(ctx, `UPDATE notes SET purged=1, body_md='' WHERE user_id=? AND highlight_id=? AND deleted_at IS NOT NULL`, v.UserID, parts[1]); err != nil {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, `DELETE FROM trash_highlight_notes WHERE highlight_id=?`, parts[1])
 			return err
 		}
 		return nil

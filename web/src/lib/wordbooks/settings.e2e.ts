@@ -27,7 +27,7 @@ async function mockAPI(page: Page, initialBooks = [
 		const path = new URL(request.url()).pathname.replace('/api/v1', '');
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'test', display_name: 'Test', role: 'user', locale: 'en' } } });
-		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: [] } });
+		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: [] } });
 		if (path === '/wordbooks') return route.fulfill({ json: { wordbooks: books.map((book) => ({ ...book, entry_count: entries.get(book.id)?.length ?? 0 })) } });
 		const match = /^\/wordbooks\/(\d+)(\/entries)?$/.exec(path);
 		if (match) {

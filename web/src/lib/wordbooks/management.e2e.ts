@@ -46,7 +46,7 @@ async function mockAPI(page: Page, initialBooks?: Wordbook[]) {
 		const method = request.method();
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'test', display_name: 'Test', role: 'user', locale: 'en' } } });
-		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: [] } });
+		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: [] } });
 		if (path === '/wordbooks') {
 			if (method === 'POST') {
 				const book = makeBook(books.length + 1, request.postDataJSON().name);

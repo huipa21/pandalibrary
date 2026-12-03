@@ -24,7 +24,7 @@ async function mockLibraries(page: Page) {
 			id: 1, username: 'admin', display_name: 'Admin', role: 'admin', locale: 'en'
 		} } });
 		if (path === '/sync/pull') return route.fulfill({ json: {
-			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], notes: [], user_settings: []
+			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 		} });
 		if (path === '/me/settings') return route.fulfill({ json: { settings: [] } });
 		if (path === '/wordbooks') return route.fulfill({ json: { wordbooks: [] } });

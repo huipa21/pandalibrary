@@ -111,23 +111,23 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 		const response = await fetch(`/api/v1/me/books/${bookID}`);
 		if (!response.ok) throw new Error(`reading state request failed: ${response.status}`);
 		const state = await response.json() as {
-			highlights: unknown[];
-			notes: unknown[];
+			highlights: Array<{ body_md: string }>;
 			progress: unknown;
 		};
-		return { highlights: state.highlights.length, notes: state.notes.length, progress: Boolean(state.progress) };
-	}, bookID)).toMatchObject({ highlights: 1, notes: 1, progress: true });
+		// One annotation: the comment body rides on its highlight row.
+		return {
+			highlights: state.highlights.length,
+			comments: state.highlights.filter((row) => row.body_md).length,
+			progress: Boolean(state.progress)
+		};
+	}, bookID)).toMatchObject({ highlights: 1, comments: 1, progress: true });
 
 	await page.goto('/notes');
 	const notesSearch = page.getByRole('searchbox', { name: 'Search Annotations', exact: true });
 	await notesSearch.fill('Release validation note');
 	await notesSearch.press('Enter');
 	await expect(page.getByText('Release validation note', { exact: true })).toBeVisible();
-	await page.getByText('Export Notes', { exact: true }).click();
-	await page.getByRole('checkbox', { name: /Book \d+ \(matches: 1\)/ }).check();
-	const markdownDownload = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Download Markdown' }).click();
-	expect((await markdownDownload).suggestedFilename()).toContain('Fixture Book');
+	await expect(page.getByText('Export Notes', { exact: true })).toHaveCount(0);
 
 	await page.goto('/shelves');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });

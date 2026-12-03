@@ -23,9 +23,9 @@ async function setup(page: Page, saved: Record<string, unknown> = {}, bytes = pd
 		if (path === '/api/v1/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale: 'en' } } });
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
-		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress: null, highlights: [], notes: [], bookmarks: [] } });
+		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [] } });
 		if (path === '/api/v1/me/settings') return route.fulfill({ json: { settings } });
-		if (path === '/api/v1/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], bookmarks: [], user_settings: [] } });
+		if (path === '/api/v1/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: [] } });
 		if (path === '/api/v1/sync/push') {
 			const { mutations } = route.request().postDataJSON();
 			pushes.push(...mutations);

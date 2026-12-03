@@ -29,24 +29,20 @@ const book = {
 	updated_at: '2026-01-01T00:00:00Z'
 };
 
-function highlight(id: string, text: string, color: string, chapter: string | null, position: number, created: string, fileId: number) {
+function highlight(
+	id: string, text: string, color: string, chapter: string | null, position: number, created: string, fileId: number, body = ''
+) {
 	return {
 		id, book_id: BOOK_ID, book_file_id: fileId,
 		locator: fileId === 51 ? { type: 'pdf', page: 2 } : { type: 'cfi', value: 'epubcfi(/6/2!/4/2/1:0)' },
-		position, text, color, chapter, created_at: created, updated_at: created, deleted_at: null, rev: 1
+		position, text, body_md: body, color, chapter, created_at: created, updated_at: created, deleted_at: null, rev: 1
 	};
 }
 
-function note(id: string, highlightId: string | null, body: string) {
-	return {
-		id, book_id: BOOK_ID, highlight_id: highlightId, body_md: body,
-		created_at: '2026-10-30T00:00:00Z', updated_at: '2026-10-30T00:00:00Z', deleted_at: null, rev: 1
-	};
-}
-
-// 7 live highlights across 6 chapters (one untitled), 2 with notes, 4 colours.
+// 7 live highlights across 6 chapters (one untitled), 1 carrying a comment, 4 colours.
 const highlights = [
-	highlight('h1', 'It was a bright cold day in April', 'yellow', 'Chapter One', 0.05, '2026-10-29T09:00:00Z', 50),
+	highlight('h1', 'It was a bright cold day in April', 'yellow', 'Chapter One', 0.05, '2026-10-29T09:00:00Z', 50,
+		'A **strong** opening<script>window.__noteAttack = true</script>'),
 	highlight('h2', 'The clocks were striking thirteen', 'blue', 'Chapter One', 0.08, '2026-10-29T09:05:00Z', 50),
 	highlight('h3', 'Café society gathered at noon', 'red', 'Chapter Two', 0.2, '2026-10-30T09:00:00Z', 51),
 	highlight('h4', 'Memory is a strange garden', 'green', 'Chapter Three', 0.35, '2026-11-02T09:00:00Z', 50),
@@ -55,10 +51,6 @@ const highlights = [
 	highlight('h7', 'Epilogue words linger', 'yellow', null, 0.9, '2026-11-05T09:00:00Z', 50),
 	{ ...highlight('gone', 'Deleted highlight text', 'red', 'Chapter Six', 0.95, '2026-11-05T09:00:00Z', 50), deleted_at: '2026-11-06T00:00:00Z' }
 ];
-const notes = [
-	note('n1', 'h1', 'A **strong** opening<script>window.__noteAttack = true</script>'),
-	note('book', null, 'Private book note')
-];
 const textInsert = {
 	id: 'text', book_id: BOOK_ID, book_file_id: 51, kind: 'text',
 	locator: { type: 'pdf', page: 2, rect: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 } },
@@ -66,13 +58,13 @@ const textInsert = {
 	created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null, rev: 1
 };
 
-async function mockApi(page: Page, state: { highlights: unknown[]; notes: unknown[]; page_annotations?: unknown[] } = { highlights, notes }) {
+async function mockApi(page: Page, state: { highlights: unknown[]; page_annotations?: unknown[] } = { highlights }) {
 	const exports: string[] = [];
 	await page.route('**/api/v1/**', (route) =>
 		route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Not Found', status: 404 }) })
 	);
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
-		cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+		cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 	} }));
 	await page.route('**/api/v1/setup', (route) => route.fulfill({ json: { required: false } }));
 	await page.route('**/api/v1/auth/me', (route) =>
@@ -81,7 +73,7 @@ async function mockApi(page: Page, state: { highlights: unknown[]; notes: unknow
 	await page.route('**/api/v1/shelves**', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route(`**/api/v1/books/${BOOK_ID}`, (route) => route.fulfill({ json: { book } }));
 	await page.route(`**/api/v1/me/books/${BOOK_ID}`, (route) => route.fulfill({ json: {
-		user_book: null, progress: null, bookmarks: [], highlights: state.highlights, notes: state.notes, page_annotations: state.page_annotations ?? []
+		user_book: null, progress: null, bookmarks: [], highlights: state.highlights, page_annotations: state.page_annotations ?? []
 	} }));
 	await page.route('**/api/v1/me/notes/export?*', (route) => {
 		exports.push(route.request().url());
@@ -110,8 +102,11 @@ test.beforeEach(async ({ page }) => {
 
 test('type pills and filters distinguish legacy, underline and strikeout marks and show inserted text', async ({ page }) => {
 	await mockApi(page, {
-		highlights: [highlights[0], { ...highlights[1], style: 'underline' }, { ...highlights[2], style: 'strikeout' }],
-		notes: [],
+		highlights: [
+			{ ...highlights[0], body_md: '' },
+			{ ...highlights[1], style: 'underline' },
+			{ ...highlights[2], style: 'strikeout' }
+		],
 		page_annotations: [textInsert]
 	});
 	await open(page);
@@ -151,8 +146,7 @@ test('hex colours use their swatches, preset labels and palette-ordered filters'
 			{ ...highlights[2], color: '#f87171' },
 			{ ...highlights[3], color: '#abcdef' },
 			{ ...highlights[4], color: '#123456' }
-		],
-		notes: []
+		]
 	});
 	await open(page);
 	const custom = list(page).locator('[data-highlight-id="h4"] div[aria-hidden="true"]').first();
@@ -168,7 +162,7 @@ test('hex colours use their swatches, preset labels and palette-ordered filters'
 });
 
 test('invalid stored colours use the yellow display fallback without changing their filter label', async ({ page }) => {
-	await mockApi(page, { highlights: [{ ...highlights[0], color: 'chartreuse' }], notes: [] });
+	await mockApi(page, { highlights: [{ ...highlights[0], color: 'chartreuse' }] });
 	await open(page);
 	const swatch = list(page).locator('[data-highlight-id="h1"] div[aria-hidden="true"]').first();
 	await expect(swatch).toHaveCSS('background-color', 'rgb(250, 204, 21)');
@@ -177,13 +171,13 @@ test('invalid stored colours use the yellow display fallback without changing th
 });
 
 test('inserted text remains visible and exportable without any highlights', async ({ page }) => {
-	const { exports } = await mockApi(page, { highlights: [], notes: [], page_annotations: [textInsert] });
+	const { exports } = await mockApi(page, { highlights: [], page_annotations: [textInsert] });
 	await page.goto(`/books/${BOOK_ID}/highlights`);
 	await expect(annotations(page)).toContainText('Inserted 中文');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect.poll(() => exports.length).toBe(1);
 });
-test('groups highlights by chapter with counts, notes and a summary', async ({ page }) => {
+test('groups highlights by chapter with counts, comments and a summary', async ({ page }) => {
 	await mockApi(page);
 	await open(page);
 	await expect(overview(page).getByRole('heading', { name: '7 marks · 6 chapters' })).toBeVisible();
@@ -194,7 +188,6 @@ test('groups highlights by chapter with counts, notes and a summary', async ({ p
 	await expect(items(page)).toHaveCount(7);
 	await expect(items(page).first()).toContainText('It was a bright cold day in April');
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);
-	await expect(page.getByText('Private book note')).toHaveCount(0);
 	const firstRow = items(page).first();
 	// A comment renders as a blockquote holding the sanitized body; the old "Note" label is gone.
 	await expect(firstRow.locator('blockquote')).toHaveCount(1);
@@ -238,7 +231,7 @@ test('the Comment type filter keeps only the highlights that carry a comment', a
 	await expect(comment).not.toBeChecked();
 	await comment.check();
 	await expect(comment).toBeChecked();
-	// Of the 7 live highlights only h1 (n1) carries a note; the book-level note has no highlight.
+	// Of the 7 live highlights only h1 carries a comment body.
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).nth(0)).toContainText('It was a bright cold day in April');
 	await expect(page.getByText('Showing 1 of 7')).toBeVisible();
@@ -327,7 +320,7 @@ test('rows link to the reader with ?highlight= and carry no link for missing fil
 });
 
 test('a book without annotations shows the empty state', async ({ page }) => {
-	await mockApi(page, { highlights: [], notes: [] });
+	await mockApi(page, { highlights: [] });
 	await page.goto(`/books/${BOOK_ID}/highlights`);
 	await expect(page.getByText('No annotations yet – your annotations for this book appear here')).toBeVisible();
 	await expect(page.getByRole('searchbox', { name: 'Search Annotations' })).toHaveCount(0);
@@ -340,7 +333,6 @@ test('Annotations lists every type in this book and each Type filter narrows the
 			highlights[0], { ...highlights[1], style: 'underline' }, { ...highlights[2], style: 'strikeout' },
 			{ ...highlights[3], book_id: 999, text: 'Other book highlight' }, highlights[7]
 		],
-		notes,
 		page_annotations: [
 			textInsert,
 			inserted('ink', 'ink', { color: '#112233', width: 0.01, strokes: [[0.1, 0.1, 0.2, 0.2]] }),
@@ -351,13 +343,12 @@ test('Annotations lists every type in this book and each Type filter narrows the
 	});
 	await open(page);
 	await expect(page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Annotations', exact: true })).toHaveAttribute('aria-current', 'page');
-	// Book scoping: a deleted highlight, a deleted insert, a foreign highlight, a foreign insert
-	// and the book-level note all stay out of this book.
+	// Book scoping: a deleted highlight, a deleted insert, a foreign highlight and a foreign insert
+	// all stay out of this book.
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);
 	await expect(page.getByText('Deleted insert')).toHaveCount(0);
 	await expect(page.getByText('Other book highlight')).toHaveCount(0);
 	await expect(page.getByText('Other book insert')).toHaveCount(0);
-	await expect(page.getByText('Private book note')).toHaveCount(0);
 
 	// h1 carries n1 (comment), h2 is an underline, h3 a strikeout, and the Annotations list
 	// below holds only the live text, ink and image page annotations.
@@ -433,14 +424,13 @@ test('Annotations lists every type in this book and each Type filter narrows the
 
 test('non-highlight annotations are visible on their own with accurate totals', async ({ page }) => {
 	await mockApi(page, {
-		highlights: [], notes: [note('book', null, 'A private note without highlights')],
+		highlights: [],
 		page_annotations: [{
 			...textInsert, id: 'only-drawing', kind: 'ink',
 			data: { color: '#112233', width: 0.01, strokes: [[0.1, 0.1, 0.2, 0.2]] }
 		}]
 	});
 	await page.goto(`/books/${BOOK_ID}/highlights`);
-	await expect(page.getByText('A private note without highlights')).toHaveCount(0);
 	await expect(page.getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
 	await expect(overview(page).getByRole('heading', { name: '1 marks · 0 chapters' })).toBeVisible();
 	await expect(page.getByText('No annotations yet', { exact: false })).toHaveCount(0);

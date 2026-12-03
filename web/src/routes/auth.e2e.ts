@@ -10,7 +10,7 @@ const user = {
 
 test('setup, manage an app password, sign out, and sign in', async ({ page }) => {
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
-		cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+		cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 	} }));
 	await page.route('**/api/v1/me/settings*', (route) => route.fulfill({ json: { settings: [] } }));
 	await page.route('**/api/v1/libraries**', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));

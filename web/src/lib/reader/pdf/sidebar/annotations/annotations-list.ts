@@ -4,7 +4,7 @@ import { buildMarks, foldText } from '#lib/bookview/highlights/highlights-model.
 import * as m from '#lib/paraglide/messages.js';
 import { noteBackground, resolveMarkColor } from '../../../annotations.js';
 import {
-	isCfiLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect, type Note, type PageAnnotation
+	isCfiLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect, type PageAnnotation
 } from '../../../types.js';
 
 interface EntryBase {
@@ -18,10 +18,9 @@ interface EntryBase {
 	commentExcerpt: string;
 }
 
-/** A highlight row, with or without attached comments. `rows` lists every row of a group. */
+/** A highlight row, with or without a comment body. `rows` lists every row of a group. */
 export type MarkEntry = EntryBase & {
 	row: Highlight;
-	notes: Note[];
 	rows?: Highlight[];
 } & (
 	| { kind: 'mark'; swatch: { kind: 'mark'; style: HighlightStyle; hex: string } }
@@ -31,7 +30,6 @@ export type MarkEntry = EntryBase & {
 export type AnnotationEntry = MarkEntry | (EntryBase & {
 	kind: 'text' | 'ink' | 'image';
 	row: PageAnnotation;
-	notes: [];
 	swatch: { kind: 'text' | 'ink' | 'image' };
 });
 
@@ -94,7 +92,7 @@ export function filterEntries(entries: readonly AnnotationEntry[], query: string
 	if (!search) return [...entries];
 	return entries.filter((entry) => {
 		const content = isMarkEntry(entry)
-			? `${entry.row.text}\n${entry.notes.map((note) => `${note.body_md}\n${tokenText(marked.lexer(note.body_md))}`).join('\n')}`
+			? `${entry.row.text}\n${entry.row.body_md}\n${tokenText(marked.lexer(entry.row.body_md))}`
 			: entry.row.kind === 'text' ? entry.row.data.text : entry.excerpt;
 		return foldText(content).includes(search);
 	});
@@ -113,7 +111,6 @@ export function formatStamp(iso: string, now: Date, locale: string): string {
 
 export function buildAnnotationList(input: {
 	highlights: readonly Highlight[];
-	notes: readonly Note[];
 	pageAnnotations: readonly PageAnnotation[];
 	fileId: number;
 	locatorType?: 'pdf' | 'cfi';
@@ -126,19 +123,20 @@ export function buildAnnotationList(input: {
 			: entry.page !== null;
 		(entry.row.book_file_id === input.fileId && compatible ? entries : otherFile).push(entry);
 	}
-	for (const row of buildMarks(input.highlights, input.notes)) {
+	for (const row of buildMarks(input.highlights)) {
 		const locator = isPdfLocator(row.locator) ? row.locator : null;
 		const rect = locator?.rects?.[0];
+		const body = row.body_md;
 		const fields = {
 			id: row.id, row, rows: row.rows ?? [row], page: locator?.page ?? null, y: rect?.y ?? 0, rect,
 			createdAt: row.created_at, updatedAt: row.updated_at, excerpt: excerpt(row.text),
-			notes: row.notes, commentExcerpt: row.notes[0]
-				? input.locatorType === 'cfi' ? excerpt(row.notes[0].body_md) : markdownExcerpt(row.notes[0].body_md)
+			commentExcerpt: body
+				? input.locatorType === 'cfi' ? excerpt(body) : markdownExcerpt(body)
 				: ''
 		};
-		// A highlight carrying a comment is one comment entry: the note tint replaces the mark colour.
-		add(row.notes.length
-			? { ...fields, kind: 'comment', swatch: { kind: 'comment', hex: noteBackground(row.notes[0].color) } }
+		// One annotation is one entry: a body turns the mark into a comment entry, and its tint is the row colour.
+		add(body.trim()
+			? { ...fields, kind: 'comment', swatch: { kind: 'comment', hex: noteBackground(row.color) } }
 			: { ...fields, kind: 'mark', swatch: { kind: 'mark', style: row.style ?? 'highlight', hex: resolveMarkColor(row.color) } });
 	}
 	for (const row of input.pageAnnotations) {
@@ -148,7 +146,7 @@ export function buildAnnotationList(input: {
 			rect: row.locator.rect, createdAt: row.created_at, updatedAt: row.updated_at,
 			excerpt: row.kind === 'text' ? excerpt(row.data.text)
 				: row.kind === 'ink' ? m['pv10.drawing']() : m['pv10.image'](),
-			commentExcerpt: '', notes: [], swatch: { kind: row.kind }
+			commentExcerpt: '', swatch: { kind: row.kind }
 		});
 	}
 	const compare = (a: AnnotationEntry, b: AnnotationEntry) =>

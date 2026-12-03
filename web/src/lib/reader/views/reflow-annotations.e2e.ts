@@ -30,7 +30,6 @@ async function setup(page: Page, format = 'epub', bytes = epubFixture()) {
 		rev: 1,
 		mutations: [] as Mutation[],
 		highlights: [] as Row[],
-		notes: [] as Row[],
 		bookmarks: [] as Row[],
 		page_annotations: [] as Row[]
 	};
@@ -48,7 +47,7 @@ async function setup(page: Page, format = 'epub', bytes = epubFixture()) {
 		}
 		if (path === '/api/v1/me/books/21') {
 			return route.fulfill({ json: {
-				user_book: null, progress: null, highlights: state.highlights, notes: state.notes,
+				user_book: null, progress: null, highlights: state.highlights,
 				bookmarks: state.bookmarks, page_annotations: state.page_annotations
 			} });
 		}
@@ -62,7 +61,7 @@ async function setup(page: Page, format = 'epub', bytes = epubFixture()) {
 			const newer = (row: Row) => Number(row.rev) > cursor;
 			return route.fulfill({ json: {
 				cursor: state.rev, user_books: [], reading_progress: [], user_settings: [],
-				highlights: state.highlights.filter(newer), notes: state.notes.filter(newer),
+				highlights: state.highlights.filter(newer),
 				bookmarks: state.bookmarks.filter(newer), page_annotations: state.page_annotations.filter(newer)
 			} });
 		}
@@ -71,7 +70,7 @@ async function setup(page: Page, format = 'epub', bytes = epubFixture()) {
 			for (const mutation of mutations) {
 				state.rev += 1;
 				state.mutations.push(mutation);
-				if (mutation.entity !== 'highlights' && mutation.entity !== 'notes' && mutation.entity !== 'bookmarks' && mutation.entity !== 'page_annotations') continue;
+				if (mutation.entity !== 'highlights' && mutation.entity !== 'bookmarks' && mutation.entity !== 'page_annotations') continue;
 				const rows = state[mutation.entity];
 				const previous = rows.find((row) => row.id === mutation.id);
 				const remaining = rows.filter((row) => row.id !== mutation.id);
@@ -376,10 +375,9 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await expect(sticky.getByRole('button', { name: 'Save note', exact: true })).toBeVisible();
 	await sticky.locator('textarea').fill('A **linked** EPUB comment');
 	await sticky.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect.poll(() => state.notes.length).toBe(1);
+	// One annotation: the comment body rides on the highlight row that carries the mark.
 	await expect.poll(() => state.highlights.length).toBe(1);
-	expect(state.notes[0]).toMatchObject({ highlight_id: state.highlights[0].id, body_md: 'A **linked** EPUB comment' });
-	expect(state.highlights[0]).toMatchObject({ text: passage, locator: { type: 'cfi', value: expect.stringContaining('epubcfi(') } });
+	expect(state.highlights[0]).toMatchObject({ text: passage, body_md: 'A **linked** EPUB comment', locator: { type: 'cfi', value: expect.stringContaining('epubcfi(') } });
 	// Saving keeps the editor open on the saved note, which now owns a row and can be deleted.
 	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(saved.locator('textarea')).toHaveValue('A **linked** EPUB comment');
@@ -417,7 +415,7 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await editor.locator('textarea').fill('Edited **plain** comment');
 	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect.poll(() => state.notes[0].body_md).toBe('Edited **plain** comment');
+	await expect.poll(() => state.highlights[0]?.body_md).toBe('Edited **plain** comment');
 	// Saving keeps the editor open with the committed body, so closing needs no discard confirm.
 	await expect(editor.locator('textarea')).toHaveValue('Edited **plain** comment');
 	await expect(editor.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
@@ -486,9 +484,9 @@ test('EPUB closing a comment with typed text auto-saves the note without a disca
 	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
-	await expect.poll(() => state.notes.length).toBe(1);
-	expect(state.notes[0]).toMatchObject({ highlight_id: state.highlights[0].id, body_md: 'Saved by closing' });
-	// The created highlight already carries the note colour key, so mark and card agree after the auto-save.
+	await expect.poll(() => state.highlights.length).toBe(1);
+	expect(state.highlights[0]).toMatchObject({ body_md: 'Saved by closing' });
+	// The created highlight already carries the comment colour key, so mark and card agree after the auto-save.
 	expect(state.highlights[0]).toMatchObject({ color: 'yellow', style: 'highlight' });
 	await openAnnotations(page);
 	await expect(page.locator('.rp7-comment')).toHaveText('Saved by closing');
@@ -504,7 +502,7 @@ test('EPUB commenting an existing red mark keeps its colour instead of recolouri
 	const mark = state.highlights[0];
 	expect(mark).toMatchObject({ color: 'red', style: 'highlight' });
 
-	// Adding the first note reuses the mark's own hue instead of falling back to the palette default.
+	// Adding the first comment reuses the mark's own hue instead of falling back to the palette default.
 	await openAnnotations(page);
 	await page.locator('.rp7-entry .rp7-edit').click();
 	const details = page.getByRole('dialog', { name: 'Edit', exact: true });
@@ -515,9 +513,9 @@ test('EPUB commenting an existing red mark keeps its colour instead of recolouri
 	await expect(editor).toHaveCSS('background-color', 'rgb(255, 215, 213)');
 	await editor.locator('textarea').fill('A red EPUB mark keeps its hue');
 	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect.poll(() => state.notes.length).toBe(1);
-	expect(state.notes[0]).toMatchObject({ highlight_id: mark.id, body_md: 'A red EPUB mark keeps its hue', color: 'red' });
-	// No yellow upsert lands, so the mark keeps its red ink and its note card keeps the red tint.
+	await expect.poll(() => state.highlights.length).toBe(1);
+	expect(state.highlights[0]).toMatchObject({ id: mark.id, body_md: 'A red EPUB mark keeps its hue', color: 'red' });
+	// No yellow upsert lands, so the mark keeps its red ink and its comment card keeps the red tint.
 	expect(highlights(state).map((mutation) => mutation.data.color)).not.toContain('yellow');
 	await expect.poll(() => state.highlights.find((row) => row.id === mark.id)?.color).toBe('red');
 	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -534,7 +532,7 @@ test('EPUB clearing a saved comment to blank restores its body when the card clo
 	const creator = page.getByRole('dialog', { name: 'Add comment', exact: true });
 	await creator.locator('textarea').fill('Stored EPUB body');
 	await creator.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect.poll(() => state.notes.length).toBe(1);
+	await expect.poll(() => state.highlights.length).toBe(1);
 	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(saved.locator('textarea')).toHaveValue('Stored EPUB body');
 	await saved.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -552,17 +550,19 @@ test('EPUB clearing a saved comment to blank restores its body when the card clo
 	await openNote();
 	const card = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(card.locator('textarea')).toHaveValue('Stored EPUB body');
+	// Creating the mark and saving its body are two upserts of the same row; blanking must add none.
+	const writes = () => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'upsert').length;
+	const baseline = writes();
 	await card.locator('textarea').fill('   ');
 	await card.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 	await page.waitForTimeout(300);
-	// A cleared existing note writes nothing and deletes nothing, so state keeps the stored body.
+	// A cleared existing comment writes nothing and deletes nothing, so state keeps the stored body.
 	expect(state.mutations.filter((mutation) => mutation.op === 'delete')).toEqual([]);
-	expect(state.mutations.filter((mutation) => mutation.entity === 'notes')).toHaveLength(1);
+	expect(writes()).toBe(baseline);
 	expect(state.highlights).toHaveLength(1);
-	expect(state.notes).toHaveLength(1);
-	expect(state.notes[0].body_md).toBe('Stored EPUB body');
+	expect(state.highlights[0].body_md).toBe('Stored EPUB body');
 	// The reopened card shows the previous body instead of the blank the reader typed.
 	await openNote();
 	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true }).locator('textarea')).toHaveValue('Stored EPUB body');
@@ -774,7 +774,6 @@ for (const [format, fixture] of [
 		await openAnnotations(page);
 		await expect(page.locator('.rp7-excerpt')).toContainText(`Placed ${format} text`);
 		expect(state.highlights).toHaveLength(0);
-		expect(state.notes).toHaveLength(0);
 	});
 }
 

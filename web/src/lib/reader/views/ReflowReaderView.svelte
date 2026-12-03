@@ -2,7 +2,6 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { confirmAction, checkDraftGuards } from '#lib/shell/confirmation.js';
 	import { onMount, tick, untrack } from 'svelte';
-	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
 	import { annotationForReader, canonicalColor, highlightColor, HIGHLIGHT_COLORS, noteBackground, noteColor, type HighlightColor, type NoteColor } from '#lib/reader/annotations.js';
 	import { bookmarkForPosition } from '#lib/reader/bookmarks.js';
@@ -40,7 +39,7 @@
 	import type { FoliateTocItem } from 'foliate-js/view.js';
 	import { createSidebarState, PANEL_WIDTH, RAIL_WIDTH, type SidebarTab } from '#lib/reader/pdf/sidebar/sidebar-state.svelte.js';
 	import { backgroundFor, withBackground } from '#lib/reader/appearance.js';
-	import type { Bookmark, Note } from '#lib/reader/types.js';
+	import type { Bookmark } from '#lib/reader/types.js';
 	import type { ReaderController, NoteDraft, BookmarkDraft } from '#lib/reader/session/reader-controller.svelte.js';
 	let { controller }: { controller: ReaderController } = $props();
 	let surface = $state<HTMLDivElement>();
@@ -76,7 +75,7 @@
 		return controller.availableBookmarks.filter((bookmark) => engine!.isOnCurrentPage(bookmark.locator));
 	});
 	const annotationList = $derived(buildAnnotationList({
-		highlights: controller.highlights, notes: controller.notes,
+		highlights: controller.highlights,
 		pageAnnotations: [...controller.pageAnnotations, ...controller.otherPageAnnotations],
 		fileId: controller.file?.id ?? -1, locatorType: 'cfi'
 	}));
@@ -87,11 +86,9 @@
 		if (detailHost && detail && !draft) detailHost.querySelector('button')?.focus({ preventScroll: true });
 	});
 	$effect(() => {
-		// Cleanup only: a vanished highlight or note closes the card without saving or reviving it.
-		const orphaned = !!draft && (
-			(draft.highlightId && !controller.highlights.some((highlight) => highlight.id === draft?.highlightId))
-			|| (draft.editing && !controller.notes.some((note) => note.id === draft?.id))
-		);
+		// Cleanup only: a vanished highlight closes the card without saving or reviving it.
+		const orphaned = !!draft && !!draft.highlightId &&
+			!controller.highlights.some((highlight) => highlight.id === draft?.highlightId);
 		if (orphaned) {
 			draft = null;
 			createdCommentMark = null;
@@ -101,10 +98,10 @@
 	$effect(() => {
 		if (!engine) return;
 		return engine.subscribeAnnotation((id) => {
-			const note = controller.notes.find((item) => item.highlight_id === id);
-			if (!note || controller.busy) return;
+			const highlight = controller.highlights.find((item) => item.id === id && !item.deleted_at);
+			if (!highlight?.body_md.trim() || controller.busy) return;
 			clearSelection();
-			openNote(id, note);
+			openNote(id);
 		});
 	});
 	onMount(() => {
@@ -149,17 +146,17 @@
 			announcement = m['reader.error.render']();
 		}
 	}
-	async function openNote(highlightId: string, note?: Note) {
+	async function openNote(highlightId: string) {
 		const replacedBody = openNoteGuardBody();
 		const replacedCreatedMark = createdCommentMark;
 		canOpenNote();
 		if (replacedCreatedMark !== highlightId) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
 		noteTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		createdCommentMark = null;
-		// A mark without a note inherits its own hue when that hue is a palette name; a custom hex keeps its
-		// ink and the new comment falls back to the default tint.
+		// The annotation's own row owns the comment body and its only colour.
 		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
-		draft = { id: note?.id ?? uuidv7(), highlightId, body: note?.body_md ?? '', original: note?.body_md ?? '', editing: !!note, color: noteColor(note?.color ?? (row ? canonicalColor(row.color) : undefined)) };
+		const body = row?.body_md ?? '';
+		draft = { id: highlightId, highlightId, body, original: body, editing: body.trim() !== '', color: noteColor(row?.color) };
 	}
 	/** The live textarea value wins, so a guard always saves the text the reader can still see. */
 	function openNoteGuardBody(): string {
@@ -201,8 +198,8 @@
 		canOpenNote();
 		noteTrigger = surface ?? null;
 		createdCommentMark = highlightId;
-		// Same note colour key the toolbar used for the created highlight, so both agree from the first paint.
-		draft = { id: uuidv7(), highlightId, body: '', original: '', editing: false, color: noteColor() };
+		// Same colour key the toolbar used for the created mark, so both agree from the first paint.
+		draft = { id: highlightId, highlightId, body: '', original: '', editing: false, color: noteColor() };
 		// A replaced brand-new comment saved nothing, so its created highlight goes with the old card.
 		if (replacedCreatedMark !== highlightId) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
 	}
@@ -260,24 +257,25 @@
 	}
 	async function changeDraftColor(color: NoteColor) {
 		if (!draft) return;
-		const note = controller.notes.find((row) => row.id === draft?.id);
-		if (!note) {
+		const row = controller.highlights.find((item) => item.id === draft?.highlightId);
+		if (!row) {
 			draft.color = color;
 			return;
 		}
 		noteSaving = true;
 		try {
-			if (await controller.updateNoteColor(note, color)) draft.color = color;
+			if (await controller.updateNoteColor(row, color)) draft.color = color;
 		} finally {
 			noteSaving = false;
 		}
 	}
 	async function deleteDraftNote() {
-		const note = draft && controller.notes.find((row) => row.id === draft?.id);
-		if (!note) return;
+		if (!draft) return;
+		const row = controller.highlights.find((item) => item.id === draft?.highlightId);
+		if (!row) return;
 		noteSaving = true;
 		try {
-			if (!await controller.deleteNote(note)) return;
+			if (!await controller.removeHighlight(row)) return;
 			draft = null;
 			createdCommentMark = null;
 			restoreNoteFocus();
@@ -341,11 +339,11 @@
 		if (removed && detail?.id === entry.id) closeDetail();
 		return removed;
 	}
-	/** The last comment of an entry deletes the whole annotation, so no bare highlight row survives. */
-	async function removeDetailNote(note: Note): Promise<void> {
+	/** One annotation, one delete: removing the comment removes its mark group after one confirm. */
+	async function removeDetailNote(): Promise<void> {
 		const entry = detailEntry;
 		if (!entry || !isMarkEntry(entry)) return;
-		if (!await controller.deleteNote(note)) return;
+		if (!await controller.removeHighlight(entry.row)) return;
 		if (!controller.highlights.some((row) => row.id === entry.row.id && !row.deleted_at)) closeDetail();
 	}
 	function editBookmark(bookmark: Bookmark) {
@@ -600,19 +598,21 @@
 							</select>
 						</label>
 					{/if}
-					<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id)}>{m['reader.annotations.attach_note']()}</button>
+					{#if !detailEntry.row.body_md.trim()}
+						<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id)}>{m['reader.annotations.attach_note']()}</button>
+					{/if}
 				{/if}
-				{#each detailEntry.notes as note (note.id)}
-					<div class="rp7-note-card space-y-2" style:--note-bg={noteBackground(note.color)} data-note-id={note.id}>
-						<div class="reader-markdown break-words">{@html renderNoteMarkdown(note.body_md)}</div>
+				{#if detailEntry.row.body_md.trim()}
+					<div class="rp7-note-card space-y-2" style:--note-bg={noteBackground(detailEntry.row.color)} data-note-id={detailEntry.row.id}>
+						<div class="reader-markdown break-words">{@html renderNoteMarkdown(detailEntry.row.body_md)}</div>
 						{#if !detail.readonly}
 							<div class="flex gap-3">
-								<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id, note)}>{m['reader.annotations.edit']()}</button>
-								<button class="reader-action" disabled={controller.busy} onclick={() => void removeDetailNote(note)}>{m['reader.annotations.delete']()}</button>
+								<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id)}>{m['reader.annotations.edit']()}</button>
+								<button class="reader-action" disabled={controller.busy} onclick={() => void removeDetailNote()}>{m['reader.annotations.delete']()}</button>
 							</div>
 						{/if}
 					</div>
-				{/each}
+				{/if}
 			</div>
 		{/if}
 		{#if draft}

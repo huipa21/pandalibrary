@@ -16,23 +16,14 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
-		(id, user_id, book_id, book_file_id, locator, position, text, created_at, updated_at, rev)
-		VALUES (?, 2, 101, 201, '{}', 0.2, 'Passage text', 150, 150, 1)`, highlightID); err != nil {
+		(id, user_id, book_id, book_file_id, locator, position, text, body_md, created_at, updated_at, rev)
+		VALUES (?, 2, 101, 201, '{}', 0.2, 'Passage text', 'A passage comment', 300, 300, 1)`, highlightID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO notes
-		(id, user_id, book_id, highlight_id, body_md, created_at, updated_at, rev)
-		VALUES ('00000000-0000-7000-8000-000000000002', 2, 101, ?, 'A passage comment', 300, 300, 1)`, highlightID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO notes
-		(id, user_id, book_id, body_md, created_at, updated_at, rev)
-		VALUES ('00000000-0000-7000-8000-000000000003', 2, 101, 'A private book note', 200, 200, 1),
-		('00000000-0000-7000-8000-000000000004', 2, 101, 'Deleted note', 500, 500, 1),
-		('00000000-0000-7000-8000-000000000005', 2, 103, 'Inaccessible note', 600, 600, 1)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE notes SET deleted_at = 1 WHERE id = '00000000-0000-7000-8000-000000000004'`); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
+		(id, user_id, book_id, locator, position, text, body_md, created_at, updated_at, deleted_at, rev)
+		VALUES ('00000000-0000-7000-8000-000000000004', 2, 101, '{}', 0.6, 'Deleted passage', 'Deleted comment', 500, 500, 1, 1),
+		('00000000-0000-7000-8000-000000000005', 2, 103, '{}', 0.6, 'Inaccessible passage', 'Inaccessible comment', 600, 600, NULL, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO book_reviews (id, book_id, user_id, body, created_at, updated_at)
@@ -46,7 +37,7 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 		if pageNumber > 5 {
 			t.Fatal("pagination did not terminate")
 		}
-		page, err := fixture.service.ListPersonalActivity(ctx, viewer, PersonalActivityOptions{Limit: 2, Cursor: cursor})
+		page, err := fixture.service.ListPersonalActivity(ctx, viewer, PersonalActivityOptions{Limit: 1, Cursor: cursor})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +59,6 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 	if got[1].Anchor != "Passage text" || got[0].Content != "A public review" {
 		t.Fatalf("activities = %+v", got)
 	}
-	// The commented highlight is listed once, as its comment row.
 	if got[1].HighlightID == nil || *got[1].HighlightID != highlightID {
 		t.Fatalf("activity passage target = %+v", got[1])
 	}
@@ -108,27 +98,22 @@ func TestListPersonalActivityListsCommentedHighlightOnce(t *testing.T) {
 	ctx := context.Background()
 	const (
 		commentedHighlight = "00000000-0000-7000-8000-000000000011"
-		plainHighlight     = "00000000-0000-7000-8000-000000000012"
-		trashedNoteTarget  = "00000000-0000-7000-8000-000000000013"
-		commentNote        = "00000000-0000-7000-8000-000000000021"
-		trashedNote        = "00000000-0000-7000-8000-000000000022"
+		underlineHighlight = "00000000-0000-7000-8000-000000000012"
+		strikeoutHighlight = "00000000-0000-7000-8000-000000000013"
+		trashedHighlight   = "00000000-0000-7000-8000-000000000014"
 	)
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
-		(id, user_id, book_id, book_file_id, locator, position, text, style, created_at, updated_at, rev)
-		VALUES (?, 2, 101, 201, '{}', 0.2, 'Passage text', 'highlight', 150, 150, 1),
-		(?, 2, 101, 201, '{}', 0.4, 'Underlined text', 'underline', 350, 350, 1),
-		(?, 2, 101, 201, '{}', 0.3, 'Crossed text', 'strikeout', 250, 250, 1)`,
-		commentedHighlight, plainHighlight, trashedNoteTarget); err != nil {
+		(id, user_id, book_id, book_file_id, locator, position, text, style, body_md, created_at, updated_at, rev)
+		VALUES (?, 2, 101, 201, '{}', 0.2, 'Passage text', 'highlight', 'A passage comment', 300, 300, 1),
+		(?, 2, 101, 201, '{}', 0.4, 'Underlined text', 'underline', '', 350, 350, 1),
+		(?, 2, 101, 201, '{}', 0.3, 'Crossed text', 'strikeout', '', 250, 250, 1)`,
+		commentedHighlight, underlineHighlight, strikeoutHighlight); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO notes
-		(id, user_id, book_id, highlight_id, body_md, created_at, updated_at, rev)
-		VALUES (?, 2, 101, ?, 'A passage comment', 300, 300, 1),
-		(?, 2, 101, ?, 'A trashed comment', 200, 200, 1)`,
-		commentNote, commentedHighlight, trashedNote, trashedNoteTarget); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE notes SET deleted_at = 1 WHERE id = ?`, trashedNote); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
+		(id, user_id, book_id, locator, position, text, style, body_md, created_at, updated_at, deleted_at, rev)
+		VALUES (?, 2, 101, '{}', 0.5, 'Trashed text', 'strikeout', 'A trashed comment', 200, 200, 1, 1)`,
+		trashedHighlight); err != nil {
 		t.Fatal(err)
 	}
 
@@ -155,18 +140,10 @@ func TestListPersonalActivityListsCommentedHighlightOnce(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("paged items = %d, want 3: %+v", len(got), got)
 	}
-	seen := map[string]bool{}
-	for _, item := range got {
-		key := item.Kind + ":" + item.ID
-		if seen[key] {
-			t.Fatalf("activity %s returned twice: %+v", key, got)
-		}
-		seen[key] = true
-	}
 	kinds := []string{got[0].Kind, got[1].Kind, got[2].Kind}
 	ids := []string{got[0].ID, got[1].ID, got[2].ID}
 	if !reflect.DeepEqual(kinds, []string{"underline", "comment", "strikeout"}) ||
-		!reflect.DeepEqual(ids, []string{plainHighlight, commentNote, trashedNoteTarget}) {
+		!reflect.DeepEqual(ids, []string{underlineHighlight, commentedHighlight, strikeoutHighlight}) {
 		t.Fatalf("activity order = %v %v", kinds, ids)
 	}
 	comment := got[1]
@@ -181,10 +158,10 @@ func TestListPersonalActivityListsCommentedHighlightOnce(t *testing.T) {
 		kind string
 		want []string
 	}{
-		{kind: "comment", want: []string{commentNote}},
+		{kind: "comment", want: []string{commentedHighlight}},
 		{kind: "highlight", want: nil},
-		{kind: "underline", want: []string{plainHighlight}},
-		{kind: "strikeout", want: []string{trashedNoteTarget}},
+		{kind: "underline", want: []string{underlineHighlight}},
+		{kind: "strikeout", want: []string{strikeoutHighlight}},
 	} {
 		page, err := fixture.service.ListPersonalActivity(ctx, viewer, PersonalActivityOptions{Limit: 10, Kind: test.kind})
 		if err != nil {
@@ -205,33 +182,21 @@ func TestListPersonalActivityCollapsesGroupedPDFCommentParts(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	const (
-		groupedFirstPart  = "00000000-0000-7000-8000-000000000031"
-		groupedSecondPart = "00000000-0000-7000-8000-000000000032"
-		plainHighlight    = "00000000-0000-7000-8000-000000000033"
-		trashedFirstPart  = "00000000-0000-7000-8000-000000000034"
-		trashedSecondPart = "00000000-0000-7000-8000-000000000035"
-		groupedNote       = "00000000-0000-7000-8000-000000000041"
-		trashedNote       = "00000000-0000-7000-8000-000000000042"
+		firstGroupPart  = "00000000-0000-7000-8000-000000000031"
+		commentedPart   = "00000000-0000-7000-8000-000000000032"
+		plainHighlight  = "00000000-0000-7000-8000-000000000033"
+		firstPlainPart  = "00000000-0000-7000-8000-000000000034"
+		secondPlainPart = "00000000-0000-7000-8000-000000000035"
 	)
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
-		(id, user_id, book_id, book_file_id, locator, position, text, style, created_at, updated_at, rev)
+		(id, user_id, book_id, book_file_id, locator, position, text, style, body_md, created_at, updated_at, rev)
 		VALUES
-		(?, 2, 101, 201, '{"type":"pdf","page":3,"rects":[],"group":"comment-1"}', 0.2, 'First page', 'highlight', 150, 150, 1),
-		(?, 2, 101, 201, '{"type":"pdf","page":4,"rects":[],"group":"comment-1"}', 0.3, 'Second page', 'highlight', 150, 150, 1),
-		(?, 2, 101, 201, '{"type":"pdf","page":7,"rects":[]}', 0.5, 'Plain page', 'highlight', 400, 400, 1),
-		(?, 2, 101, 201, '{"type":"pdf","page":9,"rects":[],"group":"comment-2"}', 0.6, 'Trashed first page', 'underline', 500, 500, 1),
-		(?, 2, 101, 201, '{"type":"pdf","page":10,"rects":[],"group":"comment-2"}', 0.7, 'Trashed second page', 'underline', 500, 500, 1)`,
-		groupedFirstPart, groupedSecondPart, plainHighlight, trashedFirstPart, trashedSecondPart); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO notes
-		(id, user_id, book_id, highlight_id, body_md, created_at, updated_at, rev)
-		VALUES (?, 2, 101, ?, 'A multi-page comment', 300, 300, 1),
-		(?, 2, 101, ?, 'A trashed multi-page comment', 200, 200, 1)`,
-		groupedNote, groupedFirstPart, trashedNote, trashedFirstPart); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE notes SET deleted_at = 1 WHERE id = ?`, trashedNote); err != nil {
+		(?, 2, 101, 201, '{"type":"pdf","page":3,"rects":[],"group":"comment-1"}', 0.2, 'First page', 'highlight', '', 300, 300, 1),
+		(?, 2, 101, 201, '{"type":"pdf","page":4,"rects":[],"group":"comment-1"}', 0.3, 'Second page', 'highlight', 'A multi-page comment', 300, 300, 1),
+		(?, 2, 101, 201, '{"type":"pdf","page":7,"rects":[]}', 0.5, 'Plain page', 'highlight', '', 400, 400, 1),
+		(?, 2, 101, 201, '{"type":"pdf","page":9,"rects":[],"group":"comment-2"}', 0.6, 'Trashed first page', 'underline', '', 500, 500, 1),
+		(?, 2, 101, 201, '{"type":"pdf","page":10,"rects":[],"group":"comment-2"}', 0.7, 'Trashed second page', 'underline', '', 500, 500, 1)`,
+		firstGroupPart, commentedPart, plainHighlight, firstPlainPart, secondPlainPart); err != nil {
 		t.Fatal(err)
 	}
 
@@ -240,29 +205,29 @@ func TestListPersonalActivityCollapsesGroupedPDFCommentParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// One comment row for the grouped note, one plain highlight and both parts of the
-	// comment whose note is soft-deleted.
-	if all.Total != 4 || len(all.Items) != 4 {
-		t.Fatalf("activity = %+v, want 4 rows", all)
+	// One comment row for the commented group, one plain highlight and one row for the
+	// uncommented group.
+	if all.Total != 3 || len(all.Items) != 3 {
+		t.Fatalf("activity = %+v, want 3 rows", all)
 	}
 	ids := map[string]string{}
 	for _, item := range all.Items {
 		ids[item.ID] = item.Kind
 	}
-	if ids[groupedFirstPart] != "" || ids[groupedSecondPart] != "" {
-		t.Fatalf("grouped comment parts leaked as style rows: %+v", all.Items)
+	if ids[commentedPart] != "comment" || ids[firstGroupPart] != "" {
+		t.Fatalf("grouped comment parts = %+v", all.Items)
 	}
-	if ids[plainHighlight] != "highlight" || ids[trashedFirstPart] != "underline" || ids[trashedSecondPart] != "underline" {
-		t.Fatalf("activity rows = %+v", all.Items)
+	if ids[plainHighlight] != "highlight" || ids[firstPlainPart] != "underline" || ids[secondPlainPart] != "" {
+		t.Fatalf("grouped rows = %+v", all.Items)
 	}
 
 	for _, test := range []struct {
 		kind string
 		want []string
 	}{
-		{kind: "comment", want: []string{groupedNote}},
+		{kind: "comment", want: []string{commentedPart}},
 		{kind: "highlight", want: []string{plainHighlight}},
-		{kind: "underline", want: []string{trashedFirstPart, trashedSecondPart}},
+		{kind: "underline", want: []string{firstPlainPart}},
 	} {
 		page, err := fixture.service.ListPersonalActivity(ctx, viewer, PersonalActivityOptions{Limit: 10, Kind: test.kind})
 		if err != nil {
@@ -271,16 +236,9 @@ func TestListPersonalActivityCollapsesGroupedPDFCommentParts(t *testing.T) {
 		if page.Total != int64(len(test.want)) || len(page.Items) != len(test.want) {
 			t.Fatalf("filter %s = %+v, want %v", test.kind, page, test.want)
 		}
-		seen := map[string]bool{}
-		for _, item := range page.Items {
-			if item.Kind != test.kind {
-				t.Fatalf("filter %s returned %s", test.kind, item.Kind)
-			}
-			seen[item.ID] = true
-		}
-		for _, id := range test.want {
-			if !seen[id] {
-				t.Fatalf("filter %s missing %s: %+v", test.kind, id, page.Items)
+		for index, id := range test.want {
+			if page.Items[index].Kind != test.kind || page.Items[index].ID != id {
+				t.Fatalf("filter %s item %d = %+v, want %s", test.kind, index, page.Items[index], id)
 			}
 		}
 	}
@@ -288,8 +246,8 @@ func TestListPersonalActivityCollapsesGroupedPDFCommentParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if comment.Items[0].Anchor != "First page" || comment.Items[0].HighlightID == nil ||
-		*comment.Items[0].HighlightID != groupedFirstPart {
+	if comment.Items[0].Anchor != "Second page" || comment.Items[0].Content != "A multi-page comment" ||
+		comment.Items[0].HighlightID == nil || *comment.Items[0].HighlightID != commentedPart {
 		t.Fatalf("comment row = %+v", comment.Items[0])
 	}
 }

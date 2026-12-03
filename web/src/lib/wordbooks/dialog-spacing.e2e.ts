@@ -12,7 +12,7 @@ async function mockAPI(page: Page) {
 			user: { id: 1, username: 'test', display_name: 'Test', role: 'user', locale: 'en' }
 		} });
 		if (path === '/sync/pull') return route.fulfill({ json: {
-			cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+			cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 		} });
 		if (path === '/wordbooks') return route.fulfill({ json: { wordbooks: [book] } });
 		if (path === '/wordbooks/1/entries') return route.fulfill({ json: { entries: [] } });

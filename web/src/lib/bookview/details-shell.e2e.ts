@@ -50,7 +50,7 @@ async function mockApi(page: Page, role = 'user') {
 		route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Not Found', status: 404 }) })
 	);
 	await page.route('**/api/v1/sync/pull?*', (route) => route.fulfill({ json: {
-		cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+		cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 	} }));
 	await page.route('**/api/v1/sync/push', (route) => {
 		const body = route.request().postDataJSON() as { mutations: unknown[] };
@@ -74,7 +74,7 @@ async function mockApi(page: Page, role = 'user') {
 		route.fulfill({ json: { library: { id: 1, name: 'Library' } } })
 	);
 	await page.route((url) => /^\/api\/v1\/me\/books\/\d+$/.test(url.pathname), (route) =>
-		route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [], notes: [] } })
+		route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [] } })
 	);
 	await page.route('**/api/v1/books/*/reviews?*', (route) =>
 		route.fulfill({ json: { mine: null, items: [], next_cursor: null, total: 0 } })

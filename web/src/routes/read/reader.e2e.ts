@@ -19,7 +19,6 @@ interface MockState {
 	rev: number;
 	progress: Record<string, unknown> | null;
 	highlights: Record<string, unknown>[];
-	notes: Record<string, unknown>[];
 	settings: Array<{ key: string; value: unknown; updated_at: string; rev: number }>;
 	mutations: TestMutation[];
 	attempts: TestMutation[];
@@ -40,7 +39,6 @@ async function setupReader(
 		rev: 1,
 		progress: options.initialProgress ?? null,
 		highlights: [],
-		notes: [],
 		settings: [
 			{ key: `reader.${format}`, value: { font: 'serif', ...(format === 'pdf' ? { pdfLayout: 'single', pdfZoom: 'page-width' } : {}) }, updated_at: '2026-11-03T00:00:00Z', rev: 1 },
 			{ key: 'reader.book.21', value: { futureOption: { keep: true } }, updated_at: '2026-11-03T00:00:00Z', rev: 1 }
@@ -67,7 +65,7 @@ async function setupReader(
 		status: 200, contentType: 'application/octet-stream', body: content
 	}));
 	await page.route('**/api/v1/me/books/21', (route) => route.fulfill({
-		json: { user_book: null, progress: state.progress, highlights: state.highlights, notes: state.notes }
+		json: { user_book: null, progress: state.progress, highlights: state.highlights }
 	}));
 	await page.route('**/api/v1/me/settings', (route) => route.fulfill({ json: { settings: state.settings } }));
 	await page.route('**/api/v1/wordbooks', (route) => route.fulfill({ json: { wordbooks: [
@@ -81,7 +79,7 @@ async function setupReader(
 		return route.fulfill({ json: {
 			cursor: state.rev, user_books: [],
 			reading_progress: state.progress && newer(state.progress) ? [{ ...state.progress, book_id: 21 }] : [],
-			highlights: state.highlights.filter(newer), notes: state.notes.filter(newer),
+			highlights: state.highlights.filter(newer),
 			user_settings: state.settings.filter(newer)
 		} });
 	});
@@ -102,21 +100,10 @@ async function setupReader(
 			} else if (mutation.entity === 'highlights') {
 				if (mutation.op === 'delete') {
 					state.highlights = state.highlights.filter((item) => item.id !== mutation.id);
-					state.notes = state.notes.filter((item) => item.highlight_id !== mutation.id);
 				} else {
 					const old = state.highlights.find((item) => item.id === mutation.id);
 					state.highlights = [
 						...state.highlights.filter((item) => item.id !== mutation.id),
-						{ ...mutation.data, id: mutation.id, created_at: old?.created_at ?? now, updated_at: now, deleted_at: null, rev: state.rev }
-					];
-				}
-			} else if (mutation.entity === 'notes') {
-				if (mutation.op === 'delete') {
-					state.notes = state.notes.filter((item) => item.id !== mutation.id);
-				} else {
-					const old = state.notes.find((item) => item.id === mutation.id);
-					state.notes = [
-						...state.notes.filter((item) => item.id !== mutation.id),
 						{ ...mutation.data, id: mutation.id, created_at: old?.created_at ?? now, updated_at: now, deleted_at: null, rev: state.rev }
 					];
 				}
@@ -299,7 +286,7 @@ async function expectReaderToolbarFits(page: Page) {
 	})).toEqual([]);
 }
 
-test('isolates EPUB scripts and round-trips progress, highlights, notes and settings', async ({ page }) => {
+test('isolates EPUB scripts and round-trips progress, highlights, comments and settings', async ({ page }) => {
 	const state = await setupReader(page, 'epub', epubFixture());
 	await useProductionCsp(page);
 	let externalScriptRequests = 0;
@@ -377,7 +364,7 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill(comment);
 	await expect(page.locator('.reader-note-preview')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Save note' }).click();
-	await expect.poll(() => state.notes.length).toBe(1);
+	await expect.poll(() => state.highlights.filter((row) => row.body_md).length).toBe(1);
 	await expect(page.getByRole('button', { name: 'Add book note' })).toHaveCount(0);
 	// Saving keeps the sticky note open on the saved comment, so close it before reaching the detail card.
 	const savedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
@@ -454,7 +441,7 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await detailPanel.getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Edited note');
 	await page.getByRole('button', { name: 'Save note' }).click();
-	await expect.poll(() => state.notes.find((note) => note.highlight_id !== null)?.body_md).toBe('Edited note');
+	await expect.poll(() => state.highlights.find((row) => row.body_md)?.body_md).toBe('Edited note');
 	// The saved comment keeps its editor open, which hides the detail card until the editor closes.
 	const editedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(editedNote.getByRole('textbox', { name: 'Comment', exact: true })).toHaveValue('Edited note');
@@ -466,7 +453,6 @@ test('isolates EPUB scripts and round-trips progress, highlights, notes and sett
 	await page.locator('#app-confirmation').getByRole('button', { name: 'Confirm', exact: true }).dispatchEvent('click');
 	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
 	await expect.poll(() => state.highlights.length).toBe(0);
-	await expect.poll(() => state.notes.length).toBe(0);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(highlight).toHaveCount(0);
 	expect(await page.evaluate(() => (window as Window & { __noteAttack?: boolean }).__noteAttack)).toBeUndefined();

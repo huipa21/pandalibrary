@@ -2,7 +2,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type { JsonValue } from '#lib/api/client.js';
 import type { Mutation } from './api.js';
 import {
-	isCfiLocator, isLocatorForFormat, isPdfLocator, type Highlight, type HighlightStyle, type Note, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
+	isCfiLocator, isLocatorForFormat, isPdfLocator, type Highlight, type HighlightStyle, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
 } from './types.js';
 
 export type { HighlightStyle } from './types.js';
@@ -202,14 +202,13 @@ export function chapterTitle(value: string | null | undefined): string | null {
 export function annotationForReader(
 	highlight: Highlight,
 	fileId: number,
-	format: ReaderFormat,
-	notes: readonly Note[] = []
+	format: ReaderFormat
 ): ReaderAnnotation | null {
 	if (highlight.book_file_id !== fileId || !isLocatorForFormat(highlight.locator, format)) return null;
 	return {
 		id: highlight.id, locator: highlight.locator, color: highlight.color,
 		style: highlight.style ?? 'highlight',
-		hasNote: notes.some((note) => note.highlight_id === highlight.id && !note.deleted_at && !!note.body_md.trim())
+		hasNote: highlight.body_md.trim() !== ''
 	};
 }
 
@@ -219,12 +218,14 @@ export function makeHighlight(
 	selection: ReaderSelection,
 	color: MarkColor,
 	existing?: Highlight,
-	style: HighlightStyle = existing?.style ?? 'highlight'
+	style: HighlightStyle = existing?.style ?? 'highlight',
+	body: string = existing?.body_md ?? ''
 ): Mutation {
 	if (!isMarkColor(color)) throw new Error('Invalid highlight color.');
 	if (
 		bytes(selection.text) > 32 * 1024 ||
 		bytes(JSON.stringify(selection.locator)) > 16 * 1024 ||
+		bytes(body) > 64 * 1024 ||
 		!isHighlightStyle(style) ||
 		!Number.isFinite(selection.fraction) ||
 		selection.fraction < 0 ||
@@ -241,6 +242,7 @@ export function makeHighlight(
 			locator: selection.locator,
 			position: selection.fraction,
 			text: selection.text,
+			body_md: body,
 			color: color.toLowerCase(),
 			style,
 			chapter: chapterTitle(selection.chapter || existing?.chapter)
@@ -248,20 +250,7 @@ export function makeHighlight(
 	};
 }
 
-export function makeNote(bookId: number, body: string, highlightId: string, id = uuidv7(), color: string = DEFAULT_NOTE_COLOR): Mutation {
-	if (!highlightId) throw new Error('A comment must be attached to a highlight.');
-	if (bytes(body) > 64 * 1024) throw new Error('Note exceeds the server limit.');
-	const normalized = color.toLowerCase();
-	if (!isMarkColor(normalized) && !isNoteColor(normalized)) throw new Error('Invalid note color.');
-	return {
-		entity: 'notes',
-		id,
-		op: 'upsert',
-		updated_at: Date.now(),
-		data: { book_id: bookId, highlight_id: highlightId, body_md: body, color: normalized }
-	};
-}
-
-export function deleteAnnotation(entity: 'highlights' | 'notes', id: string): Mutation {
-	return { entity, id, op: 'delete', data: {}, updated_at: Date.now() };
+/** Deletes one highlight row; a comment lives on its row, so its body goes with it. */
+export function deleteAnnotation(id: string): Mutation {
+	return { entity: 'highlights', id, op: 'delete', data: {}, updated_at: Date.now() };
 }

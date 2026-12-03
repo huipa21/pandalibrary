@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { BookState, PageAnnotation } from '#lib/reader/types.js';
+import type { BookState, Highlight, PageAnnotation } from '#lib/reader/types.js';
 import { replayMutations } from './state.js';
 import type { OutboxEntry } from './types.js';
 
 const now = Date.parse('2026-11-08T00:00:00Z');
 const iso = new Date(now).toISOString();
-const empty: BookState = { user_book: null, progress: null, highlights: [], bookmarks: [], page_annotations: [], notes: [] };
+const empty: BookState = { user_book: null, progress: null, highlights: [], bookmarks: [], page_annotations: [] };
 const page: PageAnnotation = {
 	id: '018f0f7e-7b00-7000-8000-000000000001', book_id: 21, book_file_id: 3, kind: 'text',
 	locator: { type: 'pdf', page: 1, rect: { x: 0, y: 0, width: 1, height: 1 } }, position: 0.2,
@@ -62,7 +62,7 @@ describe('offline annotation replay', () => {
 	it('preserves the style when replaying an older highlight mutation', () => {
 		const highlight = {
 			id: 'highlight', book_id: 21, book_file_id: 3, locator: { type: 'pdf', page: 1 },
-			position: 0.2, text: 'text', color: 'yellow', style: 'underline' as const, chapter: null,
+			position: 0.2, text: 'text', body_md: 'Saved', color: 'yellow', style: 'underline' as const, chapter: null,
 			created_at: iso, updated_at: iso, deleted_at: null, rev: 1
 		};
 		const mutation: OutboxEntry = {
@@ -89,24 +89,36 @@ describe('offline annotation replay', () => {
 	});
 });
 
-describe('offline note colour replay', () => {
-	const note = {
-		id: '018f0f7e-7b00-7000-8000-00000000000a', book_id: 21, highlight_id: 'highlight',
-		body_md: 'Saved', color: 'yellow', created_at: iso, updated_at: iso, deleted_at: null, rev: 1
+describe('offline comment replay', () => {
+	const mark: Highlight = {
+		id: '018f0f7e-7b00-7000-8000-00000000000a', book_id: 21, book_file_id: 3,
+		locator: { type: 'pdf', page: 1 }, position: 0.4, text: 'Marked', body_md: 'Saved',
+		color: 'yellow', style: 'highlight', chapter: null,
+		created_at: iso, updated_at: iso, deleted_at: null, rev: 1
 	};
-	const edit = (at: number, data: Record<string, unknown>): OutboxEntry => ({
+	const data = {
+		book_id: 21, book_file_id: 3, locator: { type: 'pdf', page: 1 }, position: 0.4,
+		text: 'Marked', body_md: 'Saved', color: 'yellow', style: 'highlight', chapter: null
+	};
+	const edit = (at: number, patch: Record<string, unknown>): OutboxEntry => ({
 		account: 1, sequence: 1, status: 'pending',
-		mutation: {
-			entity: 'notes', id: note.id, op: 'upsert', updated_at: at,
-			data: { book_id: 21, highlight_id: 'highlight', body_md: 'Saved', ...data }
-		}
+		mutation: { entity: 'highlights', id: mark.id, op: 'upsert', updated_at: at, data: { ...data, ...patch } }
 	});
 
-	it('keeps an offline colour-only edit and preserves the tint when a queued body edit omits it', () => {
-		const base = { ...empty, notes: [note] };
-		expect(replayMutations(21, base, [], [edit(now + 1, { color: 'green' })]).state.notes)
+	it('keeps an offline colour-only edit and preserves the body when a queued upsert omits it', () => {
+		const base = { ...empty, highlights: [mark] };
+		expect(replayMutations(21, base, [], [edit(now + 1, { color: 'green' })]).state.highlights)
 			.toMatchObject([{ color: 'green', body_md: 'Saved' }]);
-		expect(replayMutations(21, base, [], [edit(now + 1, {})]).state.notes)
-			.toMatchObject([{ color: 'yellow' }]);
+		const { body_md: _body, ...withoutBody } = data;
+		expect(replayMutations(21, base, [], [edit(now + 1, withoutBody)]).state.highlights)
+			.toMatchObject([{ body_md: 'Saved' }]);
+	});
+
+	it('drops only the annotation when its delete replays', () => {
+		const deletion: OutboxEntry = {
+			account: 1, sequence: 1, status: 'pending',
+			mutation: { entity: 'highlights', id: mark.id, op: 'delete', updated_at: now + 1, data: {} }
+		};
+		expect(replayMutations(21, { ...empty, highlights: [mark] }, [], [deletion]).state.highlights).toEqual([]);
 	});
 });

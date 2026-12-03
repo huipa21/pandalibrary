@@ -35,7 +35,7 @@
 	const yearLabel = $derived(validDate ? new Intl.DateTimeFormat(locale, { year: 'numeric' }).format(created) : '');
 	const readable = $derived(file !== undefined && readerFormat(file.format) !== null);
 	const clamped = $derived(compact && !expanded);
-	const typeTag = $derived(typeLabel(mark.style, mark.notes.length));
+	const typeTag = $derived(typeLabel(mark.style, mark.body_md));
 
 	$effect(() => {
 		void clamped;
@@ -80,13 +80,13 @@
 		>
 			{#each segments as segment, index (index)}{#if segment.match}<mark class="rounded-sm bg-amber-200 px-0.5 text-inherit">{segment.text}</mark>{:else}{segment.text}{/if}{/each}
 		</p>
-		{#each mark.notes as note (note.id)}
-			<!-- Border uses the saturated mark ink of the note hue: the pastel note fill would not read at 2px. -->
-			<blockquote class="relative z-10 border-l-2 pl-3" style:border-color={resolveMarkColor(note.color || mark.color)}>
-				<!-- Note bodies only ever go through the shared sanitizer. -->
-				<div class="reader-markdown text-sm break-words text-slate-800 {clamped ? 'line-clamp-2' : ''}">{@html renderMarkdown(note.body_md)}</div>
+		{#if mark.body_md.trim()}
+			<!-- Border uses the saturated mark ink of the same hue: the pastel note fill would not read at 2px. -->
+			<blockquote class="relative z-10 border-l-2 pl-3" style:border-color={resolveMarkColor(mark.color)}>
+				<!-- Comment bodies only ever go through the shared sanitizer. -->
+				<div class="reader-markdown text-sm break-words text-slate-800 {clamped ? 'line-clamp-2' : ''}">{@html renderMarkdown(mark.body_md)}</div>
 			</blockquote>
-		{/each}
+		{/if}
 		{#if compact && (overflowing || expanded)}
 			<button
 				type="button"

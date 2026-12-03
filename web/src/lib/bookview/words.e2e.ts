@@ -56,11 +56,11 @@ async function mockAPI(page: Page, options: { paginate?: boolean } = {}) {
 		const path = url.pathname.replace('/api/v1', '');
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale: 'en' } } });
-		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: [] } });
+		if (path === '/sync/pull') return route.fulfill({ json: { cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: [] } });
 		if (path === '/me/settings') return route.fulfill({ json: { settings: [] } });
 		if (path === '/books') return route.fulfill({ json: { items: books, next_cursor: null } });
 		if (path === '/libraries/1') return route.fulfill({ json: { library: { id: 1, name: 'Library' } } });
-		if (/^\/me\/books\/\d+$/.test(path)) return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [], notes: [] } });
+		if (/^\/me\/books\/\d+$/.test(path)) return route.fulfill({ json: { user_book: null, progress: null, highlights: [], bookmarks: [] } });
 		const removal = /^\/books\/(\d+)\/words\/(\d+)$/.exec(path);
 		if (removal && request.method() === 'DELETE') {
 			const id = Number(removal[2]);

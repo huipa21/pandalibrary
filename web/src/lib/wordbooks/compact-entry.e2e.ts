@@ -10,7 +10,7 @@ async function mockEntries(page: Page, meaningLanguage = '') {
 			id: 1, username: 'test', display_name: 'Test', role: 'user', locale: 'en'
 		} } });
 		if (path.endsWith('/sync/pull')) return route.fulfill({ json: {
-			cursor: 0, user_books: [], reading_progress: [], highlights: [], notes: [], user_settings: []
+			cursor: 0, user_books: [], reading_progress: [], highlights: [], user_settings: []
 		} });
 		if (path.endsWith('/wordbooks')) return route.fulfill({ json: { wordbooks: [{
 			id: 1, name: 'English', language: 'en', meaning_language: meaningLanguage, description: '', is_default: true,

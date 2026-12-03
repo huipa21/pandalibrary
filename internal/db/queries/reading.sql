@@ -79,21 +79,6 @@ AND NOT EXISTS (
 )
 ORDER BY h.position, h.id;
 
--- name: ReadingListNotes :many
-SELECT n.* FROM notes n
-JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = sqlc.arg(user_id) AND n.book_id = sqlc.arg(book_id)
-AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
-)))))
-AND NOT EXISTS (
-    SELECT 1 FROM book_hidden hidden
-    WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)
-)
-ORDER BY n.created_at, n.id;
-
 -- name: ReadingListSettings :many
 SELECT * FROM user_settings
 WHERE user_id = sqlc.arg(user_id)
@@ -171,12 +156,12 @@ WHERE user_id = sqlc.arg(user_id) AND book_id = sqlc.arg(book_id);
 
 -- name: ReadingUpsertHighlight :execrows
 INSERT INTO highlights (
-    id, user_id, book_id, book_file_id, locator, position, text, color, style, chapter,
+    id, user_id, book_id, book_file_id, locator, position, text, color, style, chapter, body_md,
     created_at, updated_at, deleted_at, rev
 )
 SELECT sqlc.arg(id), sqlc.arg(user_id), b.id, sqlc.narg(book_file_id), sqlc.arg(locator),
        sqlc.arg(position), sqlc.arg(text), sqlc.arg(color), sqlc.arg(style), sqlc.narg(chapter),
-       sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(deleted_at), sqlc.arg(rev)
+       sqlc.arg(body_md), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(deleted_at), sqlc.arg(rev)
 FROM active_books b
 WHERE b.id = sqlc.arg(book_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
@@ -189,30 +174,10 @@ AND NOT EXISTS (
 ON CONFLICT (id) DO UPDATE SET
     book_id = excluded.book_id, book_file_id = excluded.book_file_id,
     locator = excluded.locator, position = excluded.position, text = excluded.text,
-    color = excluded.color, style = excluded.style, chapter = excluded.chapter, updated_at = excluded.updated_at,
+    color = excluded.color, style = excluded.style, chapter = excluded.chapter,
+    body_md = excluded.body_md, updated_at = excluded.updated_at,
     deleted_at = excluded.deleted_at, rev = excluded.rev
 WHERE highlights.user_id = excluded.user_id AND excluded.updated_at > highlights.updated_at;
-
--- name: ReadingUpsertNote :execrows
-INSERT INTO notes (
-    id, user_id, book_id, highlight_id, body_md, color, created_at, updated_at, deleted_at, rev
-)
-SELECT sqlc.arg(id), sqlc.arg(user_id), b.id, sqlc.narg(highlight_id), sqlc.arg(body_md), sqlc.arg(color),
-       sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(deleted_at), sqlc.arg(rev)
-FROM active_books b
-WHERE b.id = sqlc.arg(book_id)
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
-)))))
-AND NOT EXISTS (
-    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
-ON CONFLICT (id) DO UPDATE SET
-    book_id = excluded.book_id, highlight_id = excluded.highlight_id,
-    body_md = excluded.body_md, color = excluded.color, updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at, rev = excluded.rev
-WHERE notes.user_id = excluded.user_id AND excluded.updated_at > notes.updated_at;
 
 -- name: ReadingUpsertSetting :execrows
 INSERT INTO user_settings (user_id, key, value, updated_at, rev)
@@ -249,29 +214,14 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
 )))))
 AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id));
 
--- name: ReadingGetOwnedNote :one
-SELECT n.* FROM notes n
-JOIN active_books b ON b.id = n.book_id
-WHERE n.id = sqlc.arg(id) AND n.user_id = sqlc.arg(user_id)
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id));
-
 -- name: ReadingGetHighlightOwner :one
 SELECT user_id FROM highlights WHERE id = sqlc.arg(id);
-
--- name: ReadingGetNoteOwner :one
-SELECT user_id FROM notes WHERE id = sqlc.arg(id);
 
 -- name: ReadingGetSessionOwner :one
 SELECT user_id FROM reading_sessions WHERE id = sqlc.arg(id);
 
 -- name: ReadingGetHighlightClock :one
 SELECT updated_at FROM highlights WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
-
--- name: ReadingGetNoteClock :one
-SELECT updated_at FROM notes WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
 
 -- name: ReadingGetUserBookClock :one
 SELECT updated_at FROM user_books WHERE user_id = sqlc.arg(user_id) AND book_id = sqlc.arg(book_id);
@@ -282,98 +232,49 @@ SELECT updated_at FROM reading_progress WHERE user_id = sqlc.arg(user_id) AND bo
 -- name: ReadingGetSettingClock :one
 SELECT updated_at FROM user_settings WHERE user_id = sqlc.arg(user_id) AND key = sqlc.arg(key);
 
--- name: ReadingGetNoteHighlights :many
-SELECT id, updated_at FROM notes
-WHERE user_id = sqlc.arg(user_id) AND highlight_id = sqlc.arg(highlight_id) AND deleted_at IS NULL
-ORDER BY id;
-
--- name: ReadingTombstoneNote :exec
-UPDATE notes SET updated_at = sqlc.arg(updated_at), deleted_at = sqlc.arg(deleted_at),
-    rev = sqlc.arg(rev)
-WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND deleted_at IS NULL;
-
 -- name: ReadingDeleteHighlightFTS :exec
 DELETE FROM highlights_fts WHERE rowid = (SELECT seq FROM highlights WHERE id = sqlc.arg(id));
 
 -- name: ReadingIndexHighlightFTS :exec
-INSERT INTO highlights_fts (rowid, text, user_id, book_id)
-SELECT seq, text, user_id, book_id FROM highlights
+INSERT INTO highlights_fts (rowid, text, body, user_id, book_id)
+SELECT seq, text, body_md, user_id, book_id FROM highlights
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
--- name: ReadingDeleteNoteFTS :exec
-DELETE FROM notes_fts WHERE rowid = (SELECT seq FROM notes WHERE id = sqlc.arg(id));
-
--- name: ReadingIndexNoteFTS :exec
-INSERT INTO notes_fts (rowid, body, highlight_text, user_id, book_id)
-SELECT n.seq, n.body_md, coalesce(h.text, ''), n.user_id, n.book_id
-FROM notes n LEFT JOIN highlights h ON h.id = n.highlight_id AND h.deleted_at IS NULL
-WHERE n.id = sqlc.arg(id) AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL;
-
--- name: ReadingRefreshHighlightNotesFTS :exec
-DELETE FROM notes_fts WHERE rowid IN (
-    SELECT seq FROM notes WHERE highlight_id = sqlc.arg(highlight_id)
-);
-
--- name: ReadingReindexHighlightNotesFTS :exec
-INSERT INTO notes_fts (rowid, body, highlight_text, user_id, book_id)
-SELECT n.seq, n.body_md, coalesce(h.text, ''), n.user_id, n.book_id
-FROM notes n JOIN highlights h ON h.id = n.highlight_id
-WHERE n.highlight_id = sqlc.arg(highlight_id) AND n.deleted_at IS NULL AND h.deleted_at IS NULL;
-
 -- name: ReadingSearchHighlightsFTS :many
-SELECT h.id, h.book_id, h.text AS content, 'highlight' AS kind, h.position, h.created_at
+SELECT h.id, h.book_id,
+       CAST(CASE WHEN h.body_md <> '' THEN h.body_md ELSE h.text END AS TEXT) AS content,
+       CAST(CASE WHEN h.body_md <> '' THEN 'comment' ELSE h.style END AS TEXT) AS kind,
+       h.position, h.created_at
 FROM highlights_fts(sqlc.arg(query)) f JOIN highlights h ON h.seq = f.rowid
 JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = sqlc.arg(user_id)
 AND h.deleted_at IS NULL
-AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR h.style = sqlc.arg(kind))
+AND (CAST(sqlc.arg(kind) AS TEXT) = ''
+    OR (sqlc.arg(kind) = 'comment' AND h.body_md <> '')
+    OR (sqlc.arg(kind) <> 'comment' AND h.body_md = '' AND h.style = sqlc.arg(kind)))
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
 AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
 ORDER BY f.rank, h.id LIMIT sqlc.arg(page_size);
 
--- name: ReadingSearchNotesFTS :many
-SELECT n.id, n.book_id, n.body_md AS content, 'note' AS kind, 0.0 AS position, n.created_at
-FROM notes_fts(sqlc.arg(query)) f JOIN notes n ON n.seq = f.rowid
-JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = sqlc.arg(user_id)
-AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR sqlc.arg(kind) = 'comment')
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
-ORDER BY f.rank, n.id LIMIT sqlc.arg(page_size);
-
 -- name: ReadingSearchHighlightsLike :many
-SELECT h.id, h.book_id, h.text AS content, 'highlight' AS kind, h.position, h.created_at
+SELECT h.id, h.book_id,
+       CAST(CASE WHEN h.body_md <> '' THEN h.body_md ELSE h.text END AS TEXT) AS content,
+       CAST(CASE WHEN h.body_md <> '' THEN 'comment' ELSE h.style END AS TEXT) AS kind,
+       h.position, h.created_at
 FROM highlights h JOIN active_books b ON b.id = h.book_id
 WHERE h.user_id = sqlc.arg(user_id) AND h.deleted_at IS NULL
-AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR h.style = sqlc.arg(kind))
-AND ((h.text LIKE sqlc.arg(pattern) ESCAPE '\'))
+AND (CAST(sqlc.arg(kind) AS TEXT) = ''
+    OR (sqlc.arg(kind) = 'comment' AND h.body_md <> '')
+    OR (sqlc.arg(kind) <> 'comment' AND h.body_md = '' AND h.style = sqlc.arg(kind)))
+AND ((h.text LIKE sqlc.arg(pattern) ESCAPE '\')
+    OR (h.body_md LIKE sqlc.arg(pattern) ESCAPE '\'))
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
 AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
 ORDER BY h.position, h.id LIMIT sqlc.arg(page_size);
-
--- name: ReadingSearchNotesLike :many
-SELECT n.id, n.book_id, n.body_md AS content, 'note' AS kind, 0.0 AS position, n.created_at
-FROM notes n JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = sqlc.arg(user_id) AND n.deleted_at IS NULL AND n.highlight_id IS NOT NULL
-AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR sqlc.arg(kind) = 'comment')
-AND ((n.body_md LIKE sqlc.arg(pattern) ESCAPE '\')
-    OR EXISTS (
-        SELECT 1 FROM highlights h
-        WHERE h.id = n.highlight_id AND h.deleted_at IS NULL
-        AND (h.text LIKE sqlc.arg(pattern) ESCAPE '\')
-    ))
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
-ORDER BY n.created_at DESC, n.id LIMIT sqlc.arg(page_size);
 
 -- name: ReadingPullUserBooks :many
 SELECT ub.* FROM user_books ub JOIN active_books b ON b.id = ub.book_id
@@ -401,16 +302,6 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
 )))))
 AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
 ORDER BY h.rev, h.id;
-
--- name: ReadingPullNotes :many
-SELECT n.* FROM notes n JOIN active_books b ON b.id = n.book_id
-WHERE n.user_id = sqlc.arg(user_id) AND n.rev > sqlc.arg(cursor) AND n.rev <= sqlc.arg(high_water)
-AND n.highlight_id IS NOT NULL
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
-)))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
-ORDER BY n.rev, n.id;
 
 -- name: ReadingPullSettings :many
 SELECT * FROM user_settings

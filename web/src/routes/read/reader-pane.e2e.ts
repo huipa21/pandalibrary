@@ -38,7 +38,6 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 		progress: null as Record<string, unknown> | null,
 		highlights: [...initialHighlights],
 		bookmarks: [] as Row[],
-		notes: [] as Row[],
 		pageAnnotations: [] as Row[],
 		settings: [
 			{ key: `reader.${format}`, value: format === 'pdf' ? { pdfLayout: 'single', pdfZoom: 'page-fit' } : {}, updated_at: timestamp, rev: 1 }
@@ -79,7 +78,7 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 			const bookId = Number(path.split('/').at(-1));
 			const progress = state.progress && state.progress.book_id === bookId ? state.progress : null;
 			return route.fulfill({ json: {
-				user_book: null, progress, highlights: state.highlights, notes: state.notes,
+				user_book: null, progress, highlights: state.highlights,
 				bookmarks: state.bookmarks, page_annotations: state.pageAnnotations
 			} });
 		}
@@ -89,7 +88,7 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 			const newer = (row: { rev: number }) => row.rev > cursor;
 			return route.fulfill({ json: {
 				cursor: state.rev, user_books: [], reading_progress: [],
-				highlights: state.highlights.filter(newer), notes: state.notes.filter(newer),
+				highlights: state.highlights.filter(newer),
 				bookmarks: state.bookmarks.filter(newer), page_annotations: state.pageAnnotations.filter(newer),
 				user_settings: state.settings.filter(newer)
 			} });
@@ -103,7 +102,6 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 				switch (mutation.entity) {
 					case 'highlights': state.highlights = applyRows(state.highlights, mutation, now); break;
 					case 'bookmarks': state.bookmarks = applyRows(state.bookmarks, mutation, now); break;
-					case 'notes': state.notes = applyRows(state.notes, mutation, now); break;
 					case 'page_annotations': state.pageAnnotations = applyRows(state.pageAnnotations, mutation, now); break;
 					case 'reading_progress': state.progress = { ...mutation.data, updated_at: now, rev: state.rev }; break;
 					case 'user_settings':

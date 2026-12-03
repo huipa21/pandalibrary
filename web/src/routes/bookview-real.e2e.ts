@@ -183,11 +183,11 @@ async function seed(api: APIRequestContext, suffix: string): Promise<Seed> {
 	const firstHighlight = uuidv7(now - 3000);
 	const secondHighlight = uuidv7(now - 2000);
 	const thirdHighlight = uuidv7(now - 1000);
-	const highlight = (id: string, page: number, position: number, text: string, chapter: string, color: string) => ({
+	const highlight = (id: string, page: number, position: number, text: string, chapter: string, color: string, body = '') => ({
 		entity: 'highlights', id, op: 'upsert', updated_at: now,
 		data: {
 			book_id: pdfID, book_file_id: pdfFile.id, locator: { type: 'pdf', page }, position, text, color, chapter,
-			created_at: now - 1000
+			body_md: body, created_at: now - 1000
 		}
 	});
 	await push(api, [
@@ -203,8 +203,7 @@ async function seed(api: APIRequestContext, suffix: string): Promise<Seed> {
 		},
 		highlight(firstHighlight, 1, 0.1, 'First PDF page text', 'Opening chapter', 'yellow'),
 		highlight(secondHighlight, 1, 0.2, 'PDF page opening words', 'Opening chapter', 'blue'),
-		highlight(thirdHighlight, 2, 0.75, 'Second PDF page text', 'Closing chapter', 'red'),
-		{ entity: 'notes', id: uuidv7(now), op: 'upsert', updated_at: now, data: { book_id: pdfID, highlight_id: thirdHighlight, body_md: 'A **seeded** note' } }
+		highlight(thirdHighlight, 2, 0.75, 'Second PDF page text', 'Closing chapter', 'red', 'A **seeded** note')
 	]);
 
 	return {

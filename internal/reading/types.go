@@ -36,7 +36,7 @@ type Progress struct {
 	Rev        int64           `json:"rev"`
 }
 
-// Highlight is a live highlight or a sync tombstone.
+// Highlight is a live highlight or a sync tombstone. A non-empty BodyMD marks it as a comment.
 type Highlight struct {
 	ID         string          `json:"id"`
 	BookID     int64           `json:"book_id"`
@@ -47,23 +47,11 @@ type Highlight struct {
 	Color      string          `json:"color"`
 	Style      string          `json:"style"`
 	Chapter    *string         `json:"chapter"`
+	BodyMD     string          `json:"body_md"`
 	CreatedAt  time.Time       `json:"created_at"`
 	UpdatedAt  time.Time       `json:"updated_at"`
 	DeletedAt  *time.Time      `json:"deleted_at"`
 	Rev        int64           `json:"rev"`
-}
-
-// Note is a live note or a sync tombstone.
-type Note struct {
-	ID          string     `json:"id"`
-	BookID      int64      `json:"book_id"`
-	HighlightID *string    `json:"highlight_id"`
-	Body        string     `json:"body_md"`
-	Color       string     `json:"color"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	DeletedAt   *time.Time `json:"deleted_at"`
-	Rev         int64      `json:"rev"`
 }
 
 // Setting contains one JSON-valued user preference.
@@ -74,7 +62,7 @@ type Setting struct {
 	Rev       int64           `json:"rev"`
 }
 
-// Bookmark is a saved reading position, distinct from highlights/notes.
+// Bookmark is a saved reading position, distinct from highlight annotations.
 type Bookmark struct {
 	ID         string          `json:"id"`
 	BookID     int64           `json:"book_id"`
@@ -111,7 +99,6 @@ type BookState struct {
 	Highlights      []Highlight      `json:"highlights"`
 	Bookmarks       []Bookmark       `json:"bookmarks"`
 	PageAnnotations []PageAnnotation `json:"page_annotations"`
-	Notes           []Note           `json:"notes"`
 }
 
 // Mutation is one offline outbox item. Data is validated according to Entity.
@@ -149,7 +136,6 @@ type PullResponse struct {
 	Highlights      []Highlight      `json:"highlights"`
 	Bookmarks       []Bookmark       `json:"bookmarks"`
 	PageAnnotations []PageAnnotation `json:"page_annotations"`
-	Notes           []Note           `json:"notes"`
 	Settings        []Setting        `json:"user_settings"`
 }
 

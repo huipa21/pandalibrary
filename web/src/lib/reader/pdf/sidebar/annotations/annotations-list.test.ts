@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Bookmark, Highlight, Note, PageAnnotation } from '../../../types.js';
+import type { Bookmark, Highlight, PageAnnotation } from '../../../types.js';
 import { buildAnnotationList, excerpt, filterEntries, formatStamp, markdownExcerpt } from './annotations-list.js';
 import { ANNOTATION_ROW_HEIGHT, annotationWindow } from './virtual-window.js';
 
 const dates = { created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-02T10:00:00Z', deleted_at: null, rev: 1 };
 const base = { ...dates, book_id: 21, book_file_id: 31, position: 0 };
 const rect = { x: 0.1, y: 0.2, width: 0.3, height: 0.1 };
-const highlight = (id: string, page: number, y = 0.2): Highlight => ({
+const highlight = (id: string, page: number, y = 0.2, body_md = ''): Highlight => ({
 	...base, id, locator: { type: 'pdf', page, rects: [{ ...rect, y }] },
-	text: 'English 中文 text', color: 'green', chapter: null
-});
-const note = (id: string, highlight_id: string | null, body_md = 'A comment', color?: string): Note => ({
-	...dates, id, book_id: 21, highlight_id, body_md, color
+	text: 'English 中文 text', body_md, color: 'green', chapter: null
 });
 const bookmark: Bookmark = { ...base, id: 'bookmark', locator: { type: 'pdf', page: 2 }, label: 'Bookmark', chapter: null };
 const insert: PageAnnotation = {
@@ -23,16 +20,12 @@ function fixture() {
 	const input = {
 		fileId: 31,
 		highlights: [
-			highlight('later-page', 2), highlight('low', 1, 0.5), highlight('first', 1, 0.1),
+			highlight('later-page', 2), highlight('low', 1, 0.5),
+			highlight('first', 1, 0.1, 'A **café** [comment](https://example.com) 中文'),
 			{ ...highlight('older', 1, 0.1), created_at: '2026-10-01T00:00:00Z', style: 'underline' as const, color: '#000000' },
 			{ ...highlight('other', 3), book_file_id: 32 },
 			{ ...highlight('cfi', 1), locator: { type: 'cfi', value: 'epubcfi(/6/2)' } },
 			{ ...highlight('deleted', 1), deleted_at: 'today' }
-		],
-		notes: [
-			note('comment', 'first', 'A **café** [comment](https://example.com) 中文'),
-			note('second', 'first', 'Another comment'), note('book', null),
-			{ ...note('gone', null), deleted_at: 'today' }
 		],
 		bookmarks: [bookmark],
 		pageAnnotations: [
@@ -55,86 +48,79 @@ describe('annotation list', () => {
 		expect(list.entries[1]).toMatchObject({
 			kind: 'comment',
 			createdAt: dates.created_at, updatedAt: dates.updated_at,
-			commentExcerpt: 'A café comment 中文', swatch: { kind: 'comment', hex: '#fff3af' }
+			commentExcerpt: 'A café comment 中文', swatch: { kind: 'comment', hex: '#d9f2d0' }
 		});
 		expect(list.entries.find((entry) => entry.id === 'ink')?.excerpt).toBe('Drawing');
 		expect(list.entries.find((entry) => entry.id === 'image')?.excerpt).toBe('Image');
 	});
 
-	it('searches full mark text, all comments and text boxes with CJK and accent folding', () => {
+	it('searches full mark text, comment bodies and text boxes with CJK and accent folding', () => {
 		const entries = fixture().entries;
 		expect(filterEntries(entries, 'CAFE').map((entry) => entry.id)).toEqual(['first']);
-		expect(filterEntries(entries, 'another comment').map((entry) => entry.id)).toEqual(['first']);
+		expect(filterEntries(entries, 'Chinese body').map((entry) => entry.id)).toEqual([]);
 		expect(filterEntries(entries, '中文').map((entry) => entry.id)).toEqual(['older', 'first', 'text', 'low', 'later-page']);
 		expect(filterEntries(entries, 'inserted').map((entry) => entry.id)).toEqual(['text']);
 		expect(filterEntries(entries, 'no match')).toEqual([]);
-		const long = buildAnnotationList({ fileId: 31, highlights: [{ ...highlight('long', 1), text: 'x'.repeat(200) + '中文' }], notes: [], pageAnnotations: [] });
+		const long = buildAnnotationList({ fileId: 31, highlights: [{ ...highlight('long', 1), text: 'x'.repeat(200) + '中文' }], pageAnnotations: [] });
 		expect(filterEntries(long.entries, '中文')).toHaveLength(1);
 		const entities = buildAnnotationList({
-			fileId: 31, highlights: [highlight('entity', 1)],
-			notes: [note('entity-note', 'entity', 'tea &amp; coffee &copy;')], pageAnnotations: []
+			fileId: 31, highlights: [highlight('entity', 1, 0.2, 'tea &amp; coffee &copy;')], pageAnnotations: []
 		});
 		expect(filterEntries(entities.entries, 'tea & coffee ©')).toHaveLength(1);
 	});
 
-	it('lists one comment entry per commented highlight and a bare mark without notes', () => {
+	it('lists one entry per annotation: a comment when the row carries a body, else a mark', () => {
 		const list = buildAnnotationList({
 			fileId: 31,
-			highlights: [highlight('commented', 1, 0.1), highlight('plain', 1, 0.3), highlight('last-note', 1, 0.5)],
-			notes: [
-				note('first-note', 'commented', 'Kept body 中文', 'blue'),
-				note('second-note', 'commented', 'Second body'),
-				note('sole-note', 'last-note', 'Only body', 'green'),
-				{ ...note('removed-note', 'plain', 'Deleted body'), deleted_at: 'today' }
+			highlights: [
+				{ ...highlight('commented', 1, 0.1, 'Kept body 中文'), color: 'blue' },
+				highlight('plain', 1, 0.3),
+				highlight('last-note', 1, 0.5, 'Only body')
 			],
 			pageAnnotations: []
 		});
 		expect(list.entries.map((entry) => entry.id)).toEqual(['commented', 'plain', 'last-note']);
 		expect(list.entries[0]).toMatchObject({
-			kind: 'comment', id: 'commented', notes: [{ id: 'first-note' }, { id: 'second-note' }],
+			kind: 'comment', id: 'commented',
 			swatch: { kind: 'comment', hex: '#dbe7ff' }, commentExcerpt: 'Kept body 中文'
 		});
-		expect(list.entries[1]).toMatchObject({ kind: 'mark', notes: [], swatch: { kind: 'mark', style: 'highlight', hex: '#4ade80' } });
+		expect(list.entries[1]).toMatchObject({ kind: 'mark', swatch: { kind: 'mark', style: 'highlight', hex: '#4ade80' } });
 		expect(list.entries[2]).toMatchObject({ kind: 'comment', swatch: { kind: 'comment', hex: '#d9f2d0' } });
 		expect(filterEntries(list.entries, 'only body').map((entry) => entry.id)).toEqual(['last-note']);
-		expect(filterEntries(list.entries, 'second body').map((entry) => entry.id)).toEqual(['commented']);
 	});
 
 	it('lists one comment entry per PDF group with its parts sorted by page', () => {
-		const part = (id: string, page: number): Highlight => ({
-			...highlight(id, page), locator: { type: 'pdf', page, group: 'comment-1', rects: [{ ...rect }] }
+		const part = (id: string, page: number, body_md = ''): Highlight => ({
+			...highlight(id, page, 0.2, body_md), locator: { type: 'pdf', page, group: 'comment-1', rects: [{ ...rect }] }
 		});
 		const list = buildAnnotationList({
 			fileId: 31,
-			highlights: [part('third', 3), part('first', 1), part('second', 2)],
-			notes: [note('attached', 'second', 'Spans three pages')],
+			highlights: [part('third', 3), part('first', 1), part('second', 2, 'Spans three pages')],
 			pageAnnotations: []
 		});
 
 		expect(list.count).toBe(1);
-		expect(list.entries[0]).toMatchObject({ kind: 'comment', id: 'second', page: 2, notes: [{ id: 'attached' }] });
+		expect(list.entries[0]).toMatchObject({ kind: 'comment', id: 'second', page: 2, commentExcerpt: 'Spans three pages' });
 		expect(list.entries[0].kind === 'comment' && list.entries[0].rows?.map((row) => row.id))
 			.toEqual(['first', 'second', 'third']);
 		expect(filterEntries(list.entries, 'spans three')).toHaveLength(1);
 	});
 
 	it('lists current-file CFI marks in reading order with attached comments', () => {
-		const cfi = (id: string, position: number): Highlight => ({
-			...highlight(id, 1), position, locator: { type: 'cfi', value: 'epubcfi(/6/2)' }
+		const cfi = (id: string, position: number, body_md = ''): Highlight => ({
+			...highlight(id, 1, 0.2, body_md), position, locator: { type: 'cfi', value: 'epubcfi(/6/2)' }
 		});
 		const list = buildAnnotationList({
 			fileId: 31, locatorType: 'cfi',
 			highlights: [
-				cfi('later', 0.8), cfi('first', 0.1), cfi('tied', 0.1),
+				cfi('later', 0.8), cfi('first', 0.1, '**Café** 中文'), cfi('tied', 0.1),
 				{ ...cfi('deleted', 0), deleted_at: 'today' }
 			],
-			notes: [note('attached', 'first', '**Café** 中文'), note('book', null)],
 			pageAnnotations: []
 		});
 		expect(list.entries.map((entry) => entry.id)).toEqual(['first', 'tied', 'later']);
 		expect(list.entries[0]).toMatchObject({
-			page: null, y: 0, commentExcerpt: '**Café** 中文', kind: 'comment',
-			notes: [{ id: 'attached' }]
+			page: null, y: 0, commentExcerpt: '**Café** 中文', kind: 'comment'
 		});
 		expect(filterEntries(list.entries, 'CAFE').map((entry) => entry.id)).toEqual(['first']);
 		expect(list.count).toBe(3);
@@ -149,7 +135,7 @@ describe('annotation list', () => {
 				highlight('pdf', 1),
 				{ ...highlight('invalid', 1), locator: { type: 'cfi', value: '' } }
 			],
-			notes: [], pageAnnotations: [insert]
+			pageAnnotations: [insert]
 		});
 		expect(list.entries.map((entry) => entry.id)).toEqual(['current']);
 		expect(list.otherFile.map((entry) => entry.id).sort()).toEqual(['invalid', 'other', 'pdf', 'text']);

@@ -77,14 +77,7 @@ func TestHighlightStylesAndLegacyUpdates(t *testing.T) {
 	}
 	push("", 1000, "applied")
 	check("highlight")
-	noteID := "018f0f7e-7b00-7000-8000-000000000002"
-	note, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
-		mutation("notes", noteID, "", "upsert",
-			`{"book_id":101,"highlight_id":"018f0f7e-7b00-7000-8000-000000000001","body_md":"companion note"}`, 1001),
-	}})
-	if err != nil || note.Results[0].Status != "applied" {
-		t.Fatalf("create attached note = %+v, %v", note, err)
-	}
+	push(`,"body_md":"companion comment"`, 1001, "applied")
 	push(`,"style":"underline"`, 1100, "applied")
 	check("underline")
 	push("", 1200, "applied")
@@ -97,12 +90,12 @@ func TestHighlightStylesAndLegacyUpdates(t *testing.T) {
 	push(`,"style":"unknown"`, 1500, "rejected")
 	check("highlight")
 	search, err := fixture.service.SearchAnnotations(ctx, viewer, "text", "")
-	if err != nil || len(search) != 2 {
+	if err != nil || len(search) != 1 {
 		t.Fatalf("highlight search after style updates = %+v, %v", search, err)
 	}
 	search, err = fixture.service.SearchAnnotations(ctx, viewer, "companion", "")
-	if err != nil || len(search) != 1 || search[0].ID != noteID {
-		t.Fatalf("attached note search after style updates = %+v, %v", search, err)
+	if err != nil || len(search) != 1 || search[0].ID != id || search[0].Kind != "comment" {
+		t.Fatalf("comment search after style updates = %+v, %v", search, err)
 	}
 	result, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
 		mutation("highlights", id, "", "delete", `{}`, 1600),
