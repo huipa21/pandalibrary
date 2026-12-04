@@ -39,6 +39,7 @@
 - **Frontend typecheck (`web/`):** Run `pnpm --dir web check` (compiles Paraglide messages, runs `svelte-kit sync`, and executes `svelte-check`). Never use `pnpm --dir web check:watch`.
 - **Frontend unit tests (`web/`):** Run `pnpm --dir web test` (`vitest run`). Only run `pnpm --dir web test:e2e` (Playwright) when explicitly requested.
 - **Frontend build (`web/`):** Run `pnpm --dir web build`.
+- **Go build prerequisite:** `web/embed.go` embeds `all:build`, so `go build ./...` needs a populated `web/build/`. A committed `web/build/.gitkeep` keeps an empty tree buildable; run the frontend build first whenever you need the real UI assets in the binary.
 
 ## Workspace Hygiene (Mandatory Cleanup)
 - **Delete transient artifacts before reporting done.** Remove anything the work created that is not part of the change: `tmux-*.log`, `web/test-results/`, `web/playwright-report/`, ad-hoc reproduction scripts/fixtures, temporary binaries, and copied logs. Ignore rules are a safety net, never a substitute for cleanup.
