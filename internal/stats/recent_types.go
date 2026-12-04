@@ -2,16 +2,15 @@ package stats
 
 // RecentResponse is one local-calendar snapshot of a viewer's recent reading.
 type RecentResponse struct {
-	Unit       string            `json:"unit"`
-	Anchor     string            `json:"anchor"`
-	From       string            `json:"from"`
-	To         string            `json:"to"`
-	Timezone   string            `json:"timezone"`
-	Summary    RecentSummary     `json:"summary"`
-	Books      []RecentBook      `json:"books"`
-	Daily      []RecentDaily     `json:"daily"`
-	Current    []RecentCurrent   `json:"current"`
-	Milestones []RecentMilestone `json:"milestones"`
+	Unit     string          `json:"unit"`
+	Anchor   string          `json:"anchor"`
+	From     string          `json:"from"`
+	To       string          `json:"to"`
+	Timezone string          `json:"timezone"`
+	Summary  RecentSummary   `json:"summary"`
+	Books    []RecentBook    `json:"books"`
+	Daily    []RecentDaily   `json:"daily"`
+	Current  []RecentCurrent `json:"current"`
 }
 
 type RecentTotals struct {
@@ -25,7 +24,6 @@ type RecentSummary struct {
 	RecentTotals
 	AvgActiveDaySeconds int64        `json:"avg_active_day_seconds"`
 	Previous            RecentTotals `json:"previous"`
-	DeltaPercent        *float64     `json:"delta_percent"`
 }
 
 type RecentBook struct {
@@ -36,7 +34,6 @@ type RecentBook struct {
 	LastRead         string   `json:"last_read"`
 	LastSessionAt    int64    `json:"last_session_at"`
 	ActiveSeconds    int64    `json:"active_seconds"`
-	SessionCount     int64    `json:"session_count"`
 	PagesTurned      *int64   `json:"pages_turned"`
 	ProgressStart    *float64 `json:"progress_start"`
 	ProgressEnd      *float64 `json:"progress_end"`
@@ -47,7 +44,6 @@ type RecentBook struct {
 type RecentDaily struct {
 	Date          string            `json:"date"`
 	ActiveSeconds int64             `json:"active_seconds"`
-	SessionCount  int64             `json:"session_count"`
 	Books         []RecentDailyBook `json:"books"`
 }
 
@@ -57,24 +53,10 @@ type RecentDailyBook struct {
 }
 
 type RecentCurrent struct {
-	BookID        int64    `json:"book_id"`
-	Title         string   `json:"title"`
-	Authors       []string `json:"authors"`
-	CoverURL      *string  `json:"cover_url"`
-	LastRead      *string  `json:"last_read"`
-	LastSessionAt *int64   `json:"last_session_at"`
-}
-
-type RecentMilestone struct {
-	Kind          string   `json:"kind"`
-	BookID        int64    `json:"book_id"`
-	Title         string   `json:"title"`
-	At            int64    `json:"at"`
-	Date          string   `json:"date"`
-	ActiveSeconds *int64   `json:"active_seconds,omitempty"`
-	Days          *int     `json:"days,omitempty"`
-	GapDays       *int     `json:"gap_days,omitempty"`
-	Percentage    *float64 `json:"percentage,omitempty"`
+	BookID   int64   `json:"book_id"`
+	Title    string  `json:"title"`
+	CoverURL *string `json:"cover_url"`
+	LastRead *string `json:"last_read"`
 }
 
 type RecentBookResponse struct {

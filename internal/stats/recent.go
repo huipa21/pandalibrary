@@ -22,7 +22,6 @@ type recentBookRow struct {
 	LastRead         string   `json:"last_read"`
 	LastSessionAt    int64    `json:"last_session_at"`
 	ActiveSeconds    int64    `json:"active_seconds"`
-	SessionCount     int64    `json:"session_count"`
 	PagesTurned      *int64   `json:"pages_turned"`
 	ProgressStart    *float64 `json:"progress_start"`
 	ProgressEnd      *float64 `json:"progress_end"`
@@ -34,8 +33,7 @@ func (row recentBookRow) book(location *time.Location) RecentBook {
 	book := RecentBook{
 		BookID: row.BookID, Title: row.Title, Authors: row.Authors, CoverURL: row.CoverURL,
 		LastRead: row.LastRead, LastSessionAt: row.LastSessionAt, ActiveSeconds: row.ActiveSeconds,
-		SessionCount: row.SessionCount, PagesTurned: row.PagesTurned,
-		ProgressStart: row.ProgressStart, ProgressEnd: row.ProgressEnd,
+		PagesTurned: row.PagesTurned, ProgressStart: row.ProgressStart, ProgressEnd: row.ProgressEnd,
 		LatestPercentage: row.LatestPercentage,
 	}
 	if row.StartedAt != nil {
@@ -81,7 +79,7 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 	result := RecentResponse{
 		Unit: string(period.Unit), Anchor: span.from, From: span.from, To: span.to,
 		Timezone: timezone, Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)),
-		Current: []RecentCurrent{}, Milestones: []RecentMilestone{},
+		Current: []RecentCurrent{},
 	}
 	dailyIndex := make(map[string]int, len(cal.days))
 	for i, day := range cal.days {
@@ -89,14 +87,10 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 		dailyIndex[day.Date] = i
 	}
 	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON string
-	start, end := cal.days[0].Start, cal.days[len(cal.days)-1].End
-	var finishedJSON, startedJSON, returnedJSON, progressJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
 		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
-		sql.Named("start", start), sql.Named("end", end),
-	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON,
-		&finishedJSON, &startedJSON, &returnedJSON, &progressJSON)
+	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON)
 	if err != nil {
 		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
 	}
@@ -114,7 +108,6 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 		Date          string `json:"date"`
 		BookID        int64  `json:"book_id"`
 		ActiveSeconds int64  `json:"active_seconds"`
-		SessionCount  int64  `json:"session_count"`
 	}
 	if err := json.Unmarshal([]byte(dailyJSON), &daily); err != nil {
 		return RecentResponse{}, fmt.Errorf("decode recent daily activity: %w", err)
@@ -125,21 +118,30 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 			return RecentResponse{}, fmt.Errorf("invalid recent daily bucket")
 		}
 		result.Daily[index].ActiveSeconds += item.ActiveSeconds
-		result.Daily[index].SessionCount += item.SessionCount
 		result.Daily[index].Books = append(result.Daily[index].Books, RecentDailyBook{
 			BookID: item.BookID, ActiveSeconds: item.ActiveSeconds,
 		})
 	}
-	var summary RecentSummary
-	if err := json.Unmarshal([]byte(currentJSON), &result.Current); err != nil {
+	var current []struct {
+		BookID   int64   `json:"book_id"`
+		Title    string  `json:"title"`
+		CoverURL *string `json:"cover_url"`
+		// LastSessionAt is the only input for the viewer-local LastRead below, so the
+		// payload carries it while RecentCurrent (the API shape) does not.
+		LastSessionAt *int64 `json:"last_session_at"`
+	}
+	if err := json.Unmarshal([]byte(currentJSON), &current); err != nil {
 		return RecentResponse{}, fmt.Errorf("decode recent current books: %w", err)
 	}
-	for index := range result.Current {
-		if result.Current[index].LastSessionAt != nil {
-			date := time.UnixMilli(*result.Current[index].LastSessionAt).In(span.location).Format(time.DateOnly)
-			result.Current[index].LastRead = &date
+	for _, item := range current {
+		book := RecentCurrent{BookID: item.BookID, Title: item.Title, CoverURL: item.CoverURL}
+		if item.LastSessionAt != nil {
+			date := time.UnixMilli(*item.LastSessionAt).In(span.location).Format(time.DateOnly)
+			book.LastRead = &date
 		}
+		result.Current = append(result.Current, book)
 	}
+	var summary RecentSummary
 	if err := json.Unmarshal([]byte(summaryJSON), &summary.RecentTotals); err != nil {
 		return RecentResponse{}, fmt.Errorf("decode recent summary: %w", err)
 	}
@@ -149,27 +151,6 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 	if summary.ActiveDays > 0 {
 		summary.AvgActiveDaySeconds = summary.ActiveSeconds / summary.ActiveDays
 	}
-	if summary.Previous.ActiveSeconds > 0 {
-		delta := 100 * float64(summary.ActiveSeconds-summary.Previous.ActiveSeconds) / float64(summary.Previous.ActiveSeconds)
-		summary.DeltaPercent = &delta
-	}
 	result.Summary = summary
-	var finished []recentFinishedEvent
-	var started []recentStartedEvent
-	var returned []recentReturnedEvent
-	var progress []recentProgressEvent
-	if err := json.Unmarshal([]byte(finishedJSON), &finished); err != nil {
-		return RecentResponse{}, fmt.Errorf("decode recent finished milestones: %w", err)
-	}
-	if err := json.Unmarshal([]byte(startedJSON), &started); err != nil {
-		return RecentResponse{}, fmt.Errorf("decode recent started milestones: %w", err)
-	}
-	if err := json.Unmarshal([]byte(returnedJSON), &returned); err != nil {
-		return RecentResponse{}, fmt.Errorf("decode recent returned milestones: %w", err)
-	}
-	if err := json.Unmarshal([]byte(progressJSON), &progress); err != nil {
-		return RecentResponse{}, fmt.Errorf("decode recent progress milestones: %w", err)
-	}
-	result.Milestones = recentMilestones(finished, started, returned, progress, span.location)
 	return result, nil
 }

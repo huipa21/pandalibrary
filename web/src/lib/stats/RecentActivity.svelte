@@ -18,7 +18,6 @@
 	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
 	import RecentTimeline from './RecentTimeline.svelte';
 	import RecentPeriodSelect from './RecentPeriodSelect.svelte';
-	import RecentMilestones from './RecentMilestones.svelte';
 	import RecentBookComparison from './RecentBookComparison.svelte';
 
 	type LoadState =
@@ -349,8 +348,6 @@
 					{/each}
 				</ul>
 			{/if}
-
-			<RecentMilestones milestones={data.milestones} />
 		</div>
 	{/if}
 	{#if comparisonBook}

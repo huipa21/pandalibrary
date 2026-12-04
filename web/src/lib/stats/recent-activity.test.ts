@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
 	deltaPercent, formatDeltaPercent, progressGain, formatProgress, formatProgressGain, relativeLastRead, sharePercent, sortRecentBooks,
-	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, milestoneMessage,
+	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks,
 	weekDeltaPercent, progressPoints, formatProgressPerHour
 } from './recent-activity.js';
 import type {
-	RecentBook, RecentBookProgress, RecentBookWeek, RecentCurrent, RecentDaily, RecentMilestone
+	RecentBook, RecentBookProgress, RecentBookWeek, RecentCurrent, RecentDaily
 } from './recent-activity-types.js';
 
 function book(id: number, overrides: Partial<RecentBook> = {}): RecentBook {
 	return {
 		book_id: id, title: `Book ${id}`, authors: [], cover_url: null,
 		last_read: '2026-03-02', last_session_at: 1_000 - id, active_seconds: 60,
-		session_count: 1, pages_turned: null, progress_start: null,
+		pages_turned: null, progress_start: null,
 		progress_end: null, latest_percentage: null, started_at: null, ...overrides
 	};
 }
@@ -81,8 +81,7 @@ describe('recent labels and shares', () => {
 describe('recent timeline buckets', () => {
 	function dailyDay(date: string, books: RecentDaily['books']): RecentDaily {
 		return {
-			date, books, active_seconds: books.reduce((sum, book) => sum + book.active_seconds, 0),
-			session_count: books.length
+			date, books, active_seconds: books.reduce((sum, book) => sum + book.active_seconds, 0)
 		};
 	}
 
@@ -141,29 +140,13 @@ describe('current reading buckets', () => {
 
 	it('keeps server order within each bucket', () => {
 		const row = (book_id: number, last_read: string | null): RecentCurrent => ({
-			book_id, title: `Book ${book_id}`, authors: [], cover_url: null, last_read, last_session_at: null
+			book_id, title: `Book ${book_id}`, cover_url: null, last_read
 		});
 		const groups = groupCurrentBooks([
 			row(1, '2026-03-31'), row(2, '2026-03-20'), row(3, null), row(4, '2026-03-30')
 		], '2026-03-31');
 		expect(groups.slowing.map((book) => book.book_id)).toEqual([1, 2, 4]);
 		expect(groups.inactive.map((book) => book.book_id)).toEqual([3]);
-	});
-});
-describe('recent milestone messages', () => {
-	const base = { book_id: 7, title: 'A book', at: 1, date: '2026-03-02' } as const;
-
-	it('assembles duration, calendar-day and percentage values with paraglide messages', () => {
-		expect(milestoneMessage({ ...base, kind: 'finished', active_seconds: 42000, days: 18 }))
-			.toBe('Finished A book — 11 h 40 min over 18 days');
-		expect(milestoneMessage({ ...base, kind: 'started' })).toBe('Started A book');
-		expect(milestoneMessage({ ...base, kind: 'returned', gap_days: 24 })).toBe('Returned to A book after 24 days');
-		expect(milestoneMessage({ ...base, kind: 'progress', percentage: 0.5 })).toBe('Passed 50% of A book');
-	});
-
-	it('never renders undefined when sparse milestone fields are absent', () => {
-		expect(milestoneMessage({ ...base, kind: 'finished' } as RecentMilestone)).toContain('0 days');
-		expect(milestoneMessage({ ...base, kind: 'progress' } as RecentMilestone)).toContain('0%');
 	});
 });
 

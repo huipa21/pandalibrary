@@ -1,8 +1,8 @@
 ---
 type: concept
 title: Statistics and Reading History
-description: The read-only statistics package — bounded date ranges, IANA timezone handling with DST-correct day boundaries and offset intervals, per-user visibility scoping, dashboard/year/book/recent aggregates, milestone derivation, and the display defaults that feed the UI.
-tags: [stats, history, timezone, aggregation, milestones]
+description: The read-only statistics package — bounded date ranges, IANA timezone handling with DST-correct day boundaries and offset intervals, per-user visibility scoping, dashboard/year/book/recent aggregates, and the display defaults that feed the UI.
+tags: [stats, history, timezone, aggregation]
 verified:
   - by: openwiki/0.9.0
     at: 2026-12-01T04:12:03.490Z
@@ -17,8 +17,6 @@ sources:
     resource: repo://internal/stats/history.go
   - id: openwiki-source-1d4f88b946adee0562cbaab7
     resource: repo://internal/stats/reading.go
-  - id: openwiki-source-b0810a8cd67f9bf2c4b2d8aa
-    resource: repo://internal/stats/recent_milestones.go
   - id: openwiki-source-05bab808caf5e4874d5b15c7
     resource: repo://internal/stats/recent.go
   - id: openwiki-source-c0c04841d891045dfd350293
@@ -96,8 +94,8 @@ a side channel for library contents; see
 | `GET /api/v1/stats/history?year&timezone&limit&cursor` | `History` | Reading history grouped by date and book/cycle with a bound cursor |
 | `GET /api/v1/stats/books?timezone` | `Books` | Per-book totals for library-wide statistics |
 | `GET /api/v1/stats/reading?year&timezone` | `Reading` | Year grid of daily time, hour-of-day heatmap (12 months × 24 hours), completions |
-| `GET /api/v1/stats/reading/recent?days&timezone` | `ReadingRecent` | Rolling recent dashboard |
-| `GET /api/v1/stats/reading/recent/book?book_id&days` | `ReadingRecentBook` | The same view scoped to one book |
+| `GET /api/v1/stats/reading/recent?unit&anchor&timezone` | `ReadingRecent` | One local-calendar period of recent reading |
+| `GET /api/v1/stats/reading/recent/book?book_id&unit&anchor&timezone` | `ReadingRecentBook` | The same period scoped to one book, with weekly comparison |
 
 All of them run a single read transaction (or a single statement for the largest
 aggregates) so every number in a response comes from one snapshot. `Get` builds
@@ -108,8 +106,9 @@ then computes streaks from the full-history bounds and the zone intervals. The
 for the same reason.
 
 Limits are validated rather than clamped: `year` must be 1–9998, `limit` 1–100,
-`days` one of 7, 30, or 90, and a range beyond 366 days is rejected. Everything
-invalid returns `ErrInvalid` with a message describing the offending field.
+a recent `anchor` must be an aligned start date for its unit, and a range beyond
+366 days is rejected. Everything invalid returns `ErrInvalid` with a message
+describing the offending field.
 
 ## History Pagination
 
@@ -125,27 +124,60 @@ Reading past completion does not open a new cycle: cycles only advance when an
 explicit reread starts (see
 [Reading State and KOReader Sync](./reading-state-and-kosync.md)).
 
-## Recent Dashboard and Milestones
+## Recent Dashboard
 
-`ReadingRecent` computes the requested window plus the **preceding window of the
-same length**, so every card can show a delta rather than a bare number. Windows
-are `[to-days+1, to]` and `[to-2·days+1, to-days]` in the requested zone, both
-expanded with the same calendar rules.
+`ReadingRecent` returns one local-calendar snapshot for a single period, identified
+by `unit` (`week`, `month`, or `year`) and an `anchor` that must be that unit's
+inclusive start date — a Monday, the first of a month, or January 1. The span runs
+from the anchor to the unit's own last day, so it includes days that have not
+happened yet, and it is expanded with the same local-midnight rules as every other
+range, which keeps day boundaries DST-correct. A misaligned anchor fails with
+`ErrInvalid` before any query runs; a year span is 365 or 366 local days.
 
-Milestones are derived, not stored (`recent_milestones.go`), and each kind has a
-deliberate dedupe rule:
+The response carries `unit`, `anchor`, `from`, `to`, `timezone`, `summary`,
+`books[]`, `daily[]`, and `current[]`:
 
-| Kind | Rule |
-| --- | --- |
-| `finished` | Emitted with active seconds and calendar days from start to finish date; negative day spans are dropped |
-| `started` | One per book — the **earliest** start wins |
-| `returned` | One per book — the **latest** return after a gap of at least 14 calendar days |
-| `progress` | Threshold crossings at 25/50/75%, each announced once per book |
+- `summary` — `active_seconds`, `session_count`, `books`, `active_days`,
+  `avg_active_day_seconds` (integer division, zero when nothing was read), and a
+  `previous` object with the same totals.
+- `previous` is the calendar period immediately before the anchor rather than an
+equal-length window: February compares against January and a week against the
+previous Monday–Sunday. The percentage change is derived in the web client from
+the two `active_seconds` totals; the server reports the totals only.
+- `books[]` — one row per book touched in the period, ordered by latest session,
+  with active time, pages turned, first and latest percentage, and
+  `last_read`/`started_at` cast into the viewer's zone.
+- `daily[]` — one bucket per calendar day of the span, present even when empty,
+  each holding the day total plus its per-book breakdown in time-descending order,
+  which is what the stacked timeline renders.
+- `current[]` — books in `reading` or `rereading` status, independent of the
+  selected period, each with the local day of its latest session. The
+  client splits them into *slowing* (read within the last 30 calendar days) and
+  *inactive* (anything older), and a book with no session at all is *inactive* and
+  labelled as never read.
 
-Progress crossings compare the current session's end percentage against the
-previous session's end (or start) percentage. When there is no earlier session at
-all, the session's own start percentage is the only honest baseline — otherwise a
-first session that jumps to 80% would emit three fake milestones.
+Bucketing happens in SQL against the JSON calendar passed in as `json_each` day
+intervals, so each session lands in exactly one local day and no per-row timezone
+arithmetic is needed; the same statement additionally scans the previous span for
+the baseline totals. Sessions are attributed once and only through visible books,
+and a period that touches more than 1000 books fails rather than truncating the
+row list.
+
+The comparison endpoint `GET /api/v1/stats/reading/recent/book` takes `book_id`
+alongside `unit`, `anchor`, and `timezone`, and adds what a single row cannot show:
+
+- `weekly[]` — eight calendar weeks ending at the period end, the last one clipped
+to that end instant, so the client can chart week-over-week change.
+- `progress[]` — one sample per calendar day of the span, keeping that day's latest
+  end percentage, ordered by date.
+- `progress_per_hour` — the percentage gained across the samples per hour of active
+  time, withheld below two samples or when the period has no time.
+- `estimated_completion_on` — a least-squares fit through the samples, withheld when
+  there are fewer than five samples, the samples span under six days, the slope is
+  not positive, or the projection falls more than three months past the period.
+
+A book outside the viewer's visibility returns `ErrInvalid` ("book is not
+visible") instead of an empty payload.
 
 ## Display Defaults
 
@@ -174,7 +206,9 @@ untouched new accounts.
 `internal/stats/service_test.go` covers calendar expansion, validation bounds, and
 viewer scoping; `reading_timezone_test.go` exercises DST transitions, ambiguous
 midnights, and skipped dates; `history_test.go` covers grouping and cursor binding;
-`reading_test.go` covers the year grid and heatmap; `recent_test.go` and
-`recent_book_test.go` cover window deltas and milestone dedupe rules.
+`reading_test.go` covers the year grid and heatmap; `period_test.go`,
+`recent_test.go`, and `recent_book_test.go` cover period resolution, summary and
+previous-period totals, daily bucketing, current-shelf grouping, and the per-book
+comparison payload.
 `internal/display/settings_test.go` covers preset/pattern validation, `auto`
 handling, and corrupt-value reporting.

@@ -81,10 +81,6 @@ func TestRecentReadingHTTPEmptyArrays(t *testing.T) {
 	if !ok || len(books) != 0 {
 		t.Fatalf("books = %#v, want empty array", got["books"])
 	}
-	summary := got["summary"].(map[string]any)
-	if summary["delta_percent"] != nil {
-		t.Fatalf("delta = %#v", summary["delta_percent"])
-	}
 }
 
 func TestRecentBookHTTPAuthenticationAndArguments(t *testing.T) {

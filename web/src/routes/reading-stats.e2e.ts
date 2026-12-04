@@ -102,60 +102,38 @@ function recentStats(query: RecentQuery, empty = false): RecentResponse {
 		summary: {
 			active_seconds: empty ? 0 : 5400, session_count: empty ? 0 : 3, books: empty ? 0 : 2,
 			active_days: empty ? 0 : 2, avg_active_day_seconds: empty ? 0 : 2700,
-			previous: { active_seconds: empty ? 0 : 3600, session_count: empty ? 0 : 2, books: empty ? 0 : 1, active_days: empty ? 0 : 1 },
-			delta_percent: empty ? null : 50
+			previous: { active_seconds: empty ? 0 : 3600, session_count: empty ? 0 : 2, books: empty ? 0 : 1, active_days: empty ? 0 : 1 }
 		},
 		daily: Array.from({ length: dayCount }, (_, index) => {
 			const date = isoDate(dayNumber(query.anchor) + index);
 			const seconds = empty || date !== today ? 0 : 5400;
 			return {
-				date, active_seconds: seconds, session_count: seconds ? 2 : 0,
+				date, active_seconds: seconds,
 				books: seconds ? [
 					{ book_id: 11, active_seconds: 3600 }, { book_id: 12, active_seconds: 1800 }
 				] : []
 			};
 		}),
 		current: empty ? [] : [
-			{
-				book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null,
-				last_read: today, last_session_at: FIXED_AT.getTime() - 2 * 3_600_000
-			},
-			{
-				book_id: 12, title: 'Older book', authors: [], cover_url: null,
-				last_read: addDays(today, -10), last_session_at: FIXED_AT.getTime() - 10 * DAY_MS
-			},
-			{ book_id: 13, title: 'Never book', authors: [], cover_url: null, last_read: null, last_session_at: null }
-		],
-		milestones: empty ? [] : [
-			{
-				kind: 'finished', book_id: 11, title: 'Recent book', at: FIXED_AT.getTime() - 6 * 3_600_000,
-				date: today, active_seconds: 42000, days: 18
-			},
-			{ kind: 'started', book_id: 14, title: 'Plain book', at: FIXED_AT.getTime() - DAY_MS, date: addDays(today, -1) },
-			{
-				kind: 'returned', book_id: 12, title: 'Older book', at: FIXED_AT.getTime() - 2 * DAY_MS,
-				date: addDays(today, -2), gap_days: 24
-			},
-			{
-				kind: 'progress', book_id: 11, title: 'Recent book', at: FIXED_AT.getTime() - 3 * DAY_MS,
-				date: addDays(today, -3), percentage: 0.5
-			}
+			{ book_id: 11, title: 'Recent book', cover_url: null, last_read: today },
+			{ book_id: 12, title: 'Older book', cover_url: null, last_read: addDays(today, -10) },
+			{ book_id: 13, title: 'Never book', cover_url: null, last_read: null }
 		],
 		books: empty ? [] : [
 			{
 				book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null, started_at: addDays(today, -30),
 				last_read: today, last_session_at: FIXED_AT.getTime() - 2 * 3_600_000, active_seconds: 3600,
-				session_count: 2, pages_turned: 24, progress_start: 0.34, progress_end: 0.51, latest_percentage: 0.55
+				pages_turned: 24, progress_start: 0.34, progress_end: 0.51, latest_percentage: 0.55
 			},
 			{
 				book_id: 12, title: 'Older book', authors: [], cover_url: null, started_at: null,
 				last_read: addDays(today, -10), last_session_at: FIXED_AT.getTime() - 10 * DAY_MS, active_seconds: 1800,
-				session_count: 1, pages_turned: null, progress_start: null, progress_end: 0.2, latest_percentage: null
+				pages_turned: null, progress_start: null, progress_end: 0.2, latest_percentage: null
 			},
 			{
 				book_id: 14, title: 'Plain book', authors: [], cover_url: null, started_at: addDays(today, -45),
 				last_read: addDays(today, -3), last_session_at: FIXED_AT.getTime(), active_seconds: 60,
-				session_count: 1, pages_turned: null, progress_start: null, progress_end: null, latest_percentage: null
+				pages_turned: null, progress_start: null, progress_end: null, latest_percentage: null
 			}
 		]
 	};
@@ -406,11 +384,6 @@ test('recent reading panel renders a summary and table, switches period and sort
 	await expect(inactive.getByText('Never read', { exact: true })).toBeVisible();
 	await expect(panel.getByRole('heading', { name: 'Active now', exact: true })).toHaveCount(0);
 	await expect(panel.getByRole('heading', { name: 'Reading Rhythm', exact: true })).toHaveCount(0);
-	const milestones = panel.getByRole('region', { name: 'Milestones', exact: true });
-	await expect(milestones.getByRole('link', { name: 'Finished Recent book — 11 h 40 min over 18 days', exact: true })).toHaveAttribute('href', '/books/11');
-	await expect(milestones.getByRole('link', { name: 'Started Plain book', exact: true })).toHaveAttribute('href', '/books/14');
-	await expect(milestones.getByRole('link', { name: 'Returned to Older book after 24 days', exact: true })).toHaveAttribute('href', '/books/12');
-	await expect(milestones.getByRole('link', { name: 'Passed 50% of Recent book', exact: true })).toHaveAttribute('href', '/books/11');
 	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });
 	await expect(timeline).toBeVisible();
 	const barLabel = calendarDay(today);
@@ -481,7 +454,6 @@ test('recent reading panel recovers from a failed request and shows its empty st
 	await expect(panel.getByText('No reading in the previous period', { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading activity in this period.', { exact: true })).toBeVisible();
 	await expect(panel.getByText('Mark books as Reading to track them here.', { exact: true })).toBeVisible();
-	await expect(panel.getByRole('region', { name: 'Milestones', exact: true }).getByText('No milestones in this period.', { exact: true })).toBeVisible();
 	expect(calls).toBe(2);
 });
 

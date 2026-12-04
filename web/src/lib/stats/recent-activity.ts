@@ -1,8 +1,7 @@
-import * as m from '#lib/paraglide/messages.js';
-import { addDays, dayNumber, formatDuration } from './api.js';
+import { addDays, dayNumber } from './api.js';
 import type {
 	RecentBook, RecentBookProgress, RecentBookWeek, RecentCurrent, RecentDaily,
-	RecentDailyBook, RecentMilestone
+	RecentDailyBook
 } from './recent-activity-types.js';
 
 export type RecentSort = 'recent' | 'time' | 'progress';
@@ -98,7 +97,7 @@ export interface TimelineBucket {
 	books: RecentDailyBook[];
 }
 
-export interface StackSegment extends RecentDailyBook {
+interface StackSegment extends RecentDailyBook {
 	start: number;
 	percent: number;
 }
@@ -176,25 +175,7 @@ export function groupCurrentBooks(
 	return groups;
 }
 
-/** Localized factual sentence for a milestone; callers render it as the book link. */
-export function milestoneMessage(event: RecentMilestone): string {
-	switch (event.kind) {
-		case 'finished':
-			return m['stats.recent.milestone.finished']({
-				title: event.title, duration: formatDuration(event.active_seconds ?? 0), days: event.days ?? 0
-			});
-		case 'started':
-			return m['stats.recent.milestone.started']({ title: event.title });
-		case 'returned':
-			return m['stats.recent.milestone.returned']({ title: event.title, days: event.gap_days ?? 0 });
-		case 'progress':
-			return m['stats.recent.milestone.progress']({
-				title: event.title, percent: Math.round((event.percentage ?? 0) * 100)
-			});
-	}
-}
-
-export interface ProgressPoint {
+interface ProgressPoint {
 	recorded_on: string;
 	percentage: number;
 	x: number;

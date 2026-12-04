@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:5b0e064a8eebafc14d46c63411343accc7888fd131cf83b1a247e35a71369af4",
+  "pageVersion": "sha256:0021dff1f84fe9399049a1cdd95b59fda9cfefee8792f4173384acce10289999",
   "claims": [
     {
       "id": "claim_ab5a036a8b3d40cb9af3d964e9d3a9d2",
@@ -58,41 +58,13 @@
     },
     {
       "id": "claim_3a1f2b658265420d994525ae1763223d",
-      "statement": "Recent dashboards accept only 7, 30, or 90 days and compute both the requested window and the immediately preceding window of the same length for deltas.",
+      "statement": "Recent dashboards take a unit (week, month, or year) plus an anchor that must be the aligned start date of that unit, and the previous period is the calendar period immediately before the anchor rather than an equal-length window. The percentage change shown to the viewer is derived in the web client from the two active_seconds totals.",
       "evidence": [
         {
-          "resource": "repo://internal/stats/recent.go#L20-L34",
-          "version": "repo-lines-v1:sha256:bf93e2110dceb958b73d5bb83d6c0695930cf93a09dcc980c2f8c319e9b9af27:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmZmUwZjNjYTI4Y2E4OTVmNjNkYTJlNDA3OWZkOTRmZGI5MjQ4ZmU3N2ViMzhmNmYyMDVlNDUxYjU1ZWU4YmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwNmUwZDc1MzhhMGZkZGY1MGYwZGZmOTE5MDk3NTcxYTI3NzJhOGNiMTczMzI3MDRmODFjODg4NzdjY2Q0NmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmNDBjOTM2NDk3YjQzYWFjOTIwMGY2M2ZiOGNlYzhiZGJlYzg3NWZmN2RhNWJhOWI5MTIxNzJlYTExOTU3M2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwOGEwZjkxODRkYTU5NTY1MTU0YzMwMmQ2OWUxODA0ZjY0ZTljYmE2YWI0OGEwNzE5ZTExZTM4ZDcxNTE1NGMifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_80c12fff88e346b5b088b7d1b981167b",
-      "statement": "Finished milestones report active seconds and calendar days between start and finish dates, and are dropped when the day span is negative.",
-      "evidence": [
+          "resource": "repo://internal/stats/period.go#L56-L106"
+        },
         {
-          "resource": "repo://internal/stats/recent_milestones.go#L58-L72",
-          "version": "repo-lines-v1:sha256:f4966526949c1760288ca3728d14c6130d4a67e7f0d0470c2a9414b61022cb80:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3Yjg1ZjMxOWZiZDIyYzI0MGRjMGEzOTk1NDI1Y2E5MTA4NDU1YTdlY2RmZjg5YmFkZGU3ZjkxYmJjNTY0NDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3ZTFjN2VhM2M3MDYyNDk5ZTcyMzQ1N2UzZTA2MzAyMmEzM2MwOWEwMDhlZGU3OGRhMmU4NTBhMGIwOWRjMjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkwNmQ2OTExMmE1MDBlZTdmMmFjZWM3OWNlOTkwMzc2NzAyNDhkZmE0ZDYyMWQxMDUwMGMwZDI4YjFiMzg4OGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlMWEwNWM0ODIwNzA1OWQ3MmI0MTU1OGJkZWQ5M2NkMGZiYmUxMDJmMjU0OTQ0NGIwNmNjMWVkOTQ2NjNmZTEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_136159faf0e5429cbf04f362c9f3ff6e",
-      "statement": "Started milestones keep only the earliest start per book, and returned milestones keep only the latest return after a gap of at least 14 calendar days.",
-      "evidence": [
-        {
-          "resource": "repo://internal/stats/recent_milestones.go#L74-L96",
-          "version": "repo-lines-v1:sha256:921a9753aa05107969fc6569fceedad04e73be7b16bafc4cf4d97430c88cea68:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYTU3MDgxMDUxZjQ2ODJhN2RiM2U1OTBiNGRkNTQxM2Q1M2RjOWEwMTU1MTI3NmRhY2I1MjFhN2UxZGI5YTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjViNjMwMGQyMjJkM2QyZjNkMWM3ZjAzYzZhYWQ1NDc3ZjkwZjc4MDM0ZGY2ZjA2ZWI1NTg2Y2E1MmUwZDMwYmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFlMzc0OWUzY2Q0OTkxZDEwY2I4MjZlZDhkMjEyMDE4MGJkMmIzMDEzOWVhYjk4YjE4MjM1OTM4NDZhOTRlNTYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_2a3497e77b0647ddb05581e441646f74",
-      "statement": "Progress milestones are emitted once per book at 25, 50, and 75 percent crossings, using the session start percentage as the baseline when no earlier session exists.",
-      "evidence": [
-        {
-          "resource": "repo://internal/stats/recent_milestones.go#L118-L158",
-          "version": "repo-lines-v1:sha256:0ade45227ab22fe9b5fd04350ec601990f372a8f5378452818b7ba85770e0879:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhODI4MWQ2NTkwYTQwZTU3ZWM0OWRjMTJlMmYxNjUxZTcyOGM5YjllMzMyMWExMTA2N2RkMzk1NzBlMjhlYWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwYzhiZWM3NmI1NDczYjU5MGQyZDg5NWRhZGZlZTg4NTg1ODY0MTAwN2FlZmNlNjA2ZjNmMWFmYTA0MmY2OGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxZTViMDliODhkY2MzMjEyNzhiNmIwMGRiMzdhNDYwZTc3NTBlODczOTUxMjZjMTM0ZjJhZDc4ZmMwNDRhOTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE3NmJkMTIwNjBjMDc1Yjk4NDY0MTM5NzExNTljNmFhZjFlNGY5MDg3NzU0OTY0ODdhMTljNTUyZGEzZTA2NjEifQ"
+          "resource": "repo://internal/stats/recent.go#L49-L58"
         }
       ]
     },

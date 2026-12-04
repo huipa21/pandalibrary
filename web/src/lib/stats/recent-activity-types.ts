@@ -9,7 +9,6 @@ export interface RecentTotals {
 export interface RecentSummary extends RecentTotals {
 	avg_active_day_seconds: number;
 	previous: RecentTotals;
-	delta_percent: number | null;
 }
 
 export interface RecentBook {
@@ -20,7 +19,6 @@ export interface RecentBook {
 	last_read: string;
 	last_session_at: number;
 	active_seconds: number;
-	session_count: number;
 	pages_turned: number | null;
 	progress_start: number | null;
 	progress_end: number | null;
@@ -36,31 +34,14 @@ export interface RecentDailyBook {
 export interface RecentDaily {
 	date: string;
 	active_seconds: number;
-	session_count: number;
 	books: RecentDailyBook[];
 }
 
 export interface RecentCurrent {
 	book_id: number;
 	title: string;
-	authors: string[];
 	cover_url: string | null;
 	last_read: string | null;
-	last_session_at: number | null;
-}
-
-export type RecentMilestoneKind = 'finished' | 'started' | 'returned' | 'progress';
-
-export interface RecentMilestone {
-	kind: RecentMilestoneKind;
-	book_id: number;
-	title: string;
-	at: number;
-	date: string;
-	active_seconds?: number;
-	days?: number;
-	gap_days?: number;
-	percentage?: number;
 }
 
 export interface RecentBookWeek {
@@ -105,5 +86,4 @@ export interface RecentResponse {
 	books: RecentBook[];
 	daily: RecentDaily[];
 	current: RecentCurrent[];
-	milestones: RecentMilestone[];
 }
