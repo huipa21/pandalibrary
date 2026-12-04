@@ -30,8 +30,6 @@
 	text-rendering: optimizeLegibility;
 	/* Chart data colors: single-metric fills use these, never raw hex. See AGENTS.md "Color Consistency". */
 	--chart-accent: var(--shell-active);
-	/* Label/ink drawn on top of categorical series fills. */
-	--chart-on-series: #ffffff;
 	/* Heatmap intensity ramp: single-metric fills scale by activity. */
 	--chart-level-1: color-mix(in srgb, var(--chart-accent) 40%, var(--shell-surface));
 	--chart-level-2: color-mix(in srgb, var(--chart-accent) 60%, var(--shell-surface));

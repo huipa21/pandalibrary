@@ -2,7 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { durationParts, formatCalendar, formatDuration } from './api.js';
-	import { colors } from './palette.js';
+	import { rampColor, rankByActivity } from './chart-colors.js';
 	import { stackSegments, weeklyBuckets, type TimelineBucket } from './recent-activity.js';
 	import type { RecentBook, RecentDaily } from './recent-activity-types.js';
 
@@ -22,7 +22,8 @@
 	const top = $derived(step * Math.max(1, Math.ceil(maximum / step)));
 	const ticks = $derived(Array.from({ length: Math.floor(top / step) + 1 }, (_, index) => index * step));
 	const legend = $derived(books.toSorted((a, b) => b.active_seconds - a.active_seconds || a.book_id - b.book_id).slice(0, 6));
-	const colorByBook = $derived(new Map(books.map((book, index) => [book.book_id, colors[index % colors.length]])));
+	const colorByBook = $derived(rankByActivity(books));
+	const bookCount = $derived(books.length);
 	const titleByBook = $derived(new Map(books.map((book) => [book.book_id, book.title])));
 	const activeBucket = $derived(active === null ? null : buckets[active] ?? null);
 	const chartWidth = $derived(Math.max(1, buckets.length) * 12);
@@ -40,7 +41,7 @@
 	}
 
 	function color(bookID: number): string {
-		return colorByBook.get(bookID) ?? colors[0];
+		return rampColor(colorByBook.get(bookID) ?? bookCount - 1, bookCount);
 	}
 
 	function bucketDate(bucket: TimelineBucket): string {

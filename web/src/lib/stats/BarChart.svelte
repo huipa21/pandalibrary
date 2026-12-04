@@ -36,7 +36,7 @@
 					y={HEIGHT - heights[index]}
 					width={STEP - 3}
 					height={heights[index]}
-					class="fill-slate-700"
+					class="fill-[var(--chart-accent)]"
 					data-value={bar.value}
 				>
 					<title>{m['stats.bar_title']({ label: bar.label, value: bar.display })}</title>

@@ -2,7 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatCalendar, formatDuration } from './api.js';
-	import { colors } from './palette.js';
+	import { rampColor, rankByActivity } from './chart-colors.js';
 	import { rhythmWeeks, stackSegments } from './recent-activity.js';
 	import type { RecentBook, RecentRhythm } from './recent-activity-types.js';
 
@@ -18,7 +18,7 @@
 	const weeks = $derived(rhythmWeeks(rhythm.weekly, from, to));
 	const maximum = $derived(Math.max(1, ...weeks.map((week) =>
 		week.entries.reduce((sum, entry) => sum + entry.active_seconds, 0))));
-	const colorByBook = $derived(new Map(books.map((book, index) => [book.book_id, colors[index % colors.length]])));
+	const colorByBook = $derived(rankByActivity(books));
 
 	function date(value: string): string {
 		return formatCalendar(value, locale);
@@ -54,7 +54,7 @@
 					<div class="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${date(week.week_start)}: ${formatDuration(total)}`}>
 						<div class="flex min-h-0 w-full flex-col-reverse">
 							{#each stackSegments(week.entries) as segment (segment.book_id)}
-								<div style:height={`${segment.active_seconds / maximum * 96}px`} style:background={colorByBook.get(segment.book_id) ?? colors[0]}></div>
+								<div style:height={`${segment.active_seconds / maximum * 96}px`} style:background={rampColor(colorByBook.get(segment.book_id) ?? books.length - 1, books.length)}></div>
 							{/each}
 						</div>
 						<span class="mt-1 truncate text-center text-[0.6rem] text-slate-500" aria-hidden="true">{date(week.week_start)}</span>

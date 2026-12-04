@@ -2,7 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatCalendar } from './api.js';
-	import { colors } from './palette.js';
+	import { rampColor } from './chart-colors.js';
 	import { completionMaximum, completionPoints, completionSummary, orderedCompletions, recordedProgress, steppedPath } from './reading-completion.js';
 	import type { ReadingCompletion, ReadingProgressPoint, ReadingStats } from './reading-types.js';
 
@@ -18,11 +18,12 @@
 	const summary = $derived(completionSummary(completions));
 	const maximum = $derived(completionMaximum(completions));
 	const ticks = $derived([...new Set([0, Math.round(maximum / 2), maximum])]);
-	const series = $derived(completions.map((completion, index) => ({
-		completion,
-		color: colors[index % colors.length],
-		points: completionPoints(completion, maximum)
-	})).filter((item) => item.points.length));
+	const series = $derived.by(() => {
+		const rendered = completions
+			.map((completion) => ({ completion, points: completionPoints(completion, maximum) }))
+			.filter((item) => item.points.length);
+		return rendered.map((item, index) => ({ ...item, color: rampColor(index, rendered.length) }));
+	});
 	let hovered = $state<{ book: ReadingCompletion; progress: ReadingProgressPoint } | null>(null);
 	const active = $derived(hovered && completions.includes(hovered.book) ? hovered : null);
 

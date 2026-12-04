@@ -327,7 +327,7 @@
 											<span>{formatDuration(book.active_seconds)}</span>
 											<span class="mt-1 block h-2 rounded-full bg-slate-100" aria-hidden="true">
 												<span
-													class="block h-2 rounded-full bg-slate-700"
+													class="block h-2 rounded-full bg-[var(--chart-accent)]"
 													style:width={`${longestBook > 0 ? Math.max(2, (book.active_seconds / longestBook) * 100) : 0}%`}
 												></span>
 											</span>

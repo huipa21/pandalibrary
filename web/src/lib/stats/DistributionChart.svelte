@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ChartDatum } from './book-types.js';
 	import { areaPath, chartPositions, chartWeights, pieSlices, treemapRects } from './chart-geometry.js';
-	import { colors } from './palette.js';
+	import { rampColor, rankByKey } from './chart-colors.js';
 
 	interface Props {
 		data: readonly ChartDatum[];
@@ -21,6 +21,9 @@
 	const weights = $derived(chartWeights(data.map((datum) => datum.value)));
 	const hasData = $derived(weights.some((weight) => weight > 0));
 	const recordedData = $derived(data.filter((datum) => datum.value > 0));
+	// Rank the full data so zero-value rows sink to the lightest steps; only positive rows consume ramp slots.
+	const ranks = $derived(rankByKey(data));
+	const rampCount = $derived(recordedData.length);
 	const rectangles = $derived(treemapRects(data.map((datum) => datum.value), 100, 70));
 	const slices = $derived(pieSlices(data.map((datum) => datum.value)));
 	const positions = $derived(chartPositions(data.map((datum) => datum.key)));
@@ -108,7 +111,7 @@
 						style:top={`${rect.y / 70 * 100}%`}
 						style:width={`${rect.width}%`}
 						style:height={`${rect.height / 70 * 100}%`}
-						style:background={colors[rect.index % colors.length]}
+						style:background={rampColor(ranks.get(datum.key) ?? rampCount - 1, rampCount)}
 						aria-pressed={interaction === 'click' ? selected === datum.key : undefined}
 						onpointerenter={() => hovered = datum.key}
 						onpointerleave={() => hovered = null}
@@ -126,7 +129,7 @@
 					{#each slices as slice (data[slice.index].key)}
 						<path
 							d={slice.path}
-							fill={colors[slice.index % colors.length]}
+							fill={rampColor(ranks.get(data[slice.index].key) ?? rampCount - 1, rampCount)}
 							stroke-width="1.5"
 							role="button"
 							tabindex="0"
@@ -148,7 +151,7 @@
 					{/each}
 				</svg>
 				<div class="legend" role="group" aria-label={label}>
-					{#each data as datum, index (datum.key)}
+					{#each data as datum (datum.key)}
 						<button
 							type="button"
 							aria-label={`${datum.label}: ${datum.display}`}
@@ -159,7 +162,7 @@
 							onblur={() => focused = null}
 							onclick={() => select(datum.key)}
 						>
-							<span class="swatch" style:background={colors[index % colors.length]}></span>
+							<span class="swatch" style:background={rampColor(ranks.get(datum.key) ?? rampCount - 1, rampCount)}></span>
 							<span class="legend-label">{datum.label}</span>
 							<strong>{datum.display}</strong>
 						</button>
@@ -210,8 +213,8 @@
 	.area-axis { display: block; position: relative; min-height: 4rem; }
 	.area-axis span { position: absolute; width: 60px; transform: translateX(-50%); }
 	.treemap { position: relative; height: 260px; }
-	.tile { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.25rem; overflow: hidden; border: 1px solid var(--shell-surface); padding: 4px; color: var(--chart-on-series); }
-	.tile span, .tile strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.tile { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.25rem; overflow: hidden; border: 1px solid var(--shell-surface); padding: 4px; color: var(--shell-text); }
+	.tile span, .tile strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--shell-surface) 85%, transparent); border-radius: 3px; padding: 1px 4px; }
 	.tile:hover, .tile:focus-visible { filter: brightness(1.15); }
 	.pie-layout { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 	.pie { width: min(100%, 240px); height: auto; flex: 0 1 240px; margin: auto; }
