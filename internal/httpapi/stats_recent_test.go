@@ -10,7 +10,7 @@ import (
 
 func TestRecentReadingHTTPAuthenticationAndArguments(t *testing.T) {
 	f := newStatsHTTPFixture(t)
-	path := "/api/v1/stats/reading/recent?days=30&timezone=Asia%2FShanghai"
+	path := "/api/v1/stats/reading/recent?unit=month&anchor=2026-02-01&timezone=Asia%2FShanghai"
 	if got := authRequest(t, f.router, http.MethodGet, path, nil, nil); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated = %d", got.Code)
 	}
@@ -25,16 +25,28 @@ func TestRecentReadingHTTPAuthenticationAndArguments(t *testing.T) {
 	if err := decoder.Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Days != 30 || got.Timezone != "Asia/Shanghai" || got.From == "" || got.To == "" ||
-		got.Books == nil {
+	if got.Unit != "month" || got.Anchor != "2026-02-01" || got.Timezone != "Asia/Shanghai" ||
+		got.From != "2026-02-01" || got.To != "2026-02-28" || got.Books == nil {
 		t.Fatalf("recent DTO = %+v", got)
 	}
 	for _, query := range []string{
-		"", "days=30", "timezone=UTC", "days=7&timezone=UTC&extra=1",
-		"days=7&days=30&timezone=UTC", "days=7&timezone=UTC&timezone=UTC",
-		"days=+7&timezone=UTC", "days=07&timezone=UTC", "days=8&timezone=UTC",
-		"days=0&timezone=UTC", "days=90&timezone=Local", "days=7&timezone=Unknown%2FZone",
-		"days=7&timezone=UTC%20", "days=7&timezone=%ZZ", "days=7;timezone=UTC",
+		"", "unit=month", "anchor=2026-02-01", "timezone=UTC", "unit=month&anchor=2026-02-01",
+		"unit=month&anchor=2026-02-01&timezone=UTC&extra=1",
+		"unit=month&unit=week&anchor=2026-02-02&timezone=UTC",
+		"unit=month&anchor=2026-02-01&timezone=UTC&timezone=UTC",
+		"unit=&anchor=2026-02-01&timezone=UTC",
+		"unit=day&anchor=2026-02-01&timezone=UTC",
+		"unit=Month&anchor=2026-02-01&timezone=UTC",
+		"unit=week&anchor=2026-02-03&timezone=UTC",
+		"unit=month&anchor=2026-02-02&timezone=UTC",
+		"unit=year&anchor=2026-02&timezone=UTC",
+		"unit=year&anchor=2026-02-01&timezone=UTC",
+		"unit=month&anchor=2026-2-01&timezone=UTC",
+		"unit=month&anchor=2026-02-01&timezone=Local",
+		"unit=month&anchor=2026-02-01&timezone=Unknown%2FZone",
+		"unit=month&anchor=2026-02-01&timezone=UTC%20",
+		"unit=month&anchor=2026-02-01&timezone=%ZZ",
+		"unit=month;anchor=2026-02-01&timezone=UTC",
 	} {
 		response := authRequest(t, f.router, http.MethodGet, "/api/v1/stats/reading/recent?"+query, nil, f.cookie)
 		if response.Code != http.StatusBadRequest {
@@ -49,13 +61,21 @@ func TestRecentReadingHTTPEmptyArrays(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := authRequest(t, f.router, http.MethodGet,
-		"/api/v1/stats/reading/recent?days=7&timezone=UTC", nil, f.cookie)
+		"/api/v1/stats/reading/recent?unit=week&anchor=2026-02-02&timezone=UTC", nil, f.cookie)
 	if response.Code != http.StatusOK {
 		t.Fatalf("recent = %d %s", response.Code, response.Body.String())
 	}
 	var got map[string]any
 	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
+	}
+	if got["unit"] != "week" || got["anchor"] != "2026-02-02" {
+		t.Fatalf("period = %#v %#v", got["unit"], got["anchor"])
+	}
+	for _, removed := range []string{"days", "rhythm"} {
+		if _, ok := got[removed]; ok {
+			t.Fatalf("%s still present: %#v", removed, got[removed])
+		}
 	}
 	books, ok := got["books"].([]any)
 	if !ok || len(books) != 0 {
@@ -69,20 +89,32 @@ func TestRecentReadingHTTPEmptyArrays(t *testing.T) {
 
 func TestRecentBookHTTPAuthenticationAndArguments(t *testing.T) {
 	f := newStatsHTTPFixture(t)
-	path := "/api/v1/stats/reading/recent/book?book_id=101&days=30&timezone=UTC"
+	path := "/api/v1/stats/reading/recent/book?book_id=101&unit=month&anchor=2026-02-01&timezone=UTC"
 	if got := authRequest(t, f.router, http.MethodGet, path, nil, nil); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated = %d", got.Code)
 	}
 	for _, query := range []string{
-		"", "book_id=101&days=30", "book_id=101&timezone=UTC", "days=30&timezone=UTC",
-		"book_id=&days=30&timezone=UTC", "book_id=0&days=30&timezone=UTC",
-		"book_id=-1&days=30&timezone=UTC", "book_id=%2B1&days=30&timezone=UTC",
-		"book_id=01&days=30&timezone=UTC", "book_id=abc&days=30&timezone=UTC",
-		"book_id=1.0&days=30&timezone=UTC", "book_id=101&days=8&timezone=UTC",
-		"book_id=101&days=07&timezone=UTC", "book_id=101&days=30&timezone=Local",
-		"book_id=101&days=30&timezone=UTC&extra=1", "book_id=101&book_id=102&days=30&timezone=UTC",
-		"book_id=102&days=30&timezone=UTC", "book_id=103&days=30&timezone=UTC",
-		"book_id=999&days=30&timezone=UTC",
+		"", "book_id=101&unit=month&anchor=2026-02-01", "book_id=101&anchor=2026-02-01&timezone=UTC",
+		"book_id=101&unit=month&timezone=UTC", "unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=&unit=month&anchor=2026-02-01&timezone=UTC", "book_id=0&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=-1&unit=month&anchor=2026-02-01&timezone=UTC", "book_id=%2B1&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=01&unit=month&anchor=2026-02-01&timezone=UTC", "book_id=abc&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=1.0&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=101&days=30&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=101&unit=month&anchor=2026-02-01&timezone=UTC&extra=1",
+		"book_id=101&book_id=102&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=101&unit=month&anchor=2026-02-01&timezone=UTC&timezone=UTC",
+		"book_id=101&unit=&anchor=2026-02-01&timezone=UTC",
+		"book_id=101&unit=day&anchor=2026-02-01&timezone=UTC",
+		"book_id=101&unit=week&anchor=2026-02-03&timezone=UTC",
+		"book_id=101&unit=month&anchor=2026-02-02&timezone=UTC",
+		"book_id=101&unit=year&anchor=2026-02&timezone=UTC",
+		"book_id=101&unit=month&anchor=2026-02-01&timezone=Local",
+		"book_id=101&unit=month&anchor=2026-02-01&timezone=Unknown%2FZone",
+		"book_id=101&unit=month&anchor=2026-02-01&timezone=UTC%20",
+		"book_id=102&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=103&unit=month&anchor=2026-02-01&timezone=UTC",
+		"book_id=999&unit=month&anchor=2026-02-01&timezone=UTC",
 	} {
 		response := authRequest(t, f.router, http.MethodGet, "/api/v1/stats/reading/recent/book?"+query, nil, f.cookie)
 		if response.Code != http.StatusBadRequest {
@@ -99,9 +131,23 @@ func TestRecentBookHTTPAuthenticationAndArguments(t *testing.T) {
 	if err := decoder.Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got.BookID != 101 || got.Title != "Visible" || got.Days != 30 || got.Timezone != "UTC" ||
-		got.From == "" || got.To == "" || got.Weekly == nil || len(got.Weekly) != 8 ||
-		got.Progress == nil || len(got.Progress) != 0 || got.EstimatedCompletionOn != nil {
+	if got.BookID != 101 || got.Title != "Visible" || got.Unit != "month" || got.Anchor != "2026-02-01" ||
+		got.From != "2026-02-01" || got.To != "2026-02-28" || got.Timezone != "UTC" ||
+		got.Weekly == nil || len(got.Weekly) != 8 || got.Progress == nil || len(got.Progress) != 0 ||
+		got.EstimatedCompletionOn != nil {
 		t.Fatalf("recent book DTO = %+v", got)
+	}
+	response = authRequest(t, f.router, http.MethodGet, path, nil, f.cookie)
+	if response.Code != http.StatusOK {
+		t.Fatalf("recent book = %d %s", response.Code, response.Body.String())
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, removed := range []string{"days", "rhythm"} {
+		if _, ok := raw[removed]; ok {
+			t.Fatalf("%s still present: %#v", removed, raw[removed])
+		}
 	}
 }

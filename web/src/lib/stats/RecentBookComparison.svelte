@@ -8,22 +8,26 @@
 	import { translate } from '#lib/paging/translate.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import RecentTimeline from './RecentTimeline.svelte';
-	import { formatCalendar, formatDuration, statsErrorKey } from './api.js';
+	import { formatCalendar, formatDuration, localDateString, statsErrorKey } from './api.js';
 	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
 	import {
 		formatDeltaPercent, formatPercent, formatProgressPerHour, progressPoints,
 		relativeLastRead, weekDeltaPercent
 	} from './recent-activity.js';
 	import type { RecentBook, RecentBookResponse } from './recent-activity-types.js';
+	import type { PeriodUnit } from './periods.js';
 
 	interface Props {
 		book: RecentBook;
-		days: number;
+		unit: PeriodUnit;
+		anchor: string;
 		onclose: () => void;
 	}
-	let { book, days, onclose }: Props = $props();
+	let { book, unit, anchor, onclose }: Props = $props();
 	const timeZone = $derived(displayPreferences.timeZone);
 	const dateLocale = $derived(getLocale());
+	/** Real today in the viewer zone, so historical periods never label an old session "Today". */
+	const today = $derived(localDateString(new Date(), timeZone));
 	let data = $state<RecentBookResponse | null>(null);
 	let error = $state<unknown>(null);
 	let loading = $state(true);
@@ -40,7 +44,8 @@
 		book_id: data.book_id, title: data.title, authors: data.authors, cover_url: data.cover_url,
 		last_read: data.last_read ?? data.to, last_session_at: data.last_session_at ?? 0,
 		active_seconds: data.active_seconds, session_count: data.session_count, pages_turned: null,
-		progress_start: null, progress_end: null, latest_percentage: data.latest_percentage
+		progress_start: null, progress_end: null, latest_percentage: data.latest_percentage,
+		started_at: null
 	}] : []);
 
 	onMount(() => {
@@ -68,13 +73,16 @@
 		loading = true;
 		error = null;
 		try {
-			const query = new URLSearchParams({ book_id: String(book.book_id), days: String(days), timezone: timeZone });
+			const query = new URLSearchParams({
+				book_id: String(book.book_id), unit, anchor, timezone: timeZone
+			});
 			const response = await api.request<RecentBookResponse>(`/stats/reading/recent/book?${query}`, {
 				signal: current.signal, cache: 'no-store'
 			});
 			if (destroyed || current.signal.aborted) return;
-			if (response.book_id !== book.book_id || response.days !== days || response.timezone !== timeZone) {
-				throw new Error('Book comparison returned a different book, range, or timezone.');
+			if (response.book_id !== book.book_id || response.unit !== unit || response.anchor !== anchor
+				|| response.timezone !== timeZone) {
+				throw new Error('Book comparison returned a different book, period, or timezone.');
 			}
 			data = response;
 		} catch (caught) {
@@ -91,7 +99,7 @@
 
 	function lastReadLabel(): string {
 		if (!data?.last_read) return m['stats.recent.book.never']();
-		const value = relativeLastRead(data.last_read, data.to);
+		const value = relativeLastRead(data.last_read, today);
 		switch (value.kind) {
 			case 'today': return m['stats.recent.today']();
 			case 'yesterday': return m['stats.recent.yesterday']();
@@ -168,7 +176,7 @@
 							{/if}
 						</p>
 					</div>
-					<RecentTimeline daily={timelineDaily} books={timelineBook} days={90} />
+					<RecentTimeline daily={timelineDaily} books={timelineBook} weekly={true} />
 				</section>
 
 				<section class="border-t border-slate-200 pt-4" aria-labelledby="recent-book-progress">

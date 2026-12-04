@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	deltaPercent, formatDeltaPercent, progressGain, formatProgress, formatProgressGain, relativeLastRead, sharePercent, sortRecentBooks,
-	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, rhythmWeeks, milestoneMessage,
+	stackSegments, weeklyBuckets, activityBucket, groupCurrentBooks, milestoneMessage,
 	weekDeltaPercent, progressPoints, formatProgressPerHour
 } from './recent-activity.js';
 import type {
@@ -13,7 +13,7 @@ function book(id: number, overrides: Partial<RecentBook> = {}): RecentBook {
 		book_id: id, title: `Book ${id}`, authors: [], cover_url: null,
 		last_read: '2026-03-02', last_session_at: 1_000 - id, active_seconds: 60,
 		session_count: 1, pages_turned: null, progress_start: null,
-		progress_end: null, latest_percentage: null, ...overrides
+		progress_end: null, latest_percentage: null, started_at: null, ...overrides
 	};
 }
 
@@ -86,23 +86,31 @@ describe('recent timeline buckets', () => {
 		};
 	}
 
-	it('keeps daily granularity for 7 and 30 days and preserves books', () => {
+	it('keeps daily granularity and preserves books', () => {
 		const daily = [dailyDay('2026-03-01', [{ book_id: 2, active_seconds: 30 }]), dailyDay('2026-03-02', [])];
-		expect(weeklyBuckets(daily, 7)).toEqual([
+		expect(weeklyBuckets(daily, false)).toEqual([
 			{ key: '2026-03-01', label: '2026-03-01', start: '2026-03-01', end: '2026-03-01', active_seconds: 30, books: [{ book_id: 2, active_seconds: 30 }] },
 			{ key: '2026-03-02', label: '2026-03-02', start: '2026-03-02', end: '2026-03-02', active_seconds: 0, books: [] }
 		]);
-		expect(weeklyBuckets(daily, 30)).toHaveLength(2);
+		expect(weeklyBuckets(daily, false)).toHaveLength(2);
 	});
 
-	it('rolls 90 days into at most 14 Monday-started ISO weeks with correct sums', () => {
+	it('collapses the same days into one ISO week when weekly is set', () => {
+		const daily = [dailyDay('2026-03-02', [{ book_id: 2, active_seconds: 30 }]), dailyDay('2026-03-03', [])];
+		expect(weeklyBuckets(daily, false)).toHaveLength(2);
+		expect(weeklyBuckets(daily, true)).toEqual([
+			{ key: '2026-03-02', label: '2026-03-02', start: '2026-03-02', end: '2026-03-03', active_seconds: 30, books: [{ book_id: 2, active_seconds: 30 }] }
+		]);
+	});
+
+	it('rolls a weekly series into at most 14 Monday-started ISO weeks with correct sums', () => {
 		const daily: RecentDaily[] = [];
 		for (let offset = 0; offset < 90; offset++) {
 			const date = new Date(Date.UTC(2026, 2, 1 + offset)).toISOString().slice(0, 10);
 			const books = offset % 7 === 0 ? [{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }] : [];
 			daily.push(dailyDay(date, books));
 		}
-		const buckets = weeklyBuckets(daily, 90);
+		const buckets = weeklyBuckets(daily, true);
 		expect(buckets).toHaveLength(14);
 		expect(buckets[0]).toMatchObject({ key: '2026-02-23', start: '2026-03-01', end: '2026-03-01', active_seconds: 90 });
 		expect(buckets[0].books).toEqual([{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }]);
@@ -121,10 +129,10 @@ describe('recent timeline buckets', () => {
 });
 
 describe('current reading buckets', () => {
-	it('uses inclusive 7/8/30/31-day boundaries and treats never-read as inactive', () => {
+	it('merges reading into the last 30 calendar days as slowing and older or never-read books as inactive', () => {
 		const today = '2026-03-31';
-		expect(activityBucket('2026-03-24', today)).toBe('active');
-		expect(activityBucket('2026-03-23', today)).toBe('slowing');
+		expect(activityBucket('2026-03-31', today)).toBe('slowing');
+		expect(activityBucket('2026-03-24', today)).toBe('slowing');
 		expect(activityBucket('2026-03-01', today)).toBe('slowing');
 		expect(activityBucket('2026-02-28', today)).toBe('inactive');
 		expect(activityBucket(null, today)).toBe('inactive');
@@ -138,27 +146,10 @@ describe('current reading buckets', () => {
 		const groups = groupCurrentBooks([
 			row(1, '2026-03-31'), row(2, '2026-03-20'), row(3, null), row(4, '2026-03-30')
 		], '2026-03-31');
-		expect(groups.active.map((book) => book.book_id)).toEqual([1, 4]);
-		expect(groups.slowing.map((book) => book.book_id)).toEqual([2]);
+		expect(groups.slowing.map((book) => book.book_id)).toEqual([1, 2, 4]);
 		expect(groups.inactive.map((book) => book.book_id)).toEqual([3]);
 	});
 });
-
-describe('recent rhythm weeks', () => {
-	it('includes clipped blank ISO-week columns and reuses the timeline week-start semantics', () => {
-		const weeks = rhythmWeeks([
-			{ week_start: '2026-03-02', book_id: 2, active_seconds: 30 },
-			{ week_start: '2026-03-02', book_id: 1, active_seconds: 60 }
-		], '2026-02-23', '2026-03-08');
-		expect(weeks).toEqual([
-			{ week_start: '2026-02-23', entries: [] },
-			{ week_start: '2026-03-02', entries: [
-				{ book_id: 1, active_seconds: 60 }, { book_id: 2, active_seconds: 30 }
-			] }
-		]);
-	});
-});
-
 describe('recent milestone messages', () => {
 	const base = { book_id: 7, title: 'A book', at: 1, date: '2026-03-02' } as const;
 

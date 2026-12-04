@@ -8,47 +8,114 @@ import (
 	"time"
 )
 
+// recentBookSpan resolves the same period span the book comparison service
+// derives, so fixtures and expectations share one calendar definition.
+func recentBookSpan(t *testing.T, period ReadingPeriod, zone string) (periodSpan, calendar) {
+	t.Helper()
+	span, err := resolveReadingPeriod(period, zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal, err := parseCalendarSpan(span.from, span.to, zone, maxDays)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return span, cal
+}
+
 func TestReadingRecentBookVisibilityValidation(t *testing.T) {
 	f := newStatsFixture(t)
 	for _, test := range []struct {
 		viewer Viewer
 		bookID int64
-		days   int
+		period ReadingPeriod
 		zone   string
 	}{
-		{Viewer{}, 101, 7, "UTC"},
-		{Viewer{UserID: 2}, 0, 7, "UTC"},
-		{Viewer{UserID: 2}, 101, 8, "UTC"},
-		{Viewer{UserID: 2}, 101, 7, "Unknown/Zone"},
-		{Viewer{UserID: 2}, 102, 7, "UTC"},
-		{Viewer{UserID: 2}, 103, 7, "UTC"},
-		{Viewer{UserID: 2}, 999, 7, "UTC"},
+		{Viewer{}, 101, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
+		{Viewer{UserID: 2}, 0, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Anchor: "2026-02-01"}, "UTC"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: "day", Anchor: "2026-02-01"}, "UTC"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodWeek, Anchor: "2026-02-03"}, "UTC"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-02"}, "UTC"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodYear, Anchor: "2026-02-01"}, "UTC"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-2-01"}, "UTC"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "Unknown/Zone"},
+		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, " UTC"},
+		{Viewer{UserID: 2}, 102, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
+		{Viewer{UserID: 2}, 103, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
+		{Viewer{UserID: 2}, 999, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
 	} {
-		if _, err := f.service.ReadingRecentBook(context.Background(), test.viewer, test.bookID, test.days, test.zone); !errors.Is(err, ErrInvalid) {
-			t.Fatalf("ReadingRecentBook(%+v, %d, %d, %q) error = %v, want invalid", test.viewer, test.bookID, test.days, test.zone, err)
+		if _, err := f.service.ReadingRecentBook(context.Background(), test.viewer, test.bookID, test.period, test.zone); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("ReadingRecentBook(%+v, %d, %+v, %q) error = %v, want invalid", test.viewer, test.bookID, test.period, test.zone, err)
 		}
 	}
-	if _, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 1, IsAdmin: true}, 102, 7, "UTC"); !errors.Is(err, ErrInvalid) {
+	if _, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 1, IsAdmin: true}, 102,
+		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("hidden admin book error = %v, want invalid", err)
 	}
 }
 
-func TestReadingRecentBookWeeklyZeroColumnsAndBounds(t *testing.T) {
+func TestReadingRecentBookCalendarPeriodBounds(t *testing.T) {
 	f := newStatsFixture(t)
-	_, to := recentToday(t, "UTC")
-	toDate, _ := time.Parse(time.DateOnly, to)
+	for _, test := range []struct {
+		period ReadingPeriod
+		from   string
+		to     string
+	}{
+		{ReadingPeriod{Unit: PeriodWeek, Anchor: "2026-02-02"}, "2026-02-02", "2026-02-08"},
+		{ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "2026-02-01", "2026-02-28"},
+		{ReadingPeriod{Unit: PeriodMonth, Anchor: "2024-02-01"}, "2024-02-01", "2024-02-29"},
+		{ReadingPeriod{Unit: PeriodYear, Anchor: "2024-01-01"}, "2024-01-01", "2024-12-31"},
+	} {
+		got, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 101, test.period, "Asia/Shanghai")
+		if err != nil {
+			t.Fatalf("%+v: %v", test.period, err)
+		}
+		if got.Unit != string(test.period.Unit) || got.Anchor != test.from ||
+			got.From != test.from || got.To != test.to || got.Timezone != "Asia/Shanghai" {
+			t.Fatalf("%+v bounds = %+v", test.period, got)
+		}
+		if len(got.Weekly) != 8 || got.Progress == nil {
+			t.Fatalf("%+v series = %+v / %+v", test.period, got.Weekly, got.Progress)
+		}
+		// Weekly stays a Monday-aligned eight-week trend ending at the period end.
+		last := ""
+		for index, week := range got.Weekly {
+			start, err := time.Parse(time.DateOnly, week.WeekStart)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if start.Weekday() != time.Monday {
+				t.Fatalf("%+v week %d start = %s, want Monday", test.period, index, week.WeekStart)
+			}
+			if index > 0 && week.WeekStart != addRecentDays(t, last, 7) {
+				t.Fatalf("%+v week %d start = %s, want 7 days after %s", test.period, index, week.WeekStart, last)
+			}
+			last = week.WeekStart
+			if index == 7 && (week.WeekStart > test.to || addRecentDays(t, week.WeekStart, 6) < test.to) {
+				t.Fatalf("%+v last week = %s, want the week containing %s", test.period, week.WeekStart, test.to)
+			}
+		}
+	}
+}
+
+func TestReadingRecentBookWeeklyZeroColumnsAndPeriodTotals(t *testing.T) {
+	f := newStatsFixture(t)
+	period := ReadingPeriod{Unit: PeriodWeek, Anchor: "2026-02-02"}
+	span, cal := recentBookSpan(t, period, "UTC")
+	if span.previousFrom != "2026-01-26" || span.previousTo != "2026-02-01" {
+		t.Fatalf("baseline = %+v", span)
+	}
+	toDate, _ := time.Parse(time.DateOnly, span.to)
 	location, _ := time.LoadLocation("UTC")
 	weeks := recentWeekBoundaries(toDate, location, 8)
-	cal, err := parseCalendarSpan(to, to, "UTC", 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	weeks[7].End = cal.days[0].End
+	weeks[7].End = cal.days[len(cal.days)-1].End
 	f.session(t, 2, 101, weeks[0].Start, 60)
 	f.session(t, 2, 101, weeks[0].Start+1000, 30)
+	f.session(t, 2, 101, weeks[6].Start+1000, 500)
 	f.session(t, 2, 101, weeks[7].Start+1000, 40)
 	f.session(t, 2, 101, weeks[0].Start-1, 999)
-	got, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 101, 7, "UTC")
+	got, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 101, period, "UTC")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,15 +128,18 @@ func TestReadingRecentBookWeeklyZeroColumnsAndBounds(t *testing.T) {
 		}
 	}
 	if got.Weekly[0].ActiveSeconds != 90 || got.Weekly[0].SessionCount != 2 ||
-		got.Weekly[7].ActiveSeconds != 40 || got.Weekly[7].SessionCount != 1 {
+		got.Weekly[6].ActiveSeconds != 500 || got.Weekly[7].ActiveSeconds != 40 || got.Weekly[7].SessionCount != 1 {
 		t.Fatalf("weekly totals = %+v", got.Weekly)
 	}
-	for index, week := range got.Weekly[1:7] {
+	for index, week := range got.Weekly[1:6] {
 		if week.ActiveSeconds != 0 || week.SessionCount != 0 {
 			t.Fatalf("blank week %d = %+v", index+1, week)
 		}
 	}
-	if got.From != addRecentDays(t, to, -6) || got.To != to || got.Timezone != "UTC" || got.Days != 7 ||
+	// Only the selected calendar week feeds the period totals; the eight-week
+	// trend still shows the earlier activity.
+	if got.Unit != "week" || got.Anchor != "2026-02-02" || got.From != "2026-02-02" ||
+		got.To != "2026-02-08" || got.Timezone != "UTC" ||
 		got.ActiveSeconds != 40 || got.SessionCount != 1 {
 		t.Fatalf("period = %+v", got)
 	}
@@ -77,28 +147,27 @@ func TestReadingRecentBookWeeklyZeroColumnsAndBounds(t *testing.T) {
 
 func TestReadingRecentBookProgressSamplesLatestPercentageAndHistory(t *testing.T) {
 	f := newStatsFixture(t)
-	_, to := recentToday(t, "America/New_York")
-	yesterday := addRecentDays(t, to, -1)
-	at := recentInstant(t, yesterday, 9, "America/New_York")
-	old := recentInstant(t, addRecentDays(t, to, -40), 9, "America/New_York")
+	period := ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}
+	at := recentInstant(t, "2026-02-05", 9, "America/New_York")
+	old := recentInstant(t, "2025-12-20", 9, "America/New_York")
 	recentSession(f, t, 2, 101, at, 1800, pct(0.20), pct(0.30), nil)
 	recentSession(f, t, 2, 101, at+3600000, 1800, pct(0.30), pct(0.40), nil)
 	recentSession(f, t, 2, 101, at+7200000, 60, pct(0.40), nil, nil)
-	f.session(t, 2, 101, recentInstant(t, to, 8, "America/New_York"), 60)
+	f.session(t, 2, 101, recentInstant(t, "2026-02-28", 8, "America/New_York"), 60)
 	f.session(t, 2, 101, old, 30)
 	f.exec(t, `INSERT INTO reading_progress (user_id, book_id, source, percentage, updated_at, rev)
 		VALUES (2, 101, 'web', 0.75, ?, 1)`, old)
-	got, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 101, 7, "America/New_York")
+	got, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 101, period, "America/New_York")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Progress) != 1 || got.Progress[0].RecordedOn != yesterday || got.Progress[0].Percentage != 0.40 {
+	if len(got.Progress) != 1 || got.Progress[0].RecordedOn != "2026-02-05" || got.Progress[0].Percentage != 0.40 {
 		t.Fatalf("progress = %+v", got.Progress)
 	}
 	if got.ActiveSeconds != 3720 || got.SessionCount != 4 || got.LatestPercentage == nil || *got.LatestPercentage != 0.75 {
 		t.Fatalf("facts = %+v", got)
 	}
-	if got.LastSessionAt == nil || got.LastRead == nil || *got.LastRead != to {
+	if got.LastSessionAt == nil || got.LastRead == nil || *got.LastRead != "2026-02-28" {
 		t.Fatalf("history = %+v", got)
 	}
 	if got.ProgressPerHour != nil || got.EstimatedCompletionOn != nil {
@@ -108,17 +177,19 @@ func TestReadingRecentBookProgressSamplesLatestPercentageAndHistory(t *testing.T
 
 func TestReadingRecentBookDerivations(t *testing.T) {
 	f := newStatsFixture(t)
-	_, to := recentToday(t, "UTC")
-	days := 7
-	startDate, _ := time.Parse(time.DateOnly, to)
-	startDate = startDate.AddDate(0, 0, -(days - 1))
+	period := ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}
+	span, _ := recentBookSpan(t, period, "UTC")
+	startDate, err := time.Parse(time.DateOnly, span.from)
+	if err != nil {
+		t.Fatal(err)
+	}
 	samples := []float64{0.05, 0.15, 0.30, 0.50, 0.70}
 	for index, percentage := range samples {
 		date := startDate.AddDate(0, 0, []int{0, 1, 3, 4, 6}[index])
 		active := int64(900)
 		recentSession(f, t, 2, 101, localMidnight(date, time.UTC).UnixMilli(), active, pct(percentage), pct(percentage), nil)
 	}
-	got, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 101, 7, "UTC")
+	got, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 101, period, "UTC")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,8 +204,8 @@ func TestReadingRecentBookDerivations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if estimated.Before(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
-		t.Fatalf("estimate = %s", *got.EstimatedCompletionOn)
+	if estimated.Before(startDate) {
+		t.Fatalf("estimate = %s, want on or after %s", *got.EstimatedCompletionOn, span.from)
 	}
 }
 

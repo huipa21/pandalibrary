@@ -2,15 +2,15 @@ package stats
 
 // RecentResponse is one local-calendar snapshot of a viewer's recent reading.
 type RecentResponse struct {
+	Unit       string            `json:"unit"`
+	Anchor     string            `json:"anchor"`
 	From       string            `json:"from"`
 	To         string            `json:"to"`
 	Timezone   string            `json:"timezone"`
-	Days       int               `json:"days"`
 	Summary    RecentSummary     `json:"summary"`
 	Books      []RecentBook      `json:"books"`
 	Daily      []RecentDaily     `json:"daily"`
 	Current    []RecentCurrent   `json:"current"`
-	Rhythm     RecentRhythm      `json:"rhythm"`
 	Milestones []RecentMilestone `json:"milestones"`
 }
 
@@ -41,6 +41,7 @@ type RecentBook struct {
 	ProgressStart    *float64 `json:"progress_start"`
 	ProgressEnd      *float64 `json:"progress_end"`
 	LatestPercentage *float64 `json:"latest_percentage"`
+	StartedAt        *string  `json:"started_at"`
 }
 
 type RecentDaily struct {
@@ -64,26 +65,6 @@ type RecentCurrent struct {
 	LastSessionAt *int64   `json:"last_session_at"`
 }
 
-type RecentRhythm struct {
-	AvgSessionSeconds     int64        `json:"avg_session_seconds"`
-	LongestSessionSeconds int64        `json:"longest_session_seconds"`
-	SessionsPerActiveDay  *float64     `json:"sessions_per_active_day"`
-	MostReadDay           *RecentDay   `json:"most_read_day"`
-	FocusPercent          *float64     `json:"focus_percent"`
-	Weekly                []RecentWeek `json:"weekly"`
-}
-
-type RecentDay struct {
-	Date          string `json:"date"`
-	ActiveSeconds int64  `json:"active_seconds"`
-}
-
-type RecentWeek struct {
-	WeekStart     string `json:"week_start"`
-	BookID        int64  `json:"book_id"`
-	ActiveSeconds int64  `json:"active_seconds"`
-}
-
 type RecentMilestone struct {
 	Kind          string   `json:"kind"`
 	BookID        int64    `json:"book_id"`
@@ -101,10 +82,11 @@ type RecentBookResponse struct {
 	Title                 string               `json:"title"`
 	Authors               []string             `json:"authors"`
 	CoverURL              *string              `json:"cover_url"`
+	Unit                  string               `json:"unit"`
+	Anchor                string               `json:"anchor"`
 	From                  string               `json:"from"`
 	To                    string               `json:"to"`
 	Timezone              string               `json:"timezone"`
-	Days                  int                  `json:"days"`
 	ActiveSeconds         int64                `json:"active_seconds"`
 	SessionCount          int64                `json:"session_count"`
 	LastRead              *string              `json:"last_read"`

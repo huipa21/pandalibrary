@@ -41,14 +41,6 @@ WITH visible_books AS (
 ), daily_groups AS (
     SELECT date, book_id, SUM(active_seconds) AS active_seconds, COUNT(*) AS session_count
     FROM current_sessions GROUP BY date, book_id
-), day_totals AS (
-    SELECT date, SUM(active_seconds) AS active_seconds
-    FROM current_sessions GROUP BY date
-), weekly_groups AS (
-    SELECT date(date, 'weekday 0', '-6 days') AS week_start, book_id,
-           SUM(active_seconds) AS active_seconds
-    FROM current_sessions GROUP BY week_start, book_id
-    HAVING SUM(active_seconds) > 0
 ), current_books AS (
     SELECT ub.book_id, b.title, b.cover_sha256,
            (SELECT MAX(rs.started_at) FROM reading_sessions rs
@@ -124,6 +116,8 @@ WITH visible_books AS (
            (SELECT r.date FROM ranked r WHERE r.book_id = t.book_id AND r.last_position = 1) AS last_read,
            (SELECT r.start_percentage FROM ranked r WHERE r.book_id = t.book_id AND r.first_position = 1) AS progress_start,
            (SELECT r.end_percentage FROM ranked r WHERE r.book_id = t.book_id AND r.last_position = 1) AS progress_end,
+           (SELECT ub.started_at FROM user_books ub
+            WHERE ub.user_id = @user_id AND ub.book_id = t.book_id) AS started_at,
            COALESCE((SELECT rp.percentage FROM reading_progress rp
                      WHERE rp.user_id = @user_id AND rp.book_id = t.book_id),
                     (SELECT r.end_percentage FROM ranked r WHERE r.book_id = t.book_id AND r.last_position = 1)) AS latest_percentage,
@@ -141,7 +135,7 @@ SELECT
         'last_session_at', r.last_session_at, 'active_seconds', r.active_seconds,
         'session_count', r.session_count, 'pages_turned', r.pages_turned,
         'progress_start', r.progress_start, 'progress_end', r.progress_end,
-        'latest_percentage', r.latest_percentage
+        'latest_percentage', r.latest_percentage, 'started_at', r.started_at
     )) FROM (
         SELECT * FROM book_rows ORDER BY last_session_at DESC, book_id
     ) r), json('[]')) AS books,
@@ -185,18 +179,4 @@ SELECT
         'book_id', book_id, 'title', title, 'started_at', started_at,
         'start_percentage', start_percentage, 'end_percentage', end_percentage,
         'previous_at', previous_at, 'previous_end', previous_end, 'previous_start', previous_start
-    )) FROM (SELECT * FROM progress_candidates ORDER BY book_id, started_at) pc), json('[]')) AS progress_events,
-    json_object(
-        'longest_session_seconds', COALESCE((SELECT MAX(active_seconds) FROM current_sessions), 0),
-        'most_read_day', json((SELECT json_object('date', date, 'active_seconds', active_seconds)
-                               FROM day_totals WHERE active_seconds > 0
-                               ORDER BY active_seconds DESC, date LIMIT 1)),
-        'focus_percent', (SELECT CASE WHEN SUM(active_seconds) > 0
-            THEN 100.0 * MAX(active_seconds) / SUM(active_seconds) END
-            FROM (SELECT SUM(active_seconds) AS active_seconds FROM current_sessions GROUP BY book_id)),
-        'weekly', json(COALESCE((SELECT json_group_array(json_object(
-            'week_start', week_start, 'book_id', book_id, 'active_seconds', active_seconds
-        )) FROM (
-            SELECT * FROM weekly_groups ORDER BY week_start, active_seconds DESC, book_id
-        ) w), json('[]')))
-    ) AS rhythm;
+    )) FROM (SELECT * FROM progress_candidates ORDER BY book_id, started_at) pc), json('[]')) AS progress_events;

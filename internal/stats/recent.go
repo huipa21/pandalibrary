@@ -12,28 +12,55 @@ import (
 //go:embed recent.sql
 var recentQuery string
 
-var recentDayPresets = map[int]bool{7: true, 30: true, 90: true}
+// recentBookRow decodes the SQL books projection, where started_at arrives as a
+// reader-local day formatted in Go.
+type recentBookRow struct {
+	BookID           int64    `json:"book_id"`
+	Title            string   `json:"title"`
+	Authors          []string `json:"authors"`
+	CoverURL         *string  `json:"cover_url"`
+	LastRead         string   `json:"last_read"`
+	LastSessionAt    int64    `json:"last_session_at"`
+	ActiveSeconds    int64    `json:"active_seconds"`
+	SessionCount     int64    `json:"session_count"`
+	PagesTurned      *int64   `json:"pages_turned"`
+	ProgressStart    *float64 `json:"progress_start"`
+	ProgressEnd      *float64 `json:"progress_end"`
+	LatestPercentage *float64 `json:"latest_percentage"`
+	StartedAt        *int64   `json:"started_at"`
+}
 
-// ReadingRecent returns a local-calendar recent-reading snapshot. The current
-// period ends on today's date in the requested timezone.
-func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, timezone string) (RecentResponse, error) {
-	if viewer.UserID < 1 || !recentDayPresets[days] {
-		return RecentResponse{}, fmt.Errorf("%w: viewer must be valid and days must be 7, 30, or 90", ErrInvalid)
+func (row recentBookRow) book(location *time.Location) RecentBook {
+	book := RecentBook{
+		BookID: row.BookID, Title: row.Title, Authors: row.Authors, CoverURL: row.CoverURL,
+		LastRead: row.LastRead, LastSessionAt: row.LastSessionAt, ActiveSeconds: row.ActiveSeconds,
+		SessionCount: row.SessionCount, PagesTurned: row.PagesTurned,
+		ProgressStart: row.ProgressStart, ProgressEnd: row.ProgressEnd,
+		LatestPercentage: row.LatestPercentage,
 	}
-	location, err := LoadTimezone(timezone)
+	if row.StartedAt != nil {
+		date := time.UnixMilli(*row.StartedAt).In(location).Format(time.DateOnly)
+		book.StartedAt = &date
+	}
+	return book
+}
+
+// ReadingRecent returns a local-calendar recent-reading snapshot for one
+// calendar period. The period covers the whole unit span starting at anchor,
+// including days that have not happened yet.
+func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period ReadingPeriod, timezone string) (RecentResponse, error) {
+	if viewer.UserID < 1 {
+		return RecentResponse{}, fmt.Errorf("%w: viewer must be valid", ErrInvalid)
+	}
+	span, err := resolveReadingPeriod(period, timezone)
 	if err != nil {
 		return RecentResponse{}, err
 	}
-	to := time.Now().In(location).Format(time.DateOnly)
-	toDate, _ := time.Parse(time.DateOnly, to)
-	from := toDate.AddDate(0, 0, -(days - 1)).Format(time.DateOnly)
-	previousTo := toDate.AddDate(0, 0, -days).Format(time.DateOnly)
-	previousFrom := toDate.AddDate(0, 0, -(2*days - 1)).Format(time.DateOnly)
-	cal, err := parseCalendarSpan(from, to, timezone, days)
+	cal, err := parseCalendarSpan(span.from, span.to, timezone, maxDays)
 	if err != nil {
 		return RecentResponse{}, err
 	}
-	previous, err := parseCalendarSpan(previousFrom, previousTo, timezone, days)
+	previous, err := parseCalendarSpan(span.previousFrom, span.previousTo, timezone, maxDays)
 	if err != nil {
 		return RecentResponse{}, err
 	}
@@ -52,16 +79,16 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	result := RecentResponse{
-		From: from, To: to, Timezone: timezone, Days: days,
-		Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)), Current: []RecentCurrent{},
-		Rhythm: RecentRhythm{Weekly: []RecentWeek{}}, Milestones: []RecentMilestone{},
+		Unit: string(period.Unit), Anchor: span.from, From: span.from, To: span.to,
+		Timezone: timezone, Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)),
+		Current: []RecentCurrent{}, Milestones: []RecentMilestone{},
 	}
 	dailyIndex := make(map[string]int, len(cal.days))
 	for i, day := range cal.days {
 		result.Daily[i] = RecentDaily{Date: day.Date, Books: []RecentDailyBook{}}
 		dailyIndex[day.Date] = i
 	}
-	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON, rhythmJSON string
+	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON string
 	start, end := cal.days[0].Start, cal.days[len(cal.days)-1].End
 	var finishedJSON, startedJSON, returnedJSON, progressJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
@@ -69,15 +96,19 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
 		sql.Named("start", start), sql.Named("end", end),
 	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON,
-		&finishedJSON, &startedJSON, &returnedJSON, &progressJSON, &rhythmJSON)
+		&finishedJSON, &startedJSON, &returnedJSON, &progressJSON)
 	if err != nil {
 		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
 	}
-	if err := json.Unmarshal([]byte(booksJSON), &result.Books); err != nil {
+	var books []recentBookRow
+	if err := json.Unmarshal([]byte(booksJSON), &books); err != nil {
 		return RecentResponse{}, fmt.Errorf("decode recent books: %w", err)
 	}
-	if len(result.Books) > maxBooks {
+	if len(books) > maxBooks {
 		return RecentResponse{}, fmt.Errorf("%w: period exceeds 1000 active books; choose a smaller range", ErrInvalid)
+	}
+	for _, row := range books {
+		result.Books = append(result.Books, row.book(span.location))
 	}
 	var daily []struct {
 		Date          string `json:"date"`
@@ -105,7 +136,7 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	}
 	for index := range result.Current {
 		if result.Current[index].LastSessionAt != nil {
-			date := time.UnixMilli(*result.Current[index].LastSessionAt).In(location).Format(time.DateOnly)
+			date := time.UnixMilli(*result.Current[index].LastSessionAt).In(span.location).Format(time.DateOnly)
 			result.Current[index].LastRead = &date
 		}
 	}
@@ -123,19 +154,6 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 		summary.DeltaPercent = &delta
 	}
 	result.Summary = summary
-	if err := json.Unmarshal([]byte(rhythmJSON), &result.Rhythm); err != nil {
-		return RecentResponse{}, fmt.Errorf("decode recent rhythm: %w", err)
-	}
-	if result.Rhythm.Weekly == nil {
-		result.Rhythm.Weekly = []RecentWeek{}
-	}
-	if summary.SessionCount > 0 {
-		result.Rhythm.AvgSessionSeconds = summary.ActiveSeconds / summary.SessionCount
-	}
-	if summary.ActiveDays > 0 {
-		value := float64(summary.SessionCount) / float64(summary.ActiveDays)
-		result.Rhythm.SessionsPerActiveDay = &value
-	}
 	var finished []recentFinishedEvent
 	var started []recentStartedEvent
 	var returned []recentReturnedEvent
@@ -152,6 +170,6 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, days int, ti
 	if err := json.Unmarshal([]byte(progressJSON), &progress); err != nil {
 		return RecentResponse{}, fmt.Errorf("decode recent progress milestones: %w", err)
 	}
-	result.Milestones = recentMilestones(finished, started, returned, progress, location)
+	result.Milestones = recentMilestones(finished, started, returned, progress, span.location)
 	return result, nil
 }

@@ -14,23 +14,24 @@ import (
 //go:embed recent_book.sql
 var recentBookQuery string
 
-// ReadingRecentBook returns the comparison payload for one visible book.
-func (s *Service) ReadingRecentBook(ctx context.Context, viewer Viewer, bookID int64, days int, timezone string) (RecentBookResponse, error) {
-	if viewer.UserID < 1 || bookID < 1 || !recentDayPresets[days] {
-		return RecentBookResponse{}, fmt.Errorf("%w: viewer, book_id, and days must be valid", ErrInvalid)
+// ReadingRecentBook returns the comparison payload for one visible book over
+// one calendar period. The period aggregates the whole unit span starting at
+// anchor, including days that have not happened yet, while weekly holds the
+// eight calendar weeks ending at the period end.
+func (s *Service) ReadingRecentBook(ctx context.Context, viewer Viewer, bookID int64, period ReadingPeriod, timezone string) (RecentBookResponse, error) {
+	if viewer.UserID < 1 || bookID < 1 {
+		return RecentBookResponse{}, fmt.Errorf("%w: viewer and book_id must be valid", ErrInvalid)
 	}
-	location, err := LoadTimezone(timezone)
+	span, err := resolveReadingPeriod(period, timezone)
 	if err != nil {
 		return RecentBookResponse{}, err
 	}
-	to := time.Now().In(location).Format(time.DateOnly)
-	toDate, _ := time.Parse(time.DateOnly, to)
-	from := toDate.AddDate(0, 0, -(days - 1)).Format(time.DateOnly)
-	cal, err := parseCalendarSpan(from, to, timezone, days)
+	cal, err := parseCalendarSpan(span.from, span.to, timezone, maxDays)
 	if err != nil {
 		return RecentBookResponse{}, err
 	}
-	weeks := recentWeekBoundaries(toDate, location, 8)
+	toDate, _ := time.Parse(time.DateOnly, span.to)
+	weeks := recentWeekBoundaries(toDate, span.location, 8)
 	weeks[len(weeks)-1].End = cal.days[len(cal.days)-1].End
 	daysJSON, err := json.Marshal(cal.days)
 	if err != nil {
@@ -47,7 +48,7 @@ func (s *Service) ReadingRecentBook(ctx context.Context, viewer Viewer, bookID i
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	result := RecentBookResponse{
-		From: from, To: to, Timezone: timezone, Days: days,
+		Unit: string(period.Unit), Anchor: span.from, From: span.from, To: span.to, Timezone: timezone,
 		Weekly: make([]RecentBookWeek, len(weeks)), Progress: []RecentBookProgress{},
 	}
 	var authorsJSON, weeklyJSON, progressJSON string
@@ -72,7 +73,7 @@ func (s *Service) ReadingRecentBook(ctx context.Context, viewer Viewer, bookID i
 	}
 	if lastSession.Valid {
 		result.LastSessionAt = &lastSession.Int64
-		date := time.UnixMilli(lastSession.Int64).In(location).Format(time.DateOnly)
+		date := time.UnixMilli(lastSession.Int64).In(span.location).Format(time.DateOnly)
 		result.LastRead = &date
 	}
 	if latest.Valid {

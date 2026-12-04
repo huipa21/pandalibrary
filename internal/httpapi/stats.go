@@ -70,16 +70,18 @@ func (h *statsHTTP) recent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
-	days, daysErr := strconv.Atoi(values.Get("days"))
-	if err != nil || len(values) != 2 || len(values["days"]) != 1 || len(values["timezone"]) != 1 ||
-		values.Get("timezone") == "" || daysErr != nil || !jsonIntegerString(values.Get("days"), days) ||
-		!validRecentDays(days) {
-		WriteProblem(w, h.logger, http.StatusBadRequest, "Exactly one days (7, 30, or 90) and timezone parameter are required.")
+	if err != nil || len(values) != 3 || len(values["unit"]) != 1 || len(values["anchor"]) != 1 ||
+		len(values["timezone"]) != 1 || values.Get("unit") == "" || values.Get("anchor") == "" ||
+		values.Get("timezone") == "" {
+		WriteProblem(w, h.logger, http.StatusBadRequest,
+			"Exactly one unit (week, month, or year), anchor, and timezone parameter are required.")
 		return
 	}
 	result, err := h.service.ReadingRecent(r.Context(), stats.Viewer{
 		UserID: user.ID, IsAdmin: user.Role == "admin",
-	}, days, values.Get("timezone"))
+	}, stats.ReadingPeriod{
+		Unit: stats.ReadingPeriodUnit(values.Get("unit")), Anchor: values.Get("anchor"),
+	}, values.Get("timezone"))
 	if err != nil {
 		if errors.Is(err, stats.ErrInvalid) {
 			WriteProblem(w, h.logger, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid stats request: "))
@@ -104,17 +106,19 @@ func (h *statsHTTP) recentBook(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	bookID, bookErr := strconv.ParseInt(values.Get("book_id"), 10, 64)
-	days, daysErr := strconv.Atoi(values.Get("days"))
-	if err != nil || len(values) != 3 || len(values["book_id"]) != 1 || len(values["days"]) != 1 ||
-		len(values["timezone"]) != 1 || values.Get("timezone") == "" ||
-		bookErr != nil || bookID < 1 || strconv.FormatInt(bookID, 10) != values.Get("book_id") ||
-		daysErr != nil || !jsonIntegerString(values.Get("days"), days) || !validRecentDays(days) {
-		WriteProblem(w, h.logger, http.StatusBadRequest, "Exactly one book_id, days (7, 30, or 90), and timezone parameter are required.")
+	if err != nil || len(values) != 4 || len(values["book_id"]) != 1 || len(values["unit"]) != 1 ||
+		len(values["anchor"]) != 1 || len(values["timezone"]) != 1 ||
+		values.Get("unit") == "" || values.Get("anchor") == "" || values.Get("timezone") == "" ||
+		bookErr != nil || bookID < 1 || strconv.FormatInt(bookID, 10) != values.Get("book_id") {
+		WriteProblem(w, h.logger, http.StatusBadRequest,
+			"Exactly one book_id, unit (week, month, or year), anchor, and timezone parameter are required.")
 		return
 	}
 	result, err := h.service.ReadingRecentBook(r.Context(), stats.Viewer{
 		UserID: user.ID, IsAdmin: user.Role == "admin",
-	}, bookID, days, values.Get("timezone"))
+	}, bookID, stats.ReadingPeriod{
+		Unit: stats.ReadingPeriodUnit(values.Get("unit")), Anchor: values.Get("anchor"),
+	}, values.Get("timezone"))
 	if err != nil {
 		if errors.Is(err, stats.ErrInvalid) {
 			WriteProblem(w, h.logger, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid stats request: "))
@@ -128,14 +132,6 @@ func (h *statsHTTP) recentBook(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(result); err != nil {
 		h.logger.Error("write recent book stats response", "error", err)
 	}
-}
-
-func validRecentDays(days int) bool {
-	return days == 7 || days == 30 || days == 90
-}
-
-func jsonIntegerString(value string, parsed int) bool {
-	return strconv.Itoa(parsed) == value
 }
 
 func (h *statsHTTP) books(w http.ResponseWriter, r *http.Request) {

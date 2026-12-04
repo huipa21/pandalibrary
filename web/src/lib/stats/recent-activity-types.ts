@@ -25,6 +25,7 @@ export interface RecentBook {
 	progress_start: number | null;
 	progress_end: number | null;
 	latest_percentage: number | null;
+	started_at: string | null;
 }
 
 export interface RecentDailyBook {
@@ -46,15 +47,6 @@ export interface RecentCurrent {
 	cover_url: string | null;
 	last_read: string | null;
 	last_session_at: number | null;
-}
-
-export interface RecentRhythm {
-	avg_session_seconds: number;
-	longest_session_seconds: number;
-	sessions_per_active_day: number | null;
-	most_read_day: { date: string; active_seconds: number } | null;
-	focus_percent: number | null;
-	weekly: { week_start: string; book_id: number; active_seconds: number }[];
 }
 
 export type RecentMilestoneKind = 'finished' | 'started' | 'returned' | 'progress';
@@ -90,7 +82,8 @@ export interface RecentBookResponse {
 	from: string;
 	to: string;
 	timezone: string;
-	days: number;
+	unit: string;
+	anchor: string;
 	active_seconds: number;
 	session_count: number;
 	last_read: string | null;
@@ -103,14 +96,14 @@ export interface RecentBookResponse {
 }
 
 export interface RecentResponse {
+	unit: string;
+	anchor: string;
 	from: string;
 	to: string;
 	timezone: string;
-	days: number;
 	summary: RecentSummary;
 	books: RecentBook[];
 	daily: RecentDaily[];
 	current: RecentCurrent[];
-	rhythm: RecentRhythm;
 	milestones: RecentMilestone[];
 }

@@ -9,13 +9,13 @@
 	interface Props {
 		daily: readonly RecentDaily[];
 		books: readonly RecentBook[];
-		days: number;
+		weekly: boolean;
 	}
-	let { daily, books, days }: Props = $props();
+	let { daily, books, weekly }: Props = $props();
 	let selected = $state<number | null>(null);
 	let active = $state<number | null>(null);
 	const locale = $derived(getLocale());
-	const buckets = $derived(weeklyBuckets(daily, days));
+	const buckets = $derived(weeklyBuckets(daily, weekly));
 	const positive = $derived(buckets.some((bucket) => bucket.active_seconds > 0));
 	const maximum = $derived(Math.max(0, ...buckets.map((bucket) => bucket.active_seconds)));
 	const step = $derived(niceStep(maximum));
@@ -49,7 +49,7 @@
 	}
 
 	function bucketLabel(bucket: TimelineBucket): string {
-		return days === 90
+		return weekly
 			? m['stats.recent.timeline.week_of']({ date: bucketDate(bucket) })
 			: bucketDate(bucket);
 	}
