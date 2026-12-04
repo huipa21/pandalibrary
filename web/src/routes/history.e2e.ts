@@ -293,4 +293,43 @@ test('history fits mobile and exposes accessible content', async ({ page }) => {
 	await yearSelect.selectOption(String(year - 1));
 	await expect(page.getByText(`No reading sessions in ${year - 1}.`)).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+	// Narrow layouts keep the document as the only scroll container.
+	expect(await page.evaluate(() => getComputedStyle(document.querySelector('.waterfall')!).overflowY)).toBe('visible');
+});
+
+test('desktop keeps the toolbar and year summary fixed while only the list scrolls', async ({ page }) => {
+	await setup(page);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/stats/history');
+	await expect(page.getByTestId('history-row')).toHaveCount(50);
+	const history = page.getByRole('region', { name: 'History', exact: true });
+	const toolbar = history.locator('header').filter({
+		has: page.getByRole('heading', { name: 'History', exact: true })
+	});
+	const panel = page.getByRole('complementary', { name: `${year} Summary` });
+	const list = history.locator('.waterfall');
+	const toolbarBox = await toolbar.boundingBox();
+	const panelBox = await panel.boundingBox();
+	expect(toolbarBox).not.toBeNull();
+	expect(panelBox).not.toBeNull();
+	// The card matches the viewport, so the document itself never scrolls.
+	await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+		.toBeLessThanOrEqual(1);
+	await list.evaluate((element) => { element.scrollTop = 600; });
+	await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+	const scrolledToolbarBox = await toolbar.boundingBox();
+	const scrolledPanelBox = await panel.boundingBox();
+	expect(scrolledToolbarBox!.y).toBeCloseTo(toolbarBox!.y, 0);
+	expect(scrolledPanelBox!.y).toBeCloseTo(panelBox!.y, 0);
+	expect(await page.evaluate(() => window.scrollY)).toBe(0);
+	// Month headings stay pinned at the top of the scrolling list.
+	const november = history.getByRole('heading', { name: `Nov ${year}`, exact: true });
+	await expect.poll(async () => {
+		const listBox = await list.boundingBox();
+		const headingBox = await november.boundingBox();
+		return Math.abs(headingBox!.y - listBox!.y);
+	}).toBeLessThanOrEqual(1);
+	// The intersection observer prefetches against the list, not the viewport.
+	await list.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+	await expect(page.getByTestId('history-row')).toHaveCount(53);
 });

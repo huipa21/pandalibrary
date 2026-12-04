@@ -134,10 +134,18 @@
 		}
 	}
 
+	function scrollParent(node: HTMLElement): Element | null {
+		for (let element = node.parentElement; element; element = element.parentElement) {
+			const overflowY = getComputedStyle(element).overflowY;
+			if (overflowY === 'auto' || overflowY === 'scroll') return element;
+		}
+		return null;
+	}
+
 	function nearEnd(node: HTMLElement) {
 		const observer = new IntersectionObserver(([entry]) => {
 			if (entry.isIntersecting && !loading && !error && nextCursor !== null) void loadMore();
-		}, { rootMargin: '400px' });
+		}, { root: scrollParent(node), rootMargin: '400px' });
 		observer.observe(node);
 		return { destroy: () => observer.disconnect() };
 	}
@@ -363,6 +371,17 @@
 	.history-error { border: 1px solid #e57373; border-radius: .5rem; padding: 1rem; margin-top: 1rem; }
 	.history-error button, .history-error a { margin-top: .5rem; }
 	.year-summary { overflow: hidden; }
+	/* Desktop: the page itself does not scroll. The card matches the viewport and only the
+	   reading list scrolls, so the toolbar and the year summary stay put. Mirrors TrashDashboard. */
+	@media (min-width: 60rem) {
+		.history { height: calc(100dvh - var(--shell-content-top) - var(--shell-gap)); min-height: 20rem; }
+		.history-layout { height: 100%; align-items: stretch; }
+		.history-container { display: flex; flex-direction: column; max-height: 100%; }
+		.history-toolbar { flex: none; }
+		.waterfall { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+		.month-heading { position: sticky; top: 0; z-index: 1; background: var(--shell-surface); }
+		.year-summary { align-self: start; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+	}
 	.year-summary > h2 { font-weight: 700; font-size: .85rem; padding: 1rem; }
 	.year-summary section { border-top: 1px solid var(--shell-border); padding: 1rem; }
 	h3 { color: var(--shell-muted); font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; margin-bottom: .75rem; }
@@ -393,7 +412,7 @@
 		.row-total { padding-left: .5rem; }
 	}
 	@media (max-width: 60rem) {
-		.history-layout { grid-template-columns: minmax(0, 1fr); }
+		.history-layout { height: auto; grid-template-columns: minmax(0, 1fr); }
 		.year-summary { max-width: 36rem; width: 100%; }
 	}
 	@media (max-width: 30rem) {
