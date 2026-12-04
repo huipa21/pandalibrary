@@ -148,5 +148,5 @@
 
 <style>
 	rect.dimmed { opacity: 0.2; }
-	rect[role='button']:focus-visible { stroke: #0f172a; stroke-width: 1; vector-effect: non-scaling-stroke; outline: none; }
+	rect[role='button']:focus-visible { stroke: var(--shell-active); stroke-width: 1; vector-effect: non-scaling-stroke; outline: none; }
 </style>

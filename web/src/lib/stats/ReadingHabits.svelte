@@ -96,15 +96,12 @@
 	.habits { display: grid; gap: 1rem; min-width: 0; }
 	figure { margin: 0; min-width: 0; }
 	svg { display: block; width: 100%; max-width: 22rem; margin: 0 auto; }
-	.axis { stroke: #cbd5e1; }
-	.bar { fill: #0f766e; }
-	.hour-guide { fill: none; stroke: #cbd5e1; stroke-width: 1; }
-	text { text-anchor: middle; fill: #64748b; font-family: inherit; }
+	.axis { stroke: var(--shell-border); }
+	.bar { fill: var(--chart-accent); }
+	.hour-guide { fill: none; stroke: var(--shell-border); stroke-width: 1; }
+	text { text-anchor: middle; fill: var(--shell-muted); font-family: inherit; }
 	.weekday-label { font-size: 11px; }
-	.value { font-size: 11px; fill: #334155; }
+	.value { font-size: 11px; fill: var(--shell-text); }
 	.hour-label { font-size: 10px; dominant-baseline: middle; font-variant-numeric: tabular-nums; }
-	:global(:root[data-theme='dark']) .hour-guide { stroke: #475569; }
-	:global(:root[data-theme='dark']) .hour-chart .bar { fill: #34d399; }
-	:global(:root[data-theme='dark']) .hour-label { fill: #cbd5e1; }
-	.empty { margin: 0; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 1.5rem; color: #64748b; text-align: center; }
+	.empty { margin: 0; border: 1px dashed var(--shell-border); border-radius: 6px; padding: 1.5rem; color: var(--shell-muted); text-align: center; }
 </style>

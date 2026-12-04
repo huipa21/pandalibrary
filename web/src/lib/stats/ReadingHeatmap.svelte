@@ -27,7 +27,7 @@
 	const weekdays = $derived(Array.from({ length: 7 }, (_, index) =>
 		weekdayFormat.format(calendarDate(addDays('2024-01-01', index)))
 	));
-	const colors = ['var(--heatmap-empty)', '#a7f3d0', '#6ee7b7', '#10b981', '#047857'];
+	const colors = ['var(--heatmap-empty)', 'var(--chart-level-1)', 'var(--chart-level-2)', 'var(--chart-level-3)', 'var(--chart-level-4)'];
 	const STEP = 15;
 	const LEFT = 48;
 	const TOP = 26;
@@ -75,7 +75,7 @@
 						width="12"
 						height="12"
 						rx="2"
-						fill={colors[level(day.active_seconds)]}
+						style:fill={colors[level(day.active_seconds)]}
 						class="day"
 						data-date={day.date}
 						data-seconds={day.active_seconds}
@@ -107,17 +107,17 @@
 </div>
 
 <style>
-	.reading-heatmap { --heatmap-empty: var(--shell-hover, #e2e8f0); min-width: 0; color: var(--shell-text, #1f2328); }
+	.reading-heatmap { --heatmap-empty: var(--shell-hover); min-width: 0; color: var(--shell-text); }
 	figure { margin: 0; }
 	.calendar-scroll { max-width: 100%; overflow-x: auto; padding-bottom: 0.375rem; }
 	svg { display: block; width: 100%; height: auto; }
-	.axis { fill: var(--shell-muted, #56657a); font-size: 10px; }
-	.day { stroke: var(--shell-border, #dde2e8); stroke-width: 0.5; }
-	.day:hover { stroke: var(--shell-text, #1f2328); stroke-width: 1.5; }
-	.legend { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; margin-top: 0.375rem; font-size: 0.75rem; color: var(--shell-muted, #56657a); }
-	.swatch { width: 0.75rem; height: 0.75rem; border-radius: 2px; border: 0.5px solid var(--shell-border, #dde2e8); }
-	.empty { margin: 0.75rem 0; font-size: 0.875rem; color: var(--shell-muted, #56657a); }
-	.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1rem; margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid var(--shell-border, #dde2e8); }
-	dt { color: var(--shell-muted, #56657a); font-size: 0.75rem; }
+	.axis { fill: var(--shell-muted); font-size: 10px; }
+	.day { stroke: var(--shell-border); stroke-width: 0.5; }
+	.day:hover { stroke: var(--shell-text); stroke-width: 1.5; }
+	.legend { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; margin-top: 0.375rem; font-size: 0.75rem; color: var(--shell-muted); }
+	.swatch { width: 0.75rem; height: 0.75rem; border-radius: 2px; border: 0.5px solid var(--shell-border); }
+	.empty { margin: 0.75rem 0; font-size: 0.875rem; color: var(--shell-muted); }
+	.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1rem; margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid var(--shell-border); }
+	dt { color: var(--shell-muted); font-size: 0.75rem; }
 	dd { margin: 0.375rem 0 0; font-size: 1.125rem; font-weight: 600; }
 </style>

@@ -285,7 +285,7 @@
 									{#if book.pages_turned !== null}<span class="mt-0.5 block text-xs text-slate-500">{m['stats.recent.pages']({ pages: localeNumber(book.pages_turned) })}</span>{/if}
 									<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"
 										title={`${Math.round(sharePercent(book.active_seconds, maximumSeconds))}%`}>
-										<div class="h-full rounded-full bg-slate-500" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
+										<div class="share-fill h-full rounded-full" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
 									</div>
 								</td>
 								<td class="py-3 pr-3 tabular-nums text-slate-600">{localeNumber(book.session_count)}</td>
@@ -324,7 +324,7 @@
 										onclick={(event) => openComparison(book, event.currentTarget)}>{m['stats.recent.compare']()}</button>
 									<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"
 										title={`${Math.round(sharePercent(book.active_seconds, maximumSeconds))}%`}>
-										<div class="h-full rounded-full bg-slate-500" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
+										<div class="share-fill h-full rounded-full" style:width={`${sharePercent(book.active_seconds, maximumSeconds)}%`}></div>
 									</div>
 								</div>
 							</div>
@@ -343,6 +343,9 @@
 
 
 <style>
+	.share-fill {
+		background: var(--chart-accent);
+	}
 	:global(.recent-cover .generated-cover) {
 		background: #fff;
 	}

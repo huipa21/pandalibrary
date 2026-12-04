@@ -186,10 +186,10 @@
 							{#each [0, 25, 50, 75, 100] as tick}
 								<line x1="0" x2="320" y1={100 - tick} y2={100 - tick} class="stroke-slate-200" stroke-width="0.5" vector-effect="non-scaling-stroke" />
 							{/each}
-							<polyline fill="none" stroke="#0f766e" stroke-width="2" vector-effect="non-scaling-stroke"
+							<polyline fill="none" stroke-width="2" vector-effect="non-scaling-stroke" class="progress-line"
 								points={points.map((point) => `${point.x},${point.y}`).join(' ')} />
 							{#each points as point (point.recorded_on)}
-								<circle cx={point.x} cy={point.y} r="2.5" fill="#0f766e" vector-effect="non-scaling-stroke">
+								<circle cx={point.x} cy={point.y} r="2.5" vector-effect="non-scaling-stroke" class="progress-point">
 									<title>{dateLabel(point.recorded_on)}: {formatPercent(point.percentage)}</title>
 								</circle>
 							{/each}
@@ -209,3 +209,8 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	.progress-line { fill: none; stroke: var(--chart-accent); }
+	.progress-point { fill: var(--chart-accent); }
+</style>

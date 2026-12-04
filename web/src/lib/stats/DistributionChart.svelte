@@ -58,7 +58,7 @@
 					<div class="plot">
 						{#if kind === 'area'}
 							<svg viewBox="0 -12 640 212" preserveAspectRatio="none" aria-hidden="true">
-								<path d={area} fill="#cbd5e1" stroke="#475569" stroke-width="2" vector-effect="non-scaling-stroke" />
+								<path d={area} class="area-shape" stroke-width="2" vector-effect="non-scaling-stroke" />
 							</svg>
 						{/if}
 						<div class="columns" style:grid-template-columns={`repeat(${data.length}, minmax(0, 1fr))`}>
@@ -127,7 +127,6 @@
 						<path
 							d={slice.path}
 							fill={colors[slice.index % colors.length]}
-							stroke="white"
 							stroke-width="1.5"
 							role="button"
 							tabindex="0"
@@ -188,51 +187,52 @@
 </figure>
 
 <style>
-	.distribution { margin: 0; min-width: 0; font-size: 0.8125rem; color: #475569; }
+	.distribution { margin: 0; min-width: 0; font-size: 0.8125rem; color: var(--shell-muted); }
+	.area-shape { fill: var(--chart-level-1); stroke: var(--chart-accent); }
 	.scroll { overflow-x: auto; max-width: 100%; }
 	.scroll.align-end { display: flex; flex-direction: row-reverse; }
 	.align-end .plot-group { flex: 1 0 auto; }
-	.plot { position: relative; height: 220px; border-bottom: 1px solid #cbd5e1; }
+	.plot { position: relative; height: 220px; border-bottom: 1px solid var(--shell-border); }
 	.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 	.columns { position: absolute; inset: 0; display: grid; }
 	button { cursor: pointer; font: inherit; }
-	button:focus-visible { outline: 2px solid #0f172a; outline-offset: -2px; z-index: 1; }
+	button:focus-visible { outline: 2px solid var(--shell-active); outline-offset: -2px; z-index: 1; }
 	.columns button { position: relative; border: 0; background: transparent; padding: 0; min-width: 0; }
 	.bar-control { display: flex; justify-content: center; align-items: flex-end; }
-	.bar { position: relative; width: 65%; background: #64748b; border-radius: 3px 3px 0 0; }
-	.bar-control:hover .bar, .bar-control:focus-visible .bar { background: #334155; }
-	.value { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 5px; white-space: nowrap; font-size: 0.75rem; color: #334155; }
-	.point { position: absolute; left: 50%; transform: translate(-50%, 50%); width: 7px; height: 7px; border-radius: 50%; background: #475569; }
-	.area-control:hover, .area-control:focus-visible { background: rgb(100 116 139 / 10%); }
+	.bar { position: relative; width: 65%; background: var(--chart-accent); border-radius: 3px 3px 0 0; }
+	.bar-control:hover .bar, .bar-control:focus-visible .bar { background: color-mix(in srgb, var(--chart-accent) 78%, var(--shell-text)); }
+	.value { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 5px; white-space: nowrap; font-size: 0.75rem; color: var(--shell-text); }
+	.point { position: absolute; left: 50%; transform: translate(-50%, 50%); width: 7px; height: 7px; border-radius: 50%; background: var(--chart-accent); }
+	.area-control:hover, .area-control:focus-visible { background: var(--shell-hover); }
 	.columns button.area-control { position: absolute; top: 0; bottom: 0; }
 	.axis { display: grid; gap: 0; margin-top: 0.5rem; }
 	.axis span { padding: 0 3px; text-align: center; overflow-wrap: anywhere; font-size: 0.6875rem; line-height: 1.4; }
 	.area-axis { display: block; position: relative; min-height: 4rem; }
 	.area-axis span { position: absolute; width: 60px; transform: translateX(-50%); }
 	.treemap { position: relative; height: 260px; }
-	.tile { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.25rem; overflow: hidden; border: 1px solid white; padding: 4px; color: white; }
+	.tile { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.25rem; overflow: hidden; border: 1px solid var(--shell-surface); padding: 4px; color: var(--chart-on-series); }
 	.tile span, .tile strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.tile:hover, .tile:focus-visible { filter: brightness(1.15); }
 	.pie-layout { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 	.pie { width: min(100%, 240px); height: auto; flex: 0 1 240px; margin: auto; }
-	.pie path.active { stroke: #0f172a; stroke-width: 3; }
-	.pie path { cursor: pointer; }
-	.pie path:focus-visible { outline: none; stroke: #0f172a; stroke-width: 3; }
+	.pie path.active { stroke: var(--shell-text); stroke-width: 3; }
+	.pie path { cursor: pointer; stroke: var(--shell-surface); }
+	.pie path:focus-visible { outline: none; stroke: var(--shell-text); stroke-width: 3; }
 	.legend { min-width: 0; flex: 1 1 180px; display: grid; gap: 0.25rem; }
-	.legend button { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; text-align: left; border: 0; border-radius: 4px; background: transparent; padding: 0.375rem; color: #475569; }
-	.legend button:hover, .legend button[aria-pressed='true'] { background: #f1f5f9; }
+	.legend button { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; text-align: left; border: 0; border-radius: 4px; background: transparent; padding: 0.375rem; color: var(--shell-muted); }
+	.legend button:hover, .legend button[aria-pressed='true'] { background: var(--shell-hover); }
 	.swatch { width: 0.625rem; height: 0.625rem; border-radius: 2px; flex-shrink: 0; }
 	.legend-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.legend strong { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 	.detail { display: flex; flex-wrap: wrap; gap: 0.375rem 0.75rem; align-items: center; min-height: 2.5rem; padding: 0.5rem 0; overflow-wrap: anywhere; }
-	.detail strong { font-weight: 600; color: #334155; }
-	.empty { border: 1px dashed #cbd5e1; border-radius: 6px; padding: 1.5rem; text-align: center; color: #64748b; }
-	.data-table { border-top: 1px solid #e2e8f0; padding-top: 0.75rem; }
-	summary { cursor: pointer; overflow-wrap: anywhere; color: #64748b; }
-	summary:focus-visible { outline: 2px solid #0f172a; outline-offset: 2px; }
+	.detail strong { font-weight: 600; color: var(--shell-text); }
+	.empty { border: 1px dashed var(--shell-border); border-radius: 6px; padding: 1.5rem; text-align: center; color: var(--shell-muted); }
+	.data-table { border-top: 1px solid var(--shell-border); padding-top: 0.75rem; }
+	summary { cursor: pointer; overflow-wrap: anywhere; color: var(--shell-muted); }
+	summary:focus-visible { outline: 2px solid var(--shell-active); outline-offset: 2px; }
 	table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; text-align: left; }
 	caption { text-align: left; font-weight: 600; margin-bottom: 0.5rem; }
-	th, td { padding: 0.375rem; border-bottom: 1px solid #f1f5f9; overflow-wrap: anywhere; }
+	th, td { padding: 0.375rem; border-bottom: 1px solid var(--shell-hover); overflow-wrap: anywhere; }
 	th { font-weight: 400; }
 	td { text-align: right; }
 </style>

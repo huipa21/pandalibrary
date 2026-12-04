@@ -2,6 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatCalendar } from './api.js';
+	import { colors } from './palette.js';
 	import { completionMaximum, completionPoints, completionSummary, orderedCompletions, recordedProgress, steppedPath } from './reading-completion.js';
 	import type { ReadingCompletion, ReadingProgressPoint, ReadingStats } from './reading-types.js';
 
@@ -19,7 +20,7 @@
 	const ticks = $derived([...new Set([0, Math.round(maximum / 2), maximum])]);
 	const series = $derived(completions.map((completion, index) => ({
 		completion,
-		color: `hsl(${(index * 137.508 + 210) % 360} 65% 38%)`,
+		color: colors[index % colors.length],
 		points: completionPoints(completion, maximum)
 	})).filter((item) => item.points.length));
 	let hovered = $state<{ book: ReadingCompletion; progress: ReadingProgressPoint } | null>(null);
@@ -144,33 +145,33 @@
 </div>
 
 <style>
-	.completion-race { min-width: 0; color: #475569; font-size: .8125rem; }
+	.completion-race { min-width: 0; color: var(--shell-text); font-size: .8125rem; }
 	.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
-	dt { color: #64748b; font-size: .75rem; }
-	dd { margin-top: .25rem; font-weight: 600; font-size: 1.125rem; color: #334155; font-variant-numeric: tabular-nums; }
+	dt { color: var(--shell-muted); font-size: .75rem; }
+	dd { margin-top: .25rem; font-weight: 600; font-size: 1.125rem; color: var(--shell-text); font-variant-numeric: tabular-nums; }
 	figure { margin: 0; position: relative; }
-	.axis-label { color: #64748b; font-size: .75rem; }
+	.axis-label { color: var(--shell-muted); font-size: .75rem; }
 	svg { display: block; width: 100%; height: auto; overflow: visible; }
-	svg text { fill: #64748b; font-size: 11px; }
-	.grid-line { stroke: #e2e8f0; vector-effect: non-scaling-stroke; }
+	svg text { fill: var(--shell-muted); font-size: 11px; }
+	.grid-line { stroke: var(--shell-border); vector-effect: non-scaling-stroke; }
 	.race-line { fill: none; stroke: var(--series-color); stroke-width: 2; }
-	.point { fill: var(--series-color); stroke: white; stroke-width: 1; }
-	.point:hover, .point:focus { r: 6; stroke: #0f172a; stroke-width: 2; outline: none; }
+	.point { fill: var(--series-color); stroke: var(--shell-surface); stroke-width: 1; }
+	.point:hover, .point:focus { r: 6; stroke: var(--shell-active); stroke-width: 2; outline: none; }
 	.legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: 0; margin: .75rem 0 0; list-style: none; }
 	.legend li { display: flex; gap: .375rem; align-items: baseline; overflow-wrap: anywhere; min-width: 0; }
 	.swatch { display: inline-block; flex: 0 0 .75rem; width: .75rem; height: .2rem; align-self: center; }
-	.tooltip { position: absolute; top: 0; right: 0; max-width: min(22rem, 90%); padding: .5rem .75rem; border: 1px solid #cbd5e1; border-radius: .375rem; background: white; box-shadow: 0 2px 6px #0002; pointer-events: none; overflow-wrap: anywhere; }
+	.tooltip { position: absolute; top: 0; right: 0; max-width: min(22rem, 90%); padding: .5rem .75rem; border: 1px solid var(--shell-border); border-radius: .375rem; background: var(--shell-surface); box-shadow: 0 2px 6px color-mix(in srgb, var(--shell-text) 13%, transparent); pointer-events: none; overflow-wrap: anywhere; }
 	.progress-values { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
-	.empty { border: 1px dashed #cbd5e1; border-radius: 6px; padding: 1.5rem; text-align: center; color: #64748b; }
-	.data-table { border-top: 1px solid #e2e8f0; padding-top: .75rem; }
-	summary { cursor: pointer; color: #64748b; }
-	a:focus-visible, summary:focus-visible { outline: 2px solid #0f172a; outline-offset: 3px; }
+	.empty { border: 1px dashed var(--shell-border); border-radius: 6px; padding: 1.5rem; text-align: center; color: var(--shell-muted); }
+	.data-table { border-top: 1px solid var(--shell-border); padding-top: .75rem; }
+	summary { cursor: pointer; color: var(--shell-muted); }
+	a:focus-visible, summary:focus-visible { outline: 2px solid var(--shell-active); outline-offset: 3px; }
 	a:hover { text-decoration: underline; }
 	.scroll { max-width: 100%; overflow-x: auto; }
 	table { width: 100%; border-collapse: collapse; margin-top: .75rem; text-align: left; }
 	caption { text-align: left; font-weight: 600; margin-bottom: .5rem; }
-	th, td { padding: .5rem; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
-	thead th { color: #64748b; font-weight: 500; }
+	th, td { padding: .5rem; border-bottom: 1px solid var(--shell-border); vertical-align: top; }
+	thead th { color: var(--shell-muted); font-weight: 500; }
 	tbody th { min-width: 9rem; font-weight: 500; overflow-wrap: anywhere; }
 	time { white-space: nowrap; }
 	.numeric { font-variant-numeric: tabular-nums; white-space: nowrap; }
