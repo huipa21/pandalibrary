@@ -33,7 +33,6 @@ type HistorySummary struct {
 	ActiveDays    int64          `json:"active_days"`
 	Months        []HistoryMonth `json:"months"`
 	Years         []HistoryYear  `json:"years,omitempty"`
-	Records       HistoryRecords `json:"records"`
 }
 
 type HistoryMonth struct {
@@ -49,16 +48,4 @@ type HistoryYear struct {
 	Books         int64 `json:"books"`
 	ActiveSeconds int64 `json:"active_seconds"`
 	SessionCount  int64 `json:"session_count"`
-}
-
-type HistoryRecords struct {
-	BusiestDay            *Day                 `json:"busiest_day"`
-	LongestSessionSeconds int64                `json:"longest_session_seconds"`
-	MostReadBook          *HistoryMostReadBook `json:"most_read_book"`
-}
-
-type HistoryMostReadBook struct {
-	BookID       int64  `json:"book_id"`
-	Title        string `json:"title"`
-	SessionCount int64  `json:"session_count"`
 }

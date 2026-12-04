@@ -95,8 +95,7 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 			timezone: url.searchParams.get('timezone'),
 			items: [], next_cursor: null,
 			summary: {
-				books: 0, active_seconds: 0, session_count: 0, active_days: 0, months: [],
-				records: { busiest_day: null, longest_session_seconds: 0, most_read_book: null }
+				books: 0, active_seconds: 0, session_count: 0, active_days: 0, months: []
 			}
 		} });
 		if (path.endsWith('/books') || ['/books', '/authors', '/series', '/tags', '/me/book-states'].includes(path)) {

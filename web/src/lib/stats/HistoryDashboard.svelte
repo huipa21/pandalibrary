@@ -270,15 +270,14 @@
 		{#if summary}
 			<aside class="year-summary card" aria-labelledby="year-summary-heading">
 				<h2 id="year-summary-heading">{summaryTitle()}</h2>
-				<section>
-					<h3>{m['history.totals']()}</h3>
+				<div class="year-totals">
 					<dl class="total-grid">
 						<div><dd>{number(summary.books)}</dd><dt>{m['history.books']()}</dt></div>
 						<div><dd>{number(summary.session_count)}</dd><dt>{m['stats.summary.sessions']()}</dt></div>
 						<div><dd>{formatHistoryDuration(summary.active_seconds)}</dd><dt>{m['stats.summary.total_time']()}</dt></div>
 						<div><dd>{number(summary.active_days)}</dd><dt>{m['stats.summary.active_days']()}</dt></div>
 					</dl>
-				</section>
+				</div>
 				{#if hasChartData}
 					<section>
 						<h3>{showingAll ? m['history.by_years']() : m['history.by_month']()}</h3>
@@ -314,23 +313,6 @@
 						{/if}
 					</section>
 				{/if}
-				<section>
-					<h3>{m['history.records']()}</h3>
-					<dl class="records">
-						<div>
-							<dt>{m['history.busiest_day']()}</dt>
-							<dd>{#if summary.records.busiest_day}{formatCalendar(summary.records.busiest_day.date, dateLocale)}<strong>{formatHistoryDuration(summary.records.busiest_day.active_seconds)}</strong>{:else}{m['history.no_record']()}{/if}</dd>
-						</div>
-						<div>
-							<dt>{m['history.longest_session']()}</dt>
-							<dd>{formatHistoryDuration(summary.records.longest_session_seconds)}</dd>
-						</div>
-						<div>
-							<dt>{m['history.most_read_book']()}</dt>
-							<dd>{#if summary.records.most_read_book}<a href={`/books/${summary.records.most_read_book.book_id}`}>{summary.records.most_read_book.title}</a><strong>{m['history.sessions']({ count: number(summary.records.most_read_book.session_count) })}</strong>{:else}{m['history.no_record']()}{/if}</dd>
-						</div>
-					</dl>
-				</section>
 			</aside>
 		{/if}
 	</div>
@@ -382,11 +364,12 @@
 		.month-heading { position: sticky; top: 0; z-index: 1; background: var(--shell-surface); }
 		.year-summary { align-self: start; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 	}
-	.year-summary > h2 { font-weight: 700; font-size: .85rem; padding: 1rem; }
+	.year-summary > h2 { font-weight: 700; font-size: .85rem; padding: 1rem 1rem .75rem; }
+	.year-totals { padding: 0 1rem 1rem; }
 	.year-summary section { border-top: 1px solid var(--shell-border); padding: 1rem; }
 	h3 { color: var(--shell-muted); font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; margin-bottom: .75rem; }
-	.total-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; border: 1px solid var(--shell-border); background: var(--shell-border); border-radius: .4rem; overflow: hidden; }
-	.total-grid div { background: var(--shell-surface); padding: .7rem; }
+	.total-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem 1.25rem; }
+	.total-grid div { padding: 0; }
 	.total-grid dt { font-size: .75rem; color: var(--shell-muted); }
 	.total-grid dd { font-size: 1rem; font-weight: 650; }
 	.month-chart { display: flex; gap: .1rem; margin-bottom: 1rem; padding-top: 1rem; overflow-x: auto; }
@@ -402,10 +385,6 @@
 	.year-chart-track { height: .55rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--shell-border) 70%, transparent); }
 	.year-chart-bar { height: 100%; min-width: 1px; border-radius: inherit; background: var(--shell-active); }
 	.year-chart-value { color: var(--shell-muted); font-size: .6rem; text-align: right; white-space: nowrap; }
-	.records { font-size: .85rem; display: grid; gap: 1rem; }
-	.records dt { color: var(--shell-muted); font-size: .75rem; margin-bottom: .25rem; }
-	.records dd { overflow-wrap: anywhere; }
-	.records strong { display: block; font-size: .75rem; font-weight: 500; margin-top: .15rem; }
 	@media (max-width: 75rem) {
 		.history-row { grid-template-columns: 3.5rem 2.25rem minmax(0, 1fr) 7rem; gap: .5rem; }
 		.cover-link { width: 2.25rem; }

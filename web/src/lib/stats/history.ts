@@ -38,11 +38,6 @@ export interface HistorySummary {
 	months: HistoryMonth[];
 	/** Every year from the first visible history year through the current year; all-history scope only. */
 	years?: HistoryYear[];
-	records: {
-		busiest_day: { date: string; active_seconds: number; session_count: number } | null;
-		longest_session_seconds: number;
-		most_read_book: { book_id: number; title: string; session_count: number } | null;
-	};
 }
 
 export interface HistoryPage {

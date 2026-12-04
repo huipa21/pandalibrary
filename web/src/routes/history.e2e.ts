@@ -21,12 +21,7 @@ function summary(selectedYear = year, empty = false): HistorySummary {
 			books: !empty && index === 10 ? 52 : !empty && index === 9 ? 8 : 0,
 			active_seconds: !empty && index === 10 ? 30000 : !empty && index === 9 ? 7200 : 0,
 			session_count: !empty && index === 10 ? 104 : !empty && index === 9 ? 16 : 0
-		})),
-		records: {
-			busiest_day: empty ? null : { date: `${year}-11-13`, active_seconds: 6120, session_count: 102 },
-			longest_session_seconds: empty ? 0 : 3600,
-			most_read_book: empty ? null : { book_id: 1, title: 'History book 1', session_count: 12 }
-		}
+		}))
 	};
 }
 
@@ -200,7 +195,7 @@ test('year summary text is readable and fits at desktop and mobile widths', asyn
 		await expect(panel).toBeVisible();
 		await expect(panel.getByRole('table')).toHaveCount(0);
 		await page.evaluate(() => document.fonts.ready);
-		for (const selector of ['h3', '.total-grid dt', '.records dt', '.records strong']) {
+		for (const selector of ['h3', '.total-grid dt']) {
 			const size = await panel.locator(selector).first().evaluate((element) =>
 				Number.parseFloat(getComputedStyle(element).fontSize)
 			);

@@ -95,15 +95,5 @@ CAST(json_object(
         SELECT CAST(SUBSTR(date, 1, 4) AS INTEGER) AS year, COUNT(DISTINCT book_id) AS books,
                SUM(active_seconds) AS active_seconds, COUNT(*) AS session_count
         FROM visible_sessions GROUP BY year ORDER BY year
-    ))),
-    'records', json_object(
-        'busiest_day', json((SELECT json_object(
-            'date', date, 'active_seconds', active_seconds, 'session_count', session_count
-        ) FROM daily ORDER BY active_seconds DESC, session_count DESC, date DESC LIMIT 1)),
-        'longest_session_seconds', (SELECT COALESCE(MAX(active_seconds), 0) FROM visible_sessions),
-        'most_read_book', json((SELECT json_object(
-            'book_id', pb.book_id, 'title', b.title, 'session_count', pb.session_count
-        ) FROM per_book pb JOIN active_books b ON b.id = pb.book_id
-          ORDER BY pb.session_count DESC, pb.book_id LIMIT 1))
-    )
+    )))
 ) AS TEXT) AS summary;

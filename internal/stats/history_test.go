@@ -99,10 +99,7 @@ func TestHistoryCyclesPaginationAndFullSummary(t *testing.T) {
 	if summary.Books != 2 || summary.ActiveSeconds != 140 || summary.SessionCount != 11 ||
 		summary.ActiveDays != 2 || len(summary.Months) != 12 ||
 		summary.Months[0] != (HistoryMonth{Month: "2026-01", Books: 1, ActiveSeconds: 20, SessionCount: 2}) ||
-		summary.Months[5] != (HistoryMonth{Month: "2026-06", Books: 2, ActiveSeconds: 120, SessionCount: 9}) ||
-		summary.Records.BusiestDay == nil || *summary.Records.BusiestDay != (Day{Date: "2026-06-02", ActiveSeconds: 120, SessionCount: 9}) ||
-		summary.Records.LongestSessionSeconds != 40 || summary.Records.MostReadBook == nil ||
-		*summary.Records.MostReadBook != (HistoryMostReadBook{BookID: 101, Title: "Visible", SessionCount: 8}) {
+		summary.Months[5] != (HistoryMonth{Month: "2026-06", Books: 2, ActiveSeconds: 120, SessionCount: 9}) {
 		t.Fatalf("summary = %+v", summary)
 	}
 	for i, month := range summary.Months {
@@ -271,8 +268,7 @@ func TestHistoryValidationEmptyAndCursorBinding(t *testing.T) {
 	for _, year := range []int{1, 2024, 9998} {
 		got, err := f.service.History(context.Background(), viewer, year, "UTC", 1, "")
 		if err != nil || got.Items == nil || len(got.Items) != 0 || got.NextCursor != nil ||
-			len(got.Summary.Months) != 12 || got.Summary.Records.BusiestDay != nil ||
-			got.Summary.Records.MostReadBook != nil || got.Summary.SessionCount != 0 {
+			len(got.Summary.Months) != 12 || got.Summary.SessionCount != 0 {
 			t.Fatalf("empty year %d = %+v, %v", year, got, err)
 		}
 	}

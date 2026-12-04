@@ -23,12 +23,7 @@ function page(title = 'A book'): HistoryPage {
 				month: `2026-${String(index + 1).padStart(2, '0')}`,
 				books: index === 0 ? 1 : 0, active_seconds: index === 0 ? 123 : 0,
 				session_count: index === 0 ? 2 : 0
-			})),
-			records: {
-				busiest_day: { date: '2026-01-02', active_seconds: 123, session_count: 2 },
-				longest_session_seconds: 100,
-				most_read_book: { book_id: 7, title, session_count: 2 }
-			}
+			}))
 		}
 	};
 }
