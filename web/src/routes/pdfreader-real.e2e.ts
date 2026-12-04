@@ -197,7 +197,7 @@ test('real PDF frame, link, saved offset, KOReader and synchronized view setting
 	const other = await upload(page, library, 'PV11 Format Default', pdfFixture(3));
 	const path = `/books/${book.id}`;
 	await page.goto('/books?sort=added');
-	await page.getByTitle(book.title, { exact: true }).first().click();
+	await page.getByTitle(book.title, { exact: true }).first().click({ position: { x: 10, y: 40 } });
 	await expect(page).toHaveURL(path);
 	const back = page.getByRole('navigation', { name: 'Book sections' }).locator('a').first();
 	await expect(back).toHaveAttribute('href', '/books?sort=added');

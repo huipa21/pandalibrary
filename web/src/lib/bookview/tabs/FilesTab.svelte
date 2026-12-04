@@ -23,7 +23,7 @@
 	import MoveBookButton from '../files/MoveBookButton.svelte';
 	import BookShelfTags from '../details/BookShelfTags.svelte';
 	import { createBookShelves } from '../details/book-shelves.svelte.js';
-	import ShelfPopover from '../quickview/ShelfPopover.svelte';
+	import ShelfPopover from '../ShelfPopover.svelte';
 
 	const context = getBookContext();
 	const book = $derived(context.book);

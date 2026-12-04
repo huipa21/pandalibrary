@@ -89,12 +89,6 @@ async function mockApi(page: Page, state: MockState) {
 		state.releaseUserBook?.();
 	});
 	await page.addInitScript(() => {
-		window.addEventListener('pandalibrary-quick-view', (event) => {
-			const detail = (event as CustomEvent<{ bookId: number; book?: { title: string }; trigger: Element | null }>).detail;
-			document.documentElement.dataset.quickBook = String(detail.bookId);
-			document.documentElement.dataset.quickBookProvided = String(Boolean(detail.book));
-			document.documentElement.dataset.quickTrigger = String(detail.trigger === document.activeElement);
-		});
 		window.addEventListener('pandalibrary-book-state-changed', (event) => {
 			document.documentElement.dataset.stateBook = String((event as CustomEvent<{ bookId: number }>).detail.bookId);
 		});
@@ -246,9 +240,9 @@ for (const [surface, path] of [
 		await expect(generated.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
 		await generated.getByRole('link', { name: 'Open Book Details' }).focus();
 		await page.keyboard.press('Tab');
-		await expect(generated.getByRole('button', { name: 'Quick view: Generated Book' })).toBeFocused();
+		await expect(generated.getByRole('button', { name: 'Read Generated Book' })).toBeFocused();
 		expect(state.pushes).toHaveLength(0);
-		await generated.getByRole('link', { name: 'Open Book Details' }).click();
+		await generated.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
 		await expect(page).toHaveURL(/\/books\/2$/);
 		await page.getByRole('button', { name: 'Reading Status: Reading', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: 'On hold', exact: true }).click();
@@ -503,19 +497,13 @@ test('renders cloth covers at the measured size without overflowing', async ({ p
 	expect((await measureBookGrid(page, 900)).widths).toEqual([208, 208, 208, 208]);
 });
 
-test('passes cover metadata through the catalog, quick view, details, and files', async ({ page }) => {
+test('passes cover metadata through the catalog, details, and files', async ({ page }) => {
 	await mockApi(page, mockState());
 	await page.goto('/books');
 	const generated = card(page, 'Generated Book');
 	const catalogCover = generated.locator('[data-generated-cover]');
 	await expect(catalogCover.locator('.cover-series')).toHaveText('Example Series');
 	await expect(catalogCover.locator('.cover-subtitle')).toHaveText('A generated subtitle');
-	await generated.locator('div.cover-frame').hover();
-	await generated.getByRole('button', { name: 'Quick view: Generated Book' }).click();
-	const drawerCover = page.getByRole('dialog', { name: 'Generated Book' }).locator('[data-generated-cover]');
-	await expect(drawerCover.locator('.cover-series')).toHaveText('Example Series');
-	await expect(drawerCover.locator('.cover-subtitle')).toHaveCount(0);
-	await page.keyboard.press('Escape');
 
 	await page.goto('/books/2');
 	const detailsCover = page.locator('[data-generated-cover][aria-label="Generated Book"]').first();
@@ -642,7 +630,8 @@ test('preserves queued reading metadata when changing status in Details', async 
 		});
 		database.close();
 	});
-	await page.getByRole('link', { name: 'Open Book Details' }).filter({ hasText: 'Generated Book' }).click();
+	await page.getByRole('link', { name: 'Open Book Details' }).filter({ hasText: 'Generated Book' })
+		.click({ position: { x: 10, y: 40 } });
 	const trigger = page.getByRole('button', { name: 'Reading Status: Reading', exact: true });
 	await expect(trigger).toBeVisible();
 	await trigger.click();
@@ -688,7 +677,7 @@ test('shows a non-interactive badge while offline', async ({ page }) => {
 	await expect(generated.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
 });
 
-test('reveals keyboard and hover actions, dispatches info, and resumes the saved file', async ({ page }) => {
+test('reveals keyboard and hover actions and resumes the saved file', async ({ page }) => {
 	await mockApi(page, mockState());
 	await page.goto('/books');
 	const generated = card(page, 'Generated Book');
@@ -699,25 +688,15 @@ test('reveals keyboard and hover actions, dispatches info, and resumes the saved
 	await expect.poll(() => overlay.evaluate((node) => Number(getComputedStyle(node).opacity))).toBe(1);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	expect(await overlay.evaluate((node) => getComputedStyle(node).transitionDuration)).toBe('0s');
-	const info = generated.getByRole('button', { name: 'Quick view: Generated Book' });
 	const read = generated.getByRole('button', { name: 'Read Generated Book' });
-	await expect(info).toBeVisible();
 	await expect(read).toBeVisible();
-	const buttonSize = await info.boundingBox();
+	const buttonSize = await read.boundingBox();
 	expect(buttonSize?.width).toBeGreaterThanOrEqual(44);
 	expect(buttonSize?.height).toBeGreaterThanOrEqual(44);
-	await info.click();
-	await expect(page.locator('html')).toHaveAttribute('data-quick-book', '2');
-	await expect(page.locator('html')).toHaveAttribute('data-quick-book-provided', 'true');
-	await expect(page.locator('html')).toHaveAttribute('data-quick-trigger', 'true');
-	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
 
 	await generated.getByRole('link', { name: 'Open Book Details' }).focus();
 	await expect(generated.getByRole('link', { name: 'Open Book Details' })).toHaveAccessibleDescription('Generated Book');
 	await expect(generated.locator('.cover-progress-visibility')).toHaveCSS('opacity', '1');
-	await page.keyboard.press('Tab');
-	await expect(info).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(read).toBeFocused();
 	await read.click();
@@ -734,7 +713,7 @@ test('reveals the unread badge and lift on keyboard focus', async ({ page }) => 
 	await expect.poll(() => unread.locator('.cover-frame').evaluate((node) =>
 		getComputedStyle(node).transform)).toBe('matrix(1, 0, 0, 1, 0, -4)');
 	await page.keyboard.press('Tab');
-	await expect(unread.getByRole('button', { name: 'Quick view: PDF Book' })).toBeFocused();
+	await expect(unread.getByRole('button', { name: 'Read PDF Book' })).toBeFocused();
 });
 
 test('uses the first readable fallback and reports failures without navigation', async ({ page }) => {
@@ -753,7 +732,7 @@ test('uses the first readable fallback and reports failures without navigation',
 	await expect(page).toHaveURL(/\/read\/4\/401$/);
 });
 
-test('search results use generated covers and dispatch info without claiming a full book', async ({ page }) => {
+test('search results use generated covers without cover actions or book state', async ({ page }) => {
 	const state = mockState();
 	await mockApi(page, state);
 	await page.goto('/search?q=book');
@@ -765,11 +744,8 @@ test('search results use generated covers and dispatch info without claiming a f
 	await expect(result.getByRole('img', { name: /^Formats:/ })).toHaveCount(0);
 	await expect(result.getByRole('button', { name: 'Read Search Book' })).toHaveCount(0);
 	await expect(result.locator('.cover-status, [role="progressbar"]')).toHaveCount(0);
+	await expect(result.locator('.cover-overlay')).toHaveCount(0);
 	expect(state.stateRequests).toHaveLength(0);
-	await result.locator('div.cover-frame').hover();
-	await result.getByRole('button', { name: 'Quick view: Search Book' }).click();
-	await expect(page.locator('html')).toHaveAttribute('data-quick-book', '70');
-	await expect(page.locator('html')).toHaveAttribute('data-quick-book-provided', 'false');
 });
 
 test('localizes cover actions and badges', async ({ page }) => {
@@ -778,7 +754,6 @@ test('localizes cover actions and badges', async ({ page }) => {
 	const generated = card(page, 'Generated Book');
 	await expect(generated.getByRole('img', { name: '格式：EPUB, PDF' })).toBeVisible();
 	await generated.locator('div.cover-frame').hover();
-	await expect(generated.getByRole('button', { name: '快速查看：Generated Book' })).toBeVisible();
 	await expect(generated.getByRole('button', { name: '阅读 Generated Book' })).toBeVisible();
 	await expect(generated.getByRole('img', { name: '阅读状态：阅读中', exact: true })).toBeVisible();
 	await expect(generated.getByRole('progressbar', { name: '已读 42%' })).toBeVisible();
@@ -995,34 +970,30 @@ test('positions the status badge menu at viewport edges and supports keyboard se
 test.describe('touch devices', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-	test('keeps info and read available, and allows tapping through to details', async ({ page }) => {
+	test('keeps read available and allows tapping through to details', async ({ page }) => {
 		await mockApi(page, mockState());
 		await page.goto('/books');
 		const generated = card(page, 'Generated Book');
 		await expect(generated.locator('[data-generated-cover]')).toBeVisible();
 		expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
-		await expect(generated.getByRole('button', { name: 'Quick view: Generated Book' })).toBeVisible();
+		await expect(generated.getByRole('button', { name: 'Read Generated Book' })).toBeVisible();
 		await expect(generated.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 		await expect(card(page, 'PDF Book').locator('.cover-status')).toHaveCSS('opacity', '1');
 		const progress = generated.getByRole('progressbar', { name: '42% read' });
 		await expect(progress).toBeVisible();
 		await expect(generated.locator('.cover-progress-visibility')).toHaveCSS('opacity', '1');
-		const info = generated.getByRole('button', { name: 'Quick view: Generated Book' });
 		const read = generated.getByRole('button', { name: 'Read Generated Book' });
-		await expect(read).toBeVisible();
-		const infoBox = await info.boundingBox();
 		const readBox = await read.boundingBox();
 		const progressBox = await progress.boundingBox();
-		expect(infoBox!.y + infoBox!.height).toBeLessThanOrEqual(readBox!.y);
-		expect(infoBox!.y + infoBox!.height).toBeLessThanOrEqual(progressBox!.y);
-		await info.tap();
-		await expect(page.locator('html')).toHaveAttribute('data-quick-book', '2');
+		const authorBox = await generated.locator('.cover-author').boundingBox();
+		expect(readBox!.y + readBox!.height).toBeLessThanOrEqual(progressBox!.y);
+		if (authorBox) {
+			expect(authorBox.x + authorBox.width).toBeLessThanOrEqual(readBox!.x);
+		}
 		const listWidths = await page.evaluate(() => ({
 			viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth
 		}));
 		expect(listWidths.content).toBeLessThanOrEqual(listWidths.viewport);
-		await page.keyboard.press('Escape');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await generated.getByRole('link', { name: 'Open Book Details' }).tap();
 		await expect(page).toHaveURL(/\/books\/2$/);
 		const widths = await page.evaluate(() => ({

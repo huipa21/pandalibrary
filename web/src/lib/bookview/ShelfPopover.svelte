@@ -6,7 +6,7 @@
 	import { loadAddableShelves } from '#lib/shelves/addable.js';
 	import { shelfErrorKey } from '#lib/shelves/form.js';
 	import type { Shelf } from '#lib/shelves/types.js';
-	import Icon from '../Icon.svelte';
+	import Icon from './Icon.svelte';
 
 	let { bookId, memberIds = [], variant = 'icon', placement = 'up' }: {
 		bookId: number;

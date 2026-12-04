@@ -514,7 +514,7 @@ test('captures responsive rest, hover and static status states and supports keyb
 	await expect(details).toBeFocused();
 	await expect(unread.locator('.cover-status.unread')).toHaveCSS('opacity', '1');
 	await page.keyboard.press('Tab');
-	await expect(unread.getByRole('button', { name: /^Quick view:/ })).toBeFocused();
+	await expect(unread.getByRole('button', { name: /^Read / })).toBeFocused();
 	await expect(unread.getByRole('menu', { name: 'Reading Status' })).toHaveCount(0);
 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -540,17 +540,18 @@ test.describe('touch viewport', () => {
 
 		const reading = card(page, book(2).title);
 		const progress = reading.getByRole('progressbar', { name: '42% read' });
-		const quickView = reading.getByRole('button', { name: `Quick view: ${book(2).title}` });
+		const read = reading.getByRole('button', { name: `Read ${book(2).title}` });
 		await expect(progress).toBeVisible();
 		await expect(reading.locator('.cover-progress-visibility')).toHaveCSS('opacity', '1');
-		const infoBox = await quickView.boundingBox();
+		await expect(read).toBeVisible();
+		const readBox = await read.boundingBox();
 		const progressBox = await progress.boundingBox();
-		expect(infoBox).not.toBeNull();
+		expect(readBox).not.toBeNull();
 		expect(progressBox).not.toBeNull();
-		expect(infoBox!.y + infoBox!.height).toBeLessThanOrEqual(progressBox!.y);
+		expect(readBox!.y + readBox!.height).toBeLessThanOrEqual(progressBox!.y);
 		for (const tile of [unread, reading]) {
-			await assertSeparate(tile.locator('.cover-author'), tile.getByRole('button', { name: /^Quick view:/ }),
-				'Quick view must not obscure the cover author');
+			await assertSeparate(tile.locator('.cover-author'), tile.getByRole('button', { name: /^Read / }),
+				'Read must not obscure the cover author');
 		}
 		await attachScreenshot(page, info, 'all-books-360-touch');
 
@@ -575,7 +576,7 @@ test('Play resumes the saved file and a Details status change moves the dashboar
 	reading = card(continuing, title);
 	await reading.locator('.cover-frame').hover();
 	await expect(reading.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
-	await reading.getByRole('link', { name: 'Open Book Details' }).click();
+	await reading.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
 	await page.getByRole('button', { name: 'Reading status: Reading', exact: true }).click();
 	await page.getByRole('menuitemradio', { name: 'Skimmed' }).click();
 	await expect.poll(async () => {
