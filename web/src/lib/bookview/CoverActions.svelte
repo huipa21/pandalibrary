@@ -8,7 +8,6 @@
 	import BookCover from './BookCover.svelte';
 	import { bookState } from './book-states.svelte.js';
 	import CoverProgress from './CoverProgress.svelte';
-	import { openQuickView } from './events.js';
 	import Icon from './Icon.svelte';
 	import { readTarget } from './read.js';
 	import StatusIcon from './StatusIcon.svelte';
@@ -40,14 +39,6 @@
 		tile && coverState !== null && !coverState.loading && !coverState.error &&
 		(coverState.status === 'finished' || (coverState.percentage !== null && coverState.percentage > 0))
 	);
-
-	function info(event: MouseEvent) {
-		event.stopPropagation();
-		openQuickView({
-			bookId: book.id,
-			...(variant !== 'search' && fullBook(book) ? { book } : {})
-		});
-	}
 
 	async function read(event: MouseEvent) {
 		event.stopPropagation();
@@ -82,7 +73,7 @@
 {/snippet}
 
 <div class={tile ? 'min-w-0 w-full' : 'w-20 shrink-0 sm:w-24'}>
-	<div class="cover-frame relative" class:tile class:book-tile-lift={tile} class:list-cover={variant === 'list'} class:has-progress={hasProgress} class:has-read={readable}>
+	<div class="cover-frame relative" class:tile class:book-tile-lift={tile} class:list-cover={variant === 'list'} class:has-progress={hasProgress}>
 		<a
 			class="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
 			href={`/books/${book.id}`}
@@ -110,14 +101,8 @@
 				</span>
 			</div>
 		{/if}
-		<div class="cover-overlay rounded-lg">
-			<button
-				type="button"
-				class="info-button cover-button inline-flex size-11 items-center justify-center rounded-full bg-emerald-700 text-white shadow-md hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-				aria-label={m['bv3.quick_view']({ title: book.title })}
-				onclick={info}
-			><Icon name="info" /></button>
-			{#if readable}
+		{#if readable}
+			<div class="cover-overlay rounded-lg">
 				<button
 					type="button"
 					class="read-button cover-button inline-flex size-11 items-center justify-center rounded-full bg-emerald-700 text-white shadow-md hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white aria-disabled:opacity-70"
@@ -129,8 +114,8 @@
 					<Icon name={busy ? 'refresh' : 'play'} class={busy ? 'size-5 animate-spin motion-reduce:animate-none' : 'size-5'} />
 					{#if busy}<span class="sr-only">{m['bv3.reading']()}</span>{/if}
 				</button>
-			{/if}
-		</div>
+			</div>
+		{/if}
 		{#if hasProgress && coverState}
 			<div class="cover-progress-visibility pointer-events-none absolute inset-0">
 				<CoverProgress percentage={coverState.percentage} status={coverState.status} />
@@ -212,13 +197,6 @@
 		.cover-button {
 			width: 2.5rem;
 			height: 2.5rem;
-		}
-
-		/* A narrow cover fits one action; direct reading wins when available. */
-		@container (max-width: 7rem) {
-			.has-read .info-button {
-				display: none;
-			}
 		}
 	}
 

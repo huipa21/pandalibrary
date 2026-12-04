@@ -525,7 +525,7 @@ test('displays cover status without a status action in the dashboard scroller', 
 	await expect(continuing.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
 	await continuing.getByRole('link', { name: 'Open Book Details' }).focus();
 	await page.keyboard.press('Tab');
-	await expect(continuing.getByRole('button', { name: 'Quick view: First Book' })).toBeFocused();
+	await expect(continuing.getByRole('button', { name: 'Read First Book' })).toBeFocused();
 	await expect(page.getByRole('menu', { name: 'Reading Status' })).toHaveCount(0);
 	await expect(page).toHaveURL('/');
 });

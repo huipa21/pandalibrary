@@ -255,19 +255,20 @@ test('book view works end to end against the real server', async ({ page, browse
 		await expect(card(page, data.multi.title).getByRole('img', { name: 'Formats: EPUB, PDF' })).toContainText('EPUB +1');
 	});
 
-	await test.step('quick view drawer shows real data and links to Details', async () => {
+	await test.step('details and files pages show the shelf and primary file in place of the flyout', async () => {
 		const covered = card(page, data.covered.title);
-		await covered.locator('.cover-frame').hover();
-		await covered.getByRole('button', { name: `Quick view: ${data.covered.title}` }).click();
-		const drawer = page.getByRole('dialog', { name: data.covered.title });
-		await expect(drawer).toBeVisible();
-		await expect(drawer.getByRole('region', { name: 'Collections' }).getByRole('link', { name: data.shelf })).toBeVisible();
-		await expect(drawer.getByRole('region', { name: 'Primary File' })).toContainText(data.covered.epub.original_filename);
-		await expect(drawer.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
-		await drawer.getByRole('link', { name: 'Details' }).click();
+		await covered.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
 		await expect(page).toHaveURL(`/books/${data.covered.id}`);
-		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('navigation', { name: 'Book sections' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
+		const tabs = page.getByRole('navigation', { name: 'Book sections' });
+		await tabs.getByRole('link', { name: 'Files' }).click();
+		await expect(page).toHaveURL(`/books/${data.covered.id}/files`);
+		await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link', { name: data.shelf })).toBeVisible();
+		await expect(page.getByRole('navigation', { name: 'File location' })).toContainText(data.covered.epub.original_filename);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await tabs.getByRole('link', { name: 'Details' }).click();
+		await expect(page).toHaveURL(`/books/${data.covered.id}`);
 	});
 
 	await test.step('Details tab saves rating and status', async () => {
@@ -394,11 +395,12 @@ test('book view works end to end against the real server', async ({ page, browse
 			expect(hiddenState.ok()).toBe(true);
 			expect((await hiddenState.json() as { items: unknown[] }).items).toEqual([]);
 			const covered = card(reader, data.covered.title);
-			await covered.locator('.cover-frame').hover();
-			await covered.getByRole('button', { name: `Quick view: ${data.covered.title}` }).click();
-			const drawer = reader.getByRole('dialog', { name: data.covered.title });
-			await expect(drawer.getByRole('region', { name: 'Primary File' })).toBeVisible();
-			await expect(drawer.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
+			await covered.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
+			await expect(reader).toHaveURL(`/books/${data.covered.id}`);
+			await expect(reader.getByRole('navigation', { name: 'File location' })).toHaveCount(0);
+			await reader.goto(`/books/${data.covered.id}/files`);
+			await expect(reader.getByRole('navigation', { name: 'File location' })).toContainText(data.covered.epub.original_filename);
+			await expect(reader.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 		} finally {
 			await context.close();
 		}
@@ -416,7 +418,7 @@ test('book view works end to end against the real server', async ({ page, browse
 		await expect(covered.getByRole('progressbar', { name: '100% read' })).toBeVisible();
 		await expect(covered.getByRole('img', { name: 'Reading status: Read', exact: true })).toBeVisible();
 		await expect(covered.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
-		await covered.getByRole('link', { name: 'Open Book Details' }).click();
+		await covered.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
 		await page.getByRole('button', { name: 'Reading status: Read', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: 'On hold' }).click();
 		await expect(page.getByRole('button', { name: 'Reading status: On hold', exact: true })).toBeVisible();

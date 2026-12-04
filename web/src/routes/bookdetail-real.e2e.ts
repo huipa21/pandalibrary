@@ -108,7 +108,8 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 		for (const origin of ['/', '/books?sort=added', `/shelves/${data.shelf.id}`]) {
 			await page.goto(origin);
 			const scope = origin === '/' ? page.locator('[data-dashboard-section="recently_added"]') : page;
-			await tile(scope, data.book.title).getByTitle(data.book.title, { exact: true }).click();
+			await tile(scope, data.book.title).getByTitle(data.book.title, { exact: true })
+				.click({ position: { x: 10, y: 40 } });
 			await expect(page).toHaveURL(bookPath);
 			const context = await page.evaluate(() => JSON.parse(sessionStorage.getItem('pandalibrary.browse-context') ?? 'null')) as { href: string; ids: number[] };
 			await expect(back(page)).toHaveAttribute('href', origin);

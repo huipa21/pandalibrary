@@ -215,7 +215,8 @@ test('aborts a stale list when switching books and never mixes reviews', async (
 	await page.goto('/books/21');
 	const card = reviewsCard(page);
 	await expect(card.getByRole('status')).toHaveText('Loading reviews…');
-	await page.getByRole('region', { name: 'Related Books' }).getByTitle('Another by the Author', { exact: true }).click();
+	await page.getByRole('region', { name: 'Related Books' }).getByTitle('Another by the Author', { exact: true })
+		.click({ position: { x: 10, y: 40 } });
 	await expect(page).toHaveURL('/books/22');
 	await expect(card.getByRole('article')).toHaveCount(1);
 	await expect(card.getByRole('article').first()).toHaveAccessibleName('Other Book Reader');

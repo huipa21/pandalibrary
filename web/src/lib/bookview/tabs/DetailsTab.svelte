@@ -24,7 +24,7 @@
 	import ReviewsCard from '../details/ReviewsCard.svelte';
 	import { createBookShelves } from '../details/book-shelves.svelte.js';
 	import { loadCachedDetailsState, loadDetailsState, loadRelated, type DetailsState, type RelatedBooks as RelatedBookLists } from '../details/details-data.js';
-	import ShelfPopover from '../quickview/ShelfPopover.svelte';
+	import ShelfPopover from '../ShelfPopover.svelte';
 
 	const context = getBookContext();
 	const book = $derived(context.book);

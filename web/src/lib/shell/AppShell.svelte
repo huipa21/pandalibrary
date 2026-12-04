@@ -7,7 +7,6 @@
 	import { readerChrome } from './reader-chrome.js';
 	import SearchBox from '#lib/search/SearchBox.svelte';
 	import UploadButton from '#lib/bookheap/UploadButton.svelte';
-	import QuickViewHost from '#lib/bookview/quickview/QuickViewHost.svelte';
 	import AvatarMenu from './AvatarMenu.svelte';
 	import LanguageMenu from './LanguageMenu.svelte';
 	import Sidebar from './Sidebar.svelte';
@@ -190,5 +189,4 @@
 			</div>
 		</main>
 	</div>
-	{#if viewer && !immersive}<QuickViewHost admin={viewer.role === 'admin'} />{/if}
 </div>

@@ -10,7 +10,7 @@
 	import type { UserBook } from './user-book.js';
 	import BookShelfTags from './details/BookShelfTags.svelte';
 	import { createBookShelves } from './details/book-shelves.svelte.js';
-	import ShelfPopover from './quickview/ShelfPopover.svelte';
+	import ShelfPopover from './ShelfPopover.svelte';
 
 	let rating = $state<number | null>(7);
 	let shelfBookId = $state(21);
