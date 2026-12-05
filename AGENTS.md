@@ -12,16 +12,11 @@
 - **Syntax validation:** Rely on `pi-tree-sitter` pre-write validation for Go/TS edits and fix reported errors in the same turn.
 
 ## UI Conventions
-- **Label casing:** User-visible page/dialog titles, section headings, menu items, tabs, field labels, table headers, legends, and option labels use Title Case: capitalize every word except articles, coordinating conjunctions, and short prepositions (unless first or last). Keep prose, hints, errors, placeholders, status/instruction text, and dynamic values in sentence case. Never alter Paraglide placeholders such as `{name}` when editing messages.
-- **Page framing:** Top-level menu destinations render `.card` / `panelClass` surfaces directly on the shell background. Keep the page `<h1>` accessible but `sr-only`; do not add a visible page-title or description block above the first card. Put section headings and descriptions inside the card. Exceptions are the explicitly designed catalog pages (`/libraries`, `/shelves`) and auth pages.
-- **Regression contract:** Extend `web/src/routes/menu-layout.e2e.ts` when adding a menu destination so repeated visible introductions cannot return.
-
-### Color Consistency (Statistics Charts)
-- **Single-metric fills:** Weekday/hour bars, heatmap cells, progress fills, and single-series lines/points use the `--chart-*` tokens defined in `web/src/routes/layout.css` only (`--chart-accent`, `--chart-level-1..4`).
-- **Categorical series:** Per-book/shelf/format segments (pie/treemap by value, per-book timeline, completion race) use the green depth ramp from `web/src/lib/stats/chart-colors.ts` only: `rampColor` built on `--chart-accent` and `--shell-surface`, assigned by value rank, activity rank, or series order. Deterministic for a fixed dataset and series order; not a per-book identity guarantee. Text on series fills uses a translucent `--shell-surface` scrim with `--shell-text`.
-- **Chart chrome:** Axis text, gridlines, tooltips, borders, and focus rings use `--shell-*` tokens or theme-remapped Tailwind slate utilities.
-- **Forbidden:** Raw hex, `rgb()`, `hsl()`, and named-color literals in statistics chart data fills and chrome. `currentColor` and `transparent` are permitted.
-- **Exceptions:** Out of scope are the `layout.css` token definitions themselves, generated book-cover artwork (`cover.ts`, `BookCover.svelte`, and generated-cover overrides in `RecentActivity.svelte`), `web/src/lib/reader/**`, and semantic status colors (for example error borders).
+- **Read first:** `docs/dev/ui-conventions.md` is the canonical UI rulebook (close buttons, label casing, page framing, regression contract, statistics chart colors). Read it before any `web/src/` UI edit.
+- **Label casing:** user-visible titles, headings, menu items, tabs, field labels, table headers, legends and option labels are Title Case; prose, hints, errors, placeholders, status text and dynamic values stay sentence case.
+- **Page framing:** top-level menu destinations render `.card`/`panelClass` surfaces directly on the shell background with an `sr-only` `<h1>`; catalog pages (`/libraries`, `/shelves`) and auth pages are the designed exceptions.
+- **Close buttons:** every modal dialog has exactly one header X (`DialogCloseButton`, top-right); never a text Close in the header, never a `×` character.
+- **Statistics colors:** single-metric fills use `--chart-*` tokens only; categorical series use the green ramp in `web/src/lib/stats/chart-colors.ts`; raw hex/rgb()/hsl()/named colors are forbidden in chart fills and chrome.
 
 ## Frontend & Web Standards
 - **Modern Web Guidance:** For HTML/CSS or client-side JS changes that affect behavior, layout, accessibility, or browser APIs, locate the relevant component first (`list_symbols` / targeted read), then consult the `modern-web-guidance` skill (`search` → `retrieve`) before implementing custom JavaScript. Skip pure copy/rename-only edits. Adapt vanilla guidance to Svelte 5/SvelteKit SSR, Tailwind, and Paraglide; do not replace existing project conventions.

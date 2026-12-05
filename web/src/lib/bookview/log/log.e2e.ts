@@ -269,7 +269,8 @@ test('validates manual sessions, traps and restores focus, and pushes one backwa
 	});
 	await expect(dialog.getByLabel('Date', { exact: true })).toHaveValue(today);
 	await page.keyboard.press('Shift+Tab');
-	await expect(dialog.getByRole('button', { name: 'Save session' })).toBeFocused();
+	// Wrapping backwards from the first body field lands on the header close button.
+	await expect(dialog.getByTestId('dialog-close')).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(dialog.getByLabel('Date', { exact: true })).toBeFocused();
 	await page.keyboard.press('Escape');

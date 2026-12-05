@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { WordbookEntry } from './api.js';
 	import type { DictionaryEntry } from '#lib/dictionary/types.js';
@@ -94,6 +95,9 @@
 		const element = dialog;
 		const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		element.showModal();
+		// The header close button sits early in the dialog, so pin focus to the first focusable
+		// control that is not it, matching the browser's default choice before the button existed.
+		focusableWithin(element).find((item) => !item.matches('[data-testid="dialog-close"]'))?.focus();
 		return () => {
 			if (element.open) element.close();
 			if (previous?.isConnected) previous.focus();
@@ -111,14 +115,15 @@
 <article class="space-y-4" aria-label={entry.text}>
 	<div class="flex flex-wrap items-start justify-between gap-2">
 		<p class="text-xs font-medium text-slate-600">{kindLabels[editing ? kind : entry.kind]()}</p>
-		{#if !editing && !readonly}
-			<div class="flex gap-2">
+		<div class="flex gap-2">
+			{#if !editing && !readonly}
 				<button type="button" class="icon-action" aria-label={m['wordbooks.edit']()} title={m['wordbooks.edit']()} {disabled} onclick={edit}><Pencil size={18} aria-hidden="true" /></button>
 				<button type="button" class="icon-action text-red-700" aria-label={m['wordbooks.delete']()} title={m['wordbooks.delete']()} {disabled} onclick={async () => {
 					if (await confirmAction(m['wordbooks.delete_confirm']())) await ondelete(entry.id);
 				}}><Trash2 size={18} aria-hidden="true" /></button>
-			</div>
-		{/if}
+			{/if}
+			<DialogCloseButton label={m['common.close']()} onclick={onclose} />
+		</div>
 	</div>
 	{#if editing}
 		<form onsubmit={save} class="space-y-3">

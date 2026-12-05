@@ -5,6 +5,7 @@
 	import { adminErrorKey } from '#lib/admin/form.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 	let dialogElement = $state<HTMLDialogElement | null>(null);
@@ -51,7 +52,10 @@
 {#if open}
 	<dialog bind:this={dialogElement} class="fixed inset-0 m-auto max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white p-6 text-slate-950 shadow-lg"
 		aria-label={m['ux1.library.new']()} oncancel={cancel} {onkeydown}>
-		<h2 class="mb-4 text-lg font-semibold">{m['ux1.library.new']()}</h2>
+		<div class="mb-4 flex items-start justify-between gap-4">
+			<h2 class="min-w-0 text-lg font-semibold">{m['ux1.library.new']()}</h2>
+			<DialogCloseButton label={m['common.close']()} disabled={submitting} onclick={() => { if (!submitting) onclose(); }} />
+		</div>
 		<LibraryForm idPrefix="new-library" suggestSlugFromName stacked submitLabel={m['admin.libraries.create']()} busyLabel={m['admin.libraries.creating']()}
 			onsave={save} oncancel={() => { if (!submitting) onclose(); }} />
 	</dialog>

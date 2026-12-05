@@ -119,7 +119,7 @@
 								<button type="button" class="icon-button" aria-label={m['metadata.person.down']({ number: index + 1 })} title={m['metadata.person.down']({ number: index + 1 })}
 									disabled={index === draft.authors.length - 1} onclick={() => movePerson(index, 1)}>↓</button>
 								<button type="button" class="icon-button" aria-label={m['metadata.person.remove']({ number: index + 1 })} title={m['metadata.person.remove']({ number: index + 1 })}
-									onclick={() => editor.setDraft({ ...draft, authors: draft.authors.filter((_, position) => position !== index) }, 'authors')}>×</button>
+									onclick={() => editor.setDraft({ ...draft, authors: draft.authors.filter((_, position) => position !== index) }, 'authors')}><Icon name="x" class="size-3" /></button>
 							</div>
 						</div>
 					{/each}
@@ -217,7 +217,7 @@
 									<input id={`identifier-value-${index}`} value={identifier.value}
 										oninput={(event) => { editor.draft.identifiers[index] = { ...identifier, value: event.currentTarget.value }; editor.edited('identifiers'); }} />
 									<button type="button" class="icon-button" aria-label={m['metadata.identifier.remove']({ number: index + 1 })} title={m['metadata.identifier.remove']({ number: index + 1 })}
-										onclick={() => editor.setDraft({ ...draft, identifiers: draft.identifiers.filter((_, position) => position !== index) }, 'identifiers')}>×</button>
+										onclick={() => editor.setDraft({ ...draft, identifiers: draft.identifiers.filter((_, position) => position !== index) }, 'identifiers')}><Icon name="x" class="size-3" /></button>
 								</div>
 							{/each}
 							<button type="button" class="secondary-button add-button"

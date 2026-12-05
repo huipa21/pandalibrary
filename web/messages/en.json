@@ -1761,6 +1761,7 @@
 	"admin.error.not_found": "The requested item was not found.",
 	"admin.error.library_conflict": "Another library already uses this name or slug.",
 	"common.confirm_title": "Confirm action",
+	"common.close": "Close",
 	"common.confirm": "Confirm",
 	"admin.libraries.delete_last": "This is the last library. Create another library before deleting it.",
 	"admin.libraries.delete_destination": "Move All Books To",

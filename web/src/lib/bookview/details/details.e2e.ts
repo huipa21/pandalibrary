@@ -478,7 +478,7 @@ test('attachment review validates selections and waits for explicit upload confi
 	await expect(dialog.getByRole('alert').filter({ hasText: 'Reconnect to add files' })).toBeVisible();
 	await context.setOffline(false);
 	await expect(upload).toBeEnabled();
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await dialog.getByTestId('dialog-close').click();
 	expect(uploads).toEqual([]);
 });
 

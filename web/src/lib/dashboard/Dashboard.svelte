@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { ApiError } from '#lib/api/client.js';
 	import Icon from '#lib/bookview/Icon.svelte';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import { SyncError } from '#lib/reader/api.js';
 	import { getShelf } from '#lib/shelves/api.js';
 	import { offlineStatus } from '#lib/sync/client.js';
@@ -282,9 +283,12 @@
 {#if configOpen}
 	<dialog bind:this={configDialog} oncancel={cancelConfiguration} aria-labelledby="dashboard-config-title" class="fixed inset-0 m-auto max-h-[85dvh] w-[min(94vw,42rem)] overflow-y-auto rounded-2xl bg-white p-5 text-slate-950 shadow-2xl sm:p-6">
 		<div class="space-y-5">
-			<header>
-				<h2 bind:this={configHeading} id="dashboard-config-title" tabindex="-1" class="text-xl font-semibold focus:outline-none">{m['ux5.configure']()}</h2>
-				<p class="mt-1 text-sm text-slate-600">{m['ux5.config_description']()}</p>
+			<header class="flex items-start justify-between gap-4">
+				<div class="min-w-0">
+					<h2 bind:this={configHeading} id="dashboard-config-title" tabindex="-1" class="text-xl font-semibold focus:outline-none">{m['ux5.configure']()}</h2>
+					<p class="mt-1 text-sm text-slate-600">{m['ux5.config_description']()}</p>
+				</div>
+				<DialogCloseButton label={m['common.close']()} disabled={saving} onclick={closeConfiguration} />
 			</header>
 			{#if actionError}
 				<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{actionError}</p>

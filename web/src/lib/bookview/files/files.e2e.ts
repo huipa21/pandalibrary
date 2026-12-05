@@ -526,7 +526,7 @@ test('moves all book files, updates the library tag, and reports load and destin
 	const destination = dialog.getByRole('combobox', { name: 'Destination Library' });
 	await expect(destination.locator('option')).toHaveText(['Choose a Library', 'New Library']);
 	await destination.selectOption('2');
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await dialog.getByTestId('dialog-close').click();
 	expect(patches).toHaveLength(0);
 	await page.getByRole('button', { name: 'Move Book', exact: true }).click();
 	await destination.selectOption('2');
@@ -555,7 +555,7 @@ test('disables moving when there are no destination libraries or the connection 
 	const dialog = page.getByRole('dialog', { name: 'Move Book', exact: true });
 	await expect(dialog.getByText('No other libraries are available.')).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Move Book', exact: true })).toBeDisabled();
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await dialog.getByTestId('dialog-close').click();
 	await context.setOffline(true);
 	await expect(page.getByRole('button', { name: 'Move Book', exact: true })).toBeDisabled();
 	await expect(panel(page).getByRole('button', { name: 'Set as default', exact: true })).toBeDisabled();

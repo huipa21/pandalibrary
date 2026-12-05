@@ -350,7 +350,7 @@ test('labels saved shelf sections and removes unavailable shelves', async ({ pag
 
 	await dialog.getByRole('button', { name: 'Remove Automatic picks', exact: true }).click();
 	await expect(dialog.locator('[data-config-section="shelf:8"]')).toHaveCount(0);
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await dialog.getByTestId('dialog-close').click();
 	await expect(dialog).toBeHidden();
 	expect(server.settings.get(1)?.value.sections.map((item) => item.id))
 		.toEqual(['continue_reading', 'shelf:8', 'shelf:7', 'shelf:9']);

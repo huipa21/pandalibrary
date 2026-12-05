@@ -4,6 +4,7 @@
 	import CoverEditor from '#lib/bookview/CoverEditor.svelte';
 	import { coverCloth, randomCoverColor } from '#lib/bookview/cover.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import type { Wordbook, WordbookOptions } from './api.js';
 
 	let { mode, book, onclose, onsave }: {
@@ -79,7 +80,10 @@
 </script>
 
 <dialog bind:this={dialog} class="fixed inset-0 m-auto max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white p-6 text-slate-950 shadow-lg" aria-label={label} aria-busy={busy} oncancel={cancel} {onkeydown}>
-	<h2 class="mb-4 text-lg font-semibold">{label}</h2>
+	<div class="mb-4 flex items-start justify-between gap-4">
+		<h2 class="min-w-0 text-lg font-semibold">{label}</h2>
+		<DialogCloseButton label={m['common.close']()} disabled={submitting} onclick={() => cancel()} />
+	</div>
 	<form class="space-y-4" aria-label={label} onsubmit={save}>
 		<label class="grid gap-2"><span class="text-sm font-medium">{m['wordbooks.name']()}</span><input class="field" name="name" required maxlength="200" bind:value={name} disabled={submitting} /></label>
 			<label class="grid gap-2"><span class="text-sm font-medium">{m['wordbooks.language']()}</span><select class="field" name="language" aria-label={m['wordbooks.language']()} bind:value={language} disabled={submitting}>

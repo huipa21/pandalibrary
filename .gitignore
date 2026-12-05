@@ -13,6 +13,9 @@
 *.db-wal
 /.playwright-mcp/
 /docs/dev/
+!/docs/dev/
+/docs/dev/*
+!/docs/dev/ui-conventions.md
 
 # Local agent session state
 /.pi/

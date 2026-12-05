@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import type { Wordbook } from './api.js';
 
 	let { book, books, onclose, ondelete }: {
@@ -24,7 +25,7 @@
 		const element = dialog;
 		const originalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		element.showModal();
-		element.querySelector<HTMLButtonElement>('button[type="button"]')?.focus();
+		element.querySelector<HTMLButtonElement>('#wordbook-delete-cancel')?.focus();
 		return () => {
 			if (element.open) element.close();
 			if (originalFocus?.isConnected) originalFocus.focus();
@@ -51,7 +52,10 @@
 </script>
 
 <dialog bind:this={dialog} class="fixed inset-0 m-auto max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white p-6 text-slate-950 shadow-lg" aria-label={m['wordbooks.deleteBook']()} aria-describedby="wordbook-delete-description" aria-busy={busy} oncancel={cancel} {onkeydown}>
-	<h2 class="mb-4 text-lg font-semibold">{m['wordbooks.deleteBook']()}</h2>
+	<div class="mb-4 flex items-start justify-between gap-4">
+		<h2 class="min-w-0 text-lg font-semibold">{m['wordbooks.deleteBook']()}</h2>
+		<DialogCloseButton label={m['common.close']()} disabled={busy} onclick={() => cancel()} />
+	</div>
 	<p id="wordbook-delete-description" class="mb-4 break-words">{m['wordbooks.deleteBookPrompt']({ name: book.name })}</p>
 	<form class="space-y-4" onsubmit={remove}>
 		<fieldset class="space-y-3" disabled={busy || !canDelete}>
@@ -71,7 +75,7 @@
 		<label class="flex items-start gap-2"><input type="checkbox" bind:checked={confirmed} disabled={busy || !canDelete} /><span>{m['wordbooks.confirmBookDeletion']()}</span></label>
 		{#if error}<p role="alert" class="whitespace-pre-wrap break-words text-sm text-red-800">{error}</p>{/if}
 		<div class="flex gap-3">
-			<button class="button" type="button" disabled={busy} onclick={() => cancel()}>{m['wordbooks.cancel']()}</button>
+			<button id="wordbook-delete-cancel" class="button" type="button" disabled={busy} onclick={() => cancel()}>{m['wordbooks.cancel']()}</button>
 			<button class="button text-red-800" type="submit" disabled={busy || !canDelete || !confirmed || (choice === 'merge' && !targetId)}>{m['wordbooks.deleteBook']()}</button>
 		</div>
 	</form>

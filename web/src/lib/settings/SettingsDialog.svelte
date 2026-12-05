@@ -74,9 +74,7 @@
 	onclose={onclose}
 	initialFocus={`#settings-tab-${tab}`}
 >
-	<button type="button" class="absolute right-4 top-4 rounded-md px-2 py-1 text-xl leading-none text-slate-500 hover:text-slate-900"
-		aria-label={m['settings.close']()} onclick={onclose}>×</button>
-	<div class="mt-4 flex shrink-0 flex-wrap gap-1 border-b border-slate-200 pr-8" role="tablist" tabindex="-1"
+	<div class="mt-4 flex shrink-0 flex-wrap gap-1 border-b border-slate-200" role="tablist" tabindex="-1"
 		aria-label={m['settings.dialog.tabs_label']()} {onkeydown}>
 		{#each tabs as item (item.id)}
 			<button

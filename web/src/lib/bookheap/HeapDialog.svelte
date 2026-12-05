@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 
 	type DialogSize = 'default' | 'wide' | 'heap';
@@ -23,10 +25,30 @@
 		wide?: boolean;
 		/** Rendered beside the title in the header row; only `size="heap"` renders it. */
 		headerActions?: Snippet;
+		/** While false, no close button is rendered; Escape already obeys `busy`. */
+		closeable?: boolean;
+		/** Accessible name of the close button; defaults to the `common.close` message. */
+		closeLabel?: string;
+		/** data-testid of the close button; defaults to `dialog-close`. */
+		closeTestId?: string;
 		children: Snippet;
 	}
 
-	let { open, id, title, busy = false, onclose, initialFocus, size, wide = false, headerActions, children }: Props = $props();
+	let {
+		open,
+		id,
+		title,
+		busy = false,
+		onclose,
+		initialFocus,
+		size,
+		wide = false,
+		headerActions,
+		closeable = true,
+		closeLabel = m['common.close'](),
+		closeTestId = 'dialog-close',
+		children
+	}: Props = $props();
 	let dialogElement = $state<HTMLDialogElement | null>(null);
 
 	const layout = $derived(size ?? (wide ? 'wide' : 'default'));
@@ -54,9 +76,18 @@
 		return dialogElement?.querySelector('dialog[open]') !== null;
 	}
 
+	function canClose(): boolean {
+		return !busy && !nestedDialogOpen();
+	}
+
 	function cancel(event: Event) {
 		event.preventDefault();
-		if (!busy && !nestedDialogOpen()) onclose();
+		if (canClose()) onclose();
+	}
+
+	function requestClose() {
+		if (!canClose()) return;
+		onclose();
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -81,14 +112,24 @@
 	>
 		{#if layout === 'heap'}
 			<div class="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
-				<h2 id={`${id}-title`} class="text-lg font-semibold">{title}</h2>
-				{@render headerActions?.()}
+				<h2 id={`${id}-title`} class="min-w-0 text-lg font-semibold">{title}</h2>
+				<div class="flex shrink-0 items-center gap-2">
+					{@render headerActions?.()}
+					{#if closeable}
+						<DialogCloseButton label={closeLabel} testid={closeTestId} disabled={busy} onclick={requestClose} />
+					{/if}
+				</div>
 			</div>
 			<div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
 				{@render children()}
 			</div>
 		{:else}
-			<h2 id={`${id}-title`} class="text-lg font-semibold">{title}</h2>
+			<div class="flex items-start justify-between gap-4">
+				<h2 id={`${id}-title`} class="min-w-0 text-lg font-semibold">{title}</h2>
+				{#if closeable}
+					<DialogCloseButton label={closeLabel} testid={closeTestId} disabled={busy} onclick={requestClose} />
+				{/if}
+			</div>
 			{@render children()}
 		{/if}
 	</dialog>

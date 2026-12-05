@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/bookview/Icon.svelte';
 	import type { MetadataEditorState, TermField } from './editor-state.svelte.js';
 
 	let { editor, field, newLabel, addLabel, removeLabel, emptyLabel, removeText }: {
@@ -19,7 +20,7 @@
 		<li class="chip">
 			<span class="chip-name">{name}</span>
 			<button type="button" class="chip-remove" aria-label={removeLabel(name)} title={removeText}
-				onclick={() => editor.removeTerm(field, index)}>×</button>
+				onclick={() => editor.removeTerm(field, index)}><Icon name="x" class="size-3" /></button>
 		</li>
 	{/each}
 </ul>

@@ -8,6 +8,7 @@
 	import type { ProviderPatch, ProviderSettings } from './types.js';
 	import { errorBox, focusRing, inputClass, primaryButton, secondaryButton } from './ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 
 	let {
 		open,
@@ -184,26 +185,30 @@
 					</button>
 				</div>
 
-				<div class="grid gap-1">
-					<label class="text-sm font-medium" for="provider-dialog-priority">{m['admin.providers.priority']()}</label>
-					<input
-						id="provider-dialog-priority"
-						class={`${inputClass} w-28 tabular-nums`}
-						type="text"
-						inputmode="numeric"
-						pattern="[0-9]*"
-						maxlength={5}
-						autocomplete="off"
-						value={draft.priority}
-						oninput={inputPriority}
-						disabled={busy}
-						aria-invalid={fieldErrorFor('priority') ? 'true' : undefined}
-						aria-describedby={`provider-dialog-priority-hint${fieldErrorFor('priority') ? ' provider-dialog-priority-error' : ''}`}
-					/>
-					<p id="provider-dialog-priority-hint" class="text-xs text-slate-500">{m['admin.providers.priority_hint']()}</p>
-					{#if fieldErrorFor('priority')}
-						<p id="provider-dialog-priority-error" class="text-sm text-red-700">{fieldErrorFor('priority')}</p>
-					{/if}
+				<div class="flex flex-wrap items-start gap-3">
+					<div class="grid gap-1">
+						<label class="text-sm font-medium" for="provider-dialog-priority">{m['admin.providers.priority']()}</label>
+						<input
+							id="provider-dialog-priority"
+							class={`${inputClass} w-28 tabular-nums`}
+							type="text"
+							inputmode="numeric"
+							pattern="[0-9]*"
+							maxlength={5}
+							autocomplete="off"
+							value={draft.priority}
+							oninput={inputPriority}
+							disabled={busy}
+							aria-invalid={fieldErrorFor('priority') ? 'true' : undefined}
+							aria-describedby={`provider-dialog-priority-hint${fieldErrorFor('priority') ? ' provider-dialog-priority-error' : ''}`}
+						/>
+						<p id="provider-dialog-priority-hint" class="text-xs text-slate-500">{m['admin.providers.priority_hint']()}</p>
+						{#if fieldErrorFor('priority')}
+							<p id="provider-dialog-priority-error" class="text-sm text-red-700">{fieldErrorFor('priority')}</p>
+						{/if}
+					</div>
+
+					<DialogCloseButton label={m['common.close']()} disabled={busy} onclick={close} />
 				</div>
 			</div>
 

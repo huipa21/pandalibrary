@@ -212,7 +212,7 @@ test('administrators open an empty Bookheap from the header and a scan refreshes
 	await expect(page.getByTestId('bh4-nav-count')).toHaveCount(0);
 
 	const heapDialog = await openBookheap(page);
-	await expect(heapDialog.getByRole('heading', { level: 2, name: 'Bookheap' })).toBeVisible();
+	await expect(heapDialog.getByRole('heading', { level: 2, name: 'Bookheap', exact: true })).toBeVisible();
 	await expect(heapDialog.getByRole('heading', { name: 'The Bookheap is empty' })).toBeVisible();
 	await expect(page.getByTestId('bh4-nav-count')).toHaveCount(0);
 
@@ -373,8 +373,9 @@ for (const view of ['grid', 'list'] as const) {
 		await expect(results).toContainText('Deleted: 1. Not deleted: 1.');
 		await expect(results.getByRole('list', { name: 'Files that were not processed' })).toContainText('Busy');
 		await expect(results).toContainText('Being imported; try again when it finishes');
-		await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-		await dialog.getByRole('button', { name: 'Close' }).click();
+		const done = dialog.locator('#bh4-delete-done');
+		await expect(done).toBeFocused();
+		await done.click();
 		await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(2);
 		await expect(heapDialog.getByTestId('bh4-selected-count')).toHaveText('Selected: 1');
 		expect(heap.deleteBodies).toEqual([{ ids: [2, 3] }]);

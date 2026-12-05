@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { X } from '@lucide/svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { api } from '#lib/api/client.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { translate } from '#lib/paging/translate.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import RecentTimeline from './RecentTimeline.svelte';
 	import { formatCalendar, formatDuration, localDateString, statsErrorKey } from './api.js';
 	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
@@ -31,7 +31,7 @@
 	let data = $state<RecentBookResponse | null>(null);
 	let error = $state<unknown>(null);
 	let loading = $state(true);
-	let closeButton: HTMLButtonElement;
+	let closeButton = $state<HTMLButtonElement | null>(null);
 	let controller: AbortController | null = null;
 	let destroyed = false;
 	const points = $derived(data ? progressPoints(data.progress, data.from, data.to, 320, 100) : []);
@@ -136,10 +136,7 @@
 					<p class="mt-0.5 text-xs text-slate-600">{m['stats.recent.book.latest']({ percent: formatPercent(data.latest_percentage) })}</p>
 				{/if}
 			</div>
-			<button bind:this={closeButton} type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-				aria-label={m['stats.recent.book.close']()} onclick={onclose}>
-				<X class="h-4 w-4" aria-hidden="true" />
-			</button>
+			<DialogCloseButton bind:buttonElement={closeButton} label={m['stats.recent.book.close']()} onclick={onclose} />
 		</header>
 
 		<div class="space-y-5 p-4 sm:p-5">

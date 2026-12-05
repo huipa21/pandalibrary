@@ -1761,6 +1761,7 @@
 	"admin.error.not_found": "找不到请求的内容。",
 	"admin.error.library_conflict": "已有其他书库使用此名称或标识。",
 	"common.confirm_title": "确认操作",
+	"common.close": "关闭",
 	"common.confirm": "确认",
 	"admin.libraries.delete_last": "这是最后一个书库。请先创建另一个书库再删除。",
 	"admin.libraries.delete_destination": "将所有书籍移至",

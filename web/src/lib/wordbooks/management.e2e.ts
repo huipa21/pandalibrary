@@ -387,7 +387,8 @@ test('wordbook modal traps focus, cancels without saving, restores focus and sho
 	const name = dialog.getByLabel('Wordbook Name', { exact: true });
 	await expect(name).toBeFocused();
 	await page.keyboard.press('Shift+Tab');
-	await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+	// The header close button is the first element in the trapped cycle, so it wraps before the Cancel button.
+	await expect(dialog.getByTestId('dialog-close')).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(name).toBeFocused();
 	await name.fill('Discard me');

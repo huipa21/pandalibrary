@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import UserForm from './UserForm.svelte';
 	import type { UserFormDraft } from './form.js';
 	import type { User } from './types.js';
@@ -62,7 +63,10 @@
 {#if open}
 	<dialog bind:this={dialogElement} class="fixed inset-0 m-auto max-h-[90vh] w-[min(94vw,36rem)] overflow-y-auto rounded-lg bg-white p-6 text-slate-950 shadow-lg"
 		aria-labelledby={titleID} aria-busy={submitting} oncancel={cancel} {onkeydown}>
-		<h2 id={titleID} class="mb-4 text-lg font-semibold">{title}</h2>
+		<div class="mb-4 flex items-start justify-between gap-4">
+			<h2 id={titleID} class="min-w-0 text-lg font-semibold">{title}</h2>
+			<DialogCloseButton label={m['common.close']()} disabled={submitting} onclick={close} />
+		</div>
 		{#key `${mode}-${user?.id ?? 'new'}`}
 			<UserForm {mode} {user} onsubmit={save} oncancel={close} />
 		{/key}

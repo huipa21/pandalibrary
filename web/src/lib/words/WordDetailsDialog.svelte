@@ -2,6 +2,7 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { lookupHref, type LookupWord } from './api.js';
 
@@ -53,15 +54,7 @@
 				<p class="text-xs font-medium text-slate-600">{label}</p>
 				<h2 id="book-word-details-title" class="break-words text-xl font-semibold" data-word-text>{word.text}</h2>
 			</div>
-			<button
-				type="button"
-				class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2"
-				aria-label={m['bv4.words.close']()}
-				title={m['bv4.words.close']()}
-				onclick={onclose}
-			>
-				<Icon name="x" class="size-5" />
-			</button>
+			<DialogCloseButton label={m['bv4.words.close']()} title={m['bv4.words.close']()} onclick={onclose} />
 		</div>
 
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">

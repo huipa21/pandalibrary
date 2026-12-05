@@ -78,7 +78,7 @@
 	<Icon name="move" />
 </button>
 {#if notice}<p role="status" class="text-sm text-emerald-800">{notice}</p>{/if}
-<HeapDialog {open} id={dialogId} title={m['bv7.move_book']()} {busy} onclose={close}>
+<HeapDialog {open} id={dialogId} title={m['bv7.move_book']()} {busy} initialFocus="#bv7-move-destination" onclose={close}>
 	<p class="mt-3 text-sm text-slate-600">{m['bv7.move_description']({ title: book.title })}</p>
 	{#if loading}
 		<p use:showLoadingAfterDelay role="status" class="mt-3 text-sm text-slate-600">{m['catalog.loading']()}</p>
@@ -87,7 +87,7 @@
 	{/if}
 	<label class="mt-4 grid gap-2 text-sm font-medium">
 		<span>{m['bv7.move_destination']()}</span>
-		<select class={filterControlClass} bind:value={destination} disabled={loading || busy || offline}>
+		<select id="bv7-move-destination" class={filterControlClass} bind:value={destination} disabled={loading || busy || offline}>
 			<option value="">{m['bv7.move_choose']()}</option>
 			{#each libraries as library (library.id)}<option value={String(library.id)}>{library.name}</option>{/each}
 		</select>

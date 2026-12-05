@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { controlIconClass, iconControlClass } from '#lib/catalog/filter-styles.js';
+	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import type { DictionaryDirection, DictionaryLanguage, DictionaryStatus } from '#lib/dictionary/types.js';
@@ -104,9 +104,7 @@
 				<h2 id={`${prefix}-heading`} class="text-lg font-semibold">{m['admin.dictionaries.edit_title']()}</h2>
 				<p class="text-sm text-slate-600">{row.provider.name}</p>
 			</div>
-			<button type="button" class={iconControlClass} aria-label={m['admin.dictionaries.close_editor']()} title={m['admin.dictionaries.close_editor']()} disabled={busy} onclick={close}>
-				<Icon name="x" class={controlIconClass} />
-			</button>
+			<DialogCloseButton label={m['admin.dictionaries.close_editor']()} title={m['admin.dictionaries.close_editor']()} disabled={busy || testing} onclick={close} />
 		</div>
 
 		<form class="space-y-4" onsubmit={submit} novalidate>

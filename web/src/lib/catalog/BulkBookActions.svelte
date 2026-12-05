@@ -127,7 +127,7 @@
 	</button>
 </div>
 
-<HeapDialog open={dialog === 'move'} id="catalog-bulk-move" title={m['catalog.selection.move_title']()} busy={busy} onclose={close}>
+<HeapDialog open={dialog === 'move'} id="catalog-bulk-move" title={m['catalog.selection.move_title']()} busy={busy} initialFocus="#catalog-bulk-move-destination" onclose={close}>
 	<form onsubmit={submitMove} novalidate>
 		<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.move_description']({ count })}</p>
 		{#if loading}
@@ -137,7 +137,7 @@
 		{/if}
 		<label class="mt-4 grid gap-2 text-sm font-medium">
 			<span>{m['catalog.selection.destination']()}</span>
-			<select class={filterControlClass} bind:value={destination} disabled={loading || busy}>
+			<select id="catalog-bulk-move-destination" class={filterControlClass} bind:value={destination} disabled={loading || busy}>
 				<option value="">{m['catalog.selection.move_choose']()}</option>
 				{#each libraries as library (library.id)}
 					<option value={String(library.id)}>{library.name}</option>
@@ -159,11 +159,11 @@
 	</form>
 </HeapDialog>
 
-<HeapDialog open={dialog === 'delete'} id="catalog-bulk-delete" title={m['catalog.selection.delete_title']()} busy={busy} onclose={close}>
+<HeapDialog open={dialog === 'delete'} id="catalog-bulk-delete" title={m['catalog.selection.delete_title']()} busy={busy} initialFocus="#catalog-bulk-delete-cancel" onclose={close}>
 	<p class="mt-3 text-sm text-slate-700">{m['catalog.selection.delete_confirm']({ count })}</p>
 	{#if error}<p role="alert" class={`mt-3 ${errorBox}`}>{error}</p>{/if}
 	<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-		<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+		<button id="catalog-bulk-delete-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
 		<button type="button" class={dangerButton} disabled={busy} onclick={submitDelete}>
 			{m['catalog.selection.delete']()}
 		</button>
