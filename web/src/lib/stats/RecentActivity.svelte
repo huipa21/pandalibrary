@@ -164,8 +164,8 @@
 </script>
 
 <section id="recent" class="card min-w-0" aria-labelledby="recent-heading" aria-busy={result.status === 'loading' || pending}>
-	<header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
-		<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+	<header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+		<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
 			<h2 id="recent-heading" class="text-base font-semibold text-slate-900">{m['stats.recent.title']()}</h2>
 			{#if anchor}<p class="text-xs text-slate-500">{formatPeriodRange(unit, anchor, locale)}</p>{/if}
 		</div>
