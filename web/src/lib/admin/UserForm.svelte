@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { generatePassword, validateUserDraft, type UserFormDraft } from './form.js';
 	import { inputClass, primaryButton, secondaryButton } from './ui.js';
 	import type { User } from './types.js';
@@ -129,7 +130,7 @@
 		</p>
 		{#if errors.password}<p id="error-password" class="mt-1 text-sm text-red-600">{errors.password}</p>{/if}
 	</div>
-	{#if errors.form}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{errors.form}</p>{/if}
+	{#if errors.form}<AppMessage kind="error" message={errors.form} />{/if}
 	<div class="flex gap-2">
 		<button type="submit" class={primaryButton} disabled={busy}>
 			{mode === 'create' ? m['admin.users.form.submit_create']() : m['admin.users.form.submit_save']()}

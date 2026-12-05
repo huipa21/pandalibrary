@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { Volume2 } from '@lucide/svelte';
 	import { entryPreview } from './preview.js';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import EntryDetail from './EntryDetail.svelte';
 
 	let { entry, disabled = false, readonly = false, language = '', meaningLanguage = '', meaningLanguages, onsave, ondelete }: {
@@ -18,25 +19,25 @@
 		ondelete: (id: number) => Promise<void>;
 	} = $props();
 	let open = $state(false);
-	let speechError = $state('');
 	const preview = $derived(entryPreview(entry, language, meaningLanguages ?? meaningLanguage));
 
 	function pronounce() {
-		speechError = '';
 		if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
-			speechError = m['wordbooks.pronunciationUnavailable']();
+			pushToast({ kind: 'error', message: m['wordbooks.pronunciationUnavailable']() });
 			return;
 		}
 		try {
 			const utterance = new SpeechSynthesisUtterance(entry.text);
 			if (preview.speechLanguage) utterance.lang = preview.speechLanguage;
 			utterance.onerror = (event) => {
-				if (event.error !== 'canceled' && event.error !== 'interrupted') speechError = m['wordbooks.pronunciationError']();
+				if (event.error !== 'canceled' && event.error !== 'interrupted') {
+					pushToast({ kind: 'error', message: m['wordbooks.pronunciationError']() });
+				}
 			};
 			speechSynthesis.cancel();
 			speechSynthesis.speak(utterance);
 		} catch {
-			speechError = m['wordbooks.pronunciationError']();
+			pushToast({ kind: 'error', message: m['wordbooks.pronunciationError']() });
 		}
 	}
 </script>
@@ -51,9 +52,6 @@
 	</button>
 	{#if !preview.reading}
 		<button type="button" class="speaker rounded text-slate-600" aria-label={m['wordbooks.pronounce']()} onclick={pronounce}><Volume2 size={16} /></button>
-	{/if}
-	{#if speechError}
-		<p role="status" class="fixed bottom-4 left-1/2 z-50 max-w-sm -translate-x-1/2 rounded bg-white p-3 text-sm text-red-700 shadow-lg">{speechError}</p>
 	{/if}
 	{#if open}
 		<EntryDetail {entry} {language} {meaningLanguage} {meaningLanguages} {disabled} {readonly} {onsave} {ondelete} onclose={() => open = false} />

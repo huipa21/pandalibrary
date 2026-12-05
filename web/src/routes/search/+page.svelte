@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { normalizeSearchInput, queryTooLong, SEARCH_QUERY_PARAM, searchBooks, searchErrorKey } from '#lib/search/api.js';
@@ -51,14 +52,10 @@
 		<section class="space-y-4" aria-labelledby="search-results-heading" aria-busy={pager.status === 'loading'}>
 			<h2 id="search-results-heading" class="text-xl font-semibold break-words">{m['search.results_heading']({ query })}</h2>
 			{#if pager.status === 'error'}
-				<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">
-					<p>{translate(searchErrorKey(pager.error))}</p>
-					{#if errorRestarts}
-						<button class="underline underline-offset-4 focus-visible:outline-2" onclick={restart}>{m['search.restart']()}</button>
-					{:else}
-						<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.retry()}>{m['search.retry']()}</button>
-					{/if}
-				</div>
+				<AppMessage kind="error" message={translate(searchErrorKey(pager.error))}
+					action={errorRestarts
+						? { label: m['search.restart'](), onclick: restart }
+						: { label: m['search.retry'](), onclick: () => pager.retry() }} />
 			{:else if pager.status === 'loading' || pager.status === 'idle'}
 				<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['search.loading']()}</p>
 			{:else if pager.empty}
@@ -70,14 +67,10 @@
 					{/each}
 				</ol>
 				{#if pager.moreError}
-					<div class="flex flex-wrap items-center gap-3 text-red-800" role="alert">
-						<p>{translate(searchErrorKey(pager.moreError))}</p>
-						{#if moreErrorRestarts}
-							<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.reload()}>{m['search.restart']()}</button>
-						{:else}
-							<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.loadMore()}>{m['search.retry']()}</button>
-						{/if}
-					</div>
+					<AppMessage kind="error" message={translate(searchErrorKey(pager.moreError))}
+						action={moreErrorRestarts
+							? { label: m['search.restart'](), onclick: () => pager.reload() }
+							: { label: m['search.retry'](), onclick: () => pager.loadMore() }} />
 				{/if}
 				{#if pager.hasMore}
 					<button

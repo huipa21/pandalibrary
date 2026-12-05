@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onMount, tick, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -239,22 +240,24 @@
 <section class="space-y-6" aria-labelledby="dashboard-heading" data-dashboard>
 	<h1 id="dashboard-heading" class="sr-only">{m['ux1.dashboard.title']()}</h1>
 
-	{#if notice}<p class="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900" role="status">{notice}</p>{/if}
+	{#if notice}<AppMessage kind="success" message={notice} />{/if}
 	{#if conflict || $offlineStatus.issues}
 		<!-- A rejected change can also surface while syncing in the background, not only on save. -->
-		<div class="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="alert">
-			<p>{m['ux5.conflict']()}</p>
-			<a class="font-medium underline focus-visible:outline-2" href="/settings/conflicts">{m['ux5.review_conflicts']()}</a>
-		</div>
+		<AppMessage kind="warning">
+			<div class="min-w-0 flex-1 space-y-1">
+				<p>{m['ux5.conflict']()}</p>
+				<a class="font-medium underline focus-visible:outline-2" href="/settings/conflicts">{m['ux5.review_conflicts']()}</a>
+			</div>
+		</AppMessage>
 	{/if}
 	{#if actionError && !configOpen}
-		<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{actionError}</p>
+		<AppMessage kind="error" message={actionError} />
 	{/if}
 	{#if loadError}
-		<div class="space-y-2 rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
-			<p>{loadError}</p>
+		<AppMessage kind="error">
+			<p class="min-w-0 flex-1">{loadError}</p>
 			<button class="font-medium underline focus-visible:outline-2" onclick={() => void refreshLayout()}>{m['ux5.retry']()}</button>
-		</div>
+		</AppMessage>
 	{/if}
 
 	{#if loading && !layout}
@@ -291,7 +294,7 @@
 				<DialogCloseButton label={m['common.close']()} disabled={saving} onclick={closeConfiguration} />
 			</header>
 			{#if actionError}
-				<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{actionError}</p>
+				<AppMessage kind="error" message={actionError} />
 			{/if}
 			<section aria-labelledby="dashboard-config-sections" class="space-y-3">
 				<div>

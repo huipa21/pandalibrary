@@ -3,7 +3,8 @@
 	import { tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
-	import { focusRing, inputClass, primaryButton, secondaryButton, errorBox } from '#lib/admin/ui.js';
+	import { focusRing, inputClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import type { Library } from '#lib/admin/types.js';
 	import type { Shelf } from '#lib/shelves/types.js';
 	import { assignHeapItems, MAX_ASSIGN_SHELVES } from './api.js';
@@ -128,16 +129,14 @@
 			</p>
 		{/if}
 		{#if error}
-			<p class={`mt-4 ${errorBox}`} role="alert">{error}</p>
+			<AppMessage kind="error" class="mt-4" message={error} />
 		{/if}
 
 		{#if targetsStatus === 'loading'}
 			<p use:showLoadingAfterDelay class="mt-4 text-sm text-slate-600" role="status">{m['bh4.assign.loading']()}</p>
 		{:else if targetsStatus === 'error'}
-			<div class={`mt-4 flex flex-wrap items-center gap-3 ${errorBox}`} role="alert">
-				<p>{targetsError}</p>
-				<button type="button" class={`underline ${focusRing}`} onclick={loadTargets}>{m['admin.retry']()}</button>
-			</div>
+			<AppMessage kind="error" class="mt-4" message={targetsError}
+				action={{ label: m['admin.retry'](), onclick: loadTargets }} />
 		{/if}
 
 		<form class="mt-4 space-y-4" onsubmit={submit} novalidate>

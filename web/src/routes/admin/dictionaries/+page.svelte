@@ -30,10 +30,12 @@
 		DictionaryProviderPatch
 	} from '#lib/admin/types.js';
 	import { controlIconClass } from '#lib/catalog/filter-styles.js';
-	import { errorBox, focusRing, panelClass } from '#lib/admin/ui.js';
+	import { focusRing, panelClass } from '#lib/admin/ui.js';
 	import type { DictionaryDirection, DictionaryLanguage, DictionaryStatus } from '#lib/dictionary/types.js';
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 
 	type TestState = { kind: 'idle' } | { kind: 'testing' } | { kind: 'ok'; status: DictionaryStatus } | { kind: 'error'; message: string };
 	type FieldError = { field: DictionaryFieldFailure['field']; message: string };
@@ -64,7 +66,9 @@
 	let addingKind = $state('');
 	let actionError = $state('');
 	let editingID = $state<number | null>(null);
-	let notice = $state('');
+	// Success receipts of actions that keep the dialog open are anchored inside it: the modal's
+	// top layer hides the floating toast region.
+	let dialogNotice = $state('');
 	let query = $state('');
 	let activeQuery = $state('');
 	let showHelp = $state(false);
@@ -171,6 +175,7 @@
 	function edited(row: Row) {
 		row.error = '';
 		row.fieldError = null;
+		dialogNotice = '';
 	}
 
 	function fieldMessage(row: Row, field: FieldError['field']): string {
@@ -207,7 +212,7 @@
 			return false;
 		}
 		const saved = await apply(row, 'save', result.patch);
-		if (saved) notice = m['admin.dictionaries.saved']();
+		if (saved) pushToast({ kind: 'success', message: m['admin.dictionaries.saved']() });
 		return saved;
 	}
 
@@ -229,14 +234,14 @@
 				return;
 			}
 		}
-		if (await apply(row, 'toggle', { enabled: !row.provider.enabled }, true)) notice = m['admin.dictionaries.saved']();
+		if (await apply(row, 'toggle', { enabled: !row.provider.enabled }, true)) dialogNotice = m['admin.dictionaries.saved']();
 	}
 
 	async function removeKey(row: Row) {
 		if (row.busy) return;
 		edited(row);
 		if (!await confirmAction(m['admin.dictionaries.remove_key_confirm']({ name: row.provider.name }))) return;
-		if (await apply(row, 'remove_key', { api_key: null }, true)) notice = m['admin.dictionaries.saved']();
+		if (await apply(row, 'remove_key', { api_key: null }, true)) dialogNotice = m['admin.dictionaries.saved']();
 	}
 
 	async function remove(row: Row) {
@@ -248,7 +253,7 @@
 			await deleteDictionaryProvider(row.provider.id);
 			rows = rows.filter((candidate) => candidate.provider.id !== row.provider.id);
 			if (editingID === row.provider.id) editingID = null;
-			notice = m['admin.dictionaries.deleted']();
+			pushToast({ kind: 'success', message: m['admin.dictionaries.deleted']() });
 		} catch (cause) {
 			row.error = translate(adminErrorKey(cause, 'delete_dictionary'));
 			row.busy = '';
@@ -272,12 +277,13 @@
 		row.error = '';
 		row.fieldError = null;
 		row.test = { kind: 'idle' };
+		dialogNotice = '';
 		editingID = row.provider.id;
 	}
 
 	async function addAvailable(entry: DictionaryProviderCatalogEntry) {
 		if (addingKind) return;
-		notice = '';
+		dialogNotice = '';
 		cacheError = '';
 		actionError = '';
 		addingKind = entry.kind;
@@ -285,7 +291,7 @@
 			const created = await createDictionaryProvider({ kind: entry.kind, priority: entry.default_priority });
 			rows = [...rows, toRow(created)];
 			editingID = created.id;
-			notice = m['admin.dictionaries.added']();
+			dialogNotice = m['admin.dictionaries.added']();
 		} catch (cause) {
 			actionError = translate(adminErrorKey(cause, 'save_dictionary'));
 		} finally {
@@ -295,7 +301,6 @@
 
 	async function clearCache() {
 		if (clearing) return;
-		notice = '';
 		cacheError = '';
 		actionError = '';
 		if (!await confirmAction(m['admin.dictionaries.clear_cache_confirm']())) return;
@@ -303,7 +308,7 @@
 		try {
 			const deleted = await clearDictionaryCache();
 			rows = rows.map((row) => ({ ...row, provider: { ...row.provider, cached_words: 0 } }));
-			notice = m['admin.dictionaries.cache_cleared']({ count: deleted });
+			pushToast({ kind: 'success', message: m['admin.dictionaries.cache_cleared']({ count: deleted }) });
 		} catch (cause) {
 			cacheError = translate(adminErrorKey(cause, 'clear_dictionary_cache'));
 		} finally {
@@ -323,9 +328,8 @@
 <section class="space-y-8" aria-labelledby="dictionaries-heading">
 	<h1 id="dictionaries-heading" class="sr-only">{m['admin.dictionaries.title']()}</h1>
 
-	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>{/if}
-	{#if actionError}<p class={errorBox} role="alert">{actionError}</p>{/if}
-	{#if cacheError}<p class={errorBox} role="alert">{cacheError}</p>{/if}
+	{#if actionError}<AppMessage kind="error" message={actionError} />{/if}
+	{#if cacheError}<AppMessage kind="error" message={cacheError} />{/if}
 
 	<section class={panelClass} aria-busy={status === 'loading'}>
 		<div class="flex flex-wrap items-center gap-2">
@@ -457,6 +461,8 @@
 		open
 		{row}
 		scope={scopeText(row.provider)}
+		notice={dialogNotice}
+		onnoticedismiss={() => dialogNotice = ''}
 		onclose={() => (editingID = null)}
 		onsave={() => save(row)}
 		ontoggle={() => toggle(row)}

@@ -8,6 +8,8 @@
 	import type { Book, Library } from '#lib/catalog/types.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import Icon from '../Icon.svelte';
 
 	let { book, offline, onMoved }: {
@@ -22,7 +24,6 @@
 	let libraries = $state<Library[]>([]);
 	let destination = $state('');
 	let error = $state('');
-	let notice = $state('');
 	let controller: AbortController | null = null;
 	onDestroy(() => controller?.abort());
 
@@ -61,10 +62,10 @@
 			if (!library) throw new Error('The selected destination library is unavailable.');
 			const updated = await moveBook(book.id, libraryId);
 			onMoved(updated);
-			notice = m['bv7.move_success']({ library: library.name });
+			close();
+			pushToast({ kind: 'success', message: m['bv7.move_success']({ library: library.name }) });
 			notifyBooksChanged();
 			window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
-			close();
 		} catch (cause) {
 			console.error('Could not move the book', cause);
 			error = cause instanceof ApiError && cause.problem?.detail ? cause.problem.detail : m['bv7.move_failure']();
@@ -74,10 +75,9 @@
 	}
 </script>
 
-<button type="button" class="shell-icon-button" disabled={offline} aria-label={m['bv7.move_book']()} title={m['bv7.move_book']()} onclick={() => { open = true; destination = ''; notice = ''; void load(); }}>
+<button type="button" class="shell-icon-button" disabled={offline} aria-label={m['bv7.move_book']()} title={m['bv7.move_book']()} onclick={() => { open = true; destination = ''; void load(); }}>
 	<Icon name="move" />
 </button>
-{#if notice}<p role="status" class="text-sm text-emerald-800">{notice}</p>{/if}
 <HeapDialog {open} id={dialogId} title={m['bv7.move_book']()} {busy} initialFocus="#bv7-move-destination" onclose={close}>
 	<p class="mt-3 text-sm text-slate-600">{m['bv7.move_description']({ title: book.title })}</p>
 	{#if loading}
@@ -93,8 +93,10 @@
 		</select>
 	</label>
 	{#if error}
-		<p role="alert" class="mt-3 text-sm text-red-800">{error}</p>
-		{#if !libraries.length}<button type="button" class="mt-2 text-sm underline" disabled={loading || offline} onclick={() => void load()}>{m['catalog.retry']()}</button>{/if}
+		<AppMessage kind="error" class="mt-3">
+			<p class="min-w-0 flex-1">{error}</p>
+			{#if !libraries.length}<button type="button" class="text-sm underline" disabled={loading || offline} onclick={() => void load()}>{m['catalog.retry']()}</button>{/if}
+		</AppMessage>
 	{/if}
 	<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
 		<button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-60" disabled={busy} onclick={close}>{m['bh3.close']()}</button>

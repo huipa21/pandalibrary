@@ -3,6 +3,7 @@
 	import { ApiError, api } from '#lib/api/client.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatDisplayDate } from '#lib/display/preferences.svelte.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 
 	interface AppPassword {
 		id: number;
@@ -71,8 +72,8 @@
 
 <section class="space-y-5">
 	<p class="text-sm text-slate-600">{m['auth.app_password.description']()}</p>
-	{#if error}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{error}</p>{/if}
-	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
+	{#if notice}<AppMessage kind="success" message={notice} />{/if}
 	<form class="grid gap-4 sm:grid-cols-[1fr_1fr_auto]" onsubmit={createPassword}>
 		<label class="block space-y-2 text-sm font-medium" for="app-password-kind">
 			<span>{m['auth.app_password.kind']()}</span>

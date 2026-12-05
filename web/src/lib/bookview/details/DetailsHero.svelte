@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Book } from '#lib/catalog/types.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import IdentifierLinks from '../IdentifierLinks.svelte';
 	import RatingStars from '../RatingStars.svelte';
 	import ReadStatusMenu from '../ReadStatusMenu.svelte';
@@ -109,7 +110,7 @@
 			</span>
 		{/if}
 	</div>
-	{#if ratingError}<p class="text-sm text-red-800" role="alert">{ratingError}</p>{/if}
+	{#if ratingError}<AppMessage kind="error" message={ratingError} />{/if}
 	{#if providerRatings.length}
 		<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600" aria-label={m['bm8.provider_ratings']()}>
 			{#each providerRatings as item (item.provider)}

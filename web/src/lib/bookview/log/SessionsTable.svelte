@@ -7,6 +7,8 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import Icon from '../Icon.svelte';
 	import { notifyBookStateChanged } from '../events.js';
 	import { formatDate, formatDuration, formatPercent } from '../format.js';
@@ -42,7 +44,6 @@
 	let deleteError = $state('');
 	let rangeError = $state('');
 	let exporting = $state(false);
-	let exportNotice = $state('');
 	let exportError = $state('');
 	let heading = $state<HTMLHeadingElement | null>(null);
 	let exportController: AbortController | null = null;
@@ -87,7 +88,7 @@
 				exportController.abort();
 				exportController = null;
 				exporting = false;
-				exportNotice = m['bv8.export_cancelled']();
+				pushToast({ kind: 'info', message: m['bv8.export_cancelled']() });
 			}
 		};
 	});
@@ -168,7 +169,6 @@
 		const bookTitle = title;
 		exporting = true;
 		exportError = '';
-		exportNotice = '';
 		try {
 			const sessions: BookSession[] = [];
 			const seen = new Set<string>();
@@ -199,7 +199,7 @@
 				link.remove();
 				setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 			}
-			if (truncated) exportNotice = m['bv8.export_limited']();
+			if (truncated) pushToast({ kind: 'warning', message: m['bv8.export_limited']() });
 		} catch (cause) {
 			if (controller.signal.aborted) return;
 			console.error('Could not export reading sessions', cause);
@@ -232,18 +232,15 @@
 				<Icon name="download" class="size-4" /> {exporting ? m['bv8.exporting']() : m['bv8.export']()}
 			</button>
 		</div>
-		{#if rangeError}<p class="text-sm text-red-800" role="alert">{rangeError}</p>{/if}
-		{#if deleteError}<p class="text-sm text-red-800" role="alert">{deleteError}</p>{/if}
-		{#if exportError}<p class="text-sm text-red-800" role="alert">{exportError}</p>{/if}
-		{#if exportNotice}<p class="text-sm text-slate-600" role="status">{exportNotice}</p>{/if}
+		{#if rangeError}<AppMessage kind="error" message={rangeError} />{/if}
+		{#if deleteError}<AppMessage kind="error" message={deleteError} />{/if}
+		{#if exportError}<AppMessage kind="error" message={exportError} />{/if}
 	</div>
 	{#if pager.status === 'idle' || pager.status === 'loading'}
 		<p use:showLoadingAfterDelay class="px-5 pb-5 text-sm text-slate-500" role="status">{m['bv8.sessions_loading']()}</p>
 	{:else if pager.status === 'error'}
-		<div class="flex flex-wrap items-center gap-3 px-5 pb-5 text-sm text-red-800" role="alert">
-			<p>{m['bv8.sessions_error']()}</p>
-			<button type="button" class="underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.retry()}>{m['bv8.retry']()}</button>
-		</div>
+		<AppMessage kind="error" class="mx-5 mb-5" message={m['bv8.sessions_error']()}
+			action={{ label: m['bv8.retry'](), onclick: () => pager.retry() }} />
 	{:else if pager.items.length === 0}
 		<p class="px-5 pb-5 text-sm text-slate-500">{m['bv8.sessions_empty']()}</p>
 	{:else}
@@ -302,7 +299,7 @@
 			</table>
 		</div>
 		{#if pager.moreError}
-			<p class="px-5 pt-4 text-sm text-red-800" role="alert">{m['bv8.load_more_failed']()}</p>
+			<AppMessage kind="error" class="mx-5 mt-4" message={m['bv8.load_more_failed']()} />
 		{/if}
 		{#if pager.hasMore}
 			<div class="p-5">

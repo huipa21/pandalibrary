@@ -3,6 +3,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import type { Wordbook } from './api.js';
 
 	let { book, books, onclose, ondelete }: {
@@ -73,7 +74,11 @@
 		</fieldset>
 		{#if book.is_default}<p class="text-sm text-slate-600">{m['wordbooks.deleteDefaultExplanation']()}</p>{/if}
 		<label class="flex items-start gap-2"><input type="checkbox" bind:checked={confirmed} disabled={busy || !canDelete} /><span>{m['wordbooks.confirmBookDeletion']()}</span></label>
-		{#if error}<p role="alert" class="whitespace-pre-wrap break-words text-sm text-red-800">{error}</p>{/if}
+		{#if error}
+			<AppMessage kind="error">
+				<p class="min-w-0 flex-1 whitespace-pre-wrap break-words">{error}</p>
+			</AppMessage>
+		{/if}
 		<div class="flex gap-3">
 			<button id="wordbook-delete-cancel" class="button" type="button" disabled={busy} onclick={() => cancel()}>{m['wordbooks.cancel']()}</button>
 			<button class="button text-red-800" type="submit" disabled={busy || !canDelete || !confirmed || (choice === 'merge' && !targetId)}>{m['wordbooks.deleteBook']()}</button>

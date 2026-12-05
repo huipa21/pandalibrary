@@ -4,6 +4,7 @@
 	import { tick, untrack } from 'svelte';
 	import { ApiError } from '#lib/api/client.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ExpandableText from '../ExpandableText.svelte';
 	import Icon from '../Icon.svelte';
@@ -231,10 +232,8 @@
 	{:else if status === 'loading'}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-500" role="status">{m['bd7.reviews_loading']()}</p>
 	{:else if status === 'error'}
-		<div class="flex flex-wrap items-center gap-3 text-sm text-red-800" role="alert">
-			<span>{m['bd7.reviews_error']()}</span>
-			<button type="button" class="rounded font-semibold underline focus-visible:outline-2 focus-visible:outline-emerald-700" onclick={() => void load(bookId)}>{m['catalog.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={m['bd7.reviews_error']()}
+			action={{ label: m['catalog.retry'](), onclick: () => void load(bookId) }} />
 	{:else}
 		{#if editing}
 			<ReviewEditor {bookId} initial={mine?.body ?? ''} onSaved={saved} onCancel={cancelEditor} />
@@ -250,10 +249,8 @@
 			<p class="text-sm text-slate-500">{m['bd7.no_reviews']()}{#if canWrite}{' '}{m['bd7.be_first']()}{/if}</p>
 		{/if}
 		{#if more === 'error'}
-			<div class="flex flex-wrap items-center gap-3 text-sm text-red-800" role="alert">
-				<span>{m['bd7.reviews_error']()}</span>
-				<button type="button" class="rounded font-semibold underline focus-visible:outline-2 focus-visible:outline-emerald-700" onclick={() => void loadMore()}>{m['catalog.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={m['bd7.reviews_error']()}
+				action={{ label: m['catalog.retry'](), onclick: () => void loadMore() }} />
 		{:else if nextCursor}
 			<button
 				type="button"
@@ -263,6 +260,6 @@
 				onclick={() => void loadMore()}
 			>{more === 'loading' ? m['bd7.reviews_loading']() : m['bd7.more_reviews']()}</button>
 		{/if}
-		{#if actionError}<p class="text-sm text-red-800" role="alert">{actionError}</p>{/if}
+		{#if actionError}<AppMessage kind="error" message={actionError} />{/if}
 	{/if}
 </section>

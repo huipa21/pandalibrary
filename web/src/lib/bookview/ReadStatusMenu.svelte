@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import Icon from './Icon.svelte';
 	import StatusIcon from './StatusIcon.svelte';
 	import {
@@ -254,5 +255,5 @@
 			{/each}
 		</div>
 	{/if}
-	{#if error}<p class="mt-2 text-sm text-red-800" role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" class="mt-2" message={error} />{/if}
 </div>

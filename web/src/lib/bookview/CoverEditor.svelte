@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import UploadDropzone from '#lib/upload/UploadDropzone.svelte';
 	import BookCover from './BookCover.svelte';
 	import { coverColors } from './cover.js';
@@ -249,7 +250,7 @@
 		<button class="generated" type="button" onclick={generated}>{m['covers.editor.generated']()}</button>
 	{/if}
 	{#if loading || exporting}<p role="status">{m['covers.editor.processing']()}</p>{/if}
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
 	</div>
 </fieldset>
 
@@ -276,6 +277,5 @@
 	.selection { position: absolute; border: 2px solid white; outline: 1px solid #0f172a; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 48%); background: transparent; cursor: grab; touch-action: none; }
 	.selection:focus-visible { border-color: #fbbf24; outline: 3px solid #0f172a; }
 	.selection:active { cursor: grabbing; }
-	.error { color: #b91c1c; font-size: 0.875rem; }
 	:disabled { opacity: 0.65; }
 </style>

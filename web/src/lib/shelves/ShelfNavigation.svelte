@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { deLocalizeHref } from '#lib/paraglide/runtime.js';
@@ -88,10 +89,8 @@
 	</div>
 	<div id="sidebar-library-list">
 		{#if libraryError}
-			<div class="mt-1 px-3 text-sm text-red-300" role="alert">
-				<p>{libraryError}</p>
-				<button class="shell-text-button" onclick={() => { refreshVersion += 1; }}>{m['ux1.shelves.retry']()}</button>
-			</div>
+			<AppMessage kind="error" class="mt-1" message={libraryError}
+				action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
 		{:else if loading}
 			<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['catalog.loading']()}</p>
 		{:else if libraries.length}
@@ -127,10 +126,8 @@
 		<ShelfActionsMenu {pathname} {role} />
 	</div>
 	{#if collectionError}
-		<div class="mt-1 px-3 text-sm text-red-300" role="alert">
-			<p>{collectionError}</p>
-			<button class="shell-text-button" onclick={() => { refreshVersion += 1; }}>{m['ux1.shelves.retry']()}</button>
-		</div>
+		<AppMessage kind="error" class="mt-1" message={collectionError}
+			action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['ux1.shelves.loading']()}</p>
 	{:else if shelves.length}

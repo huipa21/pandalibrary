@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onDestroy } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { dangerButton, errorBox, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { controlButtonClass, controlIconClass, filterControlClass } from './filter-styles.js';
 	import { deleteBooks, listAllLibraries, moveBooks, type BulkBookOutcome } from './api.js';
 	import type { Book, Library } from './types.js';
@@ -145,10 +146,12 @@
 			</select>
 		</label>
 		{#if error}
-			<p role="alert" class={`mt-3 ${errorBox}`}>{error}</p>
-			{#if libraries.length === 0}
-				<button type="button" class="mt-2 text-sm underline" disabled={loading || busy} onclick={loadLibraries}>{m['catalog.retry']()}</button>
-			{/if}
+			<AppMessage kind="error" class="mt-3">
+				<p class="min-w-0 flex-1">{error}</p>
+				{#if libraries.length === 0}
+					<button type="button" class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" disabled={loading || busy} onclick={loadLibraries}>{m['catalog.retry']()}</button>
+				{/if}
+			</AppMessage>
 		{/if}
 		<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
 			<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
@@ -161,7 +164,7 @@
 
 <HeapDialog open={dialog === 'delete'} id="catalog-bulk-delete" title={m['catalog.selection.delete_title']()} busy={busy} initialFocus="#catalog-bulk-delete-cancel" onclose={close}>
 	<p class="mt-3 text-sm text-slate-700">{m['catalog.selection.delete_confirm']({ count })}</p>
-	{#if error}<p role="alert" class={`mt-3 ${errorBox}`}>{error}</p>{/if}
+	{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
 	<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
 		<button id="catalog-bulk-delete-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
 		<button type="button" class={dangerButton} disabled={busy} onclick={submitDelete}>

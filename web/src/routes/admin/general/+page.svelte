@@ -3,7 +3,9 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
-	import { errorBox, inputClass, panelClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
+	import { inputClass, panelClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { saveDisplaySettings } from '#lib/display/api.js';
 	import {
 		DATE_PRESETS,
@@ -36,7 +38,6 @@
 	let status = $state<Status>('loading');
 	let loadError = $state('');
 	let saveError = $state('');
-	let notice = $state('');
 	let saving = $state(false);
 	let loadedSettings = $state<DisplaySettings>(DEFAULT_DISPLAY_SETTINGS);
 	let timeZone = $state<string>(browserTimeZone());
@@ -72,7 +73,6 @@
 		status = 'loading';
 		loadError = '';
 		saveError = '';
-		notice = '';
 		await loadDisplaySettings(true);
 		if (displayPreferences.error) {
 			loadError = m['admin.general.load_error']();
@@ -138,19 +138,16 @@
 	}
 
 	function markDirty() {
-		notice = '';
 		saveError = '';
 	}
 
 	function discard() {
 		apply(loadedSettings);
-		notice = '';
 		saveError = '';
 	}
 
 	async function save() {
 		saveError = '';
-		notice = '';
 		if (dateError || timeError) {
 			saveError = dateError || timeError;
 			return;
@@ -160,7 +157,7 @@
 			const saved = await saveDisplaySettings(current);
 			setDisplaySettings(saved);
 			apply(saved);
-			notice = m['admin.general.saved']();
+			pushToast({ kind: 'success', message: m['admin.general.saved']() });
 		} catch (cause) {
 			console.error('Could not save display defaults', cause);
 			saveError = m['admin.general.save_error']();
@@ -189,16 +186,12 @@
 <section class="space-y-6" aria-labelledby="general-heading">
 	<h1 id="general-heading" class="sr-only">{m['admin.general.heading']()}</h1>
 
-	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>{/if}
-	{#if saveError}<p class={errorBox} role="alert">{saveError}</p>{/if}
+	{#if saveError}<AppMessage kind="error" message={saveError} />{/if}
 
 	{#if status === 'loading'}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.general.loading']()}</p>
 	{:else if status === 'error'}
-		<div class={errorBox} role="alert">
-			<p>{loadError}</p>
-			<button type="button" class={`mt-3 ${secondaryButton}`} onclick={load}>{m['admin.general.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={loadError} action={{ label: m['admin.general.retry'](), onclick: load }} />
 	{:else}
 		<section class={panelClass} aria-labelledby="time-format-heading">
 			<div class="space-y-1">

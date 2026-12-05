@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -110,10 +111,7 @@
 		<h2 class="text-xl font-semibold">{m['ux1.library.manage']()}</h2>
 	</header>
 	{#if error}
-		<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
-			<p>{error}</p>
-			<button class="underline underline-offset-4 focus-visible:outline-2" onclick={loadLibraries}>{m['catalog.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={error} action={{ label: m['catalog.retry'](), onclick: loadLibraries }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if libraries.length === 0}
@@ -132,10 +130,7 @@
 			{/each}
 		</ul>
 		{#if moreError}
-			<div class="flex flex-wrap items-center gap-3 text-red-800" role="alert">
-				<p>{moreError}</p>
-				<button class="underline underline-offset-4 focus-visible:outline-2" onclick={loadMore}>{m['catalog.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={moreError} action={{ label: m['catalog.retry'](), onclick: loadMore }} />
 		{/if}
 		{#if hasNextPage(nextCursor)}
 			<button

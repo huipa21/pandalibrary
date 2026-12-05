@@ -6,6 +6,8 @@
 	import { loadAddableShelves } from '#lib/shelves/addable.js';
 	import { shelfErrorKey } from '#lib/shelves/form.js';
 	import type { Shelf } from '#lib/shelves/types.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import Icon from './Icon.svelte';
 
 	let { bookId, memberIds = [], variant = 'icon', placement = 'up' }: {
@@ -20,7 +22,6 @@
 	let shelves = $state<Shelf[]>([]);
 	let loadError = $state('');
 	let busy = $state<number | null>(null);
-	let notice = $state('');
 	let error = $state('');
 	let root = $state<HTMLDivElement | null>(null);
 	let trigger = $state<HTMLButtonElement | null>(null);
@@ -31,13 +32,12 @@
 
 	onDestroy(() => controller?.abort());
 
-	// Deriveds only notify on value changes, so refreshing the parent's book object keeps the notice.
+	// Deriveds only notify on value changes, so refreshing the parent's book object re-closes the panel and clears the error.
 	const currentBookId = $derived(bookId);
 
 	$effect(() => {
 		currentBookId;
 		open = false;
-		notice = '';
 		error = '';
 	});
 
@@ -67,7 +67,6 @@
 
 	async function show() {
 		open = true;
-		notice = '';
 		error = '';
 		await tick();
 		clampPanel();
@@ -93,12 +92,11 @@
 		if (busy !== null || memberIds.includes(shelf.id)) return;
 		const targetBook = bookId;
 		busy = shelf.id;
-		notice = '';
 		error = '';
 		try {
 			await addBookToShelf(shelf.id, targetBook);
 			if (targetBook !== bookId) return;
-			notice = m['shelves.book.added']({ name: shelf.name });
+			pushToast({ kind: 'success', message: m['shelves.book.added']({ name: shelf.name }) });
 			hide(true);
 			window.dispatchEvent(new CustomEvent('pandalibrary-shelves-changed'));
 		} catch (cause) {
@@ -170,10 +168,8 @@
 			{#if status === 'loading'}
 				<p class="px-2 py-2 text-sm text-slate-600" role="status">{m['shelves.book.loading']()}</p>
 			{:else if status === 'error'}
-				<div class="space-y-2 px-2 py-2 text-sm text-red-800" role="alert">
-					<p>{loadError}</p>
-					<button type="button" class="rounded underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-emerald-700" onclick={() => void load()}>{m['shelves.retry']()}</button>
-				</div>
+				<AppMessage kind="error" class="mx-2 my-2" message={loadError}
+					action={{ label: m['shelves.retry'](), onclick: () => void load() }} />
 			{:else if shelves.length === 0}
 				<p class="px-2 py-2 text-sm text-slate-600">
 					{m['shelves.book.none']()}
@@ -202,8 +198,7 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if error}<p class="px-2 py-2 text-sm text-red-800" role="alert">{error}</p>{/if}
+			{#if error}<AppMessage kind="error" class="mx-2 my-2" message={error} />{/if}
 		</div>
 	{/if}
-	{#if notice}<p class="sr-only" role="status">{notice}</p>{/if}
 </div>

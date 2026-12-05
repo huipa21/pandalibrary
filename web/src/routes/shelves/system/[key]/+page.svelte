@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onDestroy, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
@@ -83,10 +84,8 @@
 <section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="system-shelf-heading">
 	<h1 id="system-shelf-heading" class="sr-only">{systemShelfTitle(key)}</h1>
 	{#if error}
-		<div class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
-			<p>{error}</p>
-			<button class="mt-2 underline underline-offset-4 focus-visible:outline-2" onclick={() => void loadShelf(key, collectionLibraryID(page.url))}>{m['shelves.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={error}
+			action={{ label: m['shelves.retry'](), onclick: () => void loadShelf(key, collectionLibraryID(page.url)) }} />
 	{:else if !shelf}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>
 	{:else}

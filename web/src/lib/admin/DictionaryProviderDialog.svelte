@@ -3,10 +3,11 @@
 	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import Icon from '#lib/bookview/Icon.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import type { DictionaryDirection, DictionaryLanguage, DictionaryStatus } from '#lib/dictionary/types.js';
 	import { dictionaryProviderState, type DictionaryFieldFailure, type DictionaryProviderDraft, type DictionaryProviderState } from './form.js';
 	import type { DictionaryProvider } from './types.js';
-	import { dangerButton, errorBox, inputClass, linkClass, primaryButton, secondaryButton } from './ui.js';
+	import { dangerButton, inputClass, linkClass, primaryButton, secondaryButton } from './ui.js';
 
 	type TestState = { kind: 'idle' } | { kind: 'testing' } | { kind: 'ok'; status: DictionaryStatus } | { kind: 'error'; message: string };
 	type FieldError = { field: DictionaryFieldFailure['field']; message: string };
@@ -19,10 +20,13 @@
 		test: TestState;
 	}
 
-	let { open, row, scope, onclose, onsave, ontoggle, onremovekey, ondelete, ontest, onchange }: {
+	let { open, row, scope, notice, onnoticedismiss, onclose, onsave, ontoggle, onremovekey, ondelete, ontest, onchange }: {
 		open: boolean;
 		row: RowState;
 		scope: string;
+		/** Receipt anchored in the dialog: the open modal hides the floating toast region. */
+		notice?: string;
+		onnoticedismiss?: () => void;
 		onclose: () => void;
 		onsave: () => Promise<boolean>;
 		ontoggle: () => Promise<void>;
@@ -240,14 +244,15 @@
 			</div>
 
 			{#if fieldMessage('form')}<p class="text-sm text-slate-700" role="status">{fieldMessage('form')}</p>{/if}
-			{#if row.error}<p class={errorBox} role="alert">{row.error}</p>{/if}
+			{#if notice}<AppMessage kind="success" message={notice} dismissable onclose={onnoticedismiss} class="mt-3" />{/if}
+			{#if row.error}<AppMessage kind="error" message={row.error} />{/if}
 
 			<div aria-live="polite">
 				{#if row.test.kind === 'error'}
-					<p class={errorBox} role="alert">{row.test.message}</p>
+					<AppMessage kind="error" message={row.test.message} />
 				{:else if row.test.kind === 'ok'}
 					<div class="space-y-2">
-						<p class="text-sm text-green-700">{m['admin.dictionaries.test_ok']({ count: row.test.status.sources.length })}</p>
+						<AppMessage kind="success" message={m['admin.dictionaries.test_ok']({ count: row.test.status.sources.length })} />
 						{#if row.test.status.directions.length === 0}
 							<p class="text-sm text-slate-600">{m['admin.dictionaries.test_no_directions']()}</p>
 						{:else}

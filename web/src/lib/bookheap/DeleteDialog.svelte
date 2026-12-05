@@ -2,7 +2,8 @@
 	import { tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
-	import { dangerButton, errorBox, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { deleteHeapItems } from './api.js';
 	import HeapDialog from './HeapDialog.svelte';
 	import BulkResults from './BulkResults.svelte';
@@ -64,7 +65,7 @@
 	{:else}
 		<p class="mt-2 text-sm text-slate-700">{m['bh4.delete.confirm']({ count: items.length })}</p>
 		{#if error}
-			<p class={`mt-4 ${errorBox}`} role="alert">{error}</p>
+			<AppMessage kind="error" class="mt-4" message={error} />
 		{/if}
 		<div class="mt-6 flex flex-wrap justify-end gap-3">
 			<button type="button" class={secondaryButton} disabled={submitting} onclick={onclose} data-autofocus>{m['bh4.dialog.cancel']()}</button>

@@ -13,12 +13,12 @@
 	import { controlIconClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let loadError = $state<unknown>(null);
 	let providers = $state<ProviderSettings[]>([]);
 	let editing = $state<ProviderSettings | null>(null);
-	let notice = $state('');
 	let controller: AbortController | null = null;
 	let query = $state('');
 	let activeQuery = $state('');
@@ -78,11 +78,12 @@
 	async function update(patch: ProviderPatch): Promise<string | null> {
 		const target = editing;
 		if (!target) return null;
-		notice = '';
 		try {
 			const settings = await updateProvider(target.provider, patch);
 			providers = enabledFirst(providers.map((item) => (item.provider === settings.provider ? settings : item)));
-			notice = m['admin.providers.saved']({ name: providerName(settings.provider) });
+			// Close first so the receipt is not pushed behind the modal's top layer.
+			editing = null;
+			pushToast({ kind: 'success', message: m['admin.providers.saved']({ name: providerName(settings.provider) }) });
 			return null;
 		} catch (cause) {
 			return translate(adminErrorKey(cause, 'save_provider'));
@@ -100,8 +101,6 @@
 	{#if editing}
 		<ProviderDialog open settings={editing} onclose={() => (editing = null)} onupdate={update} />
 	{/if}
-
-	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>{/if}
 
 	<section class={panelClass} aria-busy={status === 'loading'}>
 		<div class="flex flex-wrap items-center gap-2">

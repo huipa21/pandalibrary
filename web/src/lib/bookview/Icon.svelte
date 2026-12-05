@@ -14,7 +14,8 @@
 		| 'highlighter' | 'underline' | 'strikethrough' | 'bold' | 'italic' | 'message' | 'bookmark-plus'
 		| 'type' | 'pen' | 'image' | 'undo' | 'redo' | 'check' | 'move'
 		| 'list' | 'list-tree' | 'bookmark' | 'chevrons-left' | 'lock' | 'globe' | 'maximize' | 'minimize' | 'upload'
-		| 'home' | 'inbox' | 'chart' | 'clock' | 'users' | 'sliders' | 'settings';
+		| 'home' | 'inbox' | 'chart' | 'clock' | 'users' | 'sliders' | 'settings'
+		| 'circle-alert' | 'triangle-alert';
 </script>
 
 <script lang="ts">
@@ -38,6 +39,10 @@
 >
 	{#if name === 'info'}
 		<circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" />
+	{:else if name === 'circle-alert'}
+		<circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 3h.01" />
+	{:else if name === 'triangle-alert'}
+		<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4m0 3h.01" />
 	{:else if name === 'play'}
 		<path d="m8 5 11 7-11 7z" />
 	{:else if name === 'book-open'}

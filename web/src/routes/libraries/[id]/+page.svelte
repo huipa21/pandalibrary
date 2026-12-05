@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -23,7 +24,6 @@
 	let isAdmin = $state(false);
 	let loading = $state(true);
 	let error = $state('');
-	let notice = $state('');
 	let deleteTarget = $state<Library | null>(null);
 	let request = 0;
 
@@ -37,7 +37,6 @@
 		const current = ++request;
 		loading = true;
 		error = '';
-		notice = '';
 		deleteTarget = null;
 		library = null;
 		isAdmin = false;
@@ -64,12 +63,11 @@
 		const current = library;
 		const result = libraryPatch(current, { name, slug, icon });
 		if (!result.ok) return translate(libraryFieldErrorKey(result.error));
-		notice = '';
 		try {
 			const updated = await updateLibrary(current.id, result.patch);
 			if (library?.id !== current.id) return null;
 			library = updated;
-			notice = m['admin.libraries.saved']({ name: updated.name });
+			pushToast({ kind: 'success', message: m['admin.libraries.saved']({ name: updated.name }) });
 			window.dispatchEvent(new CustomEvent('pandalibrary-libraries-changed'));
 			return null;
 		} catch (cause) {
@@ -95,7 +93,6 @@
 	{:else if error}
 		<AdminAlert message={error} onretry={() => load(page.params.id ?? '')} />
 	{:else if library}
-		{#if notice}<p class="text-sm text-green-700" role="status">{notice}</p>{/if}
 		{#key library.id}
 			{#if isAdmin}
 				<LibraryForm idPrefix={`library-settings-${library.id}`} initialName={library.name} initialSlug={library.slug} initialIcon={library.icon ?? ''}

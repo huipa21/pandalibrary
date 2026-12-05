@@ -28,12 +28,26 @@
 	import { withSessionLock } from '#lib/sync/engine.js';
 	import { applyTheme, readTheme } from '#lib/shell/theme.js';
 	import SettingsDialog from '#lib/settings/SettingsDialog.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import ToastRegion from '#lib/ui/ToastRegion.svelte';
+	import { clearErrorToasts } from '#lib/ui/toast.svelte.js';
 	import type { ProfileUser } from '#lib/settings/types.js';
 	import { settingsPath, settingsTabFromPath, type SettingsTab } from '#lib/settings/tabs.js';
 	import './layout.css';
 	import type { LayoutProps } from './$types';
 
 	afterNavigate(cancelConfirmation);
+
+	/** Path of the last navigation this layout has seen, seeded with the entry path so mounting clears nothing. */
+	let navigatedPath = page.url.pathname;
+
+	// A persistent error describes the page it was raised on, so it must not float over the next route.
+	afterNavigate(() => {
+		const path = page.url.pathname;
+		if (path === navigatedPath) return;
+		navigatedPath = path;
+		clearErrorToasts();
+	});
 
 	function updateDocumentLocale() {
 		// The embedded SPA's static HTML cannot reflect the viewer's locale.
@@ -339,13 +353,13 @@
 	{/snippet}
 
 	{#if authError}
-		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">{authError}</p>
+		<AppMessage kind="error" message={authError} class="mb-4" />
 	{:else if checkingAuth && !publicRoute}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['auth.loading']()}</p>
 	{:else}
 		{#if $readerChrome !== 'full' && viewer && (!$offlineStatus.available || !$offlineStatus.online || $offlineStatus.issues || $offlineStatus.error || $offlineStatus.pending)}
 			<div class="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-				<p>
+				<p role="status">
 					{#if !$offlineStatus.available}
 						{m['offline.status.unavailable']()}
 					{:else if !$offlineStatus.online}
@@ -370,11 +384,12 @@
 				{/if}
 			</div>
 		{/if}
-		{#if $readerChrome !== 'full' && offlineNotice}<p class="mb-4 text-sm text-green-700" role="status">{offlineNotice}</p>{/if}
-		{#if $readerChrome !== 'full' && languageNotice}<p class="mb-4 text-sm" role="status">{languageNotice}</p>{/if}
+		{#if $readerChrome !== 'full' && offlineNotice}<AppMessage kind="success" message={offlineNotice} class="mb-4" />{/if}
+		{#if $readerChrome !== 'full' && languageNotice}<AppMessage kind="info" message={languageNotice} class="mb-4" />{/if}
 		{@render children()}
 	{/if}
 </AppShell>
+<ToastRegion />
 {#if viewer}
 	<SettingsDialog
 		open={settingsOpen}

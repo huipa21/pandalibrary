@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -97,15 +98,17 @@
 	{#if status === 'loading'}
 		<p use:showLoadingAfterDelay role="status" class="text-slate-600">{m['stats.catalog.loading']()}</p>
 	{:else if status === 'error'}
-		<div class="space-y-2 rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
-			<p>{translate(errorKind === 'invalid' ? 'stats.catalog.error.invalid' : statsErrorKey(error))}</p>
-			{#if serverDetail}<p class="text-sm">{m['stats.error.detail']({ detail: serverDetail })}</p>{/if}
-			{#if errorKind === 'unauthorized'}
-				<a class="font-medium underline underline-offset-4 {focusRing}" href="/login">{m['stats.sign_in']()}</a>
-			{:else}
-				<button class="font-medium underline underline-offset-4 {focusRing}" onclick={() => load()}>{m['stats.retry']()}</button>
-			{/if}
-		</div>
+		<AppMessage kind="error">
+			<div class="min-w-0 flex-1 space-y-2">
+				<p>{translate(errorKind === 'invalid' ? 'stats.catalog.error.invalid' : statsErrorKey(error))}</p>
+				{#if serverDetail}<p class="text-sm">{m['stats.error.detail']({ detail: serverDetail })}</p>{/if}
+				{#if errorKind === 'unauthorized'}
+					<a class="font-medium underline underline-offset-4 {focusRing}" href="/login">{m['stats.sign_in']()}</a>
+				{:else}
+					<button class="font-medium underline underline-offset-4 {focusRing}" onclick={() => load()}>{m['stats.retry']()}</button>
+				{/if}
+			</div>
+		</AppMessage>
 	{:else if data}
 		{#if data.total_books === 0}<p class="text-slate-600">{m['stats.catalog.empty']()}</p>{/if}
 		<div class="grid min-w-0 gap-6 md:grid-cols-3">

@@ -123,7 +123,7 @@ test('tags respect permissions; Cancel keeps a tag, OK sends one DELETE and move
 	await expect(section.getByRole('link', { name: 'Owned shelf', exact: true })).toBeVisible();
 	expect(state.deletes).toEqual([]);
 	await confirmInApp(page, () => remove.click());
-	await expect(section.getByRole('status')).toHaveText('Manual membership removed from Owned shelf; matching rules still apply.');
+	await expect(page.getByTestId('toast').getByRole('status')).toHaveText('Manual membership removed from Owned shelf; matching rules still apply.');
 	await expect(section.getByRole('link', { name: 'Shared shelf', exact: true })).toBeFocused();
 	expect(state.deletes).toEqual(['/shelves/1/books/21']);
 	expect(state.loads).toBe(1);
@@ -201,7 +201,7 @@ test('localizes shelf labels, removal confirmation, and notices in Chinese', asy
 	await confirmInApp(page, () => section.getByRole('button', { name: '移除在Owned shelf中的手动成员资格', exact: true }).click(), true, (message) => {
 		expect(message).toBe('确定移除《Shelf Book 21》在“Owned shelf”中的手动成员资格吗？仍匹配自动规则的图书会保留。');
 	});
-	await expect(section.getByRole('status')).toHaveText('已移除在Owned shelf中的手动成员资格；自动规则仍然适用。');
+	await expect(page.getByTestId('toast').getByRole('status')).toHaveText('已移除在Owned shelf中的手动成员资格；自动规则仍然适用。');
 });
 
 test('downward picker is clamped near the viewport edge, including after resize', async ({ page }) => {

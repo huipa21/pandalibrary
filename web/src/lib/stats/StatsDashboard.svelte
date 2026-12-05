@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -186,15 +187,17 @@
 	</form>
 
 	{#if status === 'error'}
-		<div class="space-y-2 rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
-			<p>{translate(statsErrorKey(error))}</p>
-			{#if serverDetail}<p class="text-sm">{m['stats.error.detail']({ detail: serverDetail })}</p>{/if}
-			{#if errorKind === 'unauthorized'}
-				<a class="font-medium underline underline-offset-4 {focusRing}" href="/login">{m['stats.sign_in']()}</a>
-			{:else if errorKind !== 'invalid'}
-				<button class="font-medium underline underline-offset-4 {focusRing}" onclick={() => load({ from, to })}>{m['stats.retry']()}</button>
-			{/if}
-		</div>
+		<AppMessage kind="error">
+			<div class="min-w-0 flex-1 space-y-2">
+				<p>{translate(statsErrorKey(error))}</p>
+				{#if serverDetail}<p class="text-sm">{m['stats.error.detail']({ detail: serverDetail })}</p>{/if}
+				{#if errorKind === 'unauthorized'}
+					<a class="font-medium underline underline-offset-4 {focusRing}" href="/login">{m['stats.sign_in']()}</a>
+				{:else if errorKind !== 'invalid'}
+					<button class="font-medium underline underline-offset-4 {focusRing}" onclick={() => load({ from, to })}>{m['stats.retry']()}</button>
+				{/if}
+			</div>
+		</AppMessage>
 	{/if}
 
 	{#if status === 'loading'}

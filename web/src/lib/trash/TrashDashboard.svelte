@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import HeaderMenu from '#lib/shell/HeaderMenu.svelte';
-	import { controlButtonClass, iconControlClass, controlIconClass } from '#lib/catalog/filter-styles.js';
+	import { iconControlClass, controlIconClass } from '#lib/catalog/filter-styles.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { ApiError } from '#lib/api/client.js';
@@ -14,7 +16,7 @@
 	import { listAllAdminLibraries } from '#lib/admin/api.js';
 	import { getSessionViewer } from '#lib/shelves/api.js';
 	import { isAdministrator } from '#lib/shelves/form.js';
-	import { errorBox, inputClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
+	import { inputClass, linkClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
 	import type { Library } from '#lib/catalog/types.js';
 	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
 	import { TrashState } from './TrashState.svelte.js';
@@ -25,7 +27,6 @@
 
 	const trash = new TrashState();
 	let draft = $state('');
-	let notice = $state('');
 	let lastAction = $state<{ action: TrashAction; items: TrashReference[]; library?: TrashLibraryDecision } | null>(null);
 	let decisionOpen = $state(false);
 	let decisionItems = $state<TrashReference[]>([]);
@@ -42,6 +43,7 @@
 	const hasSelection = $derived(trash.selectedItems.length > 0);
 	const reviewRestoreConflict = $derived(lastAction?.action === 'restore' && trash.actionError instanceof ApiError
 		&& trash.actionError.status === 409 && trash.actionError.problem?.detail === 'a review already exists for this book and user');
+	const actionErrorMessage = $derived(reviewRestoreConflict ? m['trash.review_restore_conflict']() : m['trash.action_error']());
 	const labels: Record<TrashType, () => string> = {
 		library: m['trash.library'],
 		book: m['trash.book'],
@@ -89,12 +91,10 @@
 
 	function search(event?: SubmitEvent) {
 		event?.preventDefault();
-		notice = '';
 		void trash.load(draft);
 	}
 
 	function changeFilters(change: () => void) {
-		notice = '';
 		change();
 	}
 
@@ -132,7 +132,6 @@
 	async function perform(action: TrashAction, targets: TrashReference[], library?: TrashLibraryDecision) {
 		lastAction = { action, items: targets, library };
 		choiceRequired = false;
-		notice = '';
 		if (await trash.act(action, targets, library)) {
 			if (targets.some((item) => item.type === 'library')) {
 				window.dispatchEvent(new CustomEvent('pandalibrary-libraries-changed'));
@@ -140,7 +139,10 @@
 			if (targets.some((item) => item.type === 'book' || item.type === 'format' || item.type === 'library')) notifyBooksChanged();
 			if (targets.some((item) => item.type === 'wordbook' || item.type === 'word' || item.type === 'phrase'
 				|| item.type === 'sentence' || item.type === 'passage')) notifyWordbooksChanged();
-			notice = action === 'restore' ? m['trash.restored']({ count: targets.length }) : m['trash.deleted']({ count: targets.length });
+			pushToast({
+				kind: 'success',
+				message: action === 'restore' ? m['trash.restored']({ count: targets.length }) : m['trash.deleted']({ count: targets.length })
+			});
 			return;
 		}
 		if (action === 'restore' && libraryChoiceRequired(trash.actionError)) {
@@ -162,7 +164,6 @@
 		destinations = [];
 		destinationError = false;
 		choiceRequired = false;
-		notice = '';
 		decisionOpen = true;
 		loadingDestinations = true;
 		try {
@@ -276,26 +277,27 @@
 
 		<div class="trash-content" aria-busy={disabled}>
 			{#if trash.actionError}
-				<div class="error" role="alert">
-					<p>{reviewRestoreConflict ? m['trash.review_restore_conflict']() : m['trash.action_error']()}</p>
-					{#if requestErrorKind(trash.actionError) === 'unauthorized'}
-						<a href="/login">{m['stats.sign_in']()}</a>
-					{:else if lastAction}
-						<button type="button" class={controlButtonClass} {disabled} onclick={retryLastAction}>{m['trash.retry']()}</button>
-					{/if}
-				</div>
+				{#if requestErrorKind(trash.actionError) === 'unauthorized'}
+					<AppMessage kind="error" class="my-4">
+						<p class="min-w-0 flex-1">{actionErrorMessage}</p>
+						<a class={linkClass} href="/login">{m['stats.sign_in']()}</a>
+					</AppMessage>
+				{:else}
+					<AppMessage kind="error" class="my-4" message={actionErrorMessage}
+						action={lastAction ? { label: m['trash.retry'](), onclick: retryLastAction } : undefined} />
+				{/if}
 			{/if}
-			{#if notice}<p class="status" role="status">{notice}</p>{/if}
 			{#if trash.busy}<p class="status" role="status">{m['trash.working']()}</p>{/if}
 			{#if trash.error}
-				<div class="error" role="alert">
-					<p>{m['trash.load_error']()}</p>
-					{#if requestErrorKind(trash.error) === 'unauthorized'}
-						<a href="/login">{m['stats.sign_in']()}</a>
-					{:else}
-						<button type="button" class={controlButtonClass} onclick={() => trash.load()}>{m['trash.retry']()}</button>
-					{/if}
-				</div>
+				{#if requestErrorKind(trash.error) === 'unauthorized'}
+					<AppMessage kind="error" class="my-4">
+						<p class="min-w-0 flex-1">{m['trash.load_error']()}</p>
+						<a class={linkClass} href="/login">{m['stats.sign_in']()}</a>
+					</AppMessage>
+				{:else}
+					<AppMessage kind="error" class="my-4" message={m['trash.load_error']()}
+						action={{ label: m['trash.retry'](), onclick: () => trash.load() }} />
+				{/if}
 			{:else if trash.loading}
 				<p use:showLoadingAfterDelay class="status" role="status">{m['trash.loading']()}</p>
 			{:else if trash.items.length === 0}
@@ -370,7 +372,7 @@
 			{#if loadingDestinations}
 				<p use:showLoadingAfterDelay role="status">{m['catalog.loading']()}</p>
 			{:else if destinationError}
-				<p class={errorBox} role="alert">{m['trash.library_destination_error']()}</p>
+				<AppMessage kind="error" message={m['trash.library_destination_error']()} />
 			{:else if destinations.length === 0}
 				<p class={warningBox} role="alert">{m['trash.library_destination_empty']()}</p>
 			{:else}
@@ -444,8 +446,6 @@
 	.danger { color: var(--shell-danger, #b91c1c); }
 	.muted { color: var(--shell-muted); }
 	.status { padding: 1.25rem; text-align: center; font-size: .85rem; }
-	.error { border: 1px solid #e57373; border-radius: .5rem; padding: 1rem; margin: 1rem 0; font-size: .85rem; }
-	.error button, .error a { margin-top: .5rem; }
 	.trash-summary { padding: 1rem; font-size: .85rem; }
 	.trash-summary p { margin-top: .75rem; }
 	dl { margin-top: .75rem; border-top: 1px solid var(--shell-border); }

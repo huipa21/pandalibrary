@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
 	import { deleteLibrary, listAllAdminLibraries } from '#lib/admin/api.js';
 	import { adminErrorKey } from '#lib/admin/form.js';
-	import { dangerButton, secondaryButton, inputClass, errorBox, warningBox } from '#lib/admin/ui.js';
+	import { dangerButton, secondaryButton, inputClass, warningBox } from '#lib/admin/ui.js';
 	import type { Library } from '#lib/catalog/types.js';
 	import { translate } from '#lib/paging/translate.js';
 
@@ -71,7 +72,7 @@
 	{:else if loaded}
 		<p class={`mt-4 ${warningBox}`}>{m['admin.libraries.delete_transfer_warning']()}</p>
 	{/if}
-	{#if error}<p class={`mt-4 ${errorBox}`} role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" class="mt-4" message={error} />{/if}
 	<form class="mt-4 space-y-4" onsubmit={remove}>
 		{#if loaded && targets.length > 0}
 			<label class="grid gap-1 text-sm font-medium" for="library-delete-destination">

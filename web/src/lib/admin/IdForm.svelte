@@ -1,7 +1,8 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { parsePositiveID } from './form.js';
-	import { errorBox, inputClass, primaryButton } from './ui.js';
+	import { inputClass, primaryButton } from './ui.js';
 
 	let {
 		idPrefix,
@@ -78,5 +79,5 @@
 	</div>
 	{#if hint}<p id={`${idPrefix}-hint`} class="text-xs text-slate-500">{hint}</p>{/if}
 	{#if fieldError}<p id={`${idPrefix}-error`} class="text-sm text-red-700">{fieldError}</p>{/if}
-	{#if error}<p class={errorBox} role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
 </form>

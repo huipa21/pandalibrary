@@ -10,12 +10,12 @@
 	import { formatTimestamp } from '#lib/admin/jobs.js';
 	import { dangerButton, inputClass, linkClass, panelClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
 	import { translate } from '#lib/paging/translate.js';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 
 	let backups = $state<Backup[]>([]);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let loadError = $state<unknown>(null);
 	let error = $state('');
-	let notice = $state('');
 	let busy = $state(false);
 	let pending = $state(false);
 	let file = $state<File | null>(null);
@@ -73,11 +73,10 @@
 		busy = true;
 		dialogError = '';
 		error = '';
-		notice = '';
 		try {
 			const backup = await createBackup(passphrase);
-			notice = m['admin.backup.created']({ name: backup.name });
 			dialog = null;
+			pushToast({ kind: 'success', message: m['admin.backup.created']({ name: backup.name }) });
 			await load();
 		} catch (cause) {
 			dialogError = failure(cause);
@@ -99,7 +98,6 @@
 		busy = true;
 		dialogError = '';
 		error = '';
-		notice = '';
 		try {
 			await restoreBackup(source, passphrase);
 			pending = true;
@@ -137,7 +135,6 @@
 <section class="space-y-8" aria-labelledby="backup-heading">
 	<h1 id="backup-heading" class="sr-only">{m['admin.tabs.backup']()}</h1>
 	<p class={warningBox}>{m['admin.backup.warning']()}</p>
-	{#if notice}<p class="text-sm text-green-700" role="status">{notice}</p>{/if}
 	{#if error}<AdminAlert message={error} />{/if}
 	{#if pending}<p class={warningBox} role="status">{m['admin.backup.staged']()}</p>{/if}
 	{#if busy}<p class="text-slate-600" role="status">{m['admin.backup.working']()}</p>{/if}

@@ -5,6 +5,7 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { getBookContext } from '../book-context.svelte.js';
 	import MetadataEditView from '../metadata/MetadataEditView.svelte';
 	import MetadataSearchView from '../metadata/MetadataSearchView.svelte';
@@ -71,16 +72,14 @@
 	{#if !context.metadataAccessKnown}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if context.offline}
-		<p class="notice" role="status">{m['metadata.tab.offline']()}</p>
+		<AppMessage kind="info" message={m['metadata.tab.offline']()} />
 	{:else if !context.canEditMetadata || editor.forbidden}
-		<p class="rounded-md border border-amber-200 bg-amber-50 p-4 text-amber-900" role="alert">{m['metadata.edit.forbidden']()}</p>
+		<AppMessage kind="warning" message={m['metadata.edit.forbidden']()} />
 		<a class="underline underline-offset-4 focus-visible:outline-2" href={`/books/${book.id}`}>{m['metadata.edit.back']()}</a>
 	{:else if editor.error}
-		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">{editor.error}</p>
+		<AppMessage kind="error" message={editor.error} />
 	{:else}
-		<div aria-live="polite" role="status" class="text-sm">
-			{#if editor.notice}<p class="rounded-md bg-green-50 px-3 py-2 text-green-800">{editor.notice}</p>{/if}
-		</div>
+		{#if editor.notice}<AppMessage kind="info" message={editor.notice} />{/if}
 		{#if view === 'search'}
 			<button type="button" class="back-button" disabled={editor.busy}
 				onclick={() => openView('edit')}><Icon name="arrow-left" />{m['bv4.tabs.metadata']()}</button>
@@ -96,5 +95,4 @@
 	.back-button { display: inline-flex; align-items: center; gap: 0.375rem; justify-self: start; border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.375rem 0.75rem; font-size: 0.875rem; }
 	.back-button:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }
 	.back-button:disabled { opacity: 0.5; cursor: not-allowed; }
-	.notice { border-radius: 0.375rem; background: #f1f5f9; padding: 1rem; color: #334155; }
 </style>

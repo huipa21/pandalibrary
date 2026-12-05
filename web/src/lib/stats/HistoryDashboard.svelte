@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api/client.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
@@ -239,14 +240,16 @@
 			{/each}
 
 			{#if error}
-				<div role="alert" class="history-error">
-					<p>{translate(statsErrorKey(error))}</p>
-					{#if requestErrorKind(error) === 'unauthorized'}
-						<a href="/login">{m['stats.sign_in']()}</a>
-					{:else}
-						<button type="button" onclick={retry}>{m['stats.retry']()}</button>
-					{/if}
-				</div>
+				<AppMessage kind="error" class="mt-4">
+					<div class="min-w-0 flex-1 space-y-2">
+						<p>{translate(statsErrorKey(error))}</p>
+						{#if requestErrorKind(error) === 'unauthorized'}
+							<a href="/login">{m['stats.sign_in']()}</a>
+						{:else}
+							<button type="button" onclick={retry}>{m['stats.retry']()}</button>
+						{/if}
+					</div>
+				</AppMessage>
 			{:else if loading}
 				<p use:showLoadingAfterDelay role="status" class="history-status">{m['stats.loading']()}</p>
 			{:else if summary && rows.length === 0}
@@ -350,8 +353,6 @@
 	.row-total { display: grid; gap: .15rem; font-size: .75rem; padding-left: 1rem; border-left: 1px solid var(--shell-border); }
 	.row-total .muted { font-size: .65rem; }
 	.history-status, .load-more { padding: 1.5rem; text-align: center; font-size: .85rem; }
-	.history-error { border: 1px solid #e57373; border-radius: .5rem; padding: 1rem; margin-top: 1rem; }
-	.history-error button, .history-error a { margin-top: .5rem; }
 	.year-summary { overflow: hidden; }
 	/* Desktop: the page itself does not scroll. The card matches the viewport and only the
 	   reading list scrolls, so the toolbar and the year summary stay put. Mirrors TrashDashboard. */

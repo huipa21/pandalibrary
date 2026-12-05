@@ -15,6 +15,7 @@
 	import { controlIconClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import { translate } from '#lib/paging/translate.js';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { currentAccount, deactivateOffline } from '#lib/sync/client.js';
 	import { withSessionLock } from '#lib/sync/engine.js';
@@ -23,7 +24,6 @@
 	let creating = $state(false);
 	let editingUser = $state<User | null>(null);
 	let actionInProgress = $state(false);
-	let notice = $state('');
 	let actionError = $state('');
 	let query = $state('');
 	let showHelp = $state(false);
@@ -55,7 +55,6 @@
 	}
 
 	async function createAccount(input: UserFormDraft): Promise<string | null> {
-		notice = '';
 		actionError = '';
 		try {
 			await createUser({
@@ -65,7 +64,9 @@
 				password: input.password,
 				role: input.role
 			});
-			notice = m['admin.users.form.success_create']();
+			// Close first so the receipt is not pushed behind the modal's top layer.
+			creating = false;
+			pushToast({ kind: 'success', message: m['admin.users.form.success_create']() });
 			await users.reload();
 			return null;
 		} catch (cause) {
@@ -81,7 +82,6 @@
 			return translate(`admin.users.form.error.${result.error}`);
 		}
 		const patch = result.ok ? result.patch : {};
-		notice = '';
 		actionError = '';
 		let failing: 'reset' | 'update' = input.password ? 'reset' : 'update';
 		try {
@@ -102,9 +102,14 @@
 				window.location.reload();
 				return null;
 			}
-			notice = input.password
-				? m['admin.users.form.success_password_reset']()
-				: m['admin.users.form.success_update']();
+			// Close first so the receipt is not pushed behind the modal's top layer.
+			editingUser = null;
+			pushToast({
+				kind: 'success',
+				message: input.password
+					? m['admin.users.form.success_password_reset']()
+					: m['admin.users.form.success_update']()
+			});
 			await users.reload();
 			return null;
 		} catch (cause) {
@@ -128,9 +133,9 @@
 			action: labels[action], users: targets.map((user) => user.username).join(', '), warning
 		}))) return;
 		actionInProgress = true;
-		notice = '';
 		actionError = '';
 		let completed = 0;
+		let failed = false;
 		try {
 			for (const user of targets) {
 				const self = user.id === currentAccount();
@@ -152,12 +157,17 @@
 				}
 			}
 		} catch (cause) {
+			failed = true;
 			actionError = translate(adminErrorKey(cause, action === 'delete' ? 'delete' : 'update'));
 		} finally {
-			notice = m['admin.users.bulk_completed']({ count: completed });
 			await users.reload();
 			actionInProgress = false;
 		}
+		// A partial failure still carries the count; the error box names the failure.
+		pushToast({
+			kind: failed ? 'warning' : 'success',
+			message: m['admin.users.bulk_completed']({ count: completed })
+		});
 	}
 </script>
 
@@ -167,7 +177,6 @@
 
 <section class="space-y-8" aria-labelledby="users-heading">
 	<h1 id="users-heading" class="sr-only">{m['admin.users.heading']()}</h1>
-	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>{/if}
 	{#if actionError}<AdminAlert message={actionError} />{/if}
 
 	<UserDialog open={creating} mode="create" onclose={() => (creating = false)} onsave={createAccount} />

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import type { MetadataEditorState } from './editor-state.svelte.js';
 
 	let { editor }: { editor: MetadataEditorState } = $props();
 </script>
 
-{#if editor.saveError}<p class="rounded-md bg-red-50 p-3 text-red-800" role="alert">{editor.saveError}</p>{/if}
+{#if editor.saveError}<AppMessage kind="error" message={editor.saveError} />{/if}
 {#if editor.recoveryBlocked}
 	<button type="button" class="secondary-button" disabled={editor.saving || editor.recovering}
 		onclick={() => editor.recoverFromConflict()}>{m['metadata.save.retry_recovery']()}</button>

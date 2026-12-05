@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { ApiError } from '#lib/api/client.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { saveMyReview, type Review } from '../reviews-api.js';
 
 	let { bookId, initial, onSaved, onCancel }: {
@@ -62,5 +63,5 @@
 		</button>
 		<button class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium disabled:opacity-60" type="button" disabled={busy} onclick={onCancel}>{m['bv6.cancel']()}</button>
 	</div>
-	{#if error}<p class="text-sm text-red-800" role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
 </form>

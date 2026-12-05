@@ -6,6 +6,8 @@
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { requestNotesExport, saveBlob } from '#lib/notes/export.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import type { BookFile } from '#lib/catalog/types.js';
 	import { getBookState } from '#lib/reader/api.js';
 	import { isPdfLocator, type BookState, type Highlight } from '#lib/reader/types.js';
@@ -46,7 +48,6 @@
 	let compactLoaded = $state(false);
 	let online = $state(true);
 	let exporting = $state(false);
-	let exportMessage = $state('');
 	let exportError = $state('');
 	let now = $state(new Date());
 	let sectionTitles = $state<Record<number, SectionTitles>>({});
@@ -253,12 +254,11 @@
 	async function exportHighlights() {
 		if (bookId === null || exporting || offline) return;
 		exporting = true;
-		exportMessage = '';
 		exportError = '';
 		try {
 			const result = await requestNotesExport([bookId]);
 			saveBlob(result.blob, result.filename);
-			exportMessage = m['bv9.export_done']({ filename: result.filename });
+			pushToast({ kind: 'success', message: m['bv9.export_done']({ filename: result.filename }) });
 		} catch (cause) {
 			console.error('Could not export highlights', cause);
 			exportError = m['bv9.export_failed']();
@@ -275,10 +275,8 @@
 		{#if status === 'loading'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['bv9.loading']()}</p>
 		{:else if status === 'error'}
-			<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
-				<p>{m['bv9.error']()}</p>
-				<button type="button" class="underline underline-offset-4 focus-visible:outline-2" onclick={() => load()}>{m['bv9.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={m['bv9.error']()}
+				action={{ label: m['bv9.retry'](), onclick: () => load() }} />
 		{:else if total === 0}
 			<p class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600" role="status">{m['bv9.empty']()}</p>
 		{:else}
@@ -309,11 +307,8 @@
 						{exporting}
 						onExport={exportHighlights}
 					/>
-					{#if exportMessage}
-						<p class="text-sm text-emerald-700" role="status">{exportMessage}</p>
-					{/if}
 					{#if exportError}
-						<p class="text-sm text-red-700" role="alert">{exportError}</p>
+						<AppMessage kind="error" message={exportError} />
 					{/if}
 					{#if filtered}
 						<p class="text-sm text-slate-600" role="status">{m['bv9.showing']({ shown, total })}</p>

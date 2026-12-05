@@ -8,6 +8,8 @@
 	import { getBookState } from '#lib/reader/api.js';
 	import type { Progress } from '#lib/reader/types.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { downloadedBooks, OfflineStorageError, removeBook } from '#lib/sync/db.js';
 	import { downloadForOffline } from '#lib/sync/library.js';
 	import { readerState } from '#lib/sync/state.js';
@@ -38,7 +40,6 @@
 	let busyFileId = $state<number | null>(null);
 	let busyAction = $state<'save' | 'remove' | 'delete' | 'delete-book' | null>(null);
 	let defaultBusy = $state(false);
-	let notice = $state('');
 	let actionError = $state('');
 	let activeBookId: number | null = null;
 	let progressVersion = 0;
@@ -58,7 +59,6 @@
 		selectedFileId = null;
 		selectionChanged = false;
 		reconnectRequested = false;
-		notice = '';
 		actionError = '';
 	});
 
@@ -154,7 +154,6 @@
 		const id = currentBook.id;
 		busyFileId = file.id;
 		busyAction = 'save';
-		notice = '';
 		actionError = '';
 		try {
 			const currentFile = currentBook.files.find((item) => item.id === file.id);
@@ -163,7 +162,7 @@
 			const stored = (await downloadedBooks(currentAccount())).find((item) => item.book.id === id);
 			if (context.book?.id !== id) return;
 			context.savedFileIds = stored?.fileIds ?? [];
-			notice = m['offline.download_success']();
+			pushToast({ kind: 'success', message: m['offline.download_success']() });
 		} catch (cause) {
 			console.error('Could not download the book for offline reading', cause);
 			if (context.book?.id !== id) return;
@@ -183,13 +182,12 @@
 		const loadedOffline = context.offline;
 		busyFileId = file.id;
 		busyAction = 'remove';
-		notice = '';
 		actionError = '';
 		try {
 			await removeBook(currentAccount(), id);
 			if (context.book?.id !== id) return;
 			context.savedFileIds = [];
-			notice = m['offline.storage.removed']();
+			pushToast({ kind: 'success', message: m['offline.storage.removed']() });
 			if (loadedOffline) await context.reload();
 		} catch (cause) {
 			console.error('Could not remove the downloaded book', cause);
@@ -204,7 +202,6 @@
 		if (!book || defaultBusy || !online) return;
 		const id = book.id;
 		defaultBusy = true;
-		notice = '';
 		actionError = '';
 		try {
 			const updated = await setDefaultFile(id, file.is_default ? null : file.id);
@@ -219,12 +216,11 @@
 	}
 
 	async function copyName(file: FileItem) {
-		notice = '';
 		actionError = '';
 		try {
 			if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
 			await navigator.clipboard.writeText(file.original_filename);
-			notice = m['bv7.copy_success']();
+			pushToast({ kind: 'success', message: m['bv7.copy_success']() });
 		} catch (cause) {
 			console.error('Could not copy the file name', cause);
 			actionError = m['bv7.copy_failure']();
@@ -241,7 +237,6 @@
 		if (!await confirmAction(confirmation)) return;
 		busyFileId = file.id;
 		busyAction = lastFile ? 'delete-book' : 'delete';
-		notice = '';
 		actionError = '';
 		try {
 			if (lastFile) {
@@ -255,7 +250,7 @@
 			await context.reload();
 			if (context.book?.id !== id) return;
 			notifyBooksChanged();
-			notice = m['bv7.delete_file_success']();
+			pushToast({ kind: 'success', message: m['bv7.delete_file_success']() });
 		} catch (cause) {
 			console.error(lastFile ? 'Could not delete the book and its last file' : 'Could not delete the book file', cause);
 			if (context.book?.id === id) actionError = lastFile ? m['bv6.delete_book_failure']() : m['bv7.delete_file_failure']();
@@ -288,15 +283,12 @@
 				{/if}
 			{/snippet}
 		</FilesSummary>
-		{#if libraryError}<p role="alert" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{libraryError}</p>{/if}
+		{#if libraryError}<AppMessage kind="warning" message={libraryError} />{/if}
 		{#if progressError}
-			<div role="alert" class="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-				<span>{progressError}</span>
-				<button class="font-medium underline focus-visible:outline-2" onclick={() => loadProgress(book.id, !online)}>{m['catalog.retry']()}</button>
-			</div>
+			<AppMessage kind="warning" message={progressError}
+				action={{ label: m['catalog.retry'](), onclick: () => loadProgress(book.id, !online) }} />
 		{/if}
-		{#if notice}<p role="status" class="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>{/if}
-		{#if actionError}<p role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-800">{actionError}</p>{/if}
+		{#if actionError}<AppMessage kind="error" message={actionError} />{/if}
 		{#if busyFileId !== null}
 			<p role="status" class="text-sm text-slate-600">{busyAction === 'save' ? m['offline.downloading']() : busyAction === 'delete-book' ? m['bv6.deleting_book']() : busyAction === 'delete' ? m['bv7.deleting_file']() : m['bv7.removing_offline']()}</p>
 		{/if}

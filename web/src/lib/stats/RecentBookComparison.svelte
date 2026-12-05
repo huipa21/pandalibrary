@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { api } from '#lib/api/client.js';
@@ -143,14 +144,16 @@
 			{#if loading}
 				<p class="text-sm text-slate-600" role="status">{m['stats.loading']()}</p>
 			{:else if error}
-				<div class="space-y-2 text-sm text-red-800" role="alert">
-					<p>{translate(statsErrorKey(error))}</p>
-					{#if requestErrorKind(error) === 'unauthorized'}
-						<a class="underline" href="/login">{m['stats.sign_in']()}</a>
-					{:else}
-						<button type="button" class="underline" onclick={() => void load()}>{m['stats.retry']()}</button>
-					{/if}
-				</div>
+				<AppMessage kind="error">
+					<div class="min-w-0 flex-1 space-y-2">
+						<p>{translate(statsErrorKey(error))}</p>
+						{#if requestErrorKind(error) === 'unauthorized'}
+							<a class="underline" href="/login">{m['stats.sign_in']()}</a>
+						{:else}
+							<button type="button" class="underline" onclick={() => void load()}>{m['stats.retry']()}</button>
+						{/if}
+					</div>
+				</AppMessage>
 			{:else if data}
 				<dl class="grid grid-cols-2 gap-x-5 gap-y-3 text-sm sm:grid-cols-4">
 					<div><dd class="font-medium text-slate-900">{formatDuration(data.active_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.time']()}</dt></div>

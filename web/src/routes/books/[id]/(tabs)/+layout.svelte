@@ -7,6 +7,7 @@
 	import BookTabs, { bookTabFromPath, bookTabLabel } from '#lib/bookview/BookTabs.svelte';
 	import { createBookContext, parseBookID, setBookContext } from '#lib/bookview/book-context.svelte.js';
 	import { isBookArea, isBookChildFlow, readBookOrigin, rememberBookOrigin, type BookOrigin } from '#lib/bookview/book-origin.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -77,11 +78,11 @@
 </svelte:head>
 
 {#if context.error}
-	<div class="space-y-4" role="alert">
-		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{context.error}</p>
+	<AppMessage kind="error">
+		<p class="min-w-0 flex-1">{context.error}</p>
 		<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => context.reload()}>{m['catalog.retry']()}</button>
 		<a class="underline underline-offset-4 focus-visible:outline-2" href="/libraries">{m['catalog.back_to_libraries']()}</a>
-	</div>
+	</AppMessage>
 {:else}
 	<div class="space-y-6">
 		{#if routeBookID !== null}

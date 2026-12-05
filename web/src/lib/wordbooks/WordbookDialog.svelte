@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import CoverEditor from '#lib/bookview/CoverEditor.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { coverCloth, randomCoverColor } from '#lib/bookview/cover.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
@@ -102,7 +103,11 @@
 		</fieldset>
 		<label class="grid gap-2"><span class="text-sm font-medium">{m['wordbooks.description']()}</span><textarea class="field" rows="2" maxlength="2000" bind:value={description} disabled={submitting}></textarea></label>
 		<CoverEditor title={name} seed={mode === 'rename' ? book?.id ?? 0 : 0} bind:color bind:image disabled={submitting} onbusy={(value) => coverBusy = value} />
-		{#if error}<p role="alert" class="whitespace-pre-wrap break-words text-sm text-red-800">{error}</p>{/if}
+		{#if error}
+			<AppMessage kind="error">
+				<p class="min-w-0 flex-1 whitespace-pre-wrap break-words">{error}</p>
+			</AppMessage>
+		{/if}
 		<div class="flex gap-3">
 			<button class="button" type="submit" disabled={busy || !name.trim()}>{mode === 'new' ? m['wordbooks.create']() : m['wordbooks.save']()}</button>
 			<button class="button" type="button" disabled={submitting} onclick={() => cancel()}>{m['wordbooks.cancel']()}</button>

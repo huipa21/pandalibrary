@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -175,14 +176,16 @@
 	{#if result.status === 'loading'}
 		<p use:showLoadingAfterDelay class="p-5 text-sm text-slate-600" role="status">{m['stats.loading']()}</p>
 	{:else if result.status === 'error'}
-		<div class="space-y-2 p-5 text-sm text-red-800" role="alert">
-			<p>{translate(statsErrorKey(result.error))}</p>
-			{#if requestErrorKind(result.error) === 'unauthorized'}
-				<a class="underline {focusRing}" href="/login">{m['stats.sign_in']()}</a>
-			{:else}
-				<button type="button" class="underline {focusRing}" onclick={retry}>{m['stats.retry']()}</button>
-			{/if}
-		</div>
+		<AppMessage kind="error" class="m-5">
+			<div class="min-w-0 flex-1 space-y-2">
+				<p>{translate(statsErrorKey(result.error))}</p>
+				{#if requestErrorKind(result.error) === 'unauthorized'}
+					<a class="underline {focusRing}" href="/login">{m['stats.sign_in']()}</a>
+				{:else}
+					<button type="button" class="underline {focusRing}" onclick={retry}>{m['stats.retry']()}</button>
+				{/if}
+			</div>
+		</AppMessage>
 	{:else}
 		{@const data = result.data}
 		<div class="space-y-5 p-4 transition-opacity duration-150 sm:p-5" class:opacity-60={pending}>

@@ -7,6 +7,7 @@
 	import { readerFormat } from '#lib/reader/types.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import BookCover from '../BookCover.svelte';
 	import Icon from '../Icon.svelte';
 	import { getBookContext } from '../book-context.svelte.js';
@@ -163,23 +164,21 @@
 	<article class="min-w-0 space-y-8">
 		{#if offline}<p class="text-sm text-slate-500">{m['bv6.offline_read_only']()}</p>{/if}
 		{#if detailsError}
-			<div class="flex flex-wrap items-center gap-3 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">
-				<span>{detailsError}</span>
-				<button type="button" class="font-semibold underline" onclick={() => (detailsRevision += 1)}>{m['catalog.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={detailsError}
+				action={{ label: m['catalog.retry'](), onclick: () => (detailsRevision += 1) }} />
 		{/if}
 
 		<div class="grid min-w-0 gap-6 md:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_20rem]">
 			<aside class="min-w-0 space-y-3">
 				<BookCover id={book.id} title={book.title} subtitle={book.subtitle} series={book.series?.name} authors={book.authors.map((author) => author.name)} coverUrl={context.coverSource} files={book.files} size="lg" badge loading="eager" />
-				{#if context.coverError}<p class="text-sm text-amber-800">{context.coverError}</p>{/if}
+				{#if context.coverError}<AppMessage kind="warning" message={context.coverError} />{/if}
 				<div class="flex items-center gap-2">
 					<button type="button" class="inline-flex w-full min-w-0 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60" disabled={!readable || readBusy} aria-busy={readBusy} onclick={read}>
 						<Icon name="book-open" class="size-4" />
 						{details?.progress && details.progress.percentage > 0 ? m['bv6.resume']() : m['bv6.read']()}
 					</button>
 				</div>
-				{#if readError}<p class="text-sm text-red-800" role="alert">{readError}</p>{/if}
+				{#if readError}<AppMessage kind="error" message={readError} />{/if}
 				<div class="flex flex-wrap items-start gap-2">
 					{#if !offline}
 						{#key book.id}
@@ -204,7 +203,7 @@
 						</button>
 					{/if}
 				</div>
-				{#if deleteError}<p class="text-sm text-red-800" role="alert">{deleteError}</p>{/if}
+				{#if deleteError}<AppMessage kind="error" message={deleteError} />{/if}
 			</aside>
 
 			<div class="min-w-0 space-y-6">
@@ -231,10 +230,8 @@
 
 		{#if related}<RelatedBooks {related} />{/if}
 		{#if relatedError}
-			<div class="flex flex-wrap items-center gap-3 text-sm text-red-800" role="alert">
-				<span>{relatedError}</span>
-				<button type="button" class="font-semibold underline" onclick={() => (relatedRevision += 1)}>{m['catalog.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={relatedError}
+				action={{ label: m['catalog.retry'](), onclick: () => (relatedRevision += 1) }} />
 		{/if}
 	</article>
 {/if}

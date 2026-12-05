@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -20,11 +21,11 @@
 </script>
 
 {#if controller.loadError}
-	<div class="space-y-4" role="alert">
-		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{controller.loadError}</p>
+	<AppMessage kind="error">
+		<p class="min-w-0 flex-1">{controller.loadError}</p>
 		<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => controller.retry()}>{m['reader.retry']()}</button>
-		<a class="ml-4 underline underline-offset-4 focus-visible:outline-2" href="/read">{m['reader.back_to_books']()}</a>
-	</div>
+		<a class="underline underline-offset-4 focus-visible:outline-2" href="/read">{m['reader.back_to_books']()}</a>
+	</AppMessage>
 {:else if !controller.book || !controller.file || !controller.format}
 	<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['reader.loading']()}</p>
 {:else if controller.format === 'pdf'}

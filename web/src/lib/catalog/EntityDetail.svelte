@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { catalogErrorMessage } from './errors.js';
@@ -58,11 +59,11 @@
 </script>
 
 {#if error}
-	<div class="space-y-4" role="alert">
-		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>
-		<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => loadEntity(page.params.id ?? '')}>{m['catalog.retry']()}</button>
-		<a class="underline underline-offset-4 focus-visible:outline-2" href={`/${kind}`}>{indexTitle}</a>
-	</div>
+	<AppMessage kind="error">
+		<p class="min-w-0 flex-1">{error}</p>
+		<button class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" onclick={() => loadEntity(page.params.id ?? '')}>{m['catalog.retry']()}</button>
+		<a class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" href={`/${kind}`}>{indexTitle}</a>
+	</AppMessage>
 {:else if loading}
 	<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 {:else if entity}

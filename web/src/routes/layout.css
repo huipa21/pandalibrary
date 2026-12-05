@@ -764,13 +764,13 @@ body {
 	}
 }
 
-:root[data-theme='light'] .app-panel {
+:root[data-theme='light'] :is(.app-panel, .message-surface) {
 	/* Stock slate-500 is 4.2:1 on the page background; keep muted text at AA without a card behind it. */
 	--color-slate-500: #56657a;
 }
 
 /* Neutral greys matching the shell: white = card surface, slate-50 = recessed, slate-100 = raised/hover. */
-:root[data-theme='dark'] .app-panel {
+:root[data-theme='dark'] :is(.app-panel, .message-surface) {
 	--color-white: #1b1e21;
 	--color-slate-50: #16191c;
 	--color-slate-100: #25292d;
@@ -785,27 +785,42 @@ body {
 	--color-slate-950: #f5f6f7;
 	--color-red-50: #450a0a;
 	--color-red-100: #7f1d1d;
+	--color-red-200: #7f1d1d;
+	--color-red-300: #7f1d1d;
 	--color-red-700: #fca5a5;
 	--color-red-800: #fecaca;
 	--color-red-900: #fee2e2;
+	--color-red-950: #fee2e2;
 	--color-amber-50: #451a03;
 	--color-amber-100: #78350f;
+	--color-amber-200: #78350f;
+	--color-amber-300: #78350f;
 	--color-amber-700: #fcd34d;
 	--color-amber-800: #fde68a;
 	--color-amber-900: #fef3c7;
+	--color-amber-950: #fef3c7;
 	--color-green-50: #052e16;
 	--color-green-100: #14532d;
+	--color-green-200: #14532d;
+	--color-green-300: #14532d;
 	--color-green-700: #86efac;
 	--color-green-800: #bbf7d0;
 	--color-green-900: #dcfce7;
+	--color-green-950: #dcfce7;
 	--color-emerald-50: #022c22;
 	--color-emerald-100: #064e3b;
+	--color-emerald-200: #064e3b;
+	--color-emerald-300: #065f46;
 	--color-emerald-700: #6ee7b7;
 	--color-emerald-800: #a7f3d0;
 	--color-emerald-900: #d1fae5;
+	--color-emerald-950: #d1fae5;
 	--color-sky-50: #082f49;
 	--color-sky-100: #0c4a6e;
+	--color-sky-200: #0c4a6e;
+	--color-sky-300: #0c4a6e;
 	--color-sky-700: #7dd3fc;
 	--color-sky-800: #bae6fd;
 	--color-sky-900: #e0f2fe;
+	--color-sky-950: #e0f2fe;
 }

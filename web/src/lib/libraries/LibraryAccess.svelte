@@ -4,6 +4,8 @@
 	import { onDestroy, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import PagerFooter from '#lib/admin/PagerFooter.svelte';
 	import UserSelector from '#lib/admin/users/UserSelector.svelte';
 	import { grantLibraryAccess, listLibraryAccess, revokeLibraryAccess } from '#lib/admin/api.js';
@@ -16,14 +18,12 @@
 
 	let { library }: { library: Library } = $props();
 	const access = new CursorPager<AccessEntry>();
-	let notice = $state('');
 	let error = $state('');
 	let revoking = $state<number | null>(null);
 
 	$effect(() => {
 		const id = library.id;
 		untrack(() => {
-			notice = '';
 			error = '';
 			void access.reset((cursor, signal) => listLibraryAccess(id, { cursor, signal }));
 		});
@@ -32,11 +32,10 @@
 
 	async function grant(userID: number): Promise<string | null> {
 		const current = library;
-		notice = '';
 		error = '';
 		try {
 			await grantLibraryAccess(current.id, userID);
-			notice = m['admin.access.granted']({ user: userID, library: current.name });
+			pushToast({ kind: 'success', message: m['admin.access.granted']({ user: userID, library: current.name }) });
 			void access.reload();
 			return null;
 		} catch (cause) {
@@ -48,12 +47,11 @@
 		if (revoking !== null) return;
 		const current = library;
 		if (!await confirmAction(m['admin.access.revoke_confirm']({ user: entry.user_id, library: current.name }))) return;
-		notice = '';
 		error = '';
 		revoking = entry.user_id;
 		try {
 			await revokeLibraryAccess(current.id, entry.user_id);
-			notice = m['admin.access.revoked']({ user: entry.user_id, library: current.name });
+			pushToast({ kind: 'success', message: m['admin.access.revoked']({ user: entry.user_id, library: current.name }) });
 			void access.reload();
 		} catch (cause) {
 			error = translate(adminErrorKey(cause, 'revoke'));
@@ -68,8 +66,7 @@
 	<p class={warningBox}>{m['admin.access.admin_note']()}</p>
 	<UserSelector idPrefix="library-grant-user" searchable label={m['admin.access.user_id']()}
 		submitLabel={m['admin.access.grant']()} busyLabel={m['admin.access.granting']()} resetOnSuccess onsubmit={(user) => grant(user.id)} />
-	{#if notice}<p class="text-sm text-green-700" role="status">{notice}</p>{/if}
-	{#if error}<AdminAlert message={error} />{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
 	<h3 class="font-semibold">{m['admin.access.list_heading']()}</h3>
 	{#if access.status === 'error'}
 		<AdminAlert message={translate(adminErrorKey(access.error, 'load_access'))} error={access.error} onretry={() => access.retry()} />

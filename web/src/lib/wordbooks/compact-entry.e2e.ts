@@ -105,7 +105,7 @@ test('unsupported pronunciation displays a notification without opening details'
 	await expect(speaker).toBeVisible();
 	expect(await speaker.evaluate((button) => button.parentElement?.closest('button') === null)).toBe(true);
 	await speaker.click();
-	await expect(card.getByRole('status')).toHaveText('Pronunciation is unavailable.');
+	await expect(page.getByTestId('toast').getByRole('alert')).toHaveText('Pronunciation is unavailable.');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -124,6 +124,6 @@ test('pronunciation uses the book language and reports speech failures', async (
 	const card = page.locator('[data-entry-id="1"] [data-entry-preview]');
 	await card.getByRole('button', { name: 'Pronounce', exact: true }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-speech-language', 'en');
-	await expect(card.getByRole('status')).toHaveText('Could not play pronunciation. Please try again.');
+	await expect(page.getByTestId('toast').getByRole('alert')).toHaveText('Could not play pronunciation. Please try again.');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 });

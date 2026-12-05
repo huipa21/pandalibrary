@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import type { Book } from '#lib/catalog/types.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { readerFormat } from '#lib/reader/types.js';
 	import type { SearchResult } from '#lib/search/types.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
@@ -122,7 +123,7 @@
 			</div>
 		{/if}
 	</div>
-	{#if error}<p class="mt-1 text-xs text-red-800" role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" class="mt-1" message={error} />{/if}
 </div>
 
 <style>

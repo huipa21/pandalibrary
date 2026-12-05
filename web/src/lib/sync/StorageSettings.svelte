@@ -13,6 +13,7 @@
 		type CachedBookSummary,
 		type ReaderCacheSettings
 	} from '#lib/reader/range-cache.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { currentAccount, offlineAvailable, offlineStatus, refreshStatus } from './client.js';
 	import { downloadedBooks, removeAllBooks, removeBook } from './db.js';
 	import type { DownloadedBook } from './types.js';
@@ -156,8 +157,8 @@
 	{#if !$offlineStatus.available}
 		<p class="text-amber-800">{m['offline.storage.unavailable']()}</p>
 	{:else}
-		{#if error}<p role="alert" class="rounded-md bg-red-50 p-3 text-red-800">{error}</p>{/if}
-		{#if notice}<p role="status" class="rounded-md bg-green-50 p-3 text-green-800">{notice}</p>{/if}
+		{#if error}<AppMessage kind="error" message={error} />{/if}
+		{#if notice}<AppMessage kind="success" message={notice} />{/if}
 		<dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
 			<dt class="font-medium">{m['offline.storage.usage']()}</dt><dd>{formatSize(usage)}</dd>
 			<dt class="font-medium">{m['offline.storage.quota']()}</dt><dd>{formatSize(quota)}</dd>

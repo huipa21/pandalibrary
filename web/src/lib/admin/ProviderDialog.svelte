@@ -2,11 +2,12 @@
 	import { untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { translate } from '#lib/paging/translate.js';
 	import { buildProviderPatch, providerCapabilities, providerDraft, providerFieldErrorKey } from './form.js';
 	import { providerName } from './provider-name.js';
 	import type { ProviderPatch, ProviderSettings } from './types.js';
-	import { errorBox, focusRing, inputClass, primaryButton, secondaryButton } from './ui.js';
+	import { focusRing, inputClass, primaryButton, secondaryButton } from './ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 
@@ -277,8 +278,8 @@
 				</div>
 			{/if}
 
-			{#if error}<p class={errorBox} role="alert">{error}</p>{/if}
-			{#if fieldErrorFor('form')}<p class={errorBox} role="alert">{fieldErrorFor('form')}</p>{/if}
+			{#if error}<AppMessage kind="error" message={error} />{/if}
+			{#if fieldErrorFor('form')}<AppMessage kind="error" message={fieldErrorFor('form')} />{/if}
 
 			<div class="flex flex-wrap items-center gap-2">
 				<button type="button" class={`${secondaryButton} ml-auto`} disabled={busy} onclick={close}>

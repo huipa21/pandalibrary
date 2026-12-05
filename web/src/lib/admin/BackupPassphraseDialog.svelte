@@ -1,7 +1,8 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
-	import { errorBox, inputClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
+	import { inputClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
 
 	interface Props {
 		open: boolean;
@@ -89,7 +90,7 @@
 			</label>
 		{/if}
 		{#if localError || error}
-			<p class={errorBox} role="alert">{localError || error}</p>
+			<AppMessage kind="error" message={localError || error} />
 		{/if}
 		<div class="flex flex-wrap justify-end gap-3">
 			<button type="button" class={secondaryButton} disabled={busy} onclick={onclose}>{m['admin.cancel']()}</button>

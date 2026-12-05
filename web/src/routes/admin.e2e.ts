@@ -298,11 +298,11 @@ test('manages libraries and access grants with conflicts', async ({ page }) => {
 	await expect(accessPanel.getByText('Access could not be granted. Administrators already see every library.')).toBeVisible();
 	await accessPanel.getByLabel('User ID').selectOption('9');
 	await accessPanel.getByRole('button', { name: 'Grant access' }).click();
-	await expect(accessPanel.getByText('User #9 can now see “Main”.')).toBeVisible();
+	await expect(page.getByTestId('toast').getByText('User #9 can now see “Main”.')).toBeVisible();
 	await expect(accessPanel.getByRole('cell', { name: '9', exact: true })).toBeVisible();
 
 	await confirmInApp(page, () => accessPanel.getByRole('button', { name: 'Remove for user #7' }).click());
-	await expect(accessPanel.getByText('User #7 can no longer see “Main”.')).toBeVisible();
+	await expect(page.getByTestId('toast').getByText('User #7 can no longer see “Main”.')).toBeVisible();
 	await expect(accessPanel.getByRole('cell', { name: '7', exact: true })).toHaveCount(0);
 	expect(requests).toContain('PUT /api/v1/admin/libraries/1/access/9');
 });

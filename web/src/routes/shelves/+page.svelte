@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
@@ -42,18 +43,18 @@
 	</header>
 
 	{#if created}
-		<p class="text-sm text-green-700" role="status">
-			{m['shelves.create.success']()}
-			<a class="ml-1 inline-flex items-center gap-2 font-medium underline underline-offset-4 focus-visible:outline-2" href={`/shelves/${created.id}?manage=1`}><Icon name={entityIcon(created.icon, `collection:${created.id}`)} class="size-4 shrink-0" />{created.name}</a>
-		</p>
+		<AppMessage kind="success">
+			<p class="min-w-0 flex-1">
+				{m['shelves.create.success']()}
+				<a class="ml-1 inline-flex items-center gap-2 font-medium underline underline-offset-4 focus-visible:outline-2" href={`/shelves/${created.id}?manage=1`}><Icon name={entityIcon(created.icon, `collection:${created.id}`)} class="size-4 shrink-0" />{created.name}</a>
+			</p>
+		</AppMessage>
 	{/if}
 
 	<div class="space-y-4" aria-busy={pager.status === 'loading'}>
 		{#if pager.status === 'error'}
-			<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">
-				<p>{translate(shelfErrorKey(pager.error, 'load'))}</p>
-				<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.retry()}>{m['shelves.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={translate(shelfErrorKey(pager.error, 'load'))}
+				action={{ label: m['shelves.retry'](), onclick: () => pager.retry() }} />
 		{:else if pager.status !== 'ready'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>
 		{:else if pager.empty}
@@ -83,14 +84,14 @@
 				{/each}
 			</ul>
 			{#if pager.moreError}
-				<div class="flex flex-wrap items-center gap-3 text-red-800" role="alert">
-					<p>{translate(shelfErrorKey(pager.moreError, 'more_shelves'))}</p>
+				<AppMessage kind="error">
+					<p class="min-w-0 flex-1">{translate(shelfErrorKey(pager.moreError, 'more_shelves'))}</p>
 					{#if requestErrorKind(pager.moreError) === 'invalid'}
-						<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.reload()}>{m['shelves.books.restart']()}</button>
+						<button class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.reload()}>{m['shelves.books.restart']()}</button>
 					{:else}
-						<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.loadMore()}>{m['shelves.retry']()}</button>
+						<button class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" onclick={() => pager.loadMore()}>{m['shelves.retry']()}</button>
 					{/if}
-				</div>
+				</AppMessage>
 			{/if}
 			{#if pager.hasMore}
 				<button

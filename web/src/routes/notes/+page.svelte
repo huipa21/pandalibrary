@@ -6,6 +6,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { translate } from '#lib/paging/translate.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { AnnotationSearch } from '#lib/notes/AnnotationSearch.svelte.js';
 	import PersonalActivityFeed from '#lib/notes/PersonalActivityFeed.svelte';
 	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
@@ -108,8 +109,8 @@
 				<p class="text-sm text-slate-600">{m['notes.short_hint']()}</p>
 			{/if}
 			{#if search.status === 'error'}
-				<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">
-					<p>{translate(annotationErrorKey(search.error))}</p>
+				<AppMessage kind="error">
+					<p class="min-w-0 flex-1">{translate(annotationErrorKey(search.error))}</p>
 					{#if errorKind === 'unauthorized'}
 						<a class="underline underline-offset-4 {focusRing}" href="/login">{m['notes.sign_in']()}</a>
 					{:else if errorKind === 'invalid'}
@@ -117,7 +118,7 @@
 					{:else}
 						<button class="underline underline-offset-4 {focusRing}" onclick={() => search.retry()}>{m['notes.retry']()}</button>
 					{/if}
-				</div>
+				</AppMessage>
 			{:else if search.status === 'loading'}
 				<p use:showLoadingAfterDelay role="status" class="text-sm text-slate-600">{m['notes.loading']()}</p>
 			{:else if search.status === 'ready' && search.results.length === 0}

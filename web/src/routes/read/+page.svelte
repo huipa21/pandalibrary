@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
@@ -173,7 +174,7 @@
 			<input class="sr-only" type="file" accept=".epub,.pdf,.mobi,.azw3,.fb2,.fbz,.cbz" disabled={localBusy}
 				onchange={openLocalFile} />
 		</label>
-		{#if localError}<p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800">{localError}</p>{/if}
+		{#if localError}<AppMessage kind="error" message={localError} />{/if}
 		{#if matchRequest}
 			<form class="flex flex-wrap items-end gap-2" onsubmit={searchMatches}>
 				<label class="grid gap-1 text-sm font-medium">
@@ -191,10 +192,10 @@
 		<p use:showLoadingAfterDelay role="status" class="text-slate-600">{m['reader.loading']()}</p>
 	{:else}
 		{#if error}
-			<div role="alert" class="space-y-2 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">
-				<p>{error}</p>
+			<AppMessage kind="error">
+				<p class="min-w-0 flex-1">{error}</p>
 				<button class="underline focus-visible:outline-2" onclick={() => load(books.length > 0)}>{m['reader.retry']()}</button>
-			</div>
+			</AppMessage>
 		{/if}
 		{#if !books.length && !error}
 			<p class="text-slate-600">{m['reader.launch.empty']()}</p>

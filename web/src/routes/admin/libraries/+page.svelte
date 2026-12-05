@@ -24,16 +24,15 @@
 	import { panelClass, smallDangerButton, smallSecondaryButton, warningBox } from '#lib/admin/ui.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import { translate } from '#lib/paging/translate.js';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { getLibrary } from '#lib/catalog/api.js';
 
 	const libraries = new CursorPager<Library>();
 	const access = new CursorPager<AccessEntry>();
-	let notice = $state('');
 	let editing = $state<number | null>(null);
 	let deleteTarget = $state<Library | null>(null);
 	let rowErrors = $state<Record<number, string>>({});
 	let selected = $state<Library | null>(null);
-	let accessNotice = $state('');
 	let accessError = $state('');
 	let revoking = $state<number | null>(null);
 	let accessHeading = $state<HTMLHeadingElement | null>(null);
@@ -105,10 +104,9 @@
 	}
 
 	async function create(name: string, slug: string, icon: string): Promise<string | null> {
-		notice = '';
 		try {
 			const library = await createLibrary(name, slug, icon);
-			notice = m['admin.libraries.created']({ name: library.name });
+			pushToast({ kind: 'success', message: m['admin.libraries.created']({ name: library.name }) });
 			void libraries.reload();
 			librariesChanged();
 			return null;
@@ -118,14 +116,13 @@
 	}
 
 	async function save(library: Library, name: string, slug: string, icon: string): Promise<string | null> {
-		notice = '';
 		const result = libraryPatch(library, { name, slug, icon });
 		if (!result.ok) return translate(libraryFieldErrorKey(result.error));
 		try {
 			const updated = await updateLibrary(library.id, result.patch);
 			editing = null;
 			if (linkedLibrary?.id === library.id) closeLinkedEditor();
-			notice = m['admin.libraries.saved']({ name: updated.name });
+			pushToast({ kind: 'success', message: m['admin.libraries.saved']({ name: updated.name }) });
 			if (selected?.id === updated.id) selected = updated;
 			void libraries.reload();
 			librariesChanged();
@@ -136,9 +133,8 @@
 	}
 
 	function removed(library: Library) {
-		notice = '';
 		clearRowError(library.id);
-		notice = m['admin.libraries.deleted']({ name: library.name });
+		pushToast({ kind: 'success', message: m['admin.libraries.deleted']({ name: library.name }) });
 		if (selected?.id === library.id) selectLibrary(null);
 		if (linkedLibrary?.id === library.id) closeLinkedEditor();
 		void libraries.reload();
@@ -146,7 +142,6 @@
 
 	function selectLibrary(library: Library | null) {
 		selected = library;
-		accessNotice = '';
 		accessError = '';
 		void access.reset(library ? (cursor, signal) => listLibraryAccess(library.id, { cursor, signal }) : null);
 		if (library) void tick().then(() => accessHeading?.focus());
@@ -155,12 +150,11 @@
 	async function grant(userID: number): Promise<string | null> {
 		const library = selected;
 		if (!library) return null;
-		accessNotice = '';
 		accessError = '';
 		try {
 			await grantLibraryAccess(library.id, userID);
 			if (selected?.id !== library.id) return null;
-			accessNotice = m['admin.access.granted']({ user: userID, library: library.name });
+			pushToast({ kind: 'success', message: m['admin.access.granted']({ user: userID, library: library.name }) });
 			void access.reload();
 			return null;
 		} catch (cause) {
@@ -173,13 +167,12 @@
 		const library = selected;
 		if (!library || revoking !== null) return;
 		if (!await confirmAction(m['admin.access.revoke_confirm']({ user: entry.user_id, library: library.name }))) return;
-		accessNotice = '';
 		accessError = '';
 		revoking = entry.user_id;
 		try {
 			await revokeLibraryAccess(library.id, entry.user_id);
 			if (selected?.id !== library.id) return;
-			accessNotice = m['admin.access.revoked']({ user: entry.user_id, library: library.name });
+			pushToast({ kind: 'success', message: m['admin.access.revoked']({ user: entry.user_id, library: library.name }) });
 			void access.reload();
 		} catch (cause) {
 			if (selected?.id === library.id) accessError = translate(adminErrorKey(cause, 'revoke'));
@@ -209,8 +202,6 @@
 			onsave={create}
 		/>
 	</section>
-
-	{#if notice}<p class="text-sm text-green-700" role="status">{notice}</p>{/if}
 
 	{#if linkedLoading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.libraries.loading']()}</p>
@@ -321,7 +312,6 @@
 				resetOnSuccess
 				onsubmit={(user) => grant(user.id)}
 			/>
-			{#if accessNotice}<p class="text-sm text-green-700" role="status">{accessNotice}</p>{/if}
 			{#if accessError}<AdminAlert message={accessError} />{/if}
 
 			<h3 class="font-semibold">{m['admin.access.list_heading']()}</h3>

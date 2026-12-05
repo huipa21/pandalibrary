@@ -4,6 +4,8 @@
 	import type { Book } from '#lib/catalog/types.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import Icon from '../Icon.svelte';
 	import { setBookVisibility } from './visibility-api.js';
 
@@ -14,7 +16,6 @@
 	} = $props();
 	let busy = $state(false);
 	let error = $state('');
-	let notice = $state('');
 	let controller: AbortController | null = null;
 	const id = $props.id();
 	const disconnected = $derived(offline || !$offlineStatus.online);
@@ -47,12 +48,11 @@
 		const signal = controller.signal;
 		busy = true;
 		error = '';
-		notice = '';
 		try {
 			const updated = await setBookVisibility(bookId, visibility, signal);
 			if (signal.aborted || book.id !== bookId || currentAccount() !== account) return;
 			onUpdate(updated);
-			notice = visibility === 'public' ? m['bv.visibility.saved_public']() : m['bv.visibility.saved_private']();
+			pushToast({ kind: 'success', message: visibility === 'public' ? m['bv.visibility.saved_public']() : m['bv.visibility.saved_private']() });
 		} catch (cause) {
 			if (signal.aborted || book.id !== bookId || currentAccount() !== account) return;
 			console.error('Could not update book visibility', cause);
@@ -79,5 +79,4 @@
 {#if disabledReason}
 	<span id={`${id}-reason`} class={disconnected && book.can_manage_visibility ? 'basis-full text-xs text-slate-500' : 'sr-only'}>{disabledReason}</span>
 {/if}
-{#if error}<p class="basis-full text-sm text-red-800" role="alert">{error}</p>{/if}
-{#if notice}<p class="sr-only" role="status">{notice}</p>{/if}
+{#if error}<AppMessage kind="error" class="basis-full" message={error} />{/if}

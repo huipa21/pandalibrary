@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import type { DictionaryEntry } from '#lib/dictionary/types.js';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -25,7 +27,6 @@
 	let loading = $state(true);
 	let busy = $state(false);
 	let error = $state('');
-	let notice = $state('');
 	let view = $state<EntryView>('cards');
 	let sort = $state<EntrySort>('chronological');
 	let wordbookSort = $state<WordbookSort>('recent');
@@ -60,7 +61,6 @@
 			category = 'wordbooks';
 			nameMode = null;
 			deletingBook = null;
-			notice = '';
 		});
 	});
 
@@ -98,7 +98,6 @@
 		if (busy) return false;
 		busy = true;
 		error = '';
-		notice = '';
 		try { await action(); return true; }
 		catch (cause) { showError(cause); return false; }
 		finally { busy = false; }
@@ -122,7 +121,6 @@
 		const mode = nameMode;
 		busy = true;
 		error = '';
-		notice = '';
 		try {
 			if (mode === 'new') {
 				const book = await wordbooks.create(name, options);
@@ -209,7 +207,7 @@
 			const result = await wordbooks.import(id, file);
 			replaceEntries(id, await wordbooks.entries(id));
 			await refreshBooks();
-			notice = m['wordbooks.imported']({ count: result.imported });
+			pushToast({ kind: 'success', message: m['wordbooks.imported']({ count: result.imported }) });
 		});
 	}
 </script>
@@ -232,8 +230,11 @@
 			<span data-book-count class="flex items-center gap-1 text-sm text-slate-500"><Icon name="books" class="size-4" />{m['wordbooks.book_count']({ count: selected.book_count ?? involvedBookCount(entries) })}</span>
 		</div>
 	{/if}
-	{#if error}<p role="alert" class="whitespace-pre-wrap break-words rounded-md border border-red-200 bg-red-50 p-3 text-red-800">{error}</p>{/if}
-	{#if notice}<p role="status" class="text-sm text-green-800">{notice}</p>{/if}
+	{#if error}
+		<AppMessage kind="error">
+			<p class="min-w-0 flex-1 whitespace-pre-wrap break-words">{error}</p>
+		</AppMessage>
+	{/if}
 	{#if nameMode}
 		<WordbookDialog mode={nameMode} book={selected} onsave={saveName} onclose={() => nameMode = null} />
 	{/if}
@@ -278,7 +279,7 @@
 			{/each}
 		</ul>
 		{#if !loading && !visibleBooks.length && !error}<p class="text-slate-600">{m['wordbooks.no_matches']()}</p>{/if}
-	{:else if !loading && !error}<p role="alert">{m['wordbooks.no_matches']()}</p>{/if}
+	{:else if !loading && !error}<p role="status">{m['wordbooks.no_matches']()}</p>{/if}
 </section>
 
 <style>

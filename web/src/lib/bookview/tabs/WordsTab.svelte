@@ -10,6 +10,7 @@
 	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import SearchField from '#lib/search/SearchField.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { deleteBookWord, listBookWords, wordsErrorKey, type LookupWord } from '#lib/words/api.js';
 	import WordDetailsDialog from '#lib/words/WordDetailsDialog.svelte';
 	import { getBookContext } from '../book-context.svelte.js';
@@ -147,26 +148,18 @@
 	{/if}
 
 	{#if pager.status === 'ready' && !appliedQuery && total >= maxWords && maxWords > 0}
-		<p class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
-			{m['bv4.words.limit']({ max: maxWords })}
-		</p>
+		<AppMessage kind="warning" message={m['bv4.words.limit']({ max: maxWords })} />
 	{/if}
 
 	{#if deleteError}
-		<div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
-			{m['bv4.words.delete_selected_error']()}
-		</div>
+		<AppMessage kind="error" message={m['bv4.words.delete_selected_error']()} />
 	{/if}
 
 	{#if pager.status === 'idle' || pager.status === 'loading'}
 		<p use:showLoadingAfterDelay role="status" class="text-sm text-slate-600">{m['catalog.loading']()}</p>
 	{:else if pager.status === 'error'}
-		<div role="alert" class="space-y-2 text-sm">
-			<p class="text-red-800">{m[wordsErrorKey(pager.error)]()}</p>
-			<button type="button" class="underline underline-offset-4 focus-visible:outline-2" onclick={() => void pager.retry()}>
-				{m['catalog.retry']()}
-			</button>
-		</div>
+		<AppMessage kind="error" message={m[wordsErrorKey(pager.error)]()}
+			action={{ label: m['catalog.retry'](), onclick: () => void pager.retry() }} />
 	{:else if pager.empty}
 		<p class="text-sm text-slate-600">{appliedQuery ? m['bv4.words.no_matches']() : m['bv4.words.empty']()}</p>
 	{:else}

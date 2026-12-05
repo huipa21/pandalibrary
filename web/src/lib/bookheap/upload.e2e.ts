@@ -190,7 +190,7 @@ test('administrators upload many files from the header dialog with per-file resu
 	await expect(zone).toContainText('Drag and drop book files here');
 	await dropFiles(zone, [], 'https://example.com/book');
 	await expect(dialog.getByRole('status')).toHaveText('Folders and items that are not files were ignored.');
-	await dialog.getByRole('button', { name: 'Dismiss notice' }).click();
+	await dialog.getByTestId('app-message-close').click();
 	await expect(dialog.getByRole('status')).toHaveCount(0);
 	await dropFiles(zone, ['Dune.epub']);
 

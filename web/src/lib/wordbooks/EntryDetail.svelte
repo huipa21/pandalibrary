@@ -2,6 +2,7 @@
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { WordbookEntry } from './api.js';
 	import type { DictionaryEntry } from '#lib/dictionary/types.js';
@@ -200,7 +201,7 @@
 		</section>
 	{/if}
 	{#if entry.dictionary_warning}
-		<p class="text-sm text-amber-800" role="status">{m['wordbooks.dictionary_warning']()}</p>
+		<AppMessage kind="warning" message={m['wordbooks.dictionary_warning']()} />
 	{/if}
 	<div class="space-y-1 text-sm text-slate-600">
 		<p class="break-words"><span class="font-medium">{m['wordbooks.source']()}:</span> {entry.source.book_title}{entry.source.chapter ? ` · ${entry.source.chapter}` : ''}{page ? ` · ${m['reader.search.page']({ page })}` : ''}</p>

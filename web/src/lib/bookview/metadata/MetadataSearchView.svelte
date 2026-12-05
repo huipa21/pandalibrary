@@ -3,6 +3,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { candidateKey, candidateOffers, candidateValues } from '#lib/metadata/merge.js';
 	import { MERGE_FIELDS, type MergeField } from '#lib/metadata/types.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import MetadataSaveBar from './MetadataSaveBar.svelte';
 	import ProvenanceBadge from './ProvenanceBadge.svelte';
 	import type { MetadataEditorState } from './editor-state.svelte.js';
@@ -86,7 +87,7 @@
 			<button type="submit" class="primary-button" disabled={disabled}>{m['metadata.search.submit']()}</button>
 		</div>
 	</div>
-	{#if editor.searchError}<p class="text-sm text-red-800" role="alert">{editor.searchError}</p>{/if}
+	{#if editor.searchError}<AppMessage kind="error" message={editor.searchError} />{/if}
 </form>
 
 <div aria-live="polite" role="status" class="space-y-2 text-sm">
@@ -94,11 +95,17 @@
 	{:else if editor.lookup && !editor.candidateTotal}<p>{m['metadata.lookup.empty']()}</p>
 	{:else if editor.lookup}<p>{m['metadata.lookup.ready']({ count: editor.candidateTotal })}</p>{/if}
 </div>
-{#if editor.lookupError}<p class="rounded-md bg-red-50 p-3 text-red-800" role="alert">{editor.lookupError}</p>{/if}
-{#if editor.partialFailure}<p class="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{m['metadata.lookup.partial']()}</p>{/if}
-{#each editor.lookup?.providers.filter((provider) => provider.error) ?? [] as provider (provider.provider)}
-	<p class="text-sm text-amber-900">{m['metadata.provider.failed']({ provider: provider.provider, code: providerErrorCode(provider.error!.code) })}</p>
-{/each}
+{#if editor.lookupError}<AppMessage kind="error" class="mt-2" message={editor.lookupError} />{/if}
+{#if editor.partialFailure}
+	<AppMessage kind="warning" class="mt-2">
+		<div class="space-y-1">
+			<p>{m['metadata.lookup.partial']()}</p>
+			{#each editor.lookup?.providers.filter((provider) => provider.error) ?? [] as provider (provider.provider)}
+				<p>{m['metadata.provider.failed']({ provider: provider.provider, code: providerErrorCode(provider.error!.code) })}</p>
+			{/each}
+		</div>
+	</AppMessage>
+{/if}
 
 {#if editor.lookup}
 	{@const candidate = editor.candidate}
@@ -150,9 +157,11 @@
 									{#if editor.chosenCoverPending}<p role="status">{m['metadata.cover.previewing']()}</p>
 									{:else if editor.chosenCoverUrl}<img class="cover-image" src={editor.chosenCoverUrl} alt={m['metadata.cover.preview_alt']({ provider: editor.selections.cover.provider })} />
 									{:else if editor.chosenCoverError}
-										<p role="alert" class="text-red-800">{editor.chosenCoverError}</p>
-										<button type="button" class="secondary-button" disabled={disabled}
-											onclick={() => editor.loadCover(editor.selections.cover, editor.lookup?.request_key, true)}>{m['catalog.retry']()}</button>
+										<AppMessage kind="error">
+											<p class="min-w-0 flex-1">{editor.chosenCoverError}</p>
+											<button type="button" class="secondary-button" disabled={disabled}
+												onclick={() => editor.loadCover(editor.selections.cover, editor.lookup?.request_key, true)}>{m['catalog.retry']()}</button>
+										</AppMessage>
 									{/if}
 								{:else if coverSource}<img class="cover-image" src={coverSource} alt={m['metadata.cover.current_alt']()} />
 								{:else}<p class="text-slate-500">{m['metadata.cover.none']()}</p>{/if}
@@ -173,9 +182,11 @@
 								{:else if editor.previewPending}<p role="status">{m['metadata.cover.previewing']()}</p>
 								{:else if editor.previewUrl}<img class="cover-image" src={editor.previewUrl} alt={m['metadata.cover.preview_alt']({ provider: candidate.provider })} />
 								{:else if editor.previewError}
-									<p class="text-red-800" role="alert">{editor.previewError}</p>
-									<button type="button" class="secondary-button" disabled={disabled}
-										onclick={() => editor.loadCover(candidate, editor.lookup?.request_key, false)}>{m['catalog.retry']()}</button>
+									<AppMessage kind="error">
+										<p class="min-w-0 flex-1">{editor.previewError}</p>
+										<button type="button" class="secondary-button" disabled={disabled}
+											onclick={() => editor.loadCover(candidate, editor.lookup?.request_key, false)}>{m['catalog.retry']()}</button>
+									</AppMessage>
 								{/if}
 							{:else}
 								{@render values(displayValues(field, candidateValues(candidate, field, roleLabel)), field)}

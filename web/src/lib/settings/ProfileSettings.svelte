@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { ApiError, api } from '#lib/api/client.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import ResetPasswordDialog from './ResetPasswordDialog.svelte';
 	import type { ProfileUser } from './types.js';
 
@@ -72,8 +73,8 @@
 
 <section class="space-y-6">
 	<p class="text-sm text-slate-600">{m['settings.profile.description']()}</p>
-	{#if error}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{error}</p>{/if}
-	{#if notice}<p class="rounded-md border border-green-200 bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
+	{#if notice}<AppMessage kind="success" message={notice} />{/if}
 	<form class="space-y-4" onsubmit={save}>
 		<label class="block space-y-2 text-sm font-medium" for="settings-profile-username">
 			<span>{m['auth.profile.username']()}</span>

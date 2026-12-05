@@ -3,6 +3,7 @@
 	import { tick } from 'svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import UploadDropzone from '#lib/upload/UploadDropzone.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -355,10 +356,8 @@
 					<p class="text-sm text-slate-600">{m['bh4.assign.no_shelves']()}</p>
 				{/if}
 				{#if librariesError}
-					<div class="flex items-center gap-2 text-sm text-red-800" role="alert">
-						<p>{librariesError}</p>
-						<button type="button" class="underline" onclick={() => void loadLibraries()}>{m['admin.retry']()}</button>
-					</div>
+					<AppMessage kind="error" message={librariesError}
+						action={{ label: m['admin.retry'](), onclick: () => void loadLibraries() }} />
 				{/if}
 			</div>
 			<UploadDropzone
@@ -411,7 +410,7 @@
 			{/if}
 
 			{#if queue.notice}
-				<div class="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+				<AppMessage kind="warning" dismissable onclose={() => queue.dismissNotice()}>
 					<div class="min-w-0 flex-1 space-y-1 break-words">
 						{#if queue.notice.unsupported.length > 0}
 							<p>{m['bh3.notice_unsupported']({ names: queue.notice.unsupported.join(', ') })}</p>
@@ -423,21 +422,12 @@
 							<p>{m['bh3.notice_ignored']()}</p>
 						{/if}
 					</div>
-					<button
-						type="button"
-						class="grid size-6 shrink-0 place-items-center rounded text-amber-800 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-						aria-label={m['bh3.notice_dismiss']()}
-						onclick={() => queue.dismissNotice()}
-					>
-						<svg aria-hidden="true" viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
-					</button>
-				</div>
+				</AppMessage>
 			{/if}
 
 			{#if queue.stopped}
-				<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
-					{queue.stopped === 'unauthorized' ? m['bh3.stopped_unauthorized']() : m['bh3.stopped_forbidden']()}
-				</p>
+				<AppMessage kind="error"
+					message={queue.stopped === 'unauthorized' ? m['bh3.stopped_unauthorized']() : m['bh3.stopped_forbidden']()} />
 			{/if}
 
 			{#if queue.rows.length === 0}

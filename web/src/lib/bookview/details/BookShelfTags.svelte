@@ -4,6 +4,8 @@
 	import { tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { Shelf } from '#lib/shelves/types.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import Icon from '../Icon.svelte';
 	import type { createBookShelves } from './book-shelves.svelte.js';
 
@@ -15,17 +17,15 @@
 	const labelId = $props.id();
 	let root: HTMLDivElement;
 	let label: HTMLParagraphElement;
-	let notice = $state('');
 	let error = $state('');
 
-	// Deriveds only notify on value changes, so refreshing the parent's book object keeps the notice.
+	// Deriveds only notify on value changes, so refreshing the parent's book object clears the error.
 	const currentTitle = $derived(bookTitle);
 	const currentShelves = $derived(shelves);
 
 	$effect(() => {
 		currentTitle;
 		currentShelves;
-		notice = '';
 		error = '';
 	});
 
@@ -40,7 +40,6 @@
 		const ids = shelves.memberIds;
 		const index = ids.indexOf(shelf.id);
 		const nextId = ids[index + 1] ?? ids[index - 1];
-		notice = '';
 		error = '';
 		try {
 			const removal = shelves.remove(shelf);
@@ -49,7 +48,7 @@
 					(root.querySelector<HTMLAnchorElement>(`[data-shelf-id="${nextId}"] a`) ?? label).focus();
 				}
 			})]);
-			if (title === bookTitle) notice = m['bd5.removed']({ shelf: name });
+			if (title === bookTitle) pushToast({ kind: 'success', message: m['bd5.removed']({ shelf: name }) });
 		} catch (cause) {
 			if (title === bookTitle) {
 				error = cause instanceof Error ? cause.message : m['shelves.error.api']();
@@ -63,10 +62,8 @@
 	{#if shelves.status === 'loading'}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-500" role="status">{m['shelves.book.loading']()}</p>
 	{:else if shelves.status === 'error'}
-		<div class="space-y-1 text-sm text-red-800" role="alert">
-			<p>{shelves.error}</p>
-			<button type="button" class="rounded underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-emerald-700" onclick={() => shelves.reload()}>{m['shelves.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={shelves.error}
+			action={{ label: m['shelves.retry'](), onclick: () => shelves.reload() }} />
 	{/if}
 	{#if shelves.items.length}
 		<ul aria-labelledby={labelId} class="flex flex-wrap gap-3">
@@ -91,8 +88,7 @@
 	{:else if shelves.status === 'ready'}
 		<p class="text-sm text-slate-500">{m['bd5.none']()}</p>
 	{/if}
-	{#if notice}<p class="text-sm text-emerald-800" role="status">{notice}</p>{/if}
-	{#if error}<p class="text-sm text-red-800" role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
 </div>
 
 <style>

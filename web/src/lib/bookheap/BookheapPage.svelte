@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
@@ -106,6 +107,7 @@
 	function changeView(next: 'grid' | 'list') {
 		view = next;
 		viewError = '';
+		notice = '';
 		try {
 			localStorage.setItem(VIEW_KEY, next);
 		} catch (cause) {
@@ -229,8 +231,8 @@
 		<ScanStatus controller={scan} />
 	</div>
 
-	{#if viewError}<p class="text-sm text-red-800" role="alert">{viewError}</p>{/if}
-	{#if notice}<p class="text-sm text-emerald-800" role="status" data-testid="bh4-notice">{notice}</p>{/if}
+	{#if viewError}<AppMessage kind="error" message={viewError} />{/if}
+	{#if notice}<AppMessage kind="success" testid="bh4-notice" message={notice} />{/if}
 
 	{#if list.status === 'loading' || list.status === 'idle'}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['bh4.list.loading']()}</p>

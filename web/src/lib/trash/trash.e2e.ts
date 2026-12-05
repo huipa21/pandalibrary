@@ -303,26 +303,22 @@ test('Trash restore confirmation names the destination wordbook of an entry', as
 	await expect(page.getByTestId('trash-row')).toHaveCount(6);
 });
 
-test('Trash clears the success notice when the filters change or reset', async ({ page }) => {
+test('Trash success receipts are app-level toasts that survive filter changes until dismissed', async ({ page }) => {
 	await setup(page);
 	await page.goto('/trash');
 	await page.getByRole('checkbox', { name: 'Select Deleted word', exact: true }).check();
-	const notice = page.getByText('Restored 1 item(s).', { exact: true });
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click());
-	await expect(notice).toBeVisible();
-	let { panel } = await openFilters(page);
+	const receipt = page.getByTestId('toast').getByText('Restored 1 item(s).', { exact: true });
+	await expect(receipt).toBeVisible();
+	const { panel } = await openFilters(page);
 	await panel.getByRole('checkbox', { name: 'Notes', exact: true }).check();
-	await expect(notice).toHaveCount(0);
 	await expect(page.getByTestId('trash-row')).toHaveCount(2);
+	// The receipt lives in the app-level toast region, so a filter change no longer clears it.
+	await expect(receipt).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(panel).toBeHidden();
-	await page.getByRole('checkbox', { name: 'Select Deleted annotation', exact: true }).check();
-	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click());
-	await expect(notice).toBeVisible();
-	({ panel } = await openFilters(page));
-	await panel.getByRole('button', { name: 'All Types', exact: true }).click();
-	await expect(notice).toHaveCount(0);
-	await expect(page.getByTestId('trash-row')).toHaveCount(5);
+	await page.getByTestId('toast-close').click();
+	await expect(page.getByTestId('toast')).toHaveCount(0);
 });
 
 test('Trash groups months with the display time zone used by row dates', async ({ page }) => {

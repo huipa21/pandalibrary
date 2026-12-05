@@ -6,6 +6,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { offlineStatus } from '#lib/sync/client.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import Icon from '../Icon.svelte';
 	import { uploadBookFile, waitForImport } from './files-api.js';
 
@@ -123,7 +124,6 @@
 	>
 		<Icon name="upload" class="size-4" />{m['bv8.add_file']()}
 	</button>
-	{#if notice && !open}<p class="text-sm text-emerald-800" role="status">{notice}</p>{/if}
 </div>
 
 <HeapDialog {open} id={dialogId} title={m['bv8.add_file']()} {busy} initialFocus="[data-select-files]" onclose={() => { open = false; }}>
@@ -158,7 +158,7 @@
 		</ul>
 	{/if}
 	{#if progress}<p class="mt-3 text-sm text-slate-600" role="status">{progress}</p>{/if}
-	{#if notice}<p class="mt-3 text-sm text-emerald-800" role="status">{notice}</p>{/if}
+	{#if notice}<AppMessage kind="success" class="mt-3" message={notice} />{/if}
 	{#each errors as error, index (index)}<p class="mt-2 text-sm text-red-800" role="alert">{error}</p>{/each}
 	{#if disconnected}<p class="mt-2 text-sm text-amber-800" role="alert">{m['bv8.add_file_offline']()}</p>{/if}
 	<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">

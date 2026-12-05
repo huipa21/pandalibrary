@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
@@ -53,10 +54,7 @@
 
 <section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby={library ? 'library-heading' : undefined}>
 	{#if error}
-		<div class="space-y-4" role="alert">
-			<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>
-			<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => loadLibrary(page.params.id ?? '')}>{m['catalog.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={error} action={{ label: m['catalog.retry'](), onclick: () => loadLibrary(page.params.id ?? '') }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if library}

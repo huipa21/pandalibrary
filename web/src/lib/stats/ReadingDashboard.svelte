@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -100,17 +101,19 @@
 				<p use:showLoadingAfterDelay class="text-sm text-slate-600" role="status">{m['stats.loading']()}</p>
 			{:else if result.status === 'error'}
 				{@const kind = requestErrorKind(result.error)}
-				<div class="space-y-2 text-sm text-red-800" role="alert">
-					<p>{translate(statsErrorKey(result.error))}</p>
-					{#if result.error instanceof ApiError && typeof result.error.problem?.detail === 'string'}
-						<p>{m['stats.error.detail']({ detail: result.error.problem.detail })}</p>
-					{/if}
-					{#if kind === 'unauthorized'}
-						<a class="underline {focusRing}" href="/login">{m['stats.sign_in']()}</a>
-					{:else}
-						<button class="underline {focusRing}" onclick={() => load(year)}>{m['stats.retry']()}</button>
-					{/if}
-				</div>
+				<AppMessage kind="error">
+					<div class="min-w-0 flex-1 space-y-2">
+						<p>{translate(statsErrorKey(result.error))}</p>
+						{#if result.error instanceof ApiError && typeof result.error.problem?.detail === 'string'}
+							<p>{m['stats.error.detail']({ detail: result.error.problem.detail })}</p>
+						{/if}
+						{#if kind === 'unauthorized'}
+							<a class="underline {focusRing}" href="/login">{m['stats.sign_in']()}</a>
+						{:else}
+							<button class="underline {focusRing}" onclick={() => load(year)}>{m['stats.retry']()}</button>
+						{/if}
+					</div>
+				</AppMessage>
 			{:else if track === 'heatmap'}
 				<ReadingHeatmap data={result.data} />
 			{:else if track === 'weekdays' || track === 'hours'}

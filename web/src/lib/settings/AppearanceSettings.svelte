@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { bookDisplay, updateBookDisplay } from '#lib/catalog/book-display.svelte.js';
 
 	function updateSize(event: Event) {
@@ -25,9 +26,7 @@
 				value={bookDisplay.spacing} oninput={updateSpacing} />
 		</label>
 		{#if bookDisplay.error}
-			<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">
-				{m['organize.display_error']()}
-			</p>
+			<AppMessage kind="error" message={m['organize.display_error']()} />
 		{/if}
 	</div>
 </section>

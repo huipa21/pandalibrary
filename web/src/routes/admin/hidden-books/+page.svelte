@@ -15,11 +15,11 @@
 	import { panelClass, smallDangerButton, smallSecondaryButton } from '#lib/admin/ui.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import { translate } from '#lib/paging/translate.js';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 
 	const hidden = new CursorPager<HiddenEntry>();
 	let userID = $state<number | null>(null);
 	let selectedUser = $state<User | null>(null);
-	let notice = $state('');
 	let error = $state('');
 	let unhiding = $state<number | null>(null);
 
@@ -28,7 +28,6 @@
 	async function selectUser(user: User): Promise<string | null> {
 		userID = user.id;
 		selectedUser = user;
-		notice = '';
 		error = '';
 		void hidden.reset((cursor, signal) => listHiddenBooks(user.id, { cursor, signal }));
 		return null;
@@ -37,7 +36,6 @@
 	function clearUser() {
 		userID = null;
 		selectedUser = null;
-		notice = '';
 		error = '';
 		void hidden.reset(null);
 	}
@@ -46,13 +44,12 @@
 		const user = userID;
 		if (user === null) return null;
 		if (!await confirmAction(m['admin.hidden.hide_confirm']({ book: bookID, user }))) return null;
-		notice = '';
 		error = '';
 		try {
 			await hideBook(user, bookID);
 			notifyBooksChanged();
 			if (userID !== user) return null;
-			notice = m['admin.hidden.hidden']({ book: bookID, user });
+			pushToast({ kind: 'success', message: m['admin.hidden.hidden']({ book: bookID, user }) });
 			void hidden.reload();
 			return null;
 		} catch (cause) {
@@ -65,14 +62,13 @@
 		const user = userID;
 		if (user === null || unhiding !== null) return;
 		if (!await confirmAction(m['admin.hidden.unhide_confirm']({ book: entry.book_id, user }))) return;
-		notice = '';
 		error = '';
 		unhiding = entry.book_id;
 		try {
 			await unhideBook(user, entry.book_id);
 			notifyBooksChanged();
 			if (userID !== user) return;
-			notice = m['admin.hidden.unhidden']({ book: entry.book_id, user });
+			pushToast({ kind: 'success', message: m['admin.hidden.unhidden']({ book: entry.book_id, user }) });
 			void hidden.reload();
 		} catch (cause) {
 			if (userID === user) error = translate(adminErrorKey(cause, 'unhide'));
@@ -119,7 +115,6 @@
 					resetOnSuccess
 					onsubmit={hide}
 				/>
-				{#if notice}<p class="text-sm text-green-700" role="status">{notice}</p>{/if}
 				{#if error}<AdminAlert message={error} />{/if}
 				{#if hidden.status !== 'ready'}
 					<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.hidden.loading']()}</p>

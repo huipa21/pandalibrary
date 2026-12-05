@@ -2,6 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { AGE_RATINGS, IDENTIFIER_SCHEMES, identifierValue, withIdentifier } from '#lib/metadata/editor.js';
 	import type { MergeField } from '#lib/metadata/types.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import Icon from '../Icon.svelte';
 	import ChipInput from './ChipInput.svelte';
 	import ProvenanceBadge from './ProvenanceBadge.svelte';
@@ -57,7 +58,7 @@
 				<p class="text-sm">{m['metadata.cover.chosen']({ provider: editor.selections.cover.provider })}</p>
 				{#if editor.chosenCoverPending}<p role="status">{m['metadata.cover.previewing']()}</p>
 				{:else if editor.chosenCoverUrl}<img class="cover-image" src={editor.chosenCoverUrl} alt={m['metadata.cover.preview_alt']({ provider: editor.selections.cover.provider })} />
-				{:else if editor.chosenCoverError}<p role="alert" class="text-red-800">{editor.chosenCoverError}</p>{/if}
+				{:else if editor.chosenCoverError}<AppMessage kind="error" message={editor.chosenCoverError} />{/if}
 			{:else if coverSource}
 				<img class="cover-image" src={coverSource} alt={m['metadata.cover.current_alt']()} />
 			{:else}
@@ -85,7 +86,7 @@
 				<Icon name="search" />
 			</button>
 		</div>
-		{#if editor.saveError}<p class="rounded-md bg-red-50 p-3 text-red-800" role="alert">{editor.saveError}</p>{/if}
+		{#if editor.saveError}<AppMessage kind="error" message={editor.saveError} />{/if}
 		{#if editor.recoveryBlocked}
 			<button type="button" class="secondary-button" disabled={editor.saving || editor.recovering || editor.lookupPending}
 				onclick={() => editor.recoverFromConflict()}>{m['metadata.save.retry_recovery']()}</button>

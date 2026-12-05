@@ -1,8 +1,9 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { libraryFieldErrorKey, suggestSlug, validateLibraryDraft } from './form.js';
-	import { errorBox, inputClass, primaryButton, secondaryButton } from './ui.js';
+	import { inputClass, primaryButton, secondaryButton } from './ui.js';
 	import IconPicker from '#lib/shelves/IconPicker.svelte';
 
 	let {
@@ -128,7 +129,11 @@
 	<div class={stacked ? '' : 'sm:col-span-2'}>
 		<IconPicker {idPrefix} bind:value={icon} disabled={busy} />
 	</div>
-	{#if error}<p class={`${stacked ? '' : 'sm:col-span-2'} ${errorBox}`} role="alert">{error}</p>{/if}
+	{#if error}
+		<div class={stacked ? '' : 'sm:col-span-2'}>
+			<AppMessage kind="error" message={error} />
+		</div>
+	{/if}
 	<div class={`flex flex-wrap gap-3 ${stacked ? '' : 'sm:col-span-2'}`}>
 		<button type="submit" class={primaryButton} disabled={busy}>{busy ? busyLabel : submitLabel}</button>
 		{#if oncancel}

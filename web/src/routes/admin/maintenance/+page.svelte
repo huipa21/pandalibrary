@@ -5,12 +5,13 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { ApiError } from '#lib/api/client.js';
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { listMaintenanceJobs, runMaintenanceJob } from '#lib/admin/api.js';
 	import { adminErrorKey } from '#lib/admin/form.js';
 	import { formatTimestamp, isMaintenanceActive, scheduleParts } from '#lib/admin/jobs.js';
 	import { BoundedPoller } from '#lib/admin/poller.js';
 	import type { MaintenanceJob } from '#lib/admin/types.js';
-	import { errorBox, panelClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import { panelClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { translate } from '#lib/paging/translate.js';
 
 	const POLL_INTERVAL_MS = 2000;
@@ -255,9 +256,7 @@
 							{/if}
 						</dl>
 						{#if messages[job.name]}
-							<p class={messages[job.name].error ? errorBox : 'text-sm text-green-700'} role={messages[job.name].error ? 'alert' : 'status'}>
-								{messages[job.name].text}
-							</p>
+							<AppMessage kind={messages[job.name].error ? 'error' : 'success'} message={messages[job.name].text} />
 						{/if}
 						<div>
 							<button

@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { offlineStatus } from '#lib/sync/client.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import Icon from '../Icon.svelte';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
@@ -113,10 +114,8 @@
 		</div>
 	{:else}
 		{#if error}
-			<div class="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
-				<p>{error}</p>
-				<button type="button" class="font-medium underline underline-offset-4 focus-visible:outline-2" onclick={retry}>{m['bv8.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={error}
+				action={{ label: m['bv8.retry'](), onclick: retry }} />
 		{/if}
 		{#if cycles && overview && loadedBookId === context.bookId}
 			{#if cycles.length === 0}

@@ -178,7 +178,7 @@ for (const operation of ['edit', 'delete', 'import'] as const) {
 				name: 'wordbook.json', mimeType: 'application/json',
 				buffer: Buffer.from(JSON.stringify({ version: 1, entries: [makeEntry(4, 'Imported')] }))
 			});
-			await expect(page.getByRole('main').getByRole('status')).toHaveText('Imported 1 entries');
+			await expect(page.getByTestId('toast').getByRole('status')).toHaveText('Imported 1 entries');
 		}
 		await expect(page.locator('section[aria-busy]')).toHaveAttribute('aria-busy', 'false');
 		await page.goto('/wordbooks');
@@ -235,7 +235,7 @@ test('wordbooks default to lists; cards, sorting, edit, archive, import/export a
 	expect(JSON.parse(exported.toString()).entries[0].definition).toBe('My definition');
 	await importFile(page, { name: 'wordbook.json', mimeType: 'application/json', buffer: exported });
 	await expect(list.locator(':scope > li')).toHaveCount(6);
-	await expect(page.getByRole('main').getByRole('status')).toHaveText('Imported 3 entries');
+	await expect(page.getByTestId('toast').getByRole('status')).toHaveText('Imported 3 entries');
 	await page.reload();
 	await expect(list).toHaveAttribute('data-view', 'cards');
 	await expect(page.getByRole('combobox', { name: 'Sort', exact: true })).toHaveValue('alphabetical');

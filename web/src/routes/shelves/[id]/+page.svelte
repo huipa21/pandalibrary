@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { onDestroy, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -28,7 +30,6 @@
 	let loading = $state(true);
 	let loadError = $state('');
 	let deleting = $state(false);
-	let notice = $state('');
 	let actionError = $state('');
 	let requestVersion = 0;
 	let libraryID = $state<number | undefined>(undefined);
@@ -67,7 +68,6 @@
 		shelf = null;
 		loading = true;
 		loadError = '';
-		notice = '';
 		actionError = '';
 		if (scope === null) {
 			loadError = m['shelves.error.invalid']();
@@ -107,7 +107,6 @@
 
 	async function save(value: ShelfFormValue): Promise<string | null> {
 		if (!shelf || !editable) return null;
-		notice = '';
 		try {
 			const id = shelf.id;
 			const request = requestVersion;
@@ -121,7 +120,7 @@
 			const updated = await getShelf(id, { library_id: libraryID });
 			if (request !== requestVersion) return null;
 			shelf = updated;
-			notice = m['shelves.edit.success']();
+			pushToast({ kind: 'success', message: m['shelves.edit.success']() });
 			return null;
 		} catch (cause) {
 			return translate(shelfErrorKey(cause, 'save'));
@@ -133,7 +132,6 @@
 		if (!await confirmAction(m['shelves.delete.confirm']({ name: shelf.name }))) return;
 		deleting = true;
 		actionError = '';
-		notice = '';
 		try {
 			await deleteShelf(shelf.id);
 			window.dispatchEvent(new CustomEvent('pandalibrary-shelves-changed'));
@@ -152,9 +150,9 @@
 </svelte:head>
 
 {#if loadError}
-	<div class="card min-w-0 space-y-4 p-4 sm:p-6" role="alert">
-		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{loadError}</p>
-		<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => loadShelf(page.params.id ?? '', collectionLibraryID(page.url))}>{m['shelves.retry']()}</button>
+	<div class="card min-w-0 space-y-4 p-4 sm:p-6">
+		<AppMessage kind="error" message={loadError}
+			action={{ label: m['shelves.retry'](), onclick: () => loadShelf(page.params.id ?? '', collectionLibraryID(page.url)) }} />
 	</div>
 {:else if loading}
 	<p use:showLoadingAfterDelay class="card min-w-0 p-4 text-slate-600 sm:p-6" role="status">{m['shelves.loading']()}</p>
@@ -167,8 +165,7 @@
 					<Icon name="arrow-left" />
 				</a>
 			</header>
-			{#if notice}<p class="rounded-md bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
-			{#if actionError}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{actionError}</p>{/if}
+			{#if actionError}<AppMessage kind="error" message={actionError} />{/if}
 			{#if !editable}<p class="text-sm text-slate-600">{m['collections.settings.readonly']()}</p>{/if}
 			<ShelfForm
 				idPrefix="edit-shelf"
@@ -199,8 +196,7 @@
 			<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
 				<h2 class="text-xl font-semibold break-words">{shelf.name}</h2>
 			</header>
-			{#if notice}<p class="rounded-md bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
-			{#if actionError}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{actionError}</p>{/if}
+			{#if actionError}<AppMessage kind="error" message={actionError} />{/if}
 			<BookBrowser scope={browseScope} showHeading={false} {fetchBooks} {bookErrorMessage} />
 		</section>
 	{/if}

@@ -11,6 +11,7 @@ import {
 import { candidateOffers, findCandidate, sameCandidate, selectCandidateValues, selectField } from '#lib/metadata/merge.js';
 import { ObjectUrlSlot } from '#lib/metadata/object-url.js';
 import { InvalidTagsError, normalizeTags, trimSpace } from '#lib/metadata/tags.js';
+import { pushToast } from '#lib/ui/toast.svelte.js';
 import {
 	MERGE_FIELDS, type Candidate, type CandidateRef, type LookupQuery, type LookupResponse,
 	type MergeField, type Selections
@@ -69,6 +70,7 @@ export class MetadataEditorState {
 	saving = $state(false);
 	recovering = $state(false);
 	recoveryBlocked = $state(false);
+	/** Lookup outcome that must stay next to the search results rather than float away as a toast. */
 	notice = $state('');
 	saveError = $state('');
 	previewUrl = $state<string | null>(null);
@@ -429,7 +431,7 @@ export class MetadataEditorState {
 			this.draft = createDraft(updated);
 			this.pending = { tags: '', genres: '', moods: '' };
 			this.selections = {};
-			this.notice = m['metadata.save.success']();
+			pushToast({ kind: 'success', message: m['metadata.save.success']() });
 			this.#onBook(updated);
 			return true;
 		} catch (cause) {

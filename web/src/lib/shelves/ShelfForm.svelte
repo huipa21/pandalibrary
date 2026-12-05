@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { translate } from '#lib/paging/translate.js';
 	import { fieldErrorKey, validateShelfDraft, type ShelfFormValue } from './form.js';
 	import type { RuleGroup } from './types.js';
@@ -137,7 +138,7 @@
 			</label>
 		</fieldset>
 	{/if}
-	{#if error}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>{/if}
+	{#if error}<AppMessage kind="error" message={error} />{/if}
 	{#if !readOnly}
 	<div class="flex flex-wrap gap-3">
 		<button

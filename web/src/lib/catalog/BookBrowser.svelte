@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -68,8 +70,7 @@
 	let canManageBooks = $state(false);
 	let selecting = $state(false);
 	let selectedIDs = $state<number[]>([]);
-	let bulkNotice = $state('');
-	let bulkAlert = $state(false);
+	let bulkError = $state('');
 	const selectedBooks = $derived(books.filter((book) => selectedIDs.includes(book.id)));
 	const selectedAuthor = $derived(page.url.searchParams.get('author_id') ?? '');
 	const selectedSeries = $derived(page.url.searchParams.get('series_id') ?? '');
@@ -236,7 +237,7 @@
 	}
 
 	async function changeQuery(key: 'author_id' | 'series_id' | 'tag_id' | 'sort', value: string) {
-		clearBulkFeedback();
+		clearBulkError();
 		const params = setCatalogFilter(
 			new URLSearchParams(page.url.searchParams.toString()),
 			key,
@@ -252,7 +253,7 @@
 	}
 
 	async function clearFilters() {
-		clearBulkFeedback();
+		clearBulkError();
 		const params = new URLSearchParams(page.url.searchParams.toString());
 		for (const key of [...settingKeys, 'cursor']) params.delete(key);
 		const query = params.toString();
@@ -263,37 +264,38 @@
 		}
 	}
 
-	function clearBulkFeedback() {
-		bulkNotice = '';
-		bulkAlert = false;
+	function clearBulkError() {
+		bulkError = '';
 	}
 
 	function toggleSelectionMode() {
 		selecting = !selecting;
 		if (!selecting) selectedIDs = [];
-		clearBulkFeedback();
+		clearBulkError();
 	}
 
 	function toggleBook(bookID: number, selected: boolean) {
 		selectedIDs = selected
 			? [...new Set([...selectedIDs, bookID])]
 			: selectedIDs.filter((id) => id !== bookID);
-		clearBulkFeedback();
+		clearBulkError();
 	}
 
 	function finishBulk(action: 'move' | 'delete', outcome: BulkBookOutcome) {
 		const succeeded = new Set(outcome.succeeded);
 		selectedIDs = selectedIDs.filter((id) => !succeeded.has(id));
-		bulkAlert = outcome.failed.length > 0;
-		if (bulkAlert) {
-			bulkNotice = action === 'move'
+		if (outcome.failed.length > 0) {
+			bulkError = action === 'move'
 				? m['catalog.selection.move_partial']({ moved: outcome.succeeded.length, failed: outcome.failed.length })
 				: m['catalog.selection.delete_partial']({ deleted: outcome.succeeded.length, failed: outcome.failed.length });
-		} else {
-			bulkNotice = action === 'move'
-				? m['catalog.selection.move_success']({ count: outcome.succeeded.length })
-				: m['catalog.selection.delete_success']({ count: outcome.succeeded.length });
+			return;
 		}
+		pushToast({
+			kind: 'success',
+			message: action === 'move'
+				? m['catalog.selection.move_success']({ count: outcome.succeeded.length })
+				: m['catalog.selection.delete_success']({ count: outcome.succeeded.length })
+		});
 	}
 </script>
 
@@ -397,26 +399,18 @@
 		</div>
 	</div>
 
-	{#if bulkNotice}
-		<p class={bulkAlert
-			? 'rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800'
-			: 'rounded-md bg-emerald-50 p-3 text-sm text-emerald-900'} role={bulkAlert ? 'alert' : 'status'}>{bulkNotice}</p>
+	{#if bulkError}
+		<AppMessage kind="error" message={bulkError} />
 	{/if}
 
 	{#if optionsLoading}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-600" role="status">{m['catalog.books.loading_filters']()}</p>
 	{:else if optionsError}
-		<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">
-			<p>{optionsError}</p>
-			<button class="underline underline-offset-4 focus-visible:outline-2" onclick={loadFilterOptions}>{m['catalog.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={optionsError} action={{ label: m['catalog.retry'](), onclick: loadFilterOptions }} />
 	{/if}
 
 	{#if error}
-		<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">
-			<p>{error}</p>
-			<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => (reloadVersion += 1)}>{m['catalog.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={error} action={{ label: m['catalog.retry'](), onclick: () => (reloadVersion += 1) }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if books.length === 0}
@@ -437,10 +431,8 @@
 			{/each}
 		</ul>
 		{#if moreError}
-			<div class="flex flex-wrap items-center gap-3 text-red-800" role="alert">
-				<p>{moreError}</p>
-				<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => staleMore ? (reloadVersion += 1) : loadMore()}>{m['catalog.retry']()}</button>
-			</div>
+			<AppMessage kind="error" message={moreError}
+				action={{ label: m['catalog.retry'](), onclick: () => staleMore ? (reloadVersion += 1) : loadMore() }} />
 		{/if}
 		{#if hasNextPage(nextCursor)}
 			<button

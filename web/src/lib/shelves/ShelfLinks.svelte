@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
@@ -59,10 +60,8 @@
 		<ShelfActionsMenu pathname={`/library/${libraryID}`} {role} />
 	</div>
 	{#if error}
-		<div class="flex flex-wrap items-center gap-3 text-sm text-red-800" role="alert">
-			<p>{error}</p>
-			<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => { refreshVersion += 1; }}>{m['shelves.retry']()}</button>
-		</div>
+		<AppMessage kind="error" message={error}
+			action={{ label: m['shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-600" role="status">{m['shelves.loading']()}</p>
 	{:else}
