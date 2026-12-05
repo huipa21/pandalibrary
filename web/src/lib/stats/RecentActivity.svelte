@@ -170,10 +170,7 @@
 
 <section id="recent" class="card min-w-0" aria-labelledby="recent-heading" aria-busy={result.status === 'loading'}>
 	<header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
-		<div>
-			<h2 id="recent-heading" class="text-base font-semibold text-slate-900">{m['stats.recent.title']()}</h2>
-			<p class="mt-1 text-xs text-slate-500">{timeZone}</p>
-		</div>
+		<h2 id="recent-heading" class="text-base font-semibold text-slate-900">{m['stats.recent.title']()}</h2>
 		<RecentPeriodSelect {unit} {anchor} onchange={changePeriod} />
 	</header>
 

@@ -355,9 +355,9 @@ test('recent reading panel renders a summary and table, switches period and sort
 		['unit', 'month'], ['anchor', periodAnchor('month', today)], ['timezone', VIEWER_ZONE]
 	]);
 	expect(requests[0].searchParams.get('anchor')).toBe(`${today.slice(0, 7)}-01`);
-	const unitSelect = panel.getByLabel('Period', { exact: true });
+	const unitToggle = panel.getByRole('button', { name: 'Period: Month', exact: true });
 	const periodSelect = panel.getByLabel('Select Period', { exact: true });
-	await expect(unitSelect).toHaveValue('month');
+	await expect(unitToggle).toHaveAttribute('data-recent-unit', 'month');
 	await expect(periodSelect.locator('option')).toHaveCount(24);
 	const summary = panel.getByLabel('Recent reading summary', { exact: true });
 	await expect(summary.getByText('Sessions', { exact: true }).locator('..')).toContainText('3');
@@ -409,23 +409,23 @@ test('recent reading panel renders a summary and table, switches period and sort
 	await expect(bodyRows.nth(1)).toContainText('Older book');
 	await expect(bodyRows.nth(2)).toContainText('Plain book');
 
-	await unitSelect.selectOption('week');
+	await unitToggle.click();
 	await expect.poll(() => requests.length).toBe(2);
 	expect(parameters(requests[1])).toEqual([
-		['unit', 'week'], ['anchor', periodAnchor('week', today)], ['timezone', VIEWER_ZONE]
-	]);
-	expect(new Date(`${requests[1].searchParams.get('anchor')}T00:00:00Z`).getUTCDay()).toBe(1);
-	await expect(periodSelect.locator('option')).toHaveCount(52);
-
-	await unitSelect.selectOption('year');
-	await expect.poll(() => requests.length).toBe(3);
-	expect(parameters(requests[2])).toEqual([
 		['unit', 'year'], ['anchor', periodAnchor('year', today)], ['timezone', VIEWER_ZONE]
 	]);
-	expect(requests[2].searchParams.get('anchor')).toBe(`${today.slice(0, 4)}-01-01`);
+	expect(requests[1].searchParams.get('anchor')).toBe(`${today.slice(0, 4)}-01-01`);
 	await expect(periodSelect).toHaveValue(today.slice(0, 4));
 
-	await unitSelect.selectOption('month');
+	await panel.getByRole('button', { name: 'Period: Year', exact: true }).click();
+	await expect.poll(() => requests.length).toBe(3);
+	expect(parameters(requests[2])).toEqual([
+		['unit', 'week'], ['anchor', periodAnchor('week', today)], ['timezone', VIEWER_ZONE]
+	]);
+	expect(new Date(`${requests[2].searchParams.get('anchor')}T00:00:00Z`).getUTCDay()).toBe(1);
+	await expect(periodSelect.locator('option')).toHaveCount(52);
+
+	await panel.getByRole('button', { name: 'Period: Week', exact: true }).click();
 	await expect.poll(() => requests.length).toBe(4);
 	expect(parameters(requests[3])).toEqual([
 		['unit', 'month'], ['anchor', periodAnchor('month', today)], ['timezone', VIEWER_ZONE]

@@ -3,6 +3,9 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { filterControlClass } from '#lib/catalog/filter-styles.js';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import CalendarDays from '@lucide/svelte/icons/calendar-days';
+	import CalendarRange from '@lucide/svelte/icons/calendar-range';
 	import YearSelect from './YearSelect.svelte';
 	import {
 		PERIOD_UNITS,
@@ -46,20 +49,35 @@
 				return m['stats.recent.unit.year']();
 		}
 	}
+
+	/** Cycles Week → Month → Year so one icon button replaces the unit dropdown. */
+	function cycleUnit() {
+		const next = PERIOD_UNITS[(PERIOD_UNITS.indexOf(unit) + 1) % PERIOD_UNITS.length];
+		onchange(currentPeriod(next, new Date(), timeZone));
+	}
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<label class="grid gap-1 text-xs font-medium text-slate-600" for={`${id}-unit`}>
-		<span>{m['stats.recent.unit']()}</span>
-		<select
-			id={`${id}-unit`}
-			class="{filterControlClass} {focusRing}"
-			value={unit}
-			onchange={(event) => onchange(currentPeriod(event.currentTarget.value as PeriodUnit, new Date(), timeZone))}
-		>
-			{#each PERIOD_UNITS as option (option)}<option value={option}>{unitLabel(option)}</option>{/each}
-		</select>
-	</label>
+{#snippet unitIcon(value: PeriodUnit)}
+	{#if value === 'week'}
+		<CalendarRange size={16} strokeWidth={1.75} aria-hidden="true" />
+	{:else if value === 'month'}
+		<CalendarDays size={16} strokeWidth={1.75} aria-hidden="true" />
+	{:else}
+		<Calendar size={16} strokeWidth={1.75} aria-hidden="true" />
+	{/if}
+{/snippet}
+
+<div class="flex flex-wrap items-center gap-2">
+	<button
+		type="button"
+		class="control-button control-square {focusRing}"
+		aria-label={`${m['stats.recent.unit']()}: ${unitLabel(unit)}`}
+		title={`${m['stats.recent.unit']()}: ${unitLabel(unit)}`}
+		data-recent-unit={unit}
+		onclick={cycleUnit}
+	>
+		{@render unitIcon(unit)}
+	</button>
 
 	{#if unit === 'year'}
 		<YearSelect
