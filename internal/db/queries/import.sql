@@ -40,14 +40,15 @@ WHERE f.sha256 = sqlc.arg(sha256) AND b.library_id = sqlc.arg(library_id)
 ORDER BY f.book_id LIMIT 1;
 
 -- name: ImportLibrarySlug :one
-SELECT id FROM libraries WHERE slug = ?;
+SELECT id FROM libraries WHERE slug = ? AND deleted_at IS NULL;
 
 -- name: ImportDefaultLibrary :one
 SELECT l.id FROM libraries l JOIN server_settings s
-ON l.id = CAST(json_extract(s.value, '$') AS INTEGER) WHERE s.key = 'default_library_id';
+ON l.id = CAST(json_extract(s.value, '$') AS INTEGER) WHERE s.key = 'default_library_id'
+AND l.deleted_at IS NULL;
 
 -- name: ImportLibraries :many
-SELECT id, slug FROM libraries ORDER BY id;
+SELECT id, slug FROM libraries WHERE deleted_at IS NULL ORDER BY id;
 
 -- name: ImportCreateBook :one
 INSERT INTO books (library_id, title, sort_title, subtitle, description, language, publisher,

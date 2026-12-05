@@ -131,7 +131,7 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 		return Page[Book]{}, err
 	}
 	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Page[Book], error) {
-		var rows []sqlc.Book
+		var rows []sqlc.ActiveBook
 		var err error
 		switch filters.Sort {
 		case "title":
@@ -186,8 +186,8 @@ func bookFilterScope(viewer Viewer, filters BookFilters) string {
 		filters.LibraryID, filters.AuthorID, filters.SeriesID, filters.TagID)
 }
 
-func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.Book, limit int, kind, scope, sort string) (Page[Book], error) {
-	rows, next, err := paginate(rows, limit, func(row sqlc.Book) cursor {
+func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.ActiveBook, limit int, kind, scope, sort string) (Page[Book], error) {
+	rows, next, err := paginate(rows, limit, func(row sqlc.ActiveBook) cursor {
 		return cursor{
 			Version: 1, Kind: kind, Scope: scope, Sort: sort, ID: row.ID,
 			Text: row.SortTitle, Time: row.CreatedAt, Index: row.SeriesIndex.Float64,
@@ -241,17 +241,17 @@ func (s *Service) GetBook(ctx context.Context, viewer Viewer, id int64) (Book, e
 	})
 }
 
-func visibleBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64) (sqlc.Book, error) {
+func visibleBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64) (sqlc.ActiveBook, error) {
 	row, err := queries.CatalogGetBook(ctx, sqlc.CatalogGetBookParams{
 		BookID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
 	})
 	if err != nil {
-		return sqlc.Book{}, notFound(fmt.Errorf("get visible book: %w", err))
+		return sqlc.ActiveBook{}, notFound(fmt.Errorf("get visible book: %w", err))
 	}
 	return row, nil
 }
 
-func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.Book) (Book, error) {
+func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.ActiveBook) (Book, error) {
 	book := Book{
 		ID: row.ID, LibraryID: row.LibraryID, Title: row.Title, SortTitle: row.SortTitle,
 		OwnerID: intPointer(row.OwnerID), Visibility: row.Visibility,

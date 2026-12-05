@@ -140,6 +140,7 @@ export async function updateLibrary(id: number, patch: LibraryPatch): Promise<Li
 	return (await api.request<{ library: Library }>(`/admin/libraries/${id}`, { method: 'PATCH', body })).library;
 }
 
+/** Soft delete: the library moves to Trash and stays restorable, while its books move to `destinationLibraryID`. */
 export async function deleteLibrary(id: number, destinationLibraryID?: number): Promise<void> {
 	const query = destinationLibraryID === undefined ? '' : `?destination_library_id=${destinationLibraryID}`;
 	await api.request<{ deleted: boolean }>(`/admin/libraries/${id}${query}`, { method: 'DELETE' });

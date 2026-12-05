@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { confirmInApp } from '#lib/shell/confirmation.e2e-helper.js';
-import type { TrashItem, TrashReference } from './api.js';
+import type { TrashItem, TrashLibraryDecision, TrashReference } from './api.js';
+
+// Mirrors the value exported by `./api.ts`. Imported as a literal because Playwright's
+// transform cannot follow the `#lib` alias for runtime imports inside that module.
+const libraryChoiceRequiredCode = 'library_choice_required';
 
 const key = ({ type, id }: TrashReference) => JSON.stringify([type, id]);
 
@@ -44,8 +48,11 @@ const initial: TrashItem[] = [
 	}
 ];
 
-async function setup(page: Page, options: { timeZone?: string } = {}) {
-	const state = { items: [...initial], failAction: false, errorStatus: 503, errorDetail: 'Unavailable', actions: [] as { method: string; items: TrashReference[] }[] };
+async function setup(page: Page, options: { timeZone?: string; role?: string } = {}) {
+	const state = {
+		items: [...initial], failAction: false, libraryChoiceRequired: false, errorStatus: 503, errorDetail: 'Unavailable',
+		actions: [] as { method: string; items: TrashReference[]; library?: TrashLibraryDecision }[]
+	};
 	await page.route('**/api/v1/**', async (route) => {
 		const request = route.request();
 		const url = new URL(request.url());
@@ -57,7 +64,7 @@ async function setup(page: Page, options: { timeZone?: string } = {}) {
 			time_format: { kind: 'preset', id: '24h_seconds' }
 		} });
 		if (path === '/auth/me') return route.fulfill({ json: {
-			user: { id: 1, username: 'reader', display_name: 'Reader', role: 'admin', locale: 'en' }
+			user: { id: 1, username: 'reader', display_name: 'Reader', role: options.role ?? 'admin', locale: 'en' }
 		} });
 		if (path === '/sync/pull') return route.fulfill({ json: {
 			cursor: 0, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
@@ -65,10 +72,21 @@ async function setup(page: Page, options: { timeZone?: string } = {}) {
 		if (/^\/(books|wordbooks)\/\d+\/cover$/.test(path)) return route.fulfill({
 			status: 200, contentType: 'image/png', body: Buffer.from(coverPng, 'base64')
 		});
+		if (path === '/admin/libraries') return route.fulfill({ json: {
+			items: [{ id: 7, name: 'Reading Room' }], next_cursor: null
+		} });
 		if (path.startsWith('/trash')) {
 			if (request.method() !== 'GET') {
-				const { items } = request.postDataJSON() as { items: TrashReference[] };
-				state.actions.push({ method: request.method(), items });
+				const { items, library } = request.postDataJSON() as { items: TrashReference[]; library?: TrashLibraryDecision };
+				state.actions.push({ method: request.method(), items, ...(library ? { library } : {}) });
+				if (state.libraryChoiceRequired) {
+					// Stale listing: the book's library is already in Trash, so the server asks for the choice.
+					state.libraryChoiceRequired = false;
+					return route.fulfill({ status: 409, contentType: 'application/problem+json', json: {
+						detail: 'The library of the selected books is in the trash: restore the library or move the books.',
+						code: libraryChoiceRequiredCode, items
+					} });
+				}
 				if (state.failAction) return route.fulfill({
 					status: state.errorStatus, contentType: 'application/problem+json', json: { detail: state.errorDetail }
 				});
@@ -452,6 +470,19 @@ test('Trash overview counts every top-level group', async ({ page }) => {
 	await expect(summary.getByRole('heading', { level: 3 })).toHaveCount(0);
 });
 
+test('Trash hides the admin-only Libraries group from readers', async ({ page }) => {
+	await setup(page, { role: 'user' });
+	await page.goto('/trash');
+	const summary = page.locator('.trash-summary');
+	await expect(summary.getByText('7 deleted item(s)', { exact: true })).toBeVisible();
+	// The server keeps the library branch behind admin, so a reader gets no summary row that can never fill.
+	await expect(summary.locator('dt').filter({ hasText: /^Libraries$/ })).toHaveCount(0);
+	await expect(summary.locator('dt')).toHaveCount(4);
+	const { panel } = await openFilters(page);
+	await expect(panel.getByRole('checkbox', { name: 'Books', exact: true })).toBeVisible();
+	await expect(panel.getByRole('checkbox', { name: 'Libraries', exact: true })).toHaveCount(0);
+});
+
 test('Trash explains review restore conflicts without losing the selected review', async ({ page }) => {
 	const state = await setup(page);
 	state.items = [{ id: 'review:42', type: 'review', title: 'Old review', deletedAt: '2026-10-01T00:00:00Z' }];
@@ -477,4 +508,126 @@ test('Trash explains review restore conflicts without losing the selected review
 	await expect(page.getByRole('alert')).toContainText('The action failed');
 	await expect(page.getByRole('alert')).not.toContainText('A newer review');
 	await expect(checkbox).toBeChecked();
+});
+
+// Server-shaped library row: the name is the title, the slug the subtitle, and a
+// trashed library has no restore target because restoring it is the reverse move.
+const closedLibrary: TrashItem = {
+	id: '3', type: 'library', title: 'Closed library', subtitle: 'closed-library',
+	deletedAt: '2026-11-10T09:00:00Z'
+};
+
+// Server-shaped book whose library is in Trash, so restoring it needs the decision.
+const orphanedBook: TrashItem = {
+	id: '9', type: 'book', title: 'Orphaned book', subtitle: 'An author', restoreTo: 'Closed library',
+	deletedAt: '2026-11-16T10:00:00Z', libraryId: 3, libraryTrashed: true,
+	cover: { kind: 'book', id: 9, title: 'Orphaned book' }
+};
+
+test('Trash lists a trashed library in the Libraries group and restores it by reference', async ({ page }) => {
+	const state = await setup(page);
+	state.items = [closedLibrary];
+	await page.goto('/trash');
+	const summary = page.locator('.trash-summary');
+	const libraries = summary.locator('dt').filter({ hasText: /^Libraries$/ }).locator('..');
+	await expect(libraries.locator('dd')).toHaveText('1');
+	const { panel } = await openFilters(page);
+	const group = panel.getByRole('checkbox', { name: 'Libraries', exact: true });
+	await expect(group).not.toBeChecked();
+	await group.check();
+	const row = page.getByTestId('trash-row');
+	await expect(row).toHaveCount(1);
+	await expect(row.locator('.item-name')).toHaveText('Closed library');
+	await expect(row.locator('.subtitle')).toHaveText('closed-library');
+	await expect(row.locator('.type-badge')).toHaveText('Library');
+	await expect(row.getByRole('checkbox', { name: 'Select Closed library', exact: true })).toBeVisible();
+	await panel.getByRole('button', { name: 'All Types', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await page.getByRole('checkbox', { name: 'Select Closed library', exact: true }).check();
+	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click(), true, (message: string) => {
+		expect(message).toBe('Restore “Closed library” from Trash?');
+	});
+	await expect(page.getByTestId('trash-row')).toHaveCount(0);
+	await expect(page.getByText('Restored 1 item(s).', { exact: true })).toBeVisible();
+	await expect(page.getByText('Trash is empty.', { exact: true })).toBeVisible();
+	expect(state.actions[0]).toEqual({ method: 'POST', items: [{ id: '3', type: 'library' }] });
+});
+
+test('Trash purges a trashed library with the same item reference', async ({ page }) => {
+	const state = await setup(page);
+	state.items = [closedLibrary];
+	await page.goto('/trash');
+	await page.getByRole('checkbox', { name: 'Select Closed library', exact: true }).check();
+	await confirmInApp(page, () => page.getByRole('button', { name: 'Delete selected permanently', exact: true }).click(), true, (message: string) => {
+		expect(message).toBe('Permanently delete 1 item(s)? This cannot be undone.');
+	});
+	await expect(page.getByTestId('trash-row')).toHaveCount(0);
+	await expect(page.getByText('Permanently deleted 1 item(s).', { exact: true })).toBeVisible();
+	expect(state.actions[0]).toEqual({ method: 'DELETE', items: [{ id: '3', type: 'library' }] });
+});
+
+// A book whose library is in Trash opens the decision dialog before any restore request leaves the client.
+test('Trash restores the library too when the library decision asks for it', async ({ page }) => {
+	const state = await setup(page);
+	state.items = [orphanedBook, closedLibrary];
+	await page.goto('/trash');
+	const dialog = page.getByRole('dialog', { name: 'Library in Trash', exact: true });
+	await page.getByRole('checkbox', { name: 'Select Orphaned book', exact: true }).check();
+	await page.getByRole('button', { name: 'Restore selected', exact: true }).click();
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByRole('radio', { name: 'Restore the Library Too', exact: true })).toBeChecked();
+	await expect(dialog.getByRole('radio', { name: 'Move the Book to Another Library', exact: true })).not.toBeChecked();
+	await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByTestId('trash-row')).toHaveCount(1);
+	expect(state.actions[0]).toEqual({ method: 'POST', items: [{ id: '9', type: 'book' }], library: { action: 'restore' } });
+});
+
+test('Trash moves the book to the chosen live library when the decision keeps the library trashed', async ({ page }) => {
+	const state = await setup(page);
+	state.items = [orphanedBook, closedLibrary];
+	await page.goto('/trash');
+	const dialog = page.getByRole('dialog', { name: 'Library in Trash', exact: true });
+	await page.getByRole('checkbox', { name: 'Select Orphaned book', exact: true }).check();
+	await page.getByRole('button', { name: 'Restore selected', exact: true }).click();
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('radio', { name: 'Move the Book to Another Library', exact: true }).check();
+	const destination = dialog.getByRole('combobox', { name: 'Destination Library', exact: true });
+	await expect(destination.getByRole('option', { name: 'Reading Room', exact: true })).toHaveCount(1);
+	const confirm = dialog.getByRole('button', { name: 'Restore', exact: true });
+	await expect(confirm).toBeDisabled();
+	await destination.selectOption('7');
+	await expect(confirm).toBeEnabled();
+	await confirm.click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByTestId('trash-row')).toHaveCount(1);
+	expect(state.actions[0]).toEqual({ method: 'POST', items: [{ id: '9', type: 'book' }], library: { action: 'keep', id: 7 } });
+});
+
+test('Trash re-opens the library decision when the restore answers library_choice_required', async ({ page }) => {
+	const state = await setup(page);
+	// A stale listing hides the libraryTrashed hint, so the restore reaches the server undecided.
+	state.items = [{ ...orphanedBook, libraryTrashed: false }];
+	state.libraryChoiceRequired = true;
+	await page.goto('/trash');
+	const dialog = page.getByRole('dialog', { name: 'Library in Trash', exact: true });
+	await page.getByRole('checkbox', { name: 'Select Orphaned book', exact: true }).check();
+	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click());
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByRole('alert')).toHaveText('Choose how to handle the library in Trash before restoring.');
+	await expect(page.getByRole('alert')).toHaveCount(1);
+	expect(state.actions[0]).toEqual({ method: 'POST', items: [{ id: '9', type: 'book' }] });
+	// The reload that re-prompts keeps the reader's selection, so cancelling the dialog leaves it picked.
+	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('checkbox', { name: 'Select Orphaned book', exact: true })).toBeChecked();
+	await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+
+	state.libraryChoiceRequired = true;
+	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click());
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByTestId('trash-row')).toHaveCount(0);
+	expect(state.actions[2]).toEqual({ method: 'POST', items: [{ id: '9', type: 'book' }], library: { action: 'restore' } });
 });

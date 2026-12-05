@@ -54,7 +54,9 @@ func checkLibraryUnique(ctx context.Context, queries *sqlc.Queries, id int64, na
 		return fmt.Errorf("check library slug: %w", err)
 	}
 	if names != 0 || slugs != 0 {
-		return conflict("library name or slug is already in use")
+		// Uniqueness spans trashed rows, so the owner of the name may itself be in the
+		// trash: UpdateLibrary cannot rename it there, but purging it frees the name.
+		return conflict("library name or slug is already in use; a library in Trash keeps its name and slug until it is purged")
 	}
 	return nil
 }
@@ -170,8 +172,14 @@ func (s *Service) UpdateLibrary(ctx context.Context, viewer Viewer, id int64, pa
 	return result, err
 }
 
-// DeleteLibrary optionally transfers all books and the default setting to another
-// library before deletion. The last library can never be deleted.
+// DeleteLibrary soft-deletes a library, moving all books and the default setting
+// to another library first when a destination is supplied. The last live library
+// can never be deleted.
+//
+// Deletion is restorable: the row keeps its name and slug and only gains a
+// deleted_at stamp, and the books inside it are not trashed. Those books vanish
+// from every listing because the active_books view filters books whose library
+// is trashed, so restoring the library brings them all back untouched.
 func (s *Service) DeleteLibrary(ctx context.Context, viewer Viewer, id int64, destinations ...int64) error {
 	if err := checkAdmin(viewer); err != nil {
 		return err
@@ -258,7 +266,12 @@ func (s *Service) DeleteLibrary(ctx context.Context, viewer Viewer, id int64, de
 				return fmt.Errorf("move library upload targets: %w", err)
 			}
 		}
-		deleted, err := queries.CatalogDeleteLibrary(ctx, id)
+		stamp := s.now().UnixMilli()
+		deleted, err := queries.CatalogDeleteLibrary(ctx, sqlc.CatalogDeleteLibraryParams{
+			DeletedAt: sql.NullInt64{Int64: stamp, Valid: true},
+			UpdatedAt: stamp,
+			ID:        id,
+		})
 		if err != nil {
 			return fmt.Errorf("delete library: %w", err)
 		}

@@ -318,6 +318,7 @@ type Library struct {
 	CreatedAt int64
 	UpdatedAt int64
 	Icon      string
+	DeletedAt sql.NullInt64
 }
 
 type LibraryAccess struct {
@@ -533,4 +534,5 @@ type WordbookEntry struct {
 	Source            string
 	CreatedAt         string
 	UpdatedAt         string
+	DeletedAt         sql.NullInt64
 }

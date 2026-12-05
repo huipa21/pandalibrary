@@ -175,8 +175,8 @@ func listAutomaticShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer 
 }
 
 // titlePage hydrates a sort-title/ID keyset page fetched with limit+1 rows.
-func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.Book, limit int, kind, scope string) (Page[Book], error) {
-	rows, next, err := paginate(rows, limit, func(row sqlc.Book) cursor {
+func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.ActiveBook, limit int, kind, scope string) (Page[Book], error) {
+	rows, next, err := paginate(rows, limit, func(row sqlc.ActiveBook) cursor {
 		return cursor{Version: 1, Kind: kind, Scope: scope, Sort: "title", ID: row.ID, Text: row.SortTitle}
 	})
 	if err != nil {

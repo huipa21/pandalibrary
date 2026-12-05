@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -77,19 +78,62 @@ func (h *trashHTTP) listQuery(w http.ResponseWriter, r *http.Request) ([]string,
 	return filters, values.Get("search"), true
 }
 
+// trashApplyBody is the request body of both trash mutations. `items` is the
+// selection and stays the only member older clients send. The optional `library`
+// choice appears exactly when the selection restores books whose library is in
+// the trash:
+//
+//	{"items":[{"id":"101","type":"book"}],"library":{"action":"restore"}}
+//	{"items":[{"id":"101","type":"book"}],"library":{"action":"keep","id":3}}
+//
+// A selection that needs the choice but omits it is rejected with
+// 409 {"type":"about:blank","title":"Conflict","status":409,
+// "code":"library_choice_required",
+// "items":[{"id":"101","type":"book"}]}.
+type trashApplyBody struct {
+	Items   []trash.Ref         `json:"items"`
+	Library *trashLibraryChoice `json:"library"`
+}
+
+// trashLibraryChoice is the wire form of trash.LibraryChoice. `id` is the
+// destination library and belongs to the keep action only; the service validates
+// both members so the CLI and the HTTP layer share one rule.
+type trashLibraryChoice struct {
+	Action string `json:"action"`
+	ID     int64  `json:"id"`
+}
+
 func (h *trashHTTP) apply(restore bool) catalogHandler {
 	return func(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-		var body struct {
-			Items []trash.Ref `json:"items"`
-		}
+		var body trashApplyBody
 		if !h.decodeJSON(w, r, &body) {
 			return
 		}
-		if err := h.trash.Apply(r.Context(), viewer, body.Items, restore); err != nil {
+		choices := []trash.LibraryChoice{}
+		if body.Library != nil {
+			choices = append(choices, trash.LibraryChoice{Action: body.Library.Action, LibraryID: body.Library.ID})
+		}
+		if err := h.trash.Apply(r.Context(), viewer, body.Items, restore, choices...); err != nil {
 			h.writeError(w, r, err)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// writeError maps the trash errors onto problem responses. A selection whose books
+// belong to a trashed library carries the restore-choice contract as RFC 9457
+// extensions: `code` is "library_choice_required" and `items` repeats the refs
+// that need the decision, in request order.
+func (h *trashHTTP) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	w.Header().Set("Cache-Control", "no-store")
+	var required *trash.LibraryChoiceRequiredError
+	if errors.As(err, &required) {
+		WriteProblemWith(w, h.logger, http.StatusConflict,
+			"The library of the selected books is in the trash: restore the library or move the books.",
+			map[string]any{"code": "library_choice_required", "items": required.Items})
+		return
+	}
+	h.catalogHTTP.writeError(w, r, err)
 }

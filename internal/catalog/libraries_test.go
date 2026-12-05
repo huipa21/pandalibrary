@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 )
@@ -76,7 +77,7 @@ func TestDeleteLibraryTransfersAllBooksAndDefaultAtomically(t *testing.T) {
 		`INSERT INTO server_settings (key, value, updated_at) VALUES ('default_library_id', '10', 1)`,
 		`UPDATE books SET visibility = 'private', owner_id = 2 WHERE id = 104`,
 		`INSERT INTO import_jobs (id, source, library_id, original_name, created_at) VALUES (1, 'upload', 10, 'book.epub', 1)`,
-		`CREATE TRIGGER reject_library_delete BEFORE DELETE ON libraries BEGIN SELECT RAISE(ABORT, 'test rollback'); END`,
+		`CREATE TRIGGER reject_library_trash BEFORE UPDATE OF deleted_at ON libraries BEGIN SELECT RAISE(ABORT, 'test rollback'); END`,
 	} {
 		if _, err := fixture.db.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -96,7 +97,7 @@ func TestDeleteLibraryTransfersAllBooksAndDefaultAtomically(t *testing.T) {
 	if sourceBooks != 3 || setting != "10" {
 		t.Fatalf("failed deletion was not rolled back: books=%d default=%s", sourceBooks, setting)
 	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `DROP TRIGGER reject_library_delete`); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `DROP TRIGGER reject_library_trash`); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
@@ -140,7 +141,14 @@ func TestDeleteLibraryTransfersAllBooksAndDefaultAtomically(t *testing.T) {
 		t.Fatalf("private book ownership was lost: %v", err)
 	}
 	if _, err := fixture.service.GetLibrary(ctx, admin, 10); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("source library still exists: %v", err)
+		t.Fatalf("source library is still listed: %v", err)
+	}
+	var deletedAt sql.NullInt64
+	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT deleted_at FROM libraries WHERE id = 10`).Scan(&deletedAt); err != nil {
+		t.Fatalf("soft-deleted library row was removed: %v", err)
+	}
+	if want := fixture.service.now().UnixMilli(); !deletedAt.Valid || deletedAt.Int64 != want {
+		t.Fatalf("source library deleted_at = %+v, want %d", deletedAt, want)
 	}
 }
 

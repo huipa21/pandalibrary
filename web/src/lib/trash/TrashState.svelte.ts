@@ -1,6 +1,6 @@
 import {
 	normalizeTrashFilters, trashApi, trashKey,
-	type TrashAction, type TrashItem, type TrashReference, type TrashType
+	type TrashAction, type TrashItem, type TrashLibraryDecision, type TrashReference, type TrashType
 } from './api.js';
 
 export class TrashState {
@@ -36,6 +36,15 @@ export class TrashState {
 
 	has(item: TrashReference): boolean {
 		return this.selected.includes(trashKey(item));
+	}
+
+	/** True when a selected book belongs to a library that is itself in Trash. */
+	needsLibraryDecision(items: readonly TrashReference[]): boolean {
+		return items.some((reference) => {
+			const key = trashKey(reference);
+			const item = this.items.find((candidate) => trashKey(candidate) === key);
+			return item?.type === 'book' && item.libraryTrashed === true;
+		});
 	}
 
 	toggle(item: TrashReference): void {
@@ -83,12 +92,18 @@ export class TrashState {
 		void this.load(this.search, next);
 	}
 
-	async load(search = this.search, filters: readonly TrashType[] = this.filters): Promise<void> {
+	/** Reloads the current listing for the stale-listing re-prompt, keeping the reader's selection. */
+	async reload(): Promise<void> {
+		await this.load(this.search, this.filters, { keepSelection: true });
+	}
+
+	async load(search = this.search, filters: readonly TrashType[] = this.filters, { keepSelection = false }: { keepSelection?: boolean } = {}): Promise<void> {
 		if (this.busy || this.#disposed) return;
 		this.#controller?.abort();
 		const controller = new AbortController();
 		this.#controller = controller;
 		const version = ++this.#version;
+		const kept = keepSelection ? new Set(this.selected) : null;
 		this.search = search.trim();
 		this.filters = normalizeTrashFilters(filters);
 		this.items = [];
@@ -97,7 +112,11 @@ export class TrashState {
 		this.loading = true;
 		try {
 			const items = await this.#api.list(this.search, this.filters, controller.signal);
-			if (version === this.#version && !this.#disposed) this.items = items;
+			if (version === this.#version && !this.#disposed) {
+				this.items = items;
+				// A reload keeps the rows the reader had selected for as long as they still exist.
+				this.selected = kept ? items.map(trashKey).filter((key) => kept.has(key)) : [];
+			}
 		} catch (error) {
 			if (version === this.#version && !controller.signal.aborted) this.error = error;
 		} finally {
@@ -105,7 +124,7 @@ export class TrashState {
 		}
 	}
 
-	async act(action: TrashAction, items: readonly TrashReference[]): Promise<boolean> {
+	async act(action: TrashAction, items: readonly TrashReference[], library?: TrashLibraryDecision): Promise<boolean> {
 		if (this.busy || this.loading || this.#disposed || items.length === 0) return false;
 		const targets = [...new Map(items.map((item) => [trashKey(item), item])).values()];
 		this.actionError = null;
@@ -113,7 +132,7 @@ export class TrashState {
 		const controller = new AbortController();
 		this.#actionController = controller;
 		try {
-			await this.#api.act(action, targets, controller.signal);
+			await this.#api.act(action, targets, { library, signal: controller.signal });
 			if (this.#disposed) return false;
 			const removed = new Set(targets.map(trashKey));
 			this.items = this.items.filter((item) => !removed.has(trashKey(item)));

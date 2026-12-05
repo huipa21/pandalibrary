@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { normalizeTrashFilters, trashApi, type TrashItem } from './api.js';
+import { libraryChoiceRequired, libraryChoiceRequiredCode, normalizeTrashFilters, trashApi, type TrashItem } from './api.js';
+import { ApiError } from '#lib/api/client.js';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
-vi.mock('#lib/api/client.js', () => ({ api: { request } }));
+vi.mock('#lib/api/client.js', async (importOriginal) => ({
+	...await importOriginal() as Record<string, unknown>,
+	api: { request }
+}));
 
 beforeEach(() => request.mockReset());
 
@@ -36,6 +40,41 @@ describe('Trash API', () => {
 		expect(normalizeTrashFilters(['review', 'book', 'review', 'word']))
 			.toEqual(['book', 'word', 'review']);
 		expect(normalizeTrashFilters([])).toEqual([]);
+	});
+
+	it('lists libraries after the book families in canonical order', () => {
+		expect(normalizeTrashFilters(['note', 'library', 'book'])).toEqual(['book', 'library', 'note']);
+	});
+
+	it('sends a library decision with a restore and never with a purge', async () => {
+		request.mockResolvedValue(undefined);
+		const book: TrashItem = {
+			id: '8', type: 'book', title: 'Book', deletedAt: '2026-11-15T00:00:00Z', libraryId: 3, libraryTrashed: true
+		};
+		await trashApi.act('restore', [book], { library: { action: 'restore' } });
+		expect(request).toHaveBeenLastCalledWith('/trash/restore', {
+			method: 'POST', body: { items: [{ id: '8', type: 'book' }], library: { action: 'restore' } }, signal: undefined
+		});
+		await trashApi.act('restore', [book], { library: { action: 'keep', id: 4 }, signal: undefined });
+		expect(request).toHaveBeenLastCalledWith('/trash/restore', {
+			method: 'POST', body: { items: [{ id: '8', type: 'book' }], library: { action: 'keep', id: 4 } }, signal: undefined
+		});
+		await trashApi.act('delete', [book], { library: { action: 'restore' } });
+		expect(request).toHaveBeenLastCalledWith('/trash', {
+			method: 'DELETE', body: { items: [{ id: '8', type: 'book' }] }, signal: undefined
+		});
+	});
+
+	it('recognizes only the 409 library-choice problem as a required decision', () => {
+		const choiceRequired = new ApiError(409, 'Conflict', '{}', {
+			status: 409, detail: 'Choose a library.', code: libraryChoiceRequiredCode,
+			items: [{ id: '8', type: 'book' }]
+		});
+		expect(libraryChoiceRequired(choiceRequired)).toBe(true);
+		expect(libraryChoiceRequired(new ApiError(409, 'Conflict', '{}', { status: 409, code: 'other' }))).toBe(false);
+		expect(libraryChoiceRequired(new ApiError(409, 'Conflict', '{}'))).toBe(false);
+		expect(libraryChoiceRequired(new ApiError(500, 'Error', '{}', { status: 500, code: libraryChoiceRequiredCode }))).toBe(false);
+		expect(libraryChoiceRequired(new Error('Conflict'))).toBe(false);
 	});
 
 	it('sends opaque, typed IDs without display fields for individual and group actions', async () => {

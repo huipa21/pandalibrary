@@ -256,7 +256,7 @@ test('library deletion requires confirmation and cancellation preserves the entr
 	await expect(remove).toBeVisible();
 	await remove.click();
 	const dialog = page.getByRole('dialog', { name: 'Delete', exact: true });
-	await expect(dialog).toContainText('Delete the library “Fiction”? This cannot be undone.');
+	await expect(dialog).toContainText('Delete the library “Fiction”? It moves to Trash and can be restored later.');
 	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
 	await expect(dialog).toContainText('including hidden and private books');
 	await dialog.getByLabel('Move All Books To').selectOption('2');

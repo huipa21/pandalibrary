@@ -30,6 +30,15 @@ type Item struct {
 	RestoreTo string `json:"restoreTo,omitempty"`
 	DeletedAt string `json:"deletedAt"`
 	Cover     *Cover `json:"cover,omitempty"`
+	// LibraryID is the library a trashed book still belongs to. LibraryTrashed
+	// marks a book whose library is itself in the trash: the view hides such a
+	// book until either the library is restored or the book is moved elsewhere.
+	// Only the book listing fills them, so a library, wordbook, or annotation row
+	// omits both instead of claiming a library it does not have. Both use
+	// omitempty like the other optional neighbours, so a book in a live library
+	// simply omits libraryTrashed and the client reads its absence as false.
+	LibraryID      int64 `json:"libraryId,omitempty"`
+	LibraryTrashed bool  `json:"libraryTrashed,omitempty"`
 }
 
 // Cover is the display-only cover of a trash item: the book it belongs to, or
@@ -91,6 +100,32 @@ type Ref struct {
 	Type string `json:"type"`
 }
 
+// LibraryChoice actions for books whose library is trashed.
+const (
+	LibraryActionRestore = "restore"
+	LibraryActionKeep    = "keep"
+)
+
+// LibraryChoice is the restore-time decision the client supplies for a selection
+// that contains books of a trashed library. Restore brings the library back with
+// every book in place; keep moves the requested books to LibraryID and leaves the
+// library in the trash. The HTTP layer owns the wire shape.
+type LibraryChoice struct {
+	Action    string
+	LibraryID int64
+}
+
+// LibraryChoiceRequiredError reports a book restore that cannot run until the
+// client chooses what happens to the book's trashed library. Items names every
+// requested ref of the selection that still needs the decision.
+type LibraryChoiceRequiredError struct {
+	Items []Ref
+}
+
+func (e *LibraryChoiceRequiredError) Error() string {
+	return fmt.Sprintf("the library of %d book(s) is in the trash: choose whether to restore it or move the books", len(e.Items))
+}
+
 type Service struct{ writer *sql.DB }
 
 func NewService(writer *sql.DB) *Service { return &Service{writer: writer} }
@@ -104,12 +139,12 @@ const visibleDeletedReview = `((r.user_id = ? AND r.deleted_by = r.user_id) OR
 	(? = 1 AND COALESCE(r.deleted_by, 0) != r.user_id))`
 
 // Trash item types are exclusive: each trashed record is named by exactly one
-// type. Books: book | format. Wordbooks: wordbook | word | phrase | sentence |
-// passage. Highlights: highlight | underline | strikeout, where a highlight that
-// carries a comment body is a note instead. Notes: note (a highlight comment or a
-// PDF page annotation) | review. GET /api/v1/trash accepts these names repeated
-// (`?filter=book&filter=format`) and returns their union.
-var itemTypes = []string{"book", "format", "wordbook", "word", "phrase", "sentence", "passage",
+// type. Books: book | format. Libraries: library. Wordbooks: wordbook | word |
+// phrase | sentence | passage. Highlights: highlight | underline | strikeout,
+// where a highlight that carries a comment body is a note instead. Notes: note (a
+// highlight comment or a PDF page annotation) | review. GET /api/v1/trash accepts
+// these names repeated (`?filter=book&filter=format`) and returns their union.
+var itemTypes = []string{"book", "format", "library", "wordbook", "word", "phrase", "sentence", "passage",
 	"highlight", "underline", "strikeout", "note", "review"}
 
 var entryKinds = []string{"word", "phrase", "sentence", "passage"}
@@ -141,6 +176,7 @@ const entryPrefix = "entry:"
 const (
 	familyBook       = "book"
 	familyFile       = "file"
+	familyLibrary    = "library"
 	familyWordbook   = "wordbook"
 	familyEntry      = "entry"
 	familyAnnotation = "annotation"
@@ -149,10 +185,11 @@ const (
 // refFamilies maps every accepted Ref.Type to the record family that owns the
 // mutation. The legacy file and annotation names stay accepted for older clients.
 var refFamilies = map[string]string{
-	"book": familyBook, "file": familyFile, "format": familyFile, "wordbook": familyWordbook,
-	"word": familyEntry, "phrase": familyEntry, "sentence": familyEntry, "passage": familyEntry,
-	"annotation": familyAnnotation, "highlight": familyAnnotation, "underline": familyAnnotation,
-	"strikeout": familyAnnotation, "note": familyAnnotation, "review": familyAnnotation,
+	"book": familyBook, "file": familyFile, "format": familyFile, "library": familyLibrary,
+	"wordbook": familyWordbook, "word": familyEntry, "phrase": familyEntry, "sentence": familyEntry,
+	"passage": familyEntry, "annotation": familyAnnotation, "highlight": familyAnnotation,
+	"underline": familyAnnotation, "strikeout": familyAnnotation, "note": familyAnnotation,
+	"review": familyAnnotation,
 }
 
 // expandFilters resolves the requested filters to canonical item types. An empty
@@ -257,12 +294,53 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		}
 		return appendRows(rows, typ, prefix)
 	}
+	appendBookRows := func(rows *sql.Rows) error {
+		defer rows.Close()
+		for rows.Next() {
+			var item Item
+			var id, title, subtitle, restoreTo string
+			var deleted int64
+			var cover coverColumns
+			if err := rows.Scan(&id, &title, &subtitle, &restoreTo, &deleted, &cover.kind, &cover.id,
+				&cover.title, &cover.hasImage, &cover.color, &cover.hash,
+				&item.LibraryID, &item.LibraryTrashed); err != nil {
+				return err
+			}
+			if !matches(title, subtitle, cover.title) {
+				continue
+			}
+			item.ID, item.Type, item.Title, item.Subtitle, item.RestoreTo = id, "book", title, subtitle, restoreTo
+			item.DeletedAt, item.Cover = deletedStamp(deleted), cover.cover()
+			items = append(items, item)
+		}
+		return rows.Err()
+	}
 	if v.IsAdmin {
-		if err := run("book", "", `SELECT CAST(b.id AS TEXT), b.title, COALESCE(b.subtitle,''), COALESCE(l.name,''), b.deleted_at,
-			'book', b.id, b.title, '', '', ''
-			FROM books b LEFT JOIN libraries l ON l.id = b.library_id
-			WHERE b.deleted_at IS NOT NULL AND `+visibleBook,
-			v.UserID, admin(v), v.UserID, v.UserID); err != nil {
+		if selected["book"] {
+			// The trashed flag of the book's library decides whether restoring it needs
+			// the client's library choice; a book of a trashed library is only listed
+			// here when it was trashed on its own, because the view already hides the
+			// books of a trashed library.
+			rows, err := s.writer.QueryContext(ctx, `SELECT CAST(b.id AS TEXT), b.title, COALESCE(b.subtitle,''),
+				COALESCE(l.name,''), b.deleted_at,
+				'book', b.id, b.title, '', '', '',
+				b.library_id, l.deleted_at IS NOT NULL
+				FROM books b LEFT JOIN libraries l ON l.id = b.library_id
+				WHERE b.deleted_at IS NOT NULL AND `+visibleBook,
+				v.UserID, admin(v), v.UserID, v.UserID)
+			if err != nil {
+				return nil, err
+			}
+			if err := appendBookRows(rows); err != nil {
+				return nil, err
+			}
+		}
+		// A trashed library hides every book it holds without trashing any of them, so
+		// it is listed as its own item: the name is the title, the slug the subtitle and
+		// there is no restore target.
+		if err := run("library", "", `SELECT CAST(l.id AS TEXT), l.name, l.slug, '', l.deleted_at,
+			'', 0, '', '', '', ''
+			FROM libraries l WHERE l.deleted_at IS NOT NULL`); err != nil {
 			return nil, err
 		}
 		if err := run("format", "", `SELECT CAST(f.id AS TEXT),
@@ -510,21 +588,110 @@ func preferredDuplicate(a, b annotationRow) bool {
 }
 
 // Apply changes all requested items atomically; unavailable items abort the batch.
-func (s *Service) Apply(ctx context.Context, v catalog.Viewer, refs []Ref, restore bool) error {
+// A restore of books whose library is trashed also needs the client's library
+// choice: without it the batch aborts with a LibraryChoiceRequiredError, and with
+// it the choice is applied to every such book of the selection.
+func (s *Service) Apply(ctx context.Context, v catalog.Viewer, refs []Ref, restore bool, choices ...LibraryChoice) error {
 	if v.UserID <= 0 || len(refs) == 0 || len(refs) > 500 {
 		return fmt.Errorf("%w: supply between 1 and 500 items", catalog.ErrInvalid)
+	}
+	if len(choices) > 1 {
+		return fmt.Errorf("%w: at most one library choice is allowed", catalog.ErrInvalid)
+	}
+	choice := LibraryChoice{}
+	if len(choices) == 1 {
+		if !restore {
+			return fmt.Errorf("%w: a library choice is only accepted when restoring", catalog.ErrInvalid)
+		}
+		choice = choices[0]
+		switch choice.Action {
+		case LibraryActionRestore:
+			if choice.LibraryID != 0 {
+				return fmt.Errorf("%w: a destination library is only allowed with the keep action", catalog.ErrInvalid)
+			}
+		case LibraryActionKeep:
+			if choice.LibraryID < 1 {
+				return fmt.Errorf("%w: the keep action requires a destination library", catalog.ErrInvalid)
+			}
+		default:
+			return fmt.Errorf("%w: the library action must be restore or keep", catalog.ErrInvalid)
+		}
 	}
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	// The choice is only asked of administrators, who are the only viewers that may
+	// restore a book, so a regular viewer still gets the plain forbidden answer.
+	if len(choices) == 0 && restore && v.IsAdmin {
+		pending, err := pendingLibraryChoices(ctx, tx, v, refs)
+		if err != nil {
+			return err
+		}
+		if len(pending) > 0 {
+			return &LibraryChoiceRequiredError{Items: pending}
+		}
+	}
 	for _, ref := range refs {
-		if err := applyOne(ctx, tx, v, ref, restore); err != nil {
+		if err := applyOne(ctx, tx, v, ref, restore, choice); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// pendingLibraryChoices lists the requested book refs whose library is in the
+// trash, in request order, so one response names every book that still needs a
+// decision. Refs the mutation path would reject are left to it.
+//
+// One query resolves the whole selection: the refs that name a book are collected
+// first, then a single IN list reads the trashed libraries behind all of them, so
+// a selection of 500 books stays one statement inside the write transaction.
+func pendingLibraryChoices(ctx context.Context, tx *sql.Tx, v catalog.Viewer, refs []Ref) ([]Ref, error) {
+	books := []Ref{}
+	ids := []any{}
+	for _, ref := range refs {
+		if refFamilies[ref.Type] != familyBook {
+			continue
+		}
+		id, err := positiveID(ref.ID)
+		if err != nil {
+			return nil, err
+		}
+		books = append(books, ref)
+		ids = append(ids, id)
+	}
+	if len(books) == 0 {
+		return []Ref{}, nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT CAST(b.id AS TEXT) FROM books b
+		JOIN libraries l ON l.id = b.library_id
+		WHERE b.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
+		AND b.deleted_at IS NOT NULL AND l.deleted_at IS NOT NULL AND `+visibleBook,
+		append(ids, v.UserID, admin(v), v.UserID, v.UserID)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	trashed := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		trashed[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	pending := []Ref{}
+	for _, ref := range books {
+		if trashed[ref.ID] {
+			pending = append(pending, ref)
+		}
+	}
+	return pending, nil
 }
 
 func positiveID(id string) (int64, error) {
@@ -587,7 +754,26 @@ func applyEntry(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, rest
 	return changed(tx.ExecContext(ctx, `DELETE FROM wordbook_entries WHERE id = ? AND deleted_at IS NOT NULL`, id))
 }
 
-func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restore bool) error {
+// keepBookLibrary moves a book out of its trashed library into a live
+// destination before the book itself is restored. The destination must be a
+// different, live library, so a client cannot keep a book whose library stays in
+// the trash.
+func keepBookLibrary(ctx context.Context, tx *sql.Tx, v catalog.Viewer, bookID, sourceID, destinationID int64) error {
+	if destinationID < 1 {
+		return fmt.Errorf("%w: the keep action requires a destination library", catalog.ErrInvalid)
+	}
+	if destinationID == sourceID {
+		return fmt.Errorf("%w: the destination must be a different library", catalog.ErrInvalid)
+	}
+	if err := catalog.RequireLiveLibraryTx(ctx, tx, destinationID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE books SET library_id = ?, updated_at = ? WHERE id = ?`,
+		destinationID, time.Now().UTC().UnixMilli(), bookID)
+	return err
+}
+
+func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restore bool, choice LibraryChoice) error {
 	switch refFamilies[ref.Type] {
 	case familyBook:
 		if !v.IsAdmin {
@@ -597,9 +783,12 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 		if err != nil {
 			return err
 		}
-		var exists int
-		err = tx.QueryRowContext(ctx, `SELECT 1 FROM books b WHERE b.id=? AND b.deleted_at IS NOT NULL AND `+visibleBook,
-			id, v.UserID, admin(v), v.UserID, v.UserID).Scan(&exists)
+		var libraryID int64
+		var libraryTrashed bool
+		err = tx.QueryRowContext(ctx, `SELECT b.library_id, l.deleted_at IS NOT NULL FROM books b
+			LEFT JOIN libraries l ON l.id = b.library_id
+			WHERE b.id=? AND b.deleted_at IS NOT NULL AND `+visibleBook,
+			id, v.UserID, admin(v), v.UserID, v.UserID).Scan(&libraryID, &libraryTrashed)
 		if errors.Is(err, sql.ErrNoRows) {
 			return catalog.ErrNotFound
 		}
@@ -607,6 +796,20 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			return err
 		}
 		if restore {
+			// Books are admin-gated above, so only an administrator ever reaches the
+			// library decision and the catalog helpers can trust the viewer.
+			if libraryTrashed {
+				switch choice.Action {
+				case LibraryActionRestore:
+					if err := catalog.RestoreLibraryTx(ctx, tx, v, libraryID, time.Now().UTC().UnixMilli()); err != nil {
+						return err
+					}
+				case LibraryActionKeep:
+					if err := keepBookLibrary(ctx, tx, v, id, libraryID, choice.LibraryID); err != nil {
+						return err
+					}
+				}
+			}
 			if err := changed(tx.ExecContext(ctx, `UPDATE books SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`, id)); err != nil {
 				return err
 			}
@@ -654,6 +857,18 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			}
 		}
 		return nil
+	case familyLibrary:
+		if !v.IsAdmin {
+			return catalog.ErrForbidden
+		}
+		id, err := positiveID(ref.ID)
+		if err != nil {
+			return err
+		}
+		if restore {
+			return catalog.RestoreLibraryTx(ctx, tx, v, id, time.Now().UTC().UnixMilli())
+		}
+		return catalog.PurgeLibraryTx(ctx, tx, v, id)
 	case familyFile:
 		if !v.IsAdmin {
 			return catalog.ErrForbidden

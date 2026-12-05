@@ -1,4 +1,4 @@
-import { api } from '#lib/api/client.js';
+import { api, ApiError } from '#lib/api/client.js';
 
 /**
  * Canonical Trash item detail types. Each trashed record reports exactly one of
@@ -8,6 +8,7 @@ import { api } from '#lib/api/client.js';
 export type TrashType =
 	| 'book'
 	| 'format'
+	| 'library'
 	| 'wordbook'
 	| 'word'
 	| 'phrase'
@@ -21,7 +22,7 @@ export type TrashType =
 
 /** Canonical detail order used for the repeated `filter` query and for labels. */
 export const trashTypes: readonly TrashType[] = [
-	'book', 'format', 'wordbook', 'word', 'phrase', 'sentence', 'passage',
+	'book', 'format', 'library', 'wordbook', 'word', 'phrase', 'sentence', 'passage',
 	'highlight', 'underline', 'strikeout', 'note', 'review'
 ];
 
@@ -47,8 +48,39 @@ export interface TrashItem extends TrashReference {
 	cover?: TrashCover;
 	/** Markdown comment body of a note; absent for highlights and other items. */
 	body?: string;
+	/** Library a trashed book was deleted from; present on book items only. */
+	libraryId?: number;
+	/** True while that library is itself in Trash, so restoring the book needs a destination decision. */
+	libraryTrashed?: boolean;
 }
 export type TrashAction = 'restore' | 'delete';
+
+/**
+ * Resolution for a selected book whose library is in Trash: `restore` also restores the
+ * library, `keep` moves the book to the live library named by `id`.
+ */
+export interface TrashLibraryDecision {
+	action: 'restore' | 'keep';
+	id?: number;
+}
+
+export interface TrashActOptions {
+	/** Sent by the restore request only; the purge endpoint ignores it. */
+	library?: TrashLibraryDecision;
+	signal?: AbortSignal;
+}
+
+/** Machine-readable `code` of the 409 that asks for a library decision before restoring. */
+export const libraryChoiceRequiredCode = 'library_choice_required';
+
+/**
+ * Detects that 409. Its problem extensions carry `code` and an optional `items` list of the
+ * refs that need the decision; callers re-prompt from their own selection instead of it.
+ */
+export function libraryChoiceRequired(error: unknown): boolean {
+	if (!(error instanceof ApiError) || error.status !== 409) return false;
+	return error.problem?.code === libraryChoiceRequiredCode;
+}
 
 /** Drops duplicates and restores canonical order so the query string stays stable. */
 export function normalizeTrashFilters(filters: readonly TrashType[]): TrashType[] {
@@ -66,10 +98,20 @@ export const trashApi = {
 		});
 		return response.items;
 	},
-	async act(action: TrashAction, items: readonly TrashReference[], signal?: AbortSignal): Promise<void> {
-		await api.request<void>(action === 'restore' ? '/trash/restore' : '/trash', {
-			method: action === 'restore' ? 'POST' : 'DELETE',
-			body: { items: items.map(({ id, type }) => ({ id, type })) },
+	async act(
+		action: TrashAction,
+		items: readonly TrashReference[],
+		{ library, signal }: TrashActOptions = {}
+	): Promise<void> {
+		const restore = action === 'restore';
+		await api.request<void>(restore ? '/trash/restore' : '/trash', {
+			method: restore ? 'POST' : 'DELETE',
+			body: {
+				items: items.map(({ id, type }) => ({ id, type })),
+				...(restore && library
+					? { library: library.id === undefined ? { action: library.action } : { action: library.action, id: library.id } }
+					: {})
+			},
 			signal
 		});
 	}

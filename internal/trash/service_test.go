@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"pandalibrary/internal/blobstore"
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
@@ -1146,5 +1147,318 @@ func TestPurgeCanonicalNoteScrubsNormalizedGroup(t *testing.T) {
 	}
 	if got := highlightCount(t, d, "unrelated body"); got != 1 {
 		t.Fatalf("unrelated search row = %d", got)
+	}
+}
+
+// trashLibrary seeds one more library with one book, then trashes both, so
+// restore, purge and the book restore prompt have a real library payload. The
+// book's own trash stamp is optional: a book of a trashed library is not trashed
+// by the library, because the view already hides it.
+func trashLibrary(t *testing.T, d *db.DB, id int64, name string, bookID int64, bookDeletedAt any) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := d.Writer.ExecContext(ctx,
+		`INSERT INTO libraries(id,name,slug,created_at,updated_at,deleted_at) VALUES (?,?,?,1,1,500)`,
+		id, name, strings.ToLower(name)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Writer.ExecContext(ctx,
+		`INSERT INTO books(id,library_id,title,sort_title,created_at,updated_at,deleted_at) VALUES (?,?,?,?,1,1,?)`,
+		bookID, id, name+" book", name+" book", bookDeletedAt); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func countRows(t *testing.T, d *db.DB, statement string, args ...any) int {
+	t.Helper()
+	var count int
+	if err := d.Reader.QueryRowContext(context.Background(), statement, args...).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+// TestLibraryTrashListAndRestore pins the library item shape, the admin gate and
+// the restore that brings the library's books back through the view.
+func TestLibraryTrashListAndRestore(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	reader := catalog.Viewer{UserID: 2}
+	trashLibrary(t, d, 2, "Branch", 3, nil)
+	if got := countRows(t, d, `SELECT count(*) FROM active_books WHERE id = 3`); got != 0 {
+		t.Fatalf("book of a trashed library is still active: %d", got)
+	}
+	if items, err := s.List(ctx, reader, []string{"library"}, ""); err != nil || len(items) != 0 {
+		t.Fatalf("reader library trash = %+v, %v", items, err)
+	}
+	items, err := s.List(ctx, admin, []string{"library"}, "")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("library trash = %+v, %v", items, err)
+	}
+	want := Item{ID: "2", Type: "library", Title: "Branch", Subtitle: "branch", DeletedAt: deletedStamp(500)}
+	if items[0] != want {
+		t.Fatalf("library item = %+v, want %+v", items[0], want)
+	}
+	ref := Ref{Type: "library", ID: "2"}
+	if err := s.Apply(ctx, reader, []Ref{ref}, true); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("non-admin library restore = %v", err)
+	}
+	if err := s.Apply(ctx, reader, []Ref{ref}, false); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("non-admin library purge = %v", err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{ref}, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM active_books WHERE id = 3`); got != 1 {
+		t.Fatalf("book of the restored library is hidden: %d", got)
+	}
+	if err := s.Apply(ctx, admin, []Ref{ref}, true); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("second library restore = %v", err)
+	}
+	// A live library is not a trash ref: its row is not trashed, so both
+	// mutations report it missing instead of touching it.
+	if err := s.Apply(ctx, admin, []Ref{{Type: "library", ID: "1"}}, true); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("live library restore = %v", err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{{Type: "library", ID: "1"}}, false); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("live library purge = %v", err)
+	}
+}
+
+// TestLibraryPurgeGuardsAndImportCascade pins the purge guards and the accepted
+// cascade: the library's access grants and import history disappear with it.
+func TestLibraryPurgeGuardsAndImportCascade(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	trashLibrary(t, d, 2, "Branch", 3, nil)
+	for _, statement := range []string{
+		`INSERT INTO library_access(library_id,user_id,granted_at) VALUES (2,2,1)`,
+		`INSERT INTO import_jobs(id,source,library_id,user_id,original_name,status,created_at) VALUES (1,'upload',2,1,'branch.epub','imported',1)`,
+	} {
+		if _, err := d.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ref := Ref{Type: "library", ID: "2"}
+	// The books are invisible while the library is trashed, so the only route that
+	// empties it is restore, empty, delete again; the detail has to say so.
+	if err := s.Apply(ctx, admin, []Ref{ref}, false); !errors.Is(err, catalog.ErrConflict) ||
+		!strings.Contains(err.Error(), "restore the library first") {
+		t.Fatalf("purge with books = %v", err)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE books SET library_id = 1 WHERE id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{ref}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`SELECT count(*) FROM libraries WHERE id = 2`,
+		`SELECT count(*) FROM library_access WHERE library_id = 2`,
+		`SELECT count(*) FROM import_jobs WHERE id = 1`,
+	} {
+		if got := countRows(t, d, statement); got != 0 {
+			t.Fatalf("%s left %d rows", statement, got)
+		}
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM active_books WHERE id = 3`); got != 1 {
+		t.Fatalf("moved book lost by the purge: %d", got)
+	}
+}
+
+// TestBookRestoreRequiresLibraryChoice pins the restore-time contract: the batch
+// aborts with the typed error while the choice is missing, and the restore action
+// brings the whole library back.
+func TestBookRestoreRequiresLibraryChoice(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	trashLibrary(t, d, 2, "Branch", 3, 600)
+	book := Ref{Type: "book", ID: "3"}
+	err := s.Apply(ctx, admin, []Ref{book}, true)
+	var required *LibraryChoiceRequiredError
+	if !errors.As(err, &required) {
+		t.Fatalf("restore without choice = %v", err)
+	}
+	if !slices.Equal(required.Items, []Ref{book}) {
+		t.Fatalf("choice items = %+v", required.Items)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 3 AND deleted_at IS NOT NULL`); got != 1 {
+		t.Fatal("the rejected batch restored the book")
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM libraries WHERE id = 2 AND deleted_at IS NOT NULL`); got != 1 {
+		t.Fatal("the rejected batch restored the library")
+	}
+	if err := s.Apply(ctx, admin, []Ref{book}, true, LibraryChoice{Action: LibraryActionRestore}); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`SELECT count(*) FROM libraries WHERE id = 2 AND deleted_at IS NOT NULL`,
+		`SELECT count(*) FROM books WHERE id = 3 AND deleted_at IS NOT NULL`,
+	} {
+		if got := countRows(t, d, statement); got != 0 {
+			t.Fatalf("%s = %d after the choice restore", statement, got)
+		}
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM active_books WHERE id = 3 AND library_id = 2`); got != 1 {
+		t.Fatalf("restored book is hidden: %d", got)
+	}
+	for _, tc := range []struct {
+		name    string
+		refs    []Ref
+		restore bool
+		choice  LibraryChoice
+	}{
+		{"unknown action", []Ref{book}, true, LibraryChoice{Action: "move"}},
+		{"restore with destination", []Ref{book}, true, LibraryChoice{Action: LibraryActionRestore, LibraryID: 1}},
+		{"keep without destination", []Ref{book}, true, LibraryChoice{Action: LibraryActionKeep}},
+		{"choice on purge", []Ref{book}, false, LibraryChoice{Action: LibraryActionRestore}},
+	} {
+		if err := s.Apply(ctx, admin, tc.refs, tc.restore, tc.choice); !errors.Is(err, catalog.ErrInvalid) {
+			t.Fatalf("%s = %v", tc.name, err)
+		}
+	}
+}
+
+// TestBookRestoreKeepMovesToDestination pins the keep action: the book is moved
+// out of the trashed library into a live destination and only then restored.
+func TestBookRestoreKeepMovesToDestination(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	trashLibrary(t, d, 2, "Branch", 3, 600)
+	if _, err := d.Writer.ExecContext(ctx, `INSERT INTO libraries(id,name,slug,created_at,updated_at) VALUES (3,'Annex','annex',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	book := Ref{Type: "book", ID: "3"}
+	keep := func(destination int64) error {
+		return s.Apply(ctx, admin, []Ref{book}, true, LibraryChoice{Action: LibraryActionKeep, LibraryID: destination})
+	}
+	if err := keep(2); !errors.Is(err, catalog.ErrInvalid) {
+		t.Fatalf("keep into the trashed source = %v", err)
+	}
+	if err := keep(99); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("keep into a missing library = %v", err)
+	}
+	if err := keep(3); err != nil {
+		t.Fatal(err)
+	}
+	var libraryID int64
+	var deleted sql.NullInt64
+	if err := d.Reader.QueryRowContext(ctx, `SELECT library_id, deleted_at FROM books WHERE id = 3`).Scan(&libraryID, &deleted); err != nil {
+		t.Fatal(err)
+	}
+	if libraryID != 3 || deleted.Valid {
+		t.Fatalf("kept book = library %d deleted %v", libraryID, deleted)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM libraries WHERE id = 2 AND deleted_at IS NOT NULL`); got != 1 {
+		t.Fatal("the keep action restored the source library")
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM active_books WHERE id = 3 AND library_id = 3`); got != 1 {
+		t.Fatal("the kept book is not visible in its destination")
+	}
+}
+
+// TestPendingLibraryChoicesBatch pins the single-query decision set: the books of
+// a trashed library are named in request order, duplicates included, while a book
+// whose library is live is left alone and an invalid book ID is still rejected.
+func TestPendingLibraryChoicesBatch(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	trashLibrary(t, d, 2, "Branch", 3, 600)
+	liveLibBook := Ref{Type: "book", ID: "1"}
+	trashedLibBook := Ref{Type: "book", ID: "3"}
+	wordbook := Ref{Type: "wordbook", ID: "1"}
+	err := s.Apply(ctx, admin, []Ref{liveLibBook, wordbook, trashedLibBook, trashedLibBook}, true)
+	var required *LibraryChoiceRequiredError
+	if !errors.As(err, &required) {
+		t.Fatalf("mixed restore = %v", err)
+	}
+	if want := []Ref{trashedLibBook, trashedLibBook}; !slices.Equal(required.Items, want) {
+		t.Fatalf("pending = %+v, want %+v", required.Items, want)
+	}
+	if err := s.Apply(ctx, admin, []Ref{liveLibBook}, true); err != nil {
+		t.Fatalf("book of a live library is asked for a choice: %v", err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "03"}}, true); !errors.Is(err, catalog.ErrInvalid) {
+		t.Fatalf("malformed book ID = %v", err)
+	}
+}
+
+// TestLibraryPurgeClearsBookheapReferences pins the documented dependent rows:
+// the purged library's import job goes with it by cascade, and every staged
+// bookheap item survives because its import_job_id and target_library_id are set
+// to NULL by ON DELETE SET NULL.
+func TestLibraryPurgeClearsBookheapReferences(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	trashLibrary(t, d, 2, "Branch", 3, nil)
+	for _, statement := range []string{
+		`UPDATE books SET library_id = 1 WHERE id = 3`,
+		`INSERT INTO import_jobs(id,source,library_id,user_id,original_name,status,created_at) VALUES (1,'upload',2,1,'branch.epub','imported',1)`,
+		`INSERT INTO bookheap_items(id,rel_path,file_name,size_bytes,mtime_ns,title,source,status,
+			target_library_id,import_job_id,created_at,updated_at) VALUES
+			(1,'staged/branch.epub','branch.epub',1,1,'Branch','upload','ready',2,1,1,1),
+			(2,'staged/main.epub','main.epub',1,1,'Main','upload','ready',1,NULL,1,1)`,
+	} {
+		if _, err := d.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Apply(ctx, admin, []Ref{{Type: "library", ID: "2"}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM import_jobs WHERE id = 1`); got != 0 {
+		t.Fatalf("import job of the purged library left %d rows", got)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM bookheap_items`); got != 2 {
+		t.Fatalf("purge removed %d bookheap items", 2-got)
+	}
+	for _, tc := range []struct {
+		id      int64
+		target  sql.NullInt64
+		job     sql.NullInt64
+		comment string
+	}{
+		{1, sql.NullInt64{}, sql.NullInt64{}, "item aimed at the purged library"},
+		{2, sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{}, "item aimed at a live library"},
+	} {
+		var target, job sql.NullInt64
+		if err := d.Reader.QueryRowContext(ctx,
+			`SELECT target_library_id, import_job_id FROM bookheap_items WHERE id = ?`, tc.id).Scan(&target, &job); err != nil {
+			t.Fatal(err)
+		}
+		if target != tc.target || job != tc.job {
+			t.Fatalf("%s = target %v job %v, want %v %v", tc.comment, target, job, tc.target, tc.job)
+		}
+	}
+}
+
+// TestLibraryNameConflictNamesTrashOwner pins the create-path advice: a library in
+// the trash keeps its name, so the conflict detail must not imply a live library
+// owns it and must name the purge as the remedy.
+func TestLibraryNameConflictNamesTrashOwner(t *testing.T) {
+	_, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	trashLibrary(t, d, 2, "Branch", 3, nil)
+	store, err := blobstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraries, err := catalog.NewService(d.Writer, d.Reader, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = libraries.CreateLibrary(ctx, admin, "Branch", "branch-copy")
+	if !errors.Is(err, catalog.ErrConflict) {
+		t.Fatalf("create over a trashed name = %v", err)
+	}
+	if !strings.Contains(err.Error(), "Trash") || !strings.Contains(err.Error(), "purged") {
+		t.Fatalf("conflict detail = %q", err)
 	}
 }

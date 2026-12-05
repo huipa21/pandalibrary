@@ -196,3 +196,143 @@ func trashItems(t *testing.T, body []byte) []trash.Item {
 	}
 	return payload.Items
 }
+
+// TestTrashHTTPLibraryRestoreChoice pins the restore-choice contract: a book
+// whose library is trashed cannot be restored from the older `{items:[…]}` body,
+// which answers 409 with the machine-readable `code` and the refs that need the
+// decision, and the same request with a `library` choice succeeds.
+func TestTrashHTTPLibraryRestoreChoice(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	authn, err := auth.NewService(ctx, f.db.Writer, f.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Library 10 is trashed, so the view hides book 101 without trashing it; the
+	// book itself is trashed separately, which is the only way it reaches the trash.
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE libraries SET deleted_at = 100, updated_at = 100 WHERE id = 10`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 200 WHERE id = 101`); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	f.router, err = NewRouter(RouterOptions{
+		Database: f.db.Reader, Ready: func() bool { return true },
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
+		Logger: logger, MaxBodyBytes: 2 << 20,
+		Mounts: []Mount{TrashMount(trash.NewService(f.db.Writer), authn, logger)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := f.request(http.MethodGet, "/api/v1/trash?filter=library", nil, f.admin, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"type":"library"`) ||
+		!strings.Contains(res.Body.String(), `"title":"Main"`) {
+		t.Fatalf("library trash list: %d %s", res.Code, res.Body.String())
+	}
+	body := `{"items":[{"type":"book","id":"101"}]}`
+	res = f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.admin, nil)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("restore without choice: %d %s", res.Code, res.Body.String())
+	}
+	problem := map[string]any{}
+	if err := json.Unmarshal(res.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if problem["code"] != "library_choice_required" || problem["detail"] == "" || problem["status"] != float64(http.StatusConflict) {
+		t.Fatalf("choice problem = %+v", problem)
+	}
+	items, ok := problem["items"].([]any)
+	if !ok || len(items) != 1 || items[0].(map[string]any)["id"] != "101" || items[0].(map[string]any)["type"] != "book" {
+		t.Fatalf("choice items = %+v", problem["items"])
+	}
+	// The trash mount owns no book route, so the state of the book is read directly:
+	// the rejected batch left the book trashed.
+	var deleted int64
+	if err := f.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(deleted_at, 0) FROM books WHERE id = 101`).Scan(&deleted); err != nil || deleted == 0 {
+		t.Fatalf("rejected restore changed the book: %d %v", deleted, err)
+	}
+	// A malformed choice is a request problem, not a conflict.
+	for _, invalid := range []string{
+		`{"items":[{"type":"book","id":"101"}],"library":{"action":"keep"}}`,
+		`{"items":[{"type":"book","id":"101"}],"library":{"action":"restore","id":30}}`,
+		`{"items":[{"type":"book","id":"101"}],"library":{"action":"move"}}`,
+		`{"items":[{"type":"book","id":"101"}],"library":{"action":"restore","extra":1}}`,
+	} {
+		if res = f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(invalid), f.admin, nil); res.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", invalid, res.Code, res.Body.String())
+		}
+	}
+	body = `{"items":[{"type":"book","id":"101"}],"library":{"action":"restore"}}`
+	if res = f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.admin, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("choice restore: %d %s", res.Code, res.Body.String())
+	}
+	if res.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("restore cache header = %q", res.Header().Get("Cache-Control"))
+	}
+	if err := f.db.Reader.QueryRowContext(ctx, `SELECT count(*) FROM active_books WHERE id = 101`).Scan(&deleted); err != nil || deleted != 1 {
+		t.Fatalf("restored book is not active: %d %v", deleted, err)
+	}
+}
+
+// TestTrashHTTPBookLibraryFields pins the library hint a trashed book carries so
+// the client can pre-empt the restore choice: a book of a trashed library exposes
+// its `libraryId` and `libraryTrashed`, while a library row exposes neither
+// book-only field.
+func TestTrashHTTPBookLibraryFields(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	authn, err := auth.NewService(ctx, f.db.Writer, f.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Library 10 is trashed, so book 101 needs the restore choice; the book itself
+	// is trashed separately, which is the only way it reaches the trash.
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE libraries SET deleted_at = 100, updated_at = 100 WHERE id = 10`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 200 WHERE id = 101`); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	f.router, err = NewRouter(RouterOptions{
+		Database: f.db.Reader, Ready: func() bool { return true },
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
+		Logger: logger, MaxBodyBytes: 2 << 20,
+		Mounts: []Mount{TrashMount(trash.NewService(f.db.Writer), authn, logger)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := f.request(http.MethodGet, "/api/v1/trash?filter=book&filter=library", nil, f.admin, nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("trash list: %d %s", res.Code, res.Body.String())
+	}
+	var payload struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	var book, library map[string]any
+	for _, item := range payload.Items {
+		switch item["type"] {
+		case "book":
+			book = item
+		case "library":
+			library = item
+		}
+	}
+	if book == nil || book["libraryId"] != float64(10) || book["libraryTrashed"] != true {
+		t.Fatalf("book library hint = %+v", book)
+	}
+	if library == nil {
+		t.Fatalf("library row missing from %s", res.Body.String())
+	}
+	for _, field := range []string{"libraryId", "libraryTrashed"} {
+		if _, ok := library[field]; ok {
+			t.Fatalf("library row carries book-only field %q: %+v", field, library)
+		}
+	}
+}

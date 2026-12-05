@@ -147,6 +147,7 @@ func (q *Queries) ImportCreateJob(ctx context.Context, arg ImportCreateJobParams
 const importDefaultLibrary = `-- name: ImportDefaultLibrary :one
 SELECT l.id FROM libraries l JOIN server_settings s
 ON l.id = CAST(json_extract(s.value, '$') AS INTEGER) WHERE s.key = 'default_library_id'
+AND l.deleted_at IS NULL
 `
 
 func (q *Queries) ImportDefaultLibrary(ctx context.Context) (int64, error) {
@@ -370,7 +371,7 @@ func (q *Queries) ImportJob(ctx context.Context, id int64) (ImportJob, error) {
 }
 
 const importLibraries = `-- name: ImportLibraries :many
-SELECT id, slug FROM libraries ORDER BY id
+SELECT id, slug FROM libraries WHERE deleted_at IS NULL ORDER BY id
 `
 
 type ImportLibrariesRow struct {
@@ -402,7 +403,7 @@ func (q *Queries) ImportLibraries(ctx context.Context) ([]ImportLibrariesRow, er
 }
 
 const importLibrarySlug = `-- name: ImportLibrarySlug :one
-SELECT id FROM libraries WHERE slug = ?
+SELECT id FROM libraries WHERE slug = ? AND deleted_at IS NULL
 `
 
 func (q *Queries) ImportLibrarySlug(ctx context.Context, slug string) (int64, error) {

@@ -11,21 +11,39 @@
 	import { ApiError } from '#lib/api/client.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import { notifyWordbooksChanged } from '#lib/wordbooks/api.js';
+	import { listAllAdminLibraries } from '#lib/admin/api.js';
+	import { getSessionViewer } from '#lib/shelves/api.js';
+	import { isAdministrator } from '#lib/shelves/form.js';
+	import { errorBox, inputClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
+	import type { Library } from '#lib/catalog/types.js';
+	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
 	import { TrashState } from './TrashState.svelte.js';
 	import { formatDisplayDate, formatDisplayTime } from '#lib/display/preferences.svelte.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import { renderNoteMarkdown } from '#lib/reader/markdown.js';
-	import { trashKey, type TrashAction, type TrashItem, type TrashReference, type TrashType } from './api.js';
+	import { trashKey, libraryChoiceRequired, type TrashAction, type TrashItem, type TrashLibraryDecision, type TrashReference, type TrashType } from './api.js';
 
 	const trash = new TrashState();
 	let draft = $state('');
 	let notice = $state('');
-	let lastAction = $state<{ action: TrashAction; items: TrashReference[] } | null>(null);
+	let lastAction = $state<{ action: TrashAction; items: TrashReference[]; library?: TrashLibraryDecision } | null>(null);
+	let decisionOpen = $state(false);
+	let decisionItems = $state<TrashReference[]>([]);
+	let decisionAction = $state<'restore' | 'keep'>('restore');
+	let choiceRequired = $state(false);
+	let destinations = $state<Library[]>([]);
+	let destination = $state('');
+	let loadingDestinations = $state(false);
+	let destinationError = $state(false);
+	/** The libraries branch of Trash is admin-only, so readers never see its group, summary row or filter. */
+	let isAdmin = $state(false);
+	let decisionLoads = 0;
 	const disabled = $derived(trash.loading || trash.busy);
 	const hasSelection = $derived(trash.selectedItems.length > 0);
 	const reviewRestoreConflict = $derived(lastAction?.action === 'restore' && trash.actionError instanceof ApiError
 		&& trash.actionError.status === 409 && trash.actionError.problem?.detail === 'a review already exists for this book and user');
 	const labels: Record<TrashType, () => string> = {
+		library: m['trash.library'],
 		book: m['trash.book'],
 		format: m['trash.format'],
 		wordbook: m['trash.wordbook'],
@@ -39,12 +57,16 @@
 		note: m['trash.note'],
 		review: m['trash.review']
 	};
-	const filterGroups: { id: string; label: () => string; types: TrashType[] }[] = [
-		{ id: 'books', label: m['trash.group.books'], types: ['book', 'format'] },
-		{ id: 'wordbooks', label: m['trash.group.wordbooks'], types: ['wordbook', 'word', 'phrase', 'sentence', 'passage'] },
-		{ id: 'highlights', label: m['trash.group.highlights'], types: ['highlight', 'underline', 'strikeout'] },
-		{ id: 'notes', label: m['trash.group.notes'], types: ['note', 'review'] }
-	];
+	const filterGroups = $derived.by(() => {
+		const groups: { id: string; label: () => string; types: TrashType[] }[] = [
+			{ id: 'libraries', label: m['trash.group.libraries'], types: ['library'] },
+			{ id: 'books', label: m['trash.group.books'], types: ['book', 'format'] },
+			{ id: 'wordbooks', label: m['trash.group.wordbooks'], types: ['wordbook', 'word', 'phrase', 'sentence', 'passage'] },
+			{ id: 'highlights', label: m['trash.group.highlights'], types: ['highlight', 'underline', 'strikeout'] },
+			{ id: 'notes', label: m['trash.group.notes'], types: ['note', 'review'] }
+		];
+		return isAdmin ? groups : groups.filter((group) => group.id !== 'libraries');
+	});
 	const entryTypes: readonly TrashType[] = ['word', 'phrase', 'sentence', 'passage'];
 	const filterLabel = $derived(trash.filters.length
 		? m['trash.filter_count']({ count: trash.filters.length })
@@ -58,7 +80,11 @@
 		return [...grouped].sort(([a], [b]) => b.localeCompare(a));
 	});
 
-	onMount(() => void trash.load());
+	onMount(() => {
+		void trash.load();
+		// Fails closed: only a confirmed administrator sees the group the server keeps it behind.
+		void getSessionViewer().then((viewer) => { isAdmin = isAdministrator(viewer); }, () => { isAdmin = false; });
+	});
 	onDestroy(() => trash.dispose());
 
 	function search(event?: SubmitEvent) {
@@ -91,19 +117,85 @@
 		return m['trash.confirm_restore_item']({ title: item.title });
 	}
 
-	async function act(action: TrashAction, items: readonly TrashReference[]) {
+	async function act(action: TrashAction, items: readonly TrashReference[], library?: TrashLibraryDecision) {
 		if (!items.length || disabled) return;
 		const targets = items.map(({ id, type }) => ({ id, type }));
+		if (action === 'restore' && !library && trash.needsLibraryDecision(targets)) {
+			await openLibraryDecision(targets);
+			return;
+		}
 		if (action === 'delete' && !await confirmAction(m['trash.confirm_delete']({ count: targets.length }))) return;
 		if (action === 'restore' && !await confirmAction(restoreConfirmation(targets))) return;
-		lastAction = { action, items: targets };
+		await perform(action, targets, library);
+	}
+
+	async function perform(action: TrashAction, targets: TrashReference[], library?: TrashLibraryDecision) {
+		lastAction = { action, items: targets, library };
+		choiceRequired = false;
 		notice = '';
-		if (await trash.act(action, targets)) {
-			notice = action === 'restore' ? m['trash.restored']({ count: targets.length }) : m['trash.deleted']({ count: targets.length });
-			if (targets.some((item) => item.type === 'book' || item.type === 'format')) notifyBooksChanged();
+		if (await trash.act(action, targets, library)) {
+			if (targets.some((item) => item.type === 'library')) {
+				window.dispatchEvent(new CustomEvent('pandalibrary-libraries-changed'));
+			}
+			if (targets.some((item) => item.type === 'book' || item.type === 'format' || item.type === 'library')) notifyBooksChanged();
 			if (targets.some((item) => item.type === 'wordbook' || item.type === 'word' || item.type === 'phrase'
 				|| item.type === 'sentence' || item.type === 'passage')) notifyWordbooksChanged();
+			notice = action === 'restore' ? m['trash.restored']({ count: targets.length }) : m['trash.deleted']({ count: targets.length });
+			return;
 		}
+		if (action === 'restore' && libraryChoiceRequired(trash.actionError)) {
+			// The listing went stale: the server needs the decision, so ask again from local state.
+			trash.actionError = null;
+			// The reload keeps the reader's selection, so cancelling the dialog leaves the rows picked.
+			await trash.reload();
+			await openLibraryDecision(targets);
+			choiceRequired = true;
+		}
+	}
+
+	/** Loads the live libraries a book can move to before the decision dialog opens. */
+	async function openLibraryDecision(items: readonly TrashReference[]) {
+		const load = ++decisionLoads;
+		decisionItems = items.map(({ id, type }) => ({ id, type }));
+		decisionAction = 'restore';
+		destination = '';
+		destinations = [];
+		destinationError = false;
+		choiceRequired = false;
+		notice = '';
+		decisionOpen = true;
+		loadingDestinations = true;
+		try {
+			const libraries = await listAllAdminLibraries();
+			if (load === decisionLoads) destinations = libraries;
+		} catch {
+			if (load === decisionLoads) destinationError = true;
+		} finally {
+			if (load === decisionLoads) loadingDestinations = false;
+		}
+	}
+
+	function closeLibraryDecision() {
+		if (disabled) return;
+		decisionLoads++;
+		decisionOpen = false;
+		loadingDestinations = false;
+	}
+
+	async function confirmLibraryDecision(event: SubmitEvent) {
+		event.preventDefault();
+		if (disabled || loadingDestinations) return;
+		if (decisionAction === 'keep' && !destinations.some((library) => String(library.id) === destination)) return;
+		const library: TrashLibraryDecision = decisionAction === 'restore'
+			? { action: 'restore' }
+			: { action: 'keep', id: Number(destination) };
+		const items = decisionItems;
+		closeLibraryDecision();
+		await perform('restore', items, library);
+	}
+
+	function retryLastAction() {
+		if (lastAction) void act(lastAction.action, lastAction.items, lastAction.library);
 	}
 
 	function monthLabel(value: string): string {
@@ -189,7 +281,7 @@
 					{#if requestErrorKind(trash.actionError) === 'unauthorized'}
 						<a href="/login">{m['stats.sign_in']()}</a>
 					{:else if lastAction}
-						<button type="button" class={controlButtonClass} {disabled} onclick={() => lastAction && act(lastAction.action, lastAction.items)}>{m['trash.retry']()}</button>
+						<button type="button" class={controlButtonClass} {disabled} onclick={retryLastAction}>{m['trash.retry']()}</button>
 					{/if}
 				</div>
 			{/if}
@@ -257,6 +349,49 @@
 		{/if}
 	</aside>
 </section>
+
+<HeapDialog open={decisionOpen} id="trash-library-decision" title={m['trash.library_decision_title']()} onclose={closeLibraryDecision}
+	initialFocus="#trash-library-decision-restore">
+	<p class="mt-4 text-sm">{m['trash.library_decision_help']()}</p>
+	{#if choiceRequired}<p class={`mt-4 ${warningBox}`} role="alert">{m['trash.library_choice_required']()}</p>{/if}
+	<form class="mt-4 space-y-4" onsubmit={confirmLibraryDecision}>
+		<fieldset class="grid gap-3" disabled={disabled}>
+			<legend class="sr-only">{m['trash.library_decision_title']()}</legend>
+			<label class="flex items-start gap-2 text-sm font-medium" for="trash-library-decision-restore">
+				<input id="trash-library-decision-restore" type="radio" name="trash-library-decision" value="restore" bind:group={decisionAction} />
+				<span>{m['trash.library_decision_restore']()}</span>
+			</label>
+			<label class="flex items-start gap-2 text-sm font-medium" for="trash-library-decision-keep">
+				<input id="trash-library-decision-keep" type="radio" name="trash-library-decision" value="keep" bind:group={decisionAction} />
+				<span>{m['trash.library_decision_keep']()}</span>
+			</label>
+		</fieldset>
+		{#if decisionAction === 'keep'}
+			{#if loadingDestinations}
+				<p use:showLoadingAfterDelay role="status">{m['catalog.loading']()}</p>
+			{:else if destinationError}
+				<p class={errorBox} role="alert">{m['trash.library_destination_error']()}</p>
+			{:else if destinations.length === 0}
+				<p class={warningBox} role="alert">{m['trash.library_destination_empty']()}</p>
+			{:else}
+				<label class="grid gap-1 text-sm font-medium" for="trash-library-destination">
+					<span>{m['trash.library_destination']()}</span>
+					<select id="trash-library-destination" class={inputClass} bind:value={destination} required disabled={disabled}>
+						<option value="">{m['bh4.assign.library_choose']()}</option>
+						{#each destinations as target (target.id)}<option value={String(target.id)}>{target.name}</option>{/each}
+					</select>
+				</label>
+			{/if}
+		{/if}
+		<div class="flex justify-end gap-3">
+			<button type="button" class={secondaryButton} disabled={disabled} onclick={closeLibraryDecision}>{m['admin.cancel']()}</button>
+			<button type="submit" class={primaryButton}
+				disabled={disabled || (decisionAction === 'keep' && (loadingDestinations || destinationError || !destination))}>
+				{m['trash.library_confirm']()}
+			</button>
+		</div>
+	</form>
+</HeapDialog>
 
 <style>
 	.trash-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.25rem; align-items: start; color: var(--shell-text); }

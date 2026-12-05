@@ -89,15 +89,45 @@ describe('Trash selection and actions', () => {
 		expect(state.items).toEqual([]);
 	});
 
+	it('keeps the selection across the reload of a choice-required restore prompt', async () => {
+		const { state, client } = setup();
+		await state.load();
+		state.toggle(items[0]);
+		state.toggle(items[2]);
+		// The server answered that the book's library is already in Trash, so the page reloads the
+		// listing before asking for the decision; cancelling that dialog must leave the rows picked.
+		client.list.mockResolvedValueOnce([items[0], items[1]]);
+		await state.reload();
+		expect(state.items).toEqual([items[0], items[1]]);
+		expect(state.selected).toEqual([trashKey(items[0])]);
+		expect(state.selectedItems).toEqual([items[0]]);
+	});
+
 	it('restores one item without accidentally restoring another selected item', async () => {
 		const { state, client } = setup();
 		await state.load();
 		state.toggleAll();
 		client.list.mockResolvedValueOnce(items.slice(1));
 		await expect(state.act('restore', [items[0]])).resolves.toBe(true);
-		expect(client.act).toHaveBeenCalledWith('restore', [items[0]], expect.any(AbortSignal));
+		expect(client.act).toHaveBeenCalledWith('restore', [items[0]], { library: undefined, signal: expect.any(AbortSignal) });
 		expect(state.items).toEqual(items.slice(1));
 		expect(state.selected).toEqual([]);
+	});
+
+	it('requires a library decision only for books whose library is in Trash', async () => {
+		const trashed: TrashItem[] = [
+			{ ...items[0], libraryId: 3, libraryTrashed: true },
+			{ ...items[0], id: '2', libraryId: 4, libraryTrashed: false }
+		];
+		const client = { list: vi.fn().mockResolvedValue(trashed), act: vi.fn().mockResolvedValue(undefined) };
+		const state = new TrashState(client);
+		await state.load();
+		expect(state.needsLibraryDecision([trashed[0]])).toBe(true);
+		expect(state.needsLibraryDecision([trashed[1]])).toBe(false);
+		expect(state.needsLibraryDecision(items.slice(1))).toBe(false);
+		client.list.mockResolvedValueOnce([]);
+		await expect(state.act('restore', [trashed[0]], { action: 'restore' })).resolves.toBe(true);
+		expect(client.act).toHaveBeenCalledWith('restore', [trashed[0]], { library: { action: 'restore' }, signal: expect.any(AbortSignal) });
 	});
 
 	it('keeps selections and surfaces action failures, then supports retrying a group delete', async () => {
@@ -113,7 +143,7 @@ describe('Trash selection and actions', () => {
 		expect(state.busy).toBe(false);
 		client.list.mockResolvedValueOnce([]);
 		await expect(state.act('delete', state.selectedItems)).resolves.toBe(true);
-		expect(client.act).toHaveBeenLastCalledWith('delete', items, expect.any(AbortSignal));
+		expect(client.act).toHaveBeenLastCalledWith('delete', items, { library: undefined, signal: expect.any(AbortSignal) });
 		expect(state.actionError).toBeNull();
 		expect(state.items).toEqual([]);
 		expect(state.selectedItems).toEqual([]);

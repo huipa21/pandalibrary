@@ -8,7 +8,8 @@ SELECT l.*, (
         )))))
     AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id))
 ) AS visible_book_count FROM libraries l
-WHERE (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
+WHERE l.deleted_at IS NULL
+AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = l.id AND la.user_id = sqlc.arg(user_id)
 ))
@@ -21,7 +22,7 @@ LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
 -- name: CatalogGetLibrary :one
 SELECT l.* FROM libraries l
-WHERE l.id = sqlc.arg(library_id)
+WHERE l.id = sqlc.arg(library_id) AND l.deleted_at IS NULL
 AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = l.id AND la.user_id = sqlc.arg(user_id)
@@ -37,7 +38,10 @@ UPDATE libraries SET name = ?, slug = ?, icon = ?, updated_at = ? WHERE id = ?
 RETURNING *;
 
 -- name: CatalogDeleteLibrary :execrows
-DELETE FROM libraries WHERE id = ?;
+UPDATE libraries SET deleted_at = ?, updated_at = ? WHERE id = ?;
+
+-- name: CatalogPurgeLibrary :execrows
+DELETE FROM libraries WHERE id = ? AND deleted_at IS NOT NULL;
 
 -- name: CatalogLibraryNameTaken :one
 SELECT count(*) FROM libraries
@@ -51,7 +55,7 @@ WHERE slug = sqlc.arg(slug) AND id != sqlc.arg(exclude_id);
 SELECT count(*) FROM books WHERE library_id = ?;
 
 -- name: CatalogLibraryCount :one
-SELECT count(*) FROM libraries;
+SELECT count(*) FROM libraries WHERE deleted_at IS NULL;
 
 -- name: CatalogMoveLibraryBooks :exec
 UPDATE books SET library_id = sqlc.arg(destination_id), updated_at = sqlc.arg(updated_at)
@@ -79,7 +83,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
 AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id));
 
 -- name: CatalogDefaultLibrarySetting :one
-SELECT value FROM server_settings WHERE key = 'default_library_id';
+SELECT value FROM server_settings
+WHERE key = 'default_library_id'
+AND CAST(value AS INTEGER) IN (SELECT id FROM libraries WHERE deleted_at IS NULL);
 
 -- name: CatalogUserRole :one
 SELECT role FROM users WHERE id = ?;
@@ -90,6 +96,7 @@ SELECT count(*) FROM active_books WHERE id = ?;
 -- name: CatalogListLibraryAccess :many
 SELECT user_id, granted_at FROM library_access
 WHERE library_id = sqlc.arg(library_id) AND user_id > sqlc.arg(after_id)
+AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL)
 ORDER BY user_id
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
@@ -116,9 +123,8 @@ ON CONFLICT (user_id, book_id) DO NOTHING;
 DELETE FROM book_hidden WHERE user_id = ? AND book_id = ?;
 
 -- name: CatalogGetBook :one
-SELECT b.* FROM books b
-WHERE b.deleted_at IS NULL
-AND b.id = sqlc.arg(book_id)
+SELECT b.* FROM active_books b
+WHERE b.id = sqlc.arg(book_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
@@ -128,9 +134,8 @@ AND NOT EXISTS (
 );
 
 -- name: CatalogListBooksByTitle :many
-SELECT b.* FROM books b
-WHERE b.deleted_at IS NULL
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
+SELECT b.* FROM active_books b
+WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
@@ -152,9 +157,8 @@ ORDER BY b.sort_title, b.id
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
 -- name: CatalogListBooksByAdded :many
-SELECT b.* FROM books b
-WHERE b.deleted_at IS NULL
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
+SELECT b.* FROM active_books b
+WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
@@ -176,9 +180,8 @@ ORDER BY b.created_at DESC, b.id DESC
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
 -- name: CatalogListBooksBySeries :many
-SELECT b.* FROM books b
-WHERE b.deleted_at IS NULL
-AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
+SELECT b.* FROM active_books b
+WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
@@ -521,7 +524,7 @@ SELECT b.id AS book_id, f.id AS book_file_id, b.title, b.library_id, l.name AS l
     ), '[]') AS TEXT) AS authors_json
 FROM book_files f
 JOIN active_books b ON b.id = f.book_id
-JOIN libraries l ON l.id = b.library_id
+JOIN libraries l ON l.id = b.library_id AND l.deleted_at IS NULL
 WHERE f.sha256 = sqlc.arg(sha256) AND f.deleted_at IS NULL
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id)
     OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
@@ -549,7 +552,7 @@ SELECT b.id AS book_id, b.title, b.library_id, l.name AS library_name,
         )
     ), '[]') AS TEXT) AS authors_json
 FROM active_books b
-JOIN libraries l ON l.id = b.library_id
+JOIN libraries l ON l.id = b.library_id AND l.deleted_at IS NULL
 WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id)
     OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
         SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
