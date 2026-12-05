@@ -116,7 +116,11 @@ function session(bookID: number, startedAt: number, minutes: number, start: numb
 	};
 }
 
-/** Two attempts: the first reaches 97%, the second restarts at 2%. */
+/**
+ * Two cycles of four sessions: the first two reach 97%, the last two restart at 2%. Only an explicit
+ * finish plus reread between the halves creates the second cycle, so the caller pushes those
+ * transitions separately.
+ */
 function rereadSessions(bookID: number, now = Date.now()) {
 	return [
 		session(bookID, now - 12 * DAY, 40, 0, 0.5),
@@ -190,13 +194,16 @@ async function seed(api: APIRequestContext, suffix: string): Promise<Seed> {
 			body_md: body, created_at: now - 1000
 		}
 	});
+	const rereads = rereadSessions(coveredID, now);
 	await push(api, [
-		{ entity: 'user_books', id: String(coveredID), op: 'upsert', updated_at: now - 2 * DAY, data: { book_id: coveredID, status: 'reading', rating: 6 } },
+		// The status row has to precede the finish and reread transitions below, because their older
+		// timestamps are rejected against a newer user_books clock.
+		{ entity: 'user_books', id: String(coveredID), op: 'upsert', updated_at: now - 13 * DAY, data: { book_id: coveredID, status: 'reading', rating: 6 } },
 		{
 			entity: 'reading_progress', id: String(coveredID), op: 'upsert', updated_at: now - 3 * DAY,
 			data: { book_id: coveredID, book_file_id: coveredEpub.id, source: 'web', locator: null, percentage: 0.4, device: 'Seeded browser', device_id: 'bookview-real' }
 		},
-		...rereadSessions(coveredID, now),
+		...rereads.slice(0, 2),
 		{
 			entity: 'reading_progress', id: String(multiID), op: 'upsert', updated_at: now - DAY,
 			data: { book_id: multiID, book_file_id: multiPdf.id, source: 'web', locator: { type: 'pdf', page: 1 }, percentage: 0.33, device: 'Seeded browser', device_id: 'bookview-real' }
@@ -205,6 +212,19 @@ async function seed(api: APIRequestContext, suffix: string): Promise<Seed> {
 		highlight(secondHighlight, 1, 0.2, 'PDF page opening words', 'Opening chapter', 'blue'),
 		highlight(thirdHighlight, 2, 0.75, 'Second PDF page text', 'Closing chapter', 'red', 'A **seeded** note')
 	]);
+	// A finished cycle plus an explicit reread is what starts the second attempt; the restart stamp
+	// lands between the second and third session, so the halves are pushed around it.
+	await push(api, [
+		{
+			entity: 'user_books', id: String(coveredID), op: 'upsert', updated_at: now - 10 * DAY,
+			data: { book_id: coveredID, status: 'finished', started_at: now - 12 * DAY, finished_at: now - 10 * DAY }
+		},
+		{
+			entity: 'user_books', id: String(coveredID), op: 'upsert', updated_at: now - 5 * DAY,
+			data: { book_id: coveredID, status: 'rereading' }
+		}
+	]);
+	await push(api, rereads.slice(2));
 
 	return {
 		libraryID: library.id,
@@ -275,9 +295,9 @@ test('book view works end to end against the real server', async ({ page, browse
 		const rating = page.getByRole('radio', { name: '4 out of 5', exact: true });
 		await rating.click();
 		await expect(rating).toHaveAttribute('aria-checked', 'true');
-		await page.getByRole('button', { name: /^Reading status:/ }).first().click();
+		await page.getByRole('button', { name: /^Reading Status:/ }).first().click();
 		await page.getByRole('menuitemradio', { name: 'Read', exact: true }).click();
-		await expect(page.getByRole('button', { name: 'Reading status: Read' }).first()).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Reading Status: Read' }).first()).toBeVisible();
 		await expect.poll(async () => {
 			const response = await page.request.get(`/api/v1/me/books/${data.covered.id}`);
 			const state = await response.json() as { user_book: { status: string; rating: number | null } | null };
@@ -285,7 +305,7 @@ test('book view works end to end against the real server', async ({ page, browse
 		}).toMatchObject({ status: 'finished', rating: 8 });
 		await page.reload();
 		await expect(page.getByRole('radio', { name: '4 out of 5', exact: true })).toHaveAttribute('aria-checked', 'true');
-		await expect(page.getByRole('button', { name: 'Reading status: Read' }).first()).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Reading Status: Read' }).first()).toBeVisible();
 	});
 
 	await test.step('Files tab groups formats and puts progress on the right file', async () => {
@@ -303,7 +323,7 @@ test('book view works end to end against the real server', async ({ page, browse
 		expect(before.session_count).toBe(4);
 		await page.goto(`/books/${data.covered.id}/activities?range=all`);
 		await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
-		await expect(page.getByText('Attempts 2', { exact: true })).toBeVisible();
+		await expect(page.getByText('Reading Cycles 2', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Attempt 2 began/)).toBeVisible();
 		await expect(page.getByText('Showing 4 of 4')).toBeVisible();
 		await confirmInApp(page, () => page.getByRole('button', { name: /Delete session from/ }).first().click());
@@ -416,22 +436,22 @@ test('book view works end to end against the real server', async ({ page, browse
 		expect(before).toMatchObject({ status: 'finished', rating: 8 });
 		await covered.locator('.cover-frame').hover();
 		await expect(covered.getByRole('progressbar', { name: '100% read' })).toBeVisible();
-		await expect(covered.getByRole('img', { name: 'Reading status: Read', exact: true })).toBeVisible();
-		await expect(covered.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
+		await expect(covered.getByRole('img', { name: 'Reading Status: Read', exact: true })).toBeVisible();
+		await expect(covered.getByRole('button', { name: /Reading Status/ })).toHaveCount(0);
 		await covered.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
-		await page.getByRole('button', { name: 'Reading status: Read', exact: true }).click();
-		await page.getByRole('menuitemradio', { name: 'On hold' }).click();
-		await expect(page.getByRole('button', { name: 'Reading status: On hold', exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'Reading Status: Read', exact: true }).click();
+		await page.getByRole('menuitemradio', { name: 'Skimmed', exact: true }).click();
+		await expect(page.getByRole('button', { name: 'Reading Status: Skimmed', exact: true })).toBeVisible();
 		await expect.poll(async () => {
 			const response = await page.request.get(`/api/v1/me/books/${data.covered.id}`);
 			const result = await response.json() as { user_book: typeof before };
 			return result.user_book;
 		}).toMatchObject({
-			status: 'on_hold', rating: before.rating, started_at: before.started_at, finished_at: before.finished_at
+			status: 'skimmed', rating: before.rating, started_at: before.started_at, finished_at: before.finished_at
 		});
 		await page.goto('/books');
 		await expect(card(page, data.covered.title).getByRole('img',
-			{ name: 'Reading status: On hold', exact: true })).toBeVisible();
+			{ name: 'Reading Status: Skimmed', exact: true })).toBeVisible();
 	});
 });
 
@@ -512,7 +532,22 @@ test('reading summary and sessions survive a server restart', async () => {
 		expect(created.status()).toBe(201);
 		const { library } = await created.json() as { library: { id: number } };
 		const bookID = await upload(api, '/api/v1/uploads', 'Restart.epub', epub('Restart Book', 'Restart Writer'), library.id);
-		await push(api, rereadSessions(bookID));
+		// An explicit finish plus an explicit reread start is what creates a second cycle; page
+		// navigation alone no longer does, so the sessions are split around those transitions.
+		const now = Date.now();
+		const sessions = rereadSessions(bookID, now);
+		await push(api, sessions.slice(0, 2));
+		await push(api, [
+			{
+				entity: 'user_books', key: String(bookID), op: 'upsert', updated_at: now - 10 * DAY,
+				data: { book_id: bookID, status: 'finished', started_at: now - 12 * DAY, finished_at: now - 10 * DAY }
+			},
+			{
+				entity: 'user_books', key: String(bookID), op: 'upsert', updated_at: now - 5 * DAY,
+				data: { book_id: bookID, status: 'rereading' }
+			}
+		]);
+		await push(api, sessions.slice(2));
 		const snapshot = async (client: APIRequestContext) => {
 			const summary = await client.get(`/api/v1/me/books/${bookID}/reading-summary?timezone=UTC`);
 			const sessions = await client.get(`/api/v1/me/books/${bookID}/sessions?range=all&timezone=UTC&limit=100`);

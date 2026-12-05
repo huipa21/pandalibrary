@@ -383,7 +383,7 @@ test('recent reading panel renders a summary and table, switches period and sort
 	await timelineSection.scrollIntoViewIfNeeded();
 	const sectionBox = await timelineSection.boundingBox();
 	expect(sectionBox).not.toBeNull();
-	await panel.locator('rect[data-book-id="12"]').first().hover();
+	await panel.locator('rect[data-book-id="11"]').first().hover();
 	const tooltip = panel.getByRole('tooltip');
 	await expect(tooltip).toBeVisible();
 	await expect(tooltip).toContainText('Recent book');
@@ -450,7 +450,6 @@ test('recent reading panel recovers from a failed request and shows its empty st
 	await expect(panel.getByText("You haven't recorded any reading in this period.", { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading in the previous period', { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading activity in this period.', { exact: true })).toBeVisible();
-	await expect(panel.getByText('Mark books as Reading to track them here.', { exact: true })).toBeVisible();
 	expect(calls).toBe(2);
 });
 

@@ -77,7 +77,7 @@ export async function renamePdfBookmark(entry: Locator, label: string) {
 	if (!id) throw new Error('The saved PDF bookmark has no entry ID.');
 	const row = entry.page().locator(`[data-bookmark-id=${JSON.stringify(id)}]`);
 	await row.getByRole('button', { name: /^Rename bookmark:/ }).click();
-	const input = row.getByRole('textbox', { name: 'Bookmark label' });
+	const input = row.getByRole('textbox', { name: 'Bookmark Label', exact: true });
 	await input.fill(label);
 	await input.press('Enter');
 	await expect(row).toContainText(label);

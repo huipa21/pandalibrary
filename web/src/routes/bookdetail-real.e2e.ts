@@ -63,7 +63,7 @@ async function seed(page: Page) {
 
 const back = (page: Page) => page.getByRole('navigation', { name: 'Book sections' }).locator('a').first();
 const reviews = (page: Page) => page.getByRole('region', { name: 'Reviews', exact: true });
-const heroStatus = (page: Page) => page.getByRole('main').locator('header').getByRole('button', { name: /^Reading status:/ });
+const heroStatus = (page: Page) => page.getByRole('main').locator('header').getByRole('button', { name: /^Reading Status:/ });
 const tile = (scope: Page | Locator, title: string) => scope.locator('li').filter({
 	has: ('goto' in scope ? scope : scope.page()).getByTitle(title, { exact: true })
 }).first();
@@ -88,7 +88,7 @@ async function state(api: APIRequestContext, bookID: number) {
 async function setStatus(page: Page, label: string) {
 	await heroStatus(page).click();
 	await page.getByRole('menuitemradio', { name: label, exact: true }).click();
-	await expect(heroStatus(page)).toHaveAccessibleName(`Reading status: ${label}`);
+	await expect(heroStatus(page)).toHaveAccessibleName(`Reading Status: ${label}`);
 }
 
 async function writeReview(page: Page, body: string) {
@@ -165,7 +165,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 				data: { kind: 'private', mode: 'manual', name: 'BD8 Private' }
 			}), 201);
 			const { shelf } = await response.json() as { shelf: { id: number } };
-			await reader.goto(bookPath);
+			await reader.goto(`${bookPath}/files`);
 			await expect(reader.locator(`[data-shelf-id="${data.shelf.id}"]`)).toBeVisible();
 			await expect(reader.locator(`[data-shelf-id="${data.shelf.id}"] button`)).toHaveCount(0);
 			for (const name of ['BD8 Private', 'Favorites']) {
@@ -176,7 +176,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 				await reader.reload();
 				await expect(tag).toBeVisible();
 				await tag.hover();
-				await confirmInApp(reader, () => tag.getByRole('button', { name: `Remove from ${name}`, exact: true }).click());
+				await confirmInApp(reader, () => tag.getByRole('button', { name: `Remove Manual Membership in ${name}`, exact: true }).click());
 				await expect(tag).toHaveCount(0);
 				await reader.reload();
 				await expect(tag).toHaveCount(0);
@@ -212,19 +212,23 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 
 		await test.step('R10: automatic status, manual hold, re-read reset and new attempt', async () => {
 			await progress(reader.request, data.book, 0.07);
-			await reader.reload();
-			await expect(heroStatus(reader)).toHaveAccessibleName('Reading status: Reading');
+			await reader.goto(bookPath);
+			await expect(heroStatus(reader)).toHaveAccessibleName('Reading Status: Reading');
 			await reader.goto('/');
 			await expect(tile(reader.locator('[data-dashboard-section="continue_reading"]'), data.book.title)
-				.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+				.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 			await progress(reader.request, data.book, 0.995);
 			await reader.goto(bookPath);
-			await expect(heroStatus(reader)).toHaveAccessibleName('Reading status: Read');
+			await expect(heroStatus(reader)).toHaveAccessibleName('Reading Status: Read');
+			// A hold is only offered from an active cycle, so reopen reading before holding.
+			await setStatus(reader, 'Reading');
 			await setStatus(reader, 'On hold');
 			await expect.poll(async () => (await state(reader.request, data.book.id)).user_book.status).toBe('on_hold');
 			await progress(reader.request, data.book, 0.5);
 			await reader.reload();
-			await expect(heroStatus(reader)).toHaveAccessibleName('Reading status: On hold');
+			// Moving a held book resumes it in the cycle it was held from.
+			await expect(heroStatus(reader)).toHaveAccessibleName('Reading Status: Reading');
+			await expect.poll(async () => (await state(reader.request, data.book.id)).user_book.status).toBe('reading');
 			await setStatus(reader, 'Read');
 			await expect.poll(async () => (await state(reader.request, data.book.id)).user_book.status).toBe('finished');
 			const old = Date.now() - 86_400_000;
@@ -237,7 +241,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await setStatus(reader, 'Re-reading');
 			await expect.poll(async () => (await state(reader.request, data.book.id)).progress).toMatchObject({ percentage: 0, locator: null });
 			await reader.reload();
-			await expect(heroStatus(reader)).toHaveAccessibleName('Reading status: Re-reading');
+			await expect(heroStatus(reader)).toHaveAccessibleName('Reading Status: Re-reading');
 			const editions = reader.getByRole('region', { name: 'Editions', exact: true });
 			await expect(editions.getByText('0%', { exact: true })).toBeVisible();
 			await expect(editions.getByRole('progressbar')).toHaveAttribute('value', '0');
@@ -250,7 +254,8 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await expect(reader).toHaveURL(bookPath);
 			await push(reader.request, [session(Date.now() - 1000, 0, 0.1)]);
 			await reader.getByRole('link', { name: 'Activities', exact: true }).click();
-			await expect(reader.getByText('Attempt 2', { exact: false }).first()).toBeVisible();
+			await expect(reader.getByRole('heading', { name: 'Reading Cycles 2', exact: true })).toBeVisible();
+			await expect(reader.getByText('Cycle 2', { exact: false }).first()).toBeVisible();
 			const summary = await checked(await reader.request.get(`/api/v1/me/books/${data.book.id}/reading-summary?timezone=UTC`));
 			expect((await summary.json() as { summary: { attempts: unknown[] } }).summary.attempts).toHaveLength(2);
 
@@ -266,7 +271,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 				data: { document, percentage: 0.07, progress: '1', device: 'BD8 KOReader', device_id: 'bd8-ko' }
 			}));
 			await reader.goto(`/books/${data.other.id}`);
-			await expect(heroStatus(reader)).toHaveAccessibleName('Reading status: Reading');
+			await expect(heroStatus(reader)).toHaveAccessibleName('Reading Status: Reading');
 		});
 
 		await test.step('R12: reviews shared and pinned, admin moderation; comments remain private', async () => {
@@ -326,7 +331,7 @@ async function setTheme(page: Page, theme: string) {
 	if (await page.locator('html').getAttribute('data-theme') === theme) return;
 	const narrow = page.viewportSize()!.width < 640;
 	if (narrow) await page.getByRole('button', { name: 'Open navigation menu', exact: true }).click();
-	await page.getByRole('button', { name: `Switch to ${theme} mode`, exact: true }).click();
+	await page.getByRole('button', { name: `Switch to ${theme === 'dark' ? 'Dark' : 'Light'} Mode`, exact: true }).click();
 	if (narrow) await page.keyboard.press('Escape');
 	await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
@@ -406,15 +411,17 @@ test('BD8 visual matrix: light/dark 360/768/1440, keyboard and reduced motion', 
 			await screenshot(page, info, `${prefix}-shelf`);
 			await page.keyboard.press('Escape');
 			await expect(add).toBeFocused();
+			await page.goto(`${bookPath}/files`);
 			const tag = page.locator(`[data-shelf-id="${data.shelf.id}"]`);
 			await tag.hover();
 			const remove = tag.getByRole('button');
 			await expect(remove).toHaveCSS('opacity', '1');
 			expect(await contrast(remove)).toBeGreaterThanOrEqual(3);
-			await screenshot(page, info, `${prefix}-hover`);
+			await screenshot(page, info, `${prefix}-shelf-hover-files`);
 			await keyboardFocus(page, remove);
 			await confirmInApp(page, () => page.keyboard.press('Enter'), false);
 			await expect(tag).toBeVisible();
+			await page.goto(bookPath);
 			const plus = reviews(page).getByRole('button', { name: 'Write a Review' });
 			await keyboardFocus(page, plus);
 			await page.keyboard.press('Enter');
@@ -454,12 +461,12 @@ test('BD8 visual matrix: light/dark 360/768/1440, keyboard and reduced motion', 
 	});
 	try {
 		const mobile = await touch.newPage();
-		await mobile.goto(bookPath);
+		await mobile.goto(`${bookPath}/files`);
 		expect(await mobile.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
 		for (const theme of ['light', 'dark']) {
 			await setTheme(mobile, theme);
 			await expect(mobile.locator('.shelf-remove')).toHaveCSS('opacity', '1');
-			await screenshot(mobile, info, `bd8-360-${theme}-touch`);
+			await screenshot(mobile, info, `bd8-360-${theme}-files-touch`);
 		}
 	} finally {
 		await touch.close();

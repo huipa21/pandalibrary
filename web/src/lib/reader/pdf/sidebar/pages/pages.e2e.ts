@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { pdfFixture } from '../../../fixtures.js';
-import axe from 'axe-core';
 
 test.use({ serviceWorkers: 'block' });
 
 declare global {
 	interface Window {
-		axe?: typeof axe;
 		pagesOpenTiming?: Promise<{ mounted: number; firstFrame: number; painted: number }>;
 		pagesBoundaryWasMissing?: boolean;
 	}
@@ -85,14 +84,9 @@ test('thumbnails lazily render, jump to a page, track the current spread, rotate
 		thumbnail(page, 3).locator('canvas').evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height])
 	).not.toEqual(dimensions);
 
-	await page.addScriptTag({ content: axe.source });
-	const violations = await page.evaluate(async () => {
-		if (!window.axe) throw new Error('axe-core did not load.');
-		const results = await window.axe.run('.pv-sidebar-panel');
-		return results.violations.map(({ id, impact, nodes }) => ({
-			id, impact, nodes: nodes.map(({ html, failureSummary }) => ({ html, failureSummary }))
-		}));
-	});
+	const violations = (await new AxeBuilder({ page }).include('.pv-sidebar-panel').analyze()).violations.map(({ id, impact, nodes }) => ({
+		id, impact, nodes: nodes.map(({ html, failureSummary }) => ({ html, failureSummary }))
+	}));
 	expect(violations).toEqual([]);
 });
 

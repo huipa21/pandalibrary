@@ -319,9 +319,11 @@ test('desktop keeps the toolbar and year summary fixed while only the list scrol
 	expect(await page.evaluate(() => window.scrollY)).toBe(0);
 	// Month headings stay pinned at the top of the scrolling list.
 	const november = history.getByRole('heading', { name: `Nov ${year}`, exact: true });
+	// CSS pins the `.month-heading` wrapper, so that box is the sticky edge, not the inner `<h2>`.
+	const novemberHeader = november.locator('..');
 	await expect.poll(async () => {
 		const listBox = await list.boundingBox();
-		const headingBox = await november.boundingBox();
+		const headingBox = await novemberHeader.boundingBox();
 		return Math.abs(headingBox!.y - listBox!.y);
 	}).toBeLessThanOrEqual(1);
 	// The intersection observer prefetches against the list, not the viewport.

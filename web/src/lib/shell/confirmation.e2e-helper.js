@@ -11,13 +11,13 @@ export async function confirmInApp(page, action, accepted = true, check) {
 	const dialog = page.locator('#app-confirmation');
 	await expect(dialog).toBeVisible();
 	if (check) await check(await dialog.locator('#app-confirmation-message').innerText());
-	await dialog.locator('button').nth(accepted ? 1 : 0).click();
+	await dialog.locator(accepted ? '#app-confirmation-confirm' : '#app-confirmation-cancel').click();
 	await expect(dialog).toHaveCount(0);
 }
 
 /** @param {import('@playwright/test').Page} page */
 export async function autoConfirmInApp(page) {
 	await page.addLocatorHandler(page.locator('#app-confirmation'), async (dialog) => {
-		await dialog.locator('button').last().click();
+		await dialog.locator('#app-confirmation-confirm').click();
 	});
 }

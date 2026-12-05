@@ -153,7 +153,7 @@ for (const theme of ['light', 'dark']) {
 		await requested;
 		await expect(field).toHaveValue('dune');
 		await expect(page).toHaveURL(hostURL);
-		await dialog.getByRole('button', { name: 'Clear filters', exact: true }).click();
+		await dialog.getByRole('search').getByRole('button', { name: 'Clear filters', exact: true }).click();
 		await expect(field).toHaveValue('');
 		await expect(page).toHaveURL(hostURL);
 	});

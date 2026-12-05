@@ -13,6 +13,6 @@
 	<p class="mt-4 whitespace-pre-wrap" id="app-confirmation-message">{$confirmation?.message}</p>
 	<div class="mt-6 flex justify-end gap-3">
 		<button id="app-confirmation-cancel" type="button" class={secondaryButton} onclick={cancelConfirmation}>{m['admin.cancel']()}</button>
-		<button type="button" class={primaryButton} onclick={() => $confirmation?.resolve(true)}>{m['common.confirm']()}</button>
+		<button id="app-confirmation-confirm" type="button" class={primaryButton} onclick={() => $confirmation?.resolve(true)}>{m['common.confirm']()}</button>
 	</div>
 </HeapDialog>

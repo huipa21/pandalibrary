@@ -13,7 +13,7 @@ const id = (n: number) => `0190f5c2-7a00-7000-8000-${String(n).padStart(12, '0')
 // Keep mocked API traffic independent of service-worker caching.
 test.use({ serviceWorkers: 'block', bypassCSP: true });
 const base = {
-	book_id: 21, book_file_id: 31, position: 0,
+	book_id: 21, book_file_id: 31, position: 0, body_md: '',
 	created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-01T10:00:00Z', deleted_at: null, rev: 1
 };
 const seededMark = {
@@ -239,7 +239,7 @@ test('preset and custom colours persist separately and a hex mark syncs and rend
 	await page.getByRole('radio', { name: 'Cyan', exact: true }).click();
 	expect(highlightPushes(state)).toHaveLength(1);
 	await expect(selectionToolbar(page)).toBeVisible();
-	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.line'))).toBe('#22d3ee');
+	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.line'))).toBe('cyan');
 
 	await selectionToolbar(page).getByRole('button', { name: 'Line colors', exact: true }).click();
 	const palette = page.getByRole('radiogroup', { name: 'Line colors' });
@@ -495,7 +495,7 @@ test('comment saves a note with a marker, and closing an empty comment removes t
 	// Closing an empty new comment is a drop, not a discard prompt: the highlight the Comment
 	// action created goes away with the card.
 	await page.getByRole('dialog', { name: 'Add comment', exact: true }).getByRole('button', { name: 'Cancel' }).click();
-	const second = highlightPushes(state)[1];
+	const second = highlightPushes(state).at(-1)!;
 	await expect.poll(() => state.pushes.some((row) => row.entity === 'highlights' && row.op === 'delete' && row.id === second.id)).toBe(true);
 	await expect(pageTwo).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
@@ -631,7 +631,7 @@ test('deleting a comment from the mark toolbar confirms once and Undo restores e
 	// One confirmation for the whole comment, named as a comment rather than as a highlight.
 	const confirm = page.locator('#app-confirmation');
 	await expect(confirm.locator('#app-confirmation-message')).toHaveText('Delete this comment and its highlight?');
-	await confirm.locator('button').last().click();
+	await confirm.locator('#app-confirmation-confirm').click();
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(0);
 	await page.getByTestId('pv8-toast').getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(2);
@@ -713,8 +713,11 @@ test('sticky note palette recolours a new comment and the format toggles wrap th
 	await note.getByRole('button', { name: 'Note color', exact: true }).click();
 	const palette = note.getByRole('radiogroup', { name: 'Note color', exact: true });
 	await expect(palette).toBeVisible();
-	await expect(palette.getByRole('radio')).toHaveCount(10);
-	for (const name of ['Yellow', 'Green', 'Blue', 'Pink', 'Orange', 'Purple', 'Red', 'Teal', 'Lime', 'Gray']) {
+	await expect(palette.getByRole('radio')).toHaveCount(16);
+	for (const name of [
+		'Yellow', 'Green', 'Blue', 'Pink', 'Orange', 'Purple', 'Red', 'Teal',
+		'Lime', 'Gray', 'Cyan', 'Indigo', 'Rose', 'Brown', 'Slate', 'Black'
+	]) {
 		await expect(palette.getByRole('radio', { name, exact: true })).toBeVisible();
 	}
 	await expect(palette.getByRole('radio', { name: 'Yellow', exact: true })).toHaveAttribute('aria-checked', 'true');

@@ -219,12 +219,25 @@ test.beforeAll(async ({ browser }) => {
 		seed.heapTitle = heapItem.title;
 
 		const now = Date.now() - 10_000;
+		// Legal prerequisites for the two derived statuses: on_hold needs an active cycle and rereading
+		// needs an ended one (invalid transitions in internal/reading/lifecycle_test.go), so seed those
+		// first in their own push before the card states under test.
+		await push(page.request, [
+			{
+				entity: 'user_books', id: String(book(3).id), op: 'upsert', updated_at: now - 1_000,
+				data: { book_id: book(3).id, status: 'reading', rating: 7 }
+			},
+			{
+				entity: 'user_books', id: String(book(4).id), op: 'upsert', updated_at: now - 1_000,
+				data: { book_id: book(4).id, status: 'finished', rating: 7 }
+			}
+		]);
 		const mutations: Array<Record<string, unknown>> = statuses.map(({ value }, index) => ({
 			entity: 'user_books', id: String(book(index).id), op: 'upsert', updated_at: now,
 			data: { book_id: book(index).id, status: value, rating: 7 }
 		}));
 		for (const [index, percentage, fileID] of [
-			[0, 0, book(0).epubID], [2, 0.42, seed.pdfID], [5, 1, book(5).epubID]
+			[2, 0.42, seed.pdfID]
 		] as const) {
 			mutations.push({
 				entity: 'reading_progress', id: String(book(index).id), op: 'upsert', updated_at: now,
@@ -282,8 +295,33 @@ test.afterAll(async ({ browser }) => {
 				const deleted = await page.request.delete(`/api/v1/books/${item.id}`);
 				expect(deleted.ok(), await deleted.text()).toBe(true);
 			}
-			const deleted = await page.request.delete(`/api/v1/admin/libraries/${seed.libraryID}`);
-			expect(deleted.ok(), await deleted.text()).toBe(true);
+			// Trashed books still count toward the library, so the delete needs a real destination.
+			const libraries = await page.request.get('/api/v1/admin/libraries?limit=100');
+			expect(libraries.ok(), await libraries.text()).toBe(true);
+			const { items: siblings } = await libraries.json() as { items: Array<{ id: number }> };
+			const destination = siblings.find((library) => library.id !== seed.libraryID);
+			if (!destination) throw new Error(`No destination library is available for ${seed.libraryID}`);
+			expect(destination.id).not.toBe(seed.libraryID);
+			const removed = await page.request.delete(
+				`/api/v1/admin/libraries/${seed.libraryID}?destination_library_id=${destination.id}`);
+			expect(removed.ok(), await removed.text()).toBe(true);
+			// The trashed books moved to the destination library above with their `deleted_at` stamp
+			// intact, so this delete only soft-deleted the library: the row survives in Trash and the
+			// purge below is what removes it.
+			const trashed = await page.request.get('/api/v1/trash?filter=library');
+			expect(trashed.ok(), await trashed.text()).toBe(true);
+			const { items: trashedLibraries } = await trashed.json() as { items: Array<{ id: string; type: string }> };
+			const libraryItem = trashedLibraries.find((item) => item.id === String(seed.libraryID));
+			if (!libraryItem) throw new Error(`Library ${seed.libraryID} is missing from the trash listing`);
+			expect(libraryItem.type).toBe('library');
+			const purged = await page.request.delete('/api/v1/trash', {
+				data: { items: [{ id: libraryItem.id, type: 'library' }] }
+			});
+			expect(purged.ok(), await purged.text()).toBe(true);
+			const afterPurge = await page.request.get('/api/v1/trash?filter=library');
+			expect(afterPurge.ok(), await afterPurge.text()).toBe(true);
+			const { items: purgedLibraries } = await afterPurge.json() as { items: Array<{ id: string }> };
+			expect(purgedLibraries.map((item) => item.id)).not.toContain(String(seed.libraryID));
 		}
 		if (seed.previousLayout !== undefined) {
 			await push(page.request, [{
@@ -312,7 +350,7 @@ test('batches a real 50-cover page and renders all statuses and progress', async
 	await expect(page.locator('main .book-grid > li')).toHaveCount(50);
 	for (const [index, status] of statuses.entries()) {
 		const tile = card(page, book(index).title);
-		const badge = tile.getByRole('img', { name: `Reading status: ${status.label}`, exact: true });
+		const badge = tile.getByRole('img', { name: `Reading Status: ${status.label}`, exact: true });
 		await expect(badge.locator(`[data-status-icon="${status.value}"]`)).toHaveCount(1);
 	}
 	await page.mouse.move(0, 0);
@@ -364,8 +402,8 @@ test('uses the same 208 px tile on dashboard, catalog, shelves, related books an
 		stateRequests.length = 0;
 		await page.goto(surface.path);
 		await assertTile(surface.tile());
-		await expect(surface.tile().getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
-		await expect(surface.tile().getByRole('button', { name: /Reading status/ })).toHaveCount(0);
+		await expect(surface.tile().getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
+		await expect(surface.tile().getByRole('button', { name: /Reading Status/ })).toHaveCount(0);
 		await page.waitForLoadState('networkidle');
 		expect(stateRequests, `${surface.path} book-state requests`).toHaveLength(1);
 	}
@@ -512,8 +550,8 @@ test('captures responsive rest, hover and static status states and supports keyb
 		await scroller.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
 		const edgeTile = scroller.locator('li').last();
 		await edgeTile.locator('.cover-frame').hover();
-		await expect(edgeTile.getByRole('img', { name: /^Reading status:/ })).toBeVisible();
-		await expect(edgeTile.getByRole('button', { name: /^Reading status:/ })).toHaveCount(0);
+		await expect(edgeTile.getByRole('img', { name: /^Reading Status:/ })).toBeVisible();
+		await expect(edgeTile.getByRole('button', { name: /^Reading Status:/ })).toHaveCount(0);
 		await attachScreenshot(page, info, `dashboard-${width}-edge-status`);
 	}
 
@@ -545,7 +583,7 @@ test.describe('touch viewport', () => {
 		expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
 
 		const unread = card(page, book(0).title);
-		const badge = unread.getByRole('img', { name: 'Reading status: Unread', exact: true });
+		const badge = unread.getByRole('img', { name: 'Reading Status: Unread', exact: true });
 		await expect(badge).toBeVisible();
 		await expect(unread.locator('.cover-status.unread')).toHaveCSS('opacity', '1');
 		await expect(unread.locator('.book-tile-lift')).toHaveCSS('transform', 'none');
@@ -567,7 +605,7 @@ test.describe('touch viewport', () => {
 		}
 		await attachScreenshot(page, info, 'all-books-360-touch');
 
-		await expect(unread.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
+		await expect(unread.getByRole('button', { name: /Reading Status/ })).toHaveCount(0);
 		await expect(unread.getByRole('menu', { name: 'Reading Status' })).toHaveCount(0);
 	});
 });
@@ -587,9 +625,9 @@ test('Play resumes the saved file and a Details status change moves the dashboar
 	await page.goto('/');
 	reading = card(continuing, title);
 	await reading.locator('.cover-frame').hover();
-	await expect(reading.getByRole('img', { name: 'Reading status: Reading', exact: true })).toBeVisible();
+	await expect(reading.getByRole('img', { name: 'Reading Status: Reading', exact: true })).toBeVisible();
 	await reading.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
-	await page.getByRole('button', { name: 'Reading status: Reading', exact: true }).click();
+	await page.getByRole('button', { name: 'Reading Status: Reading', exact: true }).click();
 	await page.getByRole('menuitemradio', { name: 'Skimmed' }).click();
 	await expect.poll(async () => {
 		const response = await page.request.get(`/api/v1/me/books/${book(2).id}`);
@@ -600,9 +638,9 @@ test('Play resumes the saved file and a Details status change moves the dashboar
 	await expect(card(continuing, title)).toHaveCount(0);
 	const read = page.locator('[data-dashboard-section="read"]');
 	await read.scrollIntoViewIfNeeded();
-	await expect(card(read, title).getByRole('img', { name: 'Reading status: Skimmed', exact: true })).toBeVisible();
+	await expect(card(read, title).getByRole('img', { name: 'Reading Status: Skimmed', exact: true })).toBeVisible();
 	await page.reload();
 	await expect(card(continuing, title)).toHaveCount(0);
 	await read.scrollIntoViewIfNeeded();
-	await expect(card(read, title).getByRole('img', { name: 'Reading status: Skimmed', exact: true })).toBeVisible();
+	await expect(card(read, title).getByRole('img', { name: 'Reading Status: Skimmed', exact: true })).toBeVisible();
 });

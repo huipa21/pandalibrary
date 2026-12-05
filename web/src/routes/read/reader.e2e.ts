@@ -2,7 +2,7 @@ import { expect, test, type Frame, type Page, type Route } from '@playwright/tes
 import type { View } from 'foliate-js/view.js';
 import { azw3Fixture, cbzFixture, epubFixture, fb2Fixture, fbzFixture, mobiFixture, pdfFixture } from '../../lib/reader/fixtures';
 import { openedPdf, pdfPageBox, pdfPageText } from '../../lib/real-pdf.js';
-import axe from 'axe-core';
+import AxeBuilder from '@axe-core/playwright';
 import { BACKGROUNDS } from '../../lib/reader/appearance.js';
 import { resolve } from 'node:path';
 
@@ -469,7 +469,7 @@ test('opens PDF, restores its page and paints persisted selectable highlights', 
 	state.highlights = [{
 		id: 'pdf-highlight', book_id: 21, book_file_id: 31,
 		locator: { type: 'pdf', page: 2, rects: [{ x: 0.1, y: 0.1, width: 0.3, height: 0.02 }] },
-		position: 1, text: 'Second PDF page text', color: 'yellow', chapter: null,
+		position: 1, text: 'Second PDF page text', color: 'yellow', style: 'highlight', body_md: '', chapter: null,
 		created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z', deleted_at: null, rev: 1
 	}];
 	await useProductionCsp(page);
@@ -650,11 +650,12 @@ test('RP9 PDF Format applies all backgrounds, persists, and folds into mobile ov
 	}
 	await format.click();
 	await page.getByRole('radio', { name: 'Eye-care green', exact: true }).click();
-	await page.addScriptTag({ content: axe.source });
-	const violations = await page.evaluate(async () => {
-		const result = await (window as Window & { axe: typeof axe }).axe.run('[role="dialog"][aria-label="Format"]');
-		return result.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ html, failureSummary }) => ({ html, failureSummary })) }));
-	});
+	const violations = (await new AxeBuilder({ page })
+		.include('[role="dialog"][aria-label="Format"]')
+		.analyze()).violations.map(({ id, nodes }) => ({
+			id,
+			nodes: nodes.map(({ html, failureSummary }) => ({ html, failureSummary }))
+		}));
 	expect(violations).toEqual([]);
 	await page.keyboard.press('Escape');
 	for (const key of ['reader.book.21', 'reader.pdf']) {
@@ -924,7 +925,7 @@ test('PDF free zoom preserves rotated text and highlight geometry', async ({ pag
 	state.highlights = [{
 		id: 'rotated-highlight', book_id: 21, book_file_id: 31,
 		locator: { type: 'pdf', page: 1, rects: [{ x: 0.1, y: 0.1, width: 0.3, height: 0.02 }] },
-		position: 0, text: 'First PDF page text', color: 'blue', chapter: null,
+		position: 0, text: 'First PDF page text', color: 'blue', style: 'highlight', body_md: '', chapter: null,
 		created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z', deleted_at: null, rev: 1
 	}];
 	const errors: string[] = [];
@@ -996,7 +997,8 @@ for (const { format, fixture, locator, target, start } of [
 		const state = await setupReader(page, format, fixture());
 		state.highlights = [{
 			id: 'hl-target', book_id: 21, book_file_id: 31, locator, position: 0.75, text: target, color: 'blue',
-			chapter: null, created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z', deleted_at: null, rev: 1
+			style: 'highlight', body_md: '', chapter: null,
+			created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z', deleted_at: null, rev: 1
 		}];
 		const visibleText = async (text: string) => {
 			if (format === 'pdf') await expect(page.locator('.reader-pdf-text')).toContainText(text);

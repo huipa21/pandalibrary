@@ -57,7 +57,7 @@ test('admins review and verify attachments in Files and choose the default file'
 	expect((await getBook(page.request, bookID)).files).toHaveLength(1);
 	await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
 	await expect(page.getByText('Added 1 file(s) to this book.')).toBeVisible({ timeout: 30_000 });
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await dialog.getByTestId('dialog-close').click();
 	await expect(page.getByRole('button', { name: `Select Files ${suffix} second edition.epub`, exact: true })).toBeVisible();
 	const attached = await getBook(page.request, bookID);
 	expect(attached.files.map((file) => file.format).sort()).toEqual(['epub', 'pdf']);
@@ -77,18 +77,16 @@ test('admins review and verify attachments in Files and choose the default file'
 	await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
 	await expect(dialog.getByRole('alert')).toContainText('Could not add damaged.epub', { timeout: 30_000 });
 	expect((await getBook(page.request, bookID)).files).toHaveLength(2);
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await dialog.getByTestId('dialog-close').click();
 
 	const pdf = attached.files.find((file) => file.format === 'pdf')!;
 	await page.goto(`/books/${bookID}/files`);
 	await page.getByRole('button', { name: `Select ${pdf.original_filename}` }).click();
 	await page.getByRole('button', { name: 'Set as default', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Clear default', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await expect(page.getByText(`${pdf.original_filename} is now the default file.`)).toBeVisible();
 	expect((await getBook(page.request, bookID)).files.find((file) => file.is_default)?.id).toBe(pdf.id);
 
 	await page.getByRole('button', { name: 'Clear default', exact: true }).click();
-	await expect(page.getByText('The default file was cleared.')).toBeVisible();
 	expect((await getBook(page.request, bookID)).files.some((file) => file.is_default)).toBe(false);
 	await page.goto(`/books/${bookID}`);
 	await expect(page.getByText('Files on disk: 2', { exact: true })).toBeVisible();

@@ -1800,7 +1800,7 @@
 	"admin.libraries.created": "已创建“{name}”。",
 	"admin.libraries.saved": "已保存“{name}”。",
 	"admin.libraries.deleted": "已删除“{name}”。",
-	"admin.libraries.delete_confirm": "确定删除书库“{name}”吗？此操作无法撤销。",
+	"admin.libraries.delete_confirm": "删除书库“{name}”？书库将移入回收站，稍后可以恢复。",
 	"admin.libraries.list_heading": "全部书库",
 	"admin.libraries.delete_rule": "不能删除最后一个书库。确认删除前，请选择另一个书库接收所有书籍。",
 	"admin.libraries.loading": "正在加载书库…",

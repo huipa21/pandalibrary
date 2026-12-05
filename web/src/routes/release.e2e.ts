@@ -16,7 +16,7 @@ async function bookFrame(page: import('@playwright/test').Page) {
 test('real server setup, admin library creation, and login', async ({ page }) => {
 	test.setTimeout(90_000);
 	await signInRealAdmin(page);
-	await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Admin Panel', exact: true })).toBeVisible();
 
 	await page.goto('/admin/libraries');
 	const form = page.getByRole('region', { name: 'New Library' });
@@ -145,5 +145,5 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 	await page.getByLabel('Password').fill(realAdmin.password);
 	await page.getByRole('button', { name: 'Sign In' }).click();
 	await expect(page).toHaveURL('/');
-	await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Admin Panel', exact: true })).toBeVisible();
 });

@@ -375,7 +375,7 @@ for (const width of [1280, 375]) {
 			await setup(page, 'pdf', [{
 				id: '0190f5c2-7a00-7000-8000-000000000001', book_id: 21, book_file_id: 31, position: 0,
 				locator: { type: 'pdf', page: 1, rects: [{ x: 0.1, y: 0.08, width: 0.4, height: 0.05 }] },
-				text: 'First PDF page text', style: 'highlight', color: 'yellow', chapter: null,
+				text: 'First PDF page text', style: 'highlight', color: 'yellow', body_md: '', chapter: null,
 				created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 1
 			}]);
 			await openedPdf(page, 1, 'First PDF page text');

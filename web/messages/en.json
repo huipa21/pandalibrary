@@ -1800,7 +1800,7 @@
 	"admin.libraries.created": "Created “{name}”.",
 	"admin.libraries.saved": "Saved “{name}”.",
 	"admin.libraries.deleted": "Deleted “{name}”.",
-	"admin.libraries.delete_confirm": "Delete the library “{name}”? This cannot be undone.",
+	"admin.libraries.delete_confirm": "Delete the library “{name}”? It moves to Trash and can be restored later.",
 	"admin.libraries.list_heading": "All Libraries",
 	"admin.libraries.delete_rule": "The last library cannot be deleted. Choose another library to receive all books before confirming deletion.",
 	"admin.libraries.loading": "Loading libraries…",

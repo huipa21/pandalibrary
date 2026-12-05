@@ -11,7 +11,7 @@ test.use({ serviceWorkers: 'block' });
 const id = (n: number) => `0190f5c2-7a00-7000-8000-${String(n).padStart(12, '0')}`;
 const rect = { x: 0.1, y: 0.2, width: 0.4, height: 0.05 };
 const base = {
-	book_id: 21, book_file_id: 31, position: 0,
+	book_id: 21, book_file_id: 31, position: 0, body_md: '',
 	created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-02T10:00:00Z', deleted_at: null, rev: 1
 };
 const fullText = `First English mark 中文 ${'long content '.repeat(25)}ending`;
