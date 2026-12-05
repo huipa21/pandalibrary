@@ -350,6 +350,9 @@ test('recent reading panel renders a summary and table, switches period and sort
 	const today = viewerToday();
 	const panel = page.getByRole('region', { name: 'Recent Reading', exact: true });
 	await expect(panel.getByRole('heading', { name: 'Recent Reading' })).toBeVisible();
+	// The selected range sits beside the panel title, not in the Current Reading section.
+	await expect(panel.getByRole('heading', { name: 'Recent Reading' }).locator('..')).toContainText('Mar 1 - Mar 31, 2026');
+	await expect(panel.getByRole('heading', { name: 'Slowing down' })).toHaveCount(0);
 	await expect.poll(() => requests.length).toBe(1);
 	expect(parameters(requests[0])).toEqual([
 		['unit', 'month'], ['anchor', periodAnchor('month', today)], ['timezone', VIEWER_ZONE]
@@ -376,12 +379,6 @@ test('recent reading panel renders a summary and table, switches period and sort
 	await expect(olderRow).not.toContainText('→');
 	const plainRow = panel.getByRole('row').filter({ hasText: 'Plain book' });
 	await expect(plainRow).toContainText('—');
-	const slowing = panel.getByRole('region', { name: 'Slowing down', exact: true });
-	await expect(slowing.getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
-	await expect(slowing.getByRole('link', { name: 'Older book', exact: true })).toHaveAttribute('href', '/books/12');
-	const inactive = panel.getByRole('region', { name: 'Inactive', exact: true });
-	await expect(inactive.getByRole('link', { name: 'Never book', exact: true })).toHaveAttribute('href', '/books/13');
-	await expect(inactive.getByText('Never read', { exact: true })).toBeVisible();
 	await expect(panel.getByRole('heading', { name: 'Active now', exact: true })).toHaveCount(0);
 	await expect(panel.getByRole('heading', { name: 'Reading Rhythm', exact: true })).toHaveCount(0);
 	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });

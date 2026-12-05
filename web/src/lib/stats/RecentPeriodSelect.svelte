@@ -28,6 +28,8 @@
 
 	const id = $props.id();
 	const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
+	/** Fixed width keeps the header from reflowing when the anchor label length changes per unit. */
+	const anchorWidth = 'w-44';
 	const timeZone = $derived(displayPreferences.timeZone);
 	const locale = $derived(getLocale());
 	const options = $derived(
@@ -83,7 +85,7 @@
 		<YearSelect
 			{year}
 			label={m['stats.recent.period.select']()}
-			class={focusRing}
+			class="{focusRing} {anchorWidth}"
 			onchange={(value) => {
 				if (value !== 'all') onchange({ unit: 'year', anchor: `${value}-01-01` });
 			}}
@@ -92,7 +94,7 @@
 		<label class="sr-only" for={`${id}-anchor`}>{m['stats.recent.period.select']()}</label>
 		<select
 			id={`${id}-anchor`}
-			class="{filterControlClass} {focusRing}"
+			class="{filterControlClass} {anchorWidth} {focusRing}"
 			value={anchor}
 			onchange={(event) => onchange({ unit, anchor: event.currentTarget.value })}
 		>
