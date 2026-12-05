@@ -108,14 +108,17 @@ function isoWeekStart(date: string): string {
 	return addDays(date, -((weekday + 6) % 7));
 }
 
+export type TimelineMode = 'day' | 'week' | 'month';
+
 /**
- * Keeps daily bars unless `weekly` is set, which rolls the series into ISO calendar weeks.
- * Weeks are clipped to the supplied daily series; every bucket is non-null.
+ * Buckets the daily series for the timeline chart: `day` keeps one bucket per calendar day,
+ * `week` rolls the series into Monday-started ISO weeks, `month` into calendar months keyed `YYYY-MM`.
+ * Buckets are clipped to the supplied daily series; every bucket is non-null.
  */
-export function weeklyBuckets(daily: readonly RecentDaily[], weekly: boolean): TimelineBucket[] {
+export function timelineBuckets(daily: readonly RecentDaily[], mode: TimelineMode): TimelineBucket[] {
 	const buckets = new Map<string, TimelineBucket>();
 	for (const day of daily) {
-		const key = weekly ? isoWeekStart(day.date) : day.date;
+		const key = mode === 'week' ? isoWeekStart(day.date) : mode === 'month' ? day.date.slice(0, 7) : day.date;
 		let bucket = buckets.get(key);
 		if (!bucket) {
 			bucket = { key, label: key, start: day.date, end: day.date, active_seconds: 0, books: [] };

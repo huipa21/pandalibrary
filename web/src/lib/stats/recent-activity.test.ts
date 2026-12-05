@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	deltaPercent, formatDeltaPercent, progressGain, formatProgress, formatProgressGain, relativeLastRead, sharePercent, sortRecentBooks,
-	stackSegments, weeklyBuckets,
+	stackSegments, timelineBuckets,
 	weekDeltaPercent, progressPoints, formatProgressPerHour
 } from './recent-activity.js';
 import type {
@@ -87,18 +87,37 @@ describe('recent timeline buckets', () => {
 
 	it('keeps daily granularity and preserves books', () => {
 		const daily = [dailyDay('2026-03-01', [{ book_id: 2, active_seconds: 30 }]), dailyDay('2026-03-02', [])];
-		expect(weeklyBuckets(daily, false)).toEqual([
+		expect(timelineBuckets(daily, 'day')).toEqual([
 			{ key: '2026-03-01', label: '2026-03-01', start: '2026-03-01', end: '2026-03-01', active_seconds: 30, books: [{ book_id: 2, active_seconds: 30 }] },
 			{ key: '2026-03-02', label: '2026-03-02', start: '2026-03-02', end: '2026-03-02', active_seconds: 0, books: [] }
 		]);
-		expect(weeklyBuckets(daily, false)).toHaveLength(2);
+		expect(timelineBuckets(daily, 'day')).toHaveLength(2);
 	});
 
-	it('collapses the same days into one ISO week when weekly is set', () => {
+	it('collapses the same days into one ISO week in week mode', () => {
 		const daily = [dailyDay('2026-03-02', [{ book_id: 2, active_seconds: 30 }]), dailyDay('2026-03-03', [])];
-		expect(weeklyBuckets(daily, false)).toHaveLength(2);
-		expect(weeklyBuckets(daily, true)).toEqual([
+		expect(timelineBuckets(daily, 'day')).toHaveLength(2);
+		expect(timelineBuckets(daily, 'week')).toEqual([
 			{ key: '2026-03-02', label: '2026-03-02', start: '2026-03-02', end: '2026-03-03', active_seconds: 30, books: [{ book_id: 2, active_seconds: 30 }] }
+		]);
+	});
+
+	it('collapses calendar months across a boundary in month mode with clipped start and end', () => {
+		const daily = [
+			dailyDay('2025-11-29', [{ book_id: 1, active_seconds: 60 }, { book_id: 2, active_seconds: 30 }]),
+			dailyDay('2025-11-30', [{ book_id: 2, active_seconds: 45 }]),
+			dailyDay('2025-12-01', []),
+			dailyDay('2025-12-02', [{ book_id: 1, active_seconds: 120 }])
+		];
+		expect(timelineBuckets(daily, 'month')).toEqual([
+			{
+				key: '2025-11', label: '2025-11', start: '2025-11-29', end: '2025-11-30', active_seconds: 135,
+				books: [{ book_id: 2, active_seconds: 75 }, { book_id: 1, active_seconds: 60 }]
+			},
+			{
+				key: '2025-12', label: '2025-12', start: '2025-12-01', end: '2025-12-02', active_seconds: 120,
+				books: [{ book_id: 1, active_seconds: 120 }]
+			}
 		]);
 	});
 
@@ -109,7 +128,7 @@ describe('recent timeline buckets', () => {
 			const books = offset % 7 === 0 ? [{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }] : [];
 			daily.push(dailyDay(date, books));
 		}
-		const buckets = weeklyBuckets(daily, true);
+		const buckets = timelineBuckets(daily, 'week');
 		expect(buckets).toHaveLength(14);
 		expect(buckets[0]).toMatchObject({ key: '2026-02-23', start: '2026-03-01', end: '2026-03-01', active_seconds: 90 });
 		expect(buckets[0].books).toEqual([{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }]);

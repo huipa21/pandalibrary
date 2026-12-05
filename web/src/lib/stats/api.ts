@@ -179,3 +179,31 @@ export function formatCalendar(value: string, locale: string, month = false): st
 		: { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' };
 	return new Intl.DateTimeFormat(locale, options).format(new Date(days * MS_PER_DAY));
 }
+
+/**
+ * Formats a calendar day for compact axis labels: "Dec 11" in English,
+ * "12-11" for numeric-month locales such as Chinese. Never includes a year.
+ */
+export function formatDayMonth(value: string, locale: string): string {
+	const days = dayNumber(value);
+	if (days === null) return value;
+	const date = new Date(days * MS_PER_DAY);
+	if (/^zh\b/i.test(locale)) {
+		return new Intl.DateTimeFormat('en-CA', { month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(date);
+	}
+	return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date);
+}
+
+/** Formats a `YYYY-MM` month key as a short month name without a year: "Dec" / "12月". */
+export function formatMonthShort(value: string, locale: string): string {
+	const days = dayNumber(`${value}-01`);
+	if (days === null) return value;
+	return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(days * MS_PER_DAY));
+}
+
+/** Formats a calendar day as a short localized weekday name: "Mon" / "周一". */
+export function formatWeekday(value: string, locale: string): string {
+	const days = dayNumber(value);
+	if (days === null) return value;
+	return new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(days * MS_PER_DAY));
+}

@@ -11,6 +11,9 @@ import {
 	durationParts,
 	fetchStats,
 	formatCalendar,
+	formatDayMonth,
+	formatMonthShort,
+	formatWeekday,
 	hasPositive,
 	inclusiveDayCount,
 	localDateString,
@@ -135,6 +138,26 @@ describe('stats display helpers', () => {
 		expect(formatCalendar('2026-01-01', 'en')).toBe('Jan 1, 2026');
 		expect(formatCalendar('2026-02', 'en', true)).toBe('Feb 2026');
 		expect(formatCalendar('not-a-date', 'en')).toBe('not-a-date');
+	});
+
+	it('formats compact day labels without a year', () => {
+		expect(formatDayMonth('2026-12-11', 'en')).toBe('Dec 11');
+		expect(formatDayMonth('2026-12-11', 'en-US')).toBe('Dec 11');
+		expect(formatDayMonth('2026-12-11', 'zh')).toBe('12-11');
+		expect(formatDayMonth('2026-12-05', 'zh')).toBe('12-05');
+		expect(formatDayMonth('not-a-date', 'en')).toBe('not-a-date');
+	});
+
+	it('formats month keys as a short month name without a year', () => {
+		expect(formatMonthShort('2025-12', 'en')).toBe('Dec');
+		expect(formatMonthShort('2025-12', 'zh')).toBe('12月');
+		expect(formatMonthShort('not-a-date', 'en')).toBe('not-a-date');
+	});
+
+	it('formats calendar days as a short localized weekday name', () => {
+		expect(formatWeekday('2025-12-08', 'en')).toBe('Mon');
+		expect(formatWeekday('2025-12-08', 'zh')).toBe('周一');
+		expect(formatWeekday('not-a-date', 'en')).toBe('not-a-date');
 	});
 
 	it('defines the same stats and notes translations in English and Chinese', () => {

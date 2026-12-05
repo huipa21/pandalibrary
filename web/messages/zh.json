@@ -2646,7 +2646,6 @@
 	"stats.recent.timeline.filter": "按图书筛选时间线",
 	"stats.recent.timeline.all": "全部图书",
 	"stats.recent.timeline.week_of": "{date} 当周",
-	"stats.recent.timeline.total": "合计：{duration}",
 	"stats.recent.timeline.empty": "此时段没有阅读活动。",
 	"stats.recent.timeline.hours": "{hours} 小时",
 	"stats.recent.timeline.minutes": "{minutes} 分钟",

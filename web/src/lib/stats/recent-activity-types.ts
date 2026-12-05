@@ -1,3 +1,5 @@
+import type { PeriodUnit } from './periods.js';
+
 /** Mirrors internal/stats/recent_types.go. Keep field names and nullability in sync. */
 export interface RecentTotals {
 	active_seconds: number;
@@ -63,7 +65,7 @@ export interface RecentBookResponse {
 	from: string;
 	to: string;
 	timezone: string;
-	unit: string;
+	unit: PeriodUnit;
 	anchor: string;
 	active_seconds: number;
 	session_count: number;
@@ -77,7 +79,7 @@ export interface RecentBookResponse {
 }
 
 export interface RecentResponse {
-	unit: string;
+	unit: PeriodUnit;
 	anchor: string;
 	from: string;
 	to: string;

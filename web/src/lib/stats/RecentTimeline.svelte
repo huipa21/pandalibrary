@@ -1,21 +1,23 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { durationParts, formatCalendar, formatDuration } from './api.js';
+	import { durationParts, formatDayMonth, formatDuration, formatMonthShort, formatWeekday } from './api.js';
 	import { rampColor, rankByActivity } from './chart-colors.js';
-	import { stackSegments, weeklyBuckets, type TimelineBucket } from './recent-activity.js';
+	import type { PeriodUnit } from './periods.js';
+	import { stackSegments, timelineBuckets, type TimelineBucket } from './recent-activity.js';
 	import type { RecentBook, RecentDaily } from './recent-activity-types.js';
 
 	interface Props {
 		daily: readonly RecentDaily[];
 		books: readonly RecentBook[];
-		weekly: boolean;
+		unit: PeriodUnit;
+		weekly?: boolean;
 	}
-	let { daily, books, weekly }: Props = $props();
+	let { daily, books, unit, weekly = false }: Props = $props();
 	let selected = $state<number | null>(null);
-	let active = $state<number | null>(null);
+	let hovered = $state<{ bucket: number; book: number } | null>(null);
 	const locale = $derived(getLocale());
-	const buckets = $derived(weeklyBuckets(daily, weekly));
+	const buckets = $derived(weekly ? timelineBuckets(daily, 'week') : timelineBuckets(daily, unit === 'year' ? 'month' : 'day'));
 	const positive = $derived(buckets.some((bucket) => bucket.active_seconds > 0));
 	const maximum = $derived(Math.max(0, ...buckets.map((bucket) => bucket.active_seconds)));
 	const step = $derived(niceStep(maximum));
@@ -25,10 +27,16 @@
 	const colorByBook = $derived(rankByActivity(books));
 	const bookCount = $derived(books.length);
 	const titleByBook = $derived(new Map(books.map((book) => [book.book_id, book.title])));
-	const activeBucket = $derived(active === null ? null : buckets[active] ?? null);
+	const hoveredSegment = $derived.by(() => {
+		const current = hovered;
+		if (current === null) return null;
+		const bucket = buckets[current.bucket];
+		const book = bucket?.books.find((entry) => entry.book_id === current.book);
+		return bucket && book ? { index: current.bucket, bucket, book } : null;
+	});
 	const chartWidth = $derived(Math.max(1, buckets.length) * 12);
 	const labelIndices = $derived.by(() => {
-		if (buckets.length <= 7) return new Set(buckets.map((_, index) => index));
+		if (buckets.length <= 12) return new Set(buckets.map((_, index) => index));
 		const every = Math.ceil(buckets.length / 7);
 		return new Set(buckets.map((_, index) => index).filter((index) => index % every === 0));
 	});
@@ -44,20 +52,22 @@
 		return rampColor(colorByBook.get(bookID) ?? bookCount - 1, bookCount);
 	}
 
-	function bucketDate(bucket: TimelineBucket): string {
-		return formatCalendar(bucket.label, locale);
+	function scaleLabel(bucket: TimelineBucket): string {
+		if (weekly || unit === 'month') return formatDayMonth(bucket.label, locale);
+		return unit === 'year' ? formatMonthShort(bucket.label, locale) : formatWeekday(bucket.label, locale);
 	}
 
 	function bucketLabel(bucket: TimelineBucket): string {
 		return weekly
-			? m['stats.recent.timeline.week_of']({ date: bucketDate(bucket) })
-			: bucketDate(bucket);
+			? m['stats.recent.timeline.week_of']({ date: scaleLabel(bucket) })
+			: scaleLabel(bucket);
 	}
 
-	function detail(bucket: TimelineBucket): string {
-		const entries = bucket.books.map((book) =>
-			`${titleByBook.get(book.book_id) ?? `#${book.book_id}`}: ${formatDuration(book.active_seconds)}`);
-		return [bucketLabel(bucket), ...entries, m['stats.recent.timeline.total']({ duration: formatDuration(bucket.active_seconds) })].join('. ');
+	function tooltipShift(index: number): string {
+		if (buckets.length <= 1) return '-50%';
+		if (index === 0) return '-16%';
+		if (index === buckets.length - 1) return '-84%';
+		return '-50%';
 	}
 
 	function axisValue(seconds: number): string {
@@ -91,63 +101,73 @@
 				{#each [...ticks].reverse() as tick}<span>{axisValue(tick)}</span>{/each}
 			</div>
 			<div class="min-w-0 flex-1">
-				<svg class="h-40 w-full overflow-visible" viewBox={`0 0 ${chartWidth} 160`} preserveAspectRatio="none"
-					role="group" aria-label={m['stats.recent.timeline.label']()}>
-					{#each ticks as tick}
-						<line x1="0" x2={chartWidth} y1={150 - (tick / top) * 140 + 5} y2={150 - (tick / top) * 140 + 5}
-							class="stroke-slate-200" stroke-width="0.25" vector-effect="non-scaling-stroke" />
-					{/each}
-					{#each buckets as bucket, index (bucket.key)}
-						{@const segments = stackSegments(bucket.books)}
-						<g>
-							<rect x={index * 12 + 0.5} y="0" width="11" height="150" fill="transparent"
-								tabindex="0" role="button" aria-label={detail(bucket)}
-								onpointerenter={() => (active = index)} onpointerleave={() => (active = null)}
-								onfocus={() => (active = index)} onblur={() => (active = null)}
-								onclick={() => (active = active === index ? null : index)}
-								onkeydown={(event) => {
-									if (event.key === 'Enter' || event.key === ' ') {
-										event.preventDefault();
-										active = active === index ? null : index;
-									}
-								}} />
-							{#each segments as segment}
+				<div class="relative">
+					<svg class="h-40 w-full overflow-visible" viewBox={`0 0 ${chartWidth} 160`} preserveAspectRatio="none"
+						role="group" aria-label={m['stats.recent.timeline.label']()}>
+						{#each ticks as tick}
+							<line x1="0" x2={chartWidth} y1={150 - (tick / top) * 140 + 5} y2={150 - (tick / top) * 140 + 5}
+								class="stroke-slate-200" stroke-width="0.25" vector-effect="non-scaling-stroke" />
+						{/each}
+						{#each buckets as bucket, index (bucket.key)}
+							{#each stackSegments(bucket.books) as segment (segment.book_id)}
 								<rect
-									x={index * 12 + 2}
+									x={index * 12 + 1}
 									y={150 - ((segment.start + segment.percent) / 100) * 140}
-									width="8"
-									height={Math.max(0.35, (segment.percent / 100) * 140)}
+									width="10"
+									height={Math.max(2, (segment.percent / 100) * 140)}
 									fill={color(segment.book_id)}
 									class:dimmed={selected !== null && selected !== segment.book_id}
+									class:raised={hovered?.bucket === index && hovered?.book === segment.book_id}
+									onpointerenter={() => (hovered = { bucket: index, book: segment.book_id })}
+									onpointerleave={() => (hovered = null)}
 									data-book-id={segment.book_id}
+									aria-hidden="true"
 								/>
 							{/each}
-						</g>
-					{/each}
-				</svg>
-				<div class="mt-1 grid text-center text-[0.6rem] text-slate-500" style:grid-template-columns={`repeat(${buckets.length}, minmax(0, 1fr))`} aria-hidden="true">
+						{/each}
+					</svg>
+					{#if hoveredSegment}
+						<div role="tooltip" class="timeline-tooltip"
+							style:left={`${((hoveredSegment.index + 0.5) / buckets.length) * 100}%`}
+							style:transform={`translateX(${tooltipShift(hoveredSegment.index)})`}>
+							<p class="font-medium">{bucketLabel(hoveredSegment.bucket)}</p>
+							<p class="mt-0.5 flex min-w-0 items-baseline gap-1.5">
+								<span class="min-w-0 truncate">{titleByBook.get(hoveredSegment.book.book_id) ?? `#${hoveredSegment.book.book_id}`}</span>
+								<span class="shrink-0 tabular-nums">{formatDuration(hoveredSegment.book.active_seconds)}</span>
+							</p>
+						</div>
+					{/if}
+				</div>
+				<div class="relative mt-1 h-4 text-center text-[0.6rem] text-slate-500" aria-hidden="true">
 					{#each buckets as bucket, index (bucket.key)}
-						<span class="overflow-hidden whitespace-nowrap">{labelIndices.has(index) ? bucketDate(bucket) : ''}</span>
+						{#if labelIndices.has(index)}
+							<span class="timeline-tick" style:left={`${((index + 0.5) / buckets.length) * 100}%`}>{scaleLabel(bucket)}</span>
+						{/if}
 					{/each}
 				</div>
 			</div>
-		</div>
-		<div class="min-h-10 pt-2" aria-live="polite">
-			{#if activeBucket}
-				<div class="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600" role="tooltip">
-					<p class="font-medium text-slate-800">{bucketLabel(activeBucket)} · {formatDuration(activeBucket.active_seconds)}</p>
-					<ul class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-						{#each activeBucket.books as book (book.book_id)}
-							<li>{titleByBook.get(book.book_id) ?? `#${book.book_id}`} {formatDuration(book.active_seconds)}</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
 		</div>
 	{/if}
 </section>
 
 <style>
+	.timeline-tooltip {
+		position: absolute;
+		bottom: 100%;
+		z-index: 10;
+		margin-bottom: 0.25rem;
+		max-width: min(18rem, 80vw);
+		padding: 0.375rem 0.5rem;
+		border: 1px solid var(--shell-border);
+		border-radius: 0.375rem;
+		background: var(--shell-surface);
+		color: var(--shell-text);
+		font-size: 0.75rem;
+		line-height: 1.25rem;
+		pointer-events: none;
+		box-shadow: 0 2px 6px color-mix(in srgb, var(--shell-text) 13%, transparent);
+	}
+	rect.raised { opacity: 0.75; }
 	rect.dimmed { opacity: 0.2; }
-	rect[role='button']:focus-visible { stroke: var(--shell-active); stroke-width: 1; vector-effect: non-scaling-stroke; outline: none; }
+	.timeline-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 </style>

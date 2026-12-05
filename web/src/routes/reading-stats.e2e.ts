@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ReadingStats } from '#lib/stats/reading-types.js';
 import type { RecentBookResponse, RecentResponse } from '#lib/stats/recent-activity-types.js';
+import type { PeriodUnit } from '#lib/stats/periods.js';
 
 const VIEWER_ZONE = 'America/New_York';
 
@@ -10,7 +11,7 @@ const FIXED_AT = new Date('2026-03-02T17:00:00Z');
 const DAY_MS = 86_400_000;
 
 interface RecentQuery {
-	unit: string;
+	unit: PeriodUnit;
 	anchor: string;
 	timezone: string;
 }
@@ -59,16 +60,10 @@ function periodEnd(unit: string, anchor: string): string {
 	return isoDate(Math.round(Date.UTC(year, month, 1) / DAY_MS) - 1);
 }
 
-/** Calendar label in the panel's format, so expected chart names follow the pinned date. */
-function calendarDay(date: string): string {
-	return new Intl.DateTimeFormat('en', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' })
-		.format(new Date(dayNumber(date) * DAY_MS));
-}
-
 function recentQuery(url: URL): RecentQuery {
 	const params = url.searchParams;
 	return {
-		unit: params.get('unit') ?? '',
+		unit: (params.get('unit') ?? 'month') as PeriodUnit,
 		anchor: params.get('anchor') ?? '',
 		timezone: params.get('timezone') ?? ''
 	};
@@ -383,12 +378,17 @@ test('recent reading panel renders a summary and table, switches period and sort
 	await expect(panel.getByRole('heading', { name: 'Reading Rhythm', exact: true })).toHaveCount(0);
 	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });
 	await expect(timeline).toBeVisible();
-	const barLabel = calendarDay(today);
-	const bar = panel.getByRole('button', { name: new RegExp(`${barLabel}.*Recent book: 1 h 0 min.*Total: 1 h 30 min`, 'i') });
-	await expect(bar).toBeVisible();
-	await bar.focus();
-	await expect(panel.getByRole('tooltip')).toContainText(barLabel);
-	await expect(panel.getByRole('tooltip')).toContainText('Recent book 1 h 0 min');
+	await expect(panel.getByRole('tooltip')).toHaveCount(0);
+	const timelineSection = panel.locator('section[aria-labelledby="recent-timeline-heading"]');
+	await timelineSection.scrollIntoViewIfNeeded();
+	const sectionBox = await timelineSection.boundingBox();
+	expect(sectionBox).not.toBeNull();
+	await panel.locator('rect[data-book-id="12"]').first().hover();
+	const tooltip = panel.getByRole('tooltip');
+	await expect(tooltip).toBeVisible();
+	await expect(tooltip).toContainText('Recent book');
+	await expect(tooltip).toContainText('1 h 0 min');
+	expect(await timelineSection.boundingBox()).toEqual(sectionBox);
 	await panel.getByRole('button', { name: 'Recent book', exact: true }).click();
 	await expect(panel.locator('rect[data-book-id="12"]')).toHaveClass(/dimmed/);
 	await panel.getByRole('button', { name: 'All Books', exact: true }).click();

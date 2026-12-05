@@ -167,7 +167,7 @@
 	<header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
 		<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
 			<h2 id="recent-heading" class="text-base font-semibold text-slate-900">{m['stats.recent.title']()}</h2>
-			<p class="text-xs text-slate-500">{formatPeriodRange(unit, anchor, locale)}</p>
+			{#if anchor}<p class="text-xs text-slate-500">{formatPeriodRange(unit, anchor, locale)}</p>{/if}
 		</div>
 		<RecentPeriodSelect {unit} {anchor} onchange={changePeriod} />
 	</header>
@@ -204,7 +204,7 @@
 				</p>
 			</div>
 
-			<RecentTimeline daily={data.daily} books={data.books} weekly={data.unit === 'year'} />
+			<RecentTimeline daily={data.daily} books={data.books} unit={data.unit} />
 
 			<section class="border-t border-slate-200 pt-4" aria-labelledby="recent-current-heading">
 				<div class="flex flex-wrap items-center justify-between gap-3">

@@ -176,7 +176,7 @@
 							{/if}
 						</p>
 					</div>
-					<RecentTimeline daily={timelineDaily} books={timelineBook} weekly={true} />
+					<RecentTimeline daily={timelineDaily} books={timelineBook} unit={unit} weekly={true} />
 				</section>
 
 				<section class="border-t border-slate-200 pt-4" aria-labelledby="recent-book-progress">
