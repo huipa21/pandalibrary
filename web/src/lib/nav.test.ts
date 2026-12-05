@@ -31,16 +31,16 @@ describe('homeNavigation', () => {
 	it('lists Home destinations without the computed All Books entry', () => {
 		expect(homeNavigation.map((entry) => [entry.id, entry.href])).toEqual([
 			['dashboard', '/'],
-			['bookheap', '/bookheap'],
 			['favorites', '/shelves/system/favorites'],
 			['notes', '/notes']
 		]);
 	});
 
-	it('shows Bookheap only to administrators', () => {
-		expect(homeNavigationFor('admin').map((entry) => entry.id)).toEqual(['dashboard', 'bookheap', 'favorites', 'notes']);
-		expect(homeNavigationFor('user').map((entry) => entry.id)).toEqual(['dashboard', 'favorites', 'notes']);
-		expect(homeNavigationFor(null).some((entry) => entry.id === 'bookheap')).toBe(false);
+	it('leaves the Bookheap to the admin header button', () => {
+		for (const role of ['admin', 'user', null]) {
+			expect(homeNavigationFor(role).some((entry) => entry.id === 'bookheap' || entry.href === '/bookheap')).toBe(false);
+		}
+		expect(homeNavigationFor('admin').map((entry) => entry.id)).toEqual(['dashboard', 'favorites', 'notes']);
 	});
 });
 
@@ -77,8 +77,6 @@ describe('isActive', () => {
 		expect(isActive(item('wordbooks'), '/wordbookshelf')).toBe(false);
 		expect(isActive(item('trash'), '/trash')).toBe(true);
 		expect(isActive(item('trash'), '/trash/')).toBe(true);
-		expect(isActive(item('bookheap'), '/bookheap')).toBe(true);
-		expect(isActive(item('bookheap'), '/books')).toBe(false);
 	});
 });
 

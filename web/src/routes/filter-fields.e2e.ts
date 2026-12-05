@@ -94,6 +94,13 @@ async function labelStyle(field: Locator) {
 	});
 }
 
+async function openBookheap(page: Page) {
+	await page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Bookheap', exact: true });
+	await expect(dialog).toBeVisible();
+	return dialog;
+}
+
 async function checkNarrowLayout(page: Page, field: Locator) {
 	await page.setViewportSize({ width: 320, height: 844 });
 	await expect(field).toBeVisible();
@@ -113,7 +120,6 @@ for (const theme of ['light', 'dark']) {
 		await page.goto('/books');
 		const standard = await fieldStyle(page.getByRole('banner').getByRole('searchbox'));
 		for (const destination of [
-			{ path: '/bookheap', label: 'Search', button: 'Search' },
 			{ path: '/notes', label: 'Search Annotations', button: 'Search' },
 			{ path: '/books/21/highlights', label: 'Search Annotations', button: 'Search' }
 		]) {
@@ -126,12 +132,30 @@ for (const theme of ['light', 'dark']) {
 			await expect(button).toHaveCSS('background-color', 'rgb(4, 120, 87)');
 			await expect(button.locator('svg')).toBeVisible();
 			await checkNarrowLayout(page, field);
-			if (destination.path === '/bookheap') {
-				await field.fill('dune');
-				await button.click();
-				await expect(page).toHaveURL(/q=dune/);
-			}
 		}
+
+		await page.goto('/books');
+		const hostURL = page.url();
+		const dialog = await openBookheap(page);
+		const field = dialog.getByRole('searchbox', { name: 'Search', exact: true });
+		await expect(field).toHaveAccessibleName('Search');
+		expect(await fieldStyle(field), 'Bookheap search').toEqual(standard);
+		const button = dialog.getByRole('button', { name: 'Search', exact: true });
+		await expect(button).toHaveCSS('background-color', 'rgb(4, 120, 87)');
+		await expect(button.locator('svg')).toBeVisible();
+		await checkNarrowLayout(page, field);
+		const requested = page.waitForRequest((request) => {
+			const url = new URL(request.url());
+			return url.pathname === '/api/v1/admin/bookheap/items' && url.searchParams.get('q') === 'dune';
+		});
+		await field.fill('dune');
+		await field.press('Enter');
+		await requested;
+		await expect(field).toHaveValue('dune');
+		await expect(page).toHaveURL(hostURL);
+		await dialog.getByRole('button', { name: 'Clear filters', exact: true }).click();
+		await expect(field).toHaveValue('');
+		await expect(page).toHaveURL(hostURL);
 	});
 
 	test(`page filters match All Books in ${theme} mode`, async ({ page }) => {
@@ -158,12 +182,13 @@ for (const theme of ['light', 'dark']) {
 		expect((await author.boundingBox())?.width).toBe(160);
 		await checkNarrowLayout(page, author);
 
-		await page.goto('/bookheap');
-		const status = page.getByRole('main').getByRole('combobox', { name: 'Status', exact: true });
-		const search = page.getByRole('main').getByRole('searchbox', { name: 'Search', exact: true });
+		const heapURL = page.url();
+		const heap = await openBookheap(page);
+		const status = heap.getByRole('combobox', { name: 'Status', exact: true });
+		const search = heap.getByRole('searchbox', { name: 'Search', exact: true });
 		expect.soft(await fieldStyle(status), 'Bookheap status').toEqual(standard);
 		expect.soft(await fieldStyle(search), 'Bookheap search').toEqual(standardSearch);
-		await expect(page.getByRole('main').getByRole('button', { name: 'Search', exact: true })).toHaveCSS('background-color', 'rgb(4, 120, 87)');
+		await expect(heap.getByRole('button', { name: 'Search', exact: true })).toHaveCSS('background-color', 'rgb(4, 120, 87)');
 		expect.soft((await status.boundingBox())!.width).toBeGreaterThanOrEqual(160);
 		const searchBox = await search.boundingBox();
 		expect.soft(searchBox!.width).toBeGreaterThanOrEqual(160);
@@ -181,7 +206,7 @@ for (const theme of ['light', 'dark']) {
 			};
 		});
 		expect.soft(placeholder.width).toBeLessThanOrEqual(placeholder.available);
-		const toolbar = await page.getByRole('main').getByRole('search').locator('select, input[type="search"], button')
+		const toolbar = await heap.getByRole('search').locator('select, input[type="search"], button')
 			.evaluateAll((elements) => elements.map((element) => {
 				const rect = element.getBoundingClientRect();
 				return { top: Math.round(rect.top), height: rect.height };
@@ -192,10 +217,15 @@ for (const theme of ['light', 'dark']) {
 		await status.selectOption('ready');
 		await search.fill('dune');
 		await search.press('Enter');
-		await expect(page).toHaveURL(/status=ready/);
-		await expect(page).toHaveURL(/q=dune/);
-		await page.getByRole('main').getByRole('search').getByRole('button', { name: 'Clear filters' }).click();
+		await expect(status).toHaveValue('ready');
+		await expect(search).toHaveValue('dune');
+		await expect(page).toHaveURL(heapURL);
+		await heap.getByRole('search').getByRole('button', { name: 'Clear filters' }).click();
 		await expect(search).toHaveValue('');
+		await expect(status).toHaveValue('');
+		await expect(page).toHaveURL(heapURL);
+		await heap.getByTestId('bh4-dialog-close').click();
+		await expect(heap).toHaveCount(0);
 
 		await page.goto('/stats');
 		for (const field of [page.locator('#stats-from'), page.locator('#stats-to')]) {

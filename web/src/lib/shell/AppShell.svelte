@@ -6,6 +6,7 @@
 	import { isImmersiveRoute } from '#lib/nav.js';
 	import { readerChrome } from './reader-chrome.js';
 	import SearchBox from '#lib/search/SearchBox.svelte';
+	import BookheapButton from '#lib/bookheap/BookheapButton.svelte';
 	import UploadButton from '#lib/bookheap/UploadButton.svelte';
 	import AvatarMenu from './AvatarMenu.svelte';
 	import LanguageMenu from './LanguageMenu.svelte';
@@ -99,7 +100,7 @@
 	>{m['ux1.skip_to_content']()}</a>
 	{#if !fullReader}
 	<div class="shell-header-band shrink-0">
-		<header class="shell-header flex h-shell-header items-center gap-1 rounded-2xl border px-3 shadow-sm sm:gap-3 sm:px-4">
+		<header class="shell-header flex h-shell-header items-center gap-0.5 rounded-2xl border px-1.5 shadow-sm sm:gap-3 sm:px-4">
 			{#if viewer}
 				<button
 					bind:this={toggle}
@@ -120,13 +121,14 @@
 				<span class={['shell-brand-text', viewer ? 'hidden sm:inline-grid' : '']} data-text={m['common.app_name']()}>{m['common.app_name']()}</span>
 				{#if viewer}<span class="sr-only sm:hidden">{m['common.app_name']()}</span>{/if}
 			</a>
-			<div class="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+			<div class="ml-auto flex min-w-0 items-center gap-0.5 sm:gap-2">
 				{#if viewer}
 					<div class="shell-search min-w-0">
 						<SearchBox />
 					</div>
 				{/if}
 				{#if viewer?.role === 'admin' && !immersive}
+					<BookheapButton />
 					<UploadButton />
 				{/if}
 				{#if viewer}

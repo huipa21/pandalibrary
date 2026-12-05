@@ -39,6 +39,8 @@ function acceptableOrigin(href: unknown): string | null {
 	const safe = safeHref(href);
 	if (safe === null) return null;
 	const pathname = pathOf(safe);
+	// The Bookheap is a header dialog now, so its old route is not a page to return to.
+	if (pathname === '/bookheap') return null;
 	if (isBookArea(pathname) || isBookChildFlow(pathname) || /^\/(?:login|setup)(?:\/|$)/.test(pathname)) return null;
 	return safe;
 }
@@ -143,7 +145,6 @@ export function originLabel(href: string): string | null {
 	if (context && context.href === href && context.label.trim()) return context.label;
 	if (pathname === '/books') return m['bd1.origin.all_books']();
 	if (pathname === '/search') return m['bd1.origin.search']();
-	if (pathname === '/bookheap') return m['bd1.origin.bookheap']();
 	if (pathname === '/notes') return m['bd1.origin.notes']();
 	const section = /^\/(shelves|authors|series|tags|library)\/[^/]/.exec(pathname)?.[1];
 	switch (section) {

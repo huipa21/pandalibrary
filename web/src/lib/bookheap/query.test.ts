@@ -1,29 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HeapListOptions, HeapPage } from './api.js';
-import { fetchHeapPage, heapQueryFromSearch, heapQueryKey, heapQueryToSearch, isFiltered } from './query.js';
+import { EMPTY_HEAP_QUERY, fetchHeapPage, heapQueryKey, isFiltered, normalizeHeapQuery, type HeapStatusFilter } from './query.js';
 import { heapItem } from './test-fixtures.js';
 
-describe('heap query URL sync', () => {
-	it('reads status and search from the URL and ignores unknown statuses', () => {
-		expect(heapQueryFromSearch(new URLSearchParams('status=duplicate&q=%20dune%20'))).toEqual({ status: 'duplicate', q: 'dune' });
-		expect(heapQueryFromSearch(new URLSearchParams('status=active'))).toEqual({ status: 'active', q: '' });
-		expect(heapQueryFromSearch(new URLSearchParams('status=bogus'))).toEqual({ status: '', q: '' });
-		expect(heapQueryFromSearch(new URLSearchParams(`q=${'x'.repeat(250)}`)).q).toHaveLength(200);
+describe('normalizeHeapQuery', () => {
+	it('trims the search text and keeps a known status', () => {
+		expect(normalizeHeapQuery({ status: 'duplicate', q: '  dune  ' })).toEqual({ status: 'duplicate', q: 'dune' });
 	});
 
-	it('writes non-empty values and keeps unrelated parameters', () => {
-		const params = heapQueryToSearch({ status: 'ready', q: ' tolkien ' }, new URLSearchParams('other=1&status=failed'));
-		expect(params.get('other')).toBe('1');
-		expect(params.get('status')).toBe('ready');
-		expect(params.get('q')).toBe('tolkien');
-		expect(heapQueryToSearch({ status: '', q: ' ' }, params).toString()).toBe('other=1');
+	it('caps the search text at the server limit', () => {
+		expect(normalizeHeapQuery({ status: '', q: 'x'.repeat(250) }).q).toHaveLength(200);
 	});
 
-	it('round-trips and keys queries', () => {
-		const query = { status: 'invalid', q: 'a b' } as const;
-		expect(heapQueryFromSearch(heapQueryToSearch(query))).toEqual(query);
+	it('drops an unknown status', () => {
+		expect(normalizeHeapQuery({ status: 'bogus' as HeapStatusFilter, q: 'dune' })).toEqual({ status: '', q: 'dune' });
+	});
+
+	it('leaves an empty query unchanged', () => {
+		expect(normalizeHeapQuery({ status: '', q: '   ' })).toEqual(EMPTY_HEAP_QUERY);
+		expect(normalizeHeapQuery(EMPTY_HEAP_QUERY)).toEqual(EMPTY_HEAP_QUERY);
+	});
+});
+
+describe('heap query helpers', () => {
+	it('keys queries by normalized search text and reports filtering', () => {
 		expect(heapQueryKey({ status: '', q: ' x ' })).toBe(heapQueryKey({ status: '', q: 'x' }));
 		expect(isFiltered({ status: '', q: '' })).toBe(false);
+		expect(isFiltered({ status: 'ready', q: '' })).toBe(true);
 		expect(isFiltered({ status: '', q: 'x' })).toBe(true);
 	});
 });

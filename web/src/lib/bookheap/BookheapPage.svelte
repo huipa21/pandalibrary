@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
@@ -22,12 +20,11 @@
 	import {
 		EMPTY_HEAP_QUERY,
 		fetchHeapPage,
-		heapQueryFromSearch,
 		heapQueryKey,
-		heapQueryToSearch,
 		isFiltered,
 		isHeapStatusFilter,
 		MAX_HEAP_QUERY_LENGTH,
+		normalizeHeapQuery,
 		type HeapQuery,
 		type HeapStatusFilter
 	} from './query.js';
@@ -43,19 +40,18 @@
 	const selection = new HeapSelection();
 	const scan = new ScanController({ onfinish: () => notifyBookheapChanged() });
 
-	const query = $derived(heapQueryFromSearch(page.url.searchParams));
+	let query = $state<HeapQuery>({ ...EMPTY_HEAP_QUERY });
 	const queryKey = $derived(heapQueryKey(query));
 	const filtered = $derived(isFiltered(query));
 	const pageState = $derived(selection.pageState(list.items));
 
-	let searchText = $state(heapQueryFromSearch(page.url.searchParams).q);
+	let searchText = $state('');
 	let searchTimer: ReturnType<typeof setTimeout> | null = null;
 	let assignOpen = $state(false);
 	let deleteOpen = $state(false);
 	let dialogItems = $state<HeapItem[]>([]);
 	let notice = $state('');
 	let capNotice = $state('');
-	let navigationError = $state('');
 	let pageCheckbox = $state<HTMLInputElement | null>(null);
 	let view = $state<'grid' | 'list'>('grid');
 	let viewError = $state('');
@@ -125,23 +121,18 @@
 		selection.sync(list.items, complete);
 	}
 
-	async function changeQuery(next: HeapQuery) {
-		if (heapQueryKey(next) === queryKey) return;
-		const params = heapQueryToSearch(next, page.url.searchParams);
-		const search = params.toString();
-		navigationError = '';
-		try {
-			await goto(`${page.url.pathname}${search ? `?${search}` : ''}`, { replace: true, reset: false });
-		} catch {
-			navigationError = m['bh4.error.navigation']();
-		}
+	/** Applies a filter change locally; the dialog never writes the URL. */
+	function changeQuery(next: HeapQuery) {
+		const normalized = normalizeHeapQuery(next);
+		if (heapQueryKey(normalized) === queryKey) return;
+		query = normalized;
 	}
 
 	function onSearchInput() {
 		if (searchTimer !== null) clearTimeout(searchTimer);
 		searchTimer = setTimeout(() => {
 			searchTimer = null;
-			void changeQuery({ status: query.status, q: searchText });
+			changeQuery({ status: query.status, q: searchText });
 		}, SEARCH_DEBOUNCE_MS);
 	}
 
@@ -149,25 +140,25 @@
 		event.preventDefault();
 		if (searchTimer !== null) clearTimeout(searchTimer);
 		searchTimer = null;
-		void changeQuery({ status: query.status, q: searchText });
+		changeQuery({ status: query.status, q: searchText });
 	}
 
 	function clearSearch() {
 		if (searchTimer !== null) clearTimeout(searchTimer);
 		searchTimer = null;
 		searchText = '';
-		void changeQuery({ status: query.status, q: '' });
+		changeQuery({ status: query.status, q: '' });
 	}
 
 	function changeStatus(value: string) {
-		if (isHeapStatusFilter(value)) void changeQuery({ status: value, q: query.q });
+		if (isHeapStatusFilter(value)) changeQuery({ status: value, q: query.q });
 	}
 
 	function clearFilters() {
 		if (searchTimer !== null) clearTimeout(searchTimer);
 		searchTimer = null;
 		searchText = '';
-		void changeQuery(EMPTY_HEAP_QUERY);
+		changeQuery(EMPTY_HEAP_QUERY);
 	}
 
 	function toggleItem(item: HeapItem) {
@@ -214,7 +205,7 @@
 <div class="space-y-6 pb-20">
 	<div>
 		<form class="flex flex-wrap items-center gap-3" role="search" onsubmit={submitSearch}>
-			<select aria-label={m['bh4.filter.status']()} class="{filterControlClass} min-w-40" value={query.status} onchange={(event) => changeStatus(event.currentTarget.value)}>
+			<select id="bh4-status" aria-label={m['bh4.filter.status']()} class="{filterControlClass} min-w-40" value={query.status} onchange={(event) => changeStatus(event.currentTarget.value)}>
 				{#each statusOptions as option (option.value)}
 					<option value={option.value}>{option.label()}</option>
 				{/each}
@@ -239,7 +230,6 @@
 	</div>
 
 	{#if viewError}<p class="text-sm text-red-800" role="alert">{viewError}</p>{/if}
-	{#if navigationError}<p class="text-sm text-red-800" role="alert">{navigationError}</p>{/if}
 	{#if notice}<p class="text-sm text-emerald-800" role="status" data-testid="bh4-notice">{notice}</p>{/if}
 
 	{#if list.status === 'loading' || list.status === 'idle'}

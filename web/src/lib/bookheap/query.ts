@@ -5,7 +5,7 @@ import { HEAP_PAGE_SIZE, listHeapItems, type HeapListOptions, type HeapPage } fr
 export const HEAP_STATUS_FILTERS = ['', 'ready', 'duplicate', 'invalid', 'active', 'failed'] as const;
 export type HeapStatusFilter = (typeof HEAP_STATUS_FILTERS)[number];
 
-/** Mirrors the server's search limit so a pasted URL cannot produce a rejected request. */
+/** Mirrors the server's search limit so an oversized filter cannot produce a rejected request. */
 export const MAX_HEAP_QUERY_LENGTH = 200;
 
 export interface HeapQuery {
@@ -19,22 +19,11 @@ export function isHeapStatusFilter(value: string): value is HeapStatusFilter {
 	return (HEAP_STATUS_FILTERS as readonly string[]).includes(value);
 }
 
-/** Reads the filter from the page URL, ignoring unknown status values. */
-export function heapQueryFromSearch(params: Pick<URLSearchParams, 'get'>): HeapQuery {
-	const status = params.get('status') ?? '';
-	const q = [...(params.get('q') ?? '').trim()].slice(0, MAX_HEAP_QUERY_LENGTH).join('');
-	return { status: isHeapStatusFilter(status) ? status : '', q };
-}
-
-/** Writes the filter into a copy of `params`, dropping empty values. */
-export function heapQueryToSearch(query: HeapQuery, params: { toString(): string } = new URLSearchParams()): URLSearchParams {
-	const next = new URLSearchParams(params.toString());
-	if (query.status) next.set('status', query.status);
-	else next.delete('status');
-	const q = query.q.trim();
-	if (q) next.set('q', q);
-	else next.delete('q');
-	return next;
+/** Trims the search text, caps it at the server limit, and drops unknown status values. */
+export function normalizeHeapQuery(query: HeapQuery): HeapQuery {
+	const status = isHeapStatusFilter(query.status) ? query.status : '';
+	const q = [...query.q.trim()].slice(0, MAX_HEAP_QUERY_LENGTH).join('');
+	return { status, q };
 }
 
 export function heapQueryKey(query: HeapQuery): string {

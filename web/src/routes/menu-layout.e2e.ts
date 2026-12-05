@@ -72,6 +72,13 @@ async function mockApi(page: Page, state: MockState) {
 	return unexpected;
 }
 
+async function openBookheap(page: Page) {
+	await page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Bookheap', exact: true });
+	await expect(dialog).toBeVisible();
+	return dialog;
+}
+
 test('menu destinations keep accessible titles without repeated visible introductions', async ({ page }) => {
 	test.setTimeout(90_000);
 	const unexpected = await mockApi(page, { locale: 'en' });
@@ -79,7 +86,6 @@ test('menu destinations keep accessible titles without repeated visible introduc
 	const destinations = [
 		{ path: '/', heading: 'Dashboard', description: 'Your books, arranged your way.' },
 		{ path: '/books', heading: 'All Books', description: 'Every book you can access, across all of your libraries.' },
-		{ path: '/bookheap', heading: 'Bookheap', description: 'Files waiting to be added to a library. Scan the server folder or upload files, then assign them to a library and shelves.' },
 		{ path: '/notes', heading: 'Annotations', description: 'Browse your reviews, comments and reader annotations.' },
 		{ path: '/shelves', heading: 'All Collections', description: 'Organize books on your private shelves and browse shared shelves.' },
 		{ path: '/shelves/11', heading: 'Weekend reads' },
@@ -108,7 +114,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		} else if (destination.path === '/admin/general') {
 			await expect(page.getByRole('navigation', { name: 'Administration sections' })
 				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
-		} else if (['/', '/bookheap', '/notes', '/shelves/11', '/shelves/system/favorites'].includes(destination.path)) {
+		} else if (['/', '/notes', '/shelves/11', '/shelves/system/favorites'].includes(destination.path)) {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator(`a[href="${destination.path}"]`))
 				.toHaveAttribute('aria-current', 'page');
 		} else {
@@ -189,18 +195,22 @@ for (const theme of ['light', 'dark'] as const) {
 			const unexpected = await mockApi(page, { locale: 'en' });
 			await page.setViewportSize({ width, height: 900 });
 			await page.emulateMedia({ colorScheme: theme });
-			await page.goto('/bookheap');
+			await page.goto('/notes');
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 			const main = page.getByRole('main');
-			const status = main.getByRole('combobox', { name: 'Status', exact: true });
+			const hostURL = page.url();
+			const heap = await openBookheap(page);
+			const status = heap.getByRole('combobox', { name: 'Status', exact: true });
 			await expect(status).toBeVisible();
-			await expect(main.getByText('Status', { exact: true })).toHaveCount(0);
+			await expect(heap.getByText('Status', { exact: true })).toHaveCount(0);
 			await expectGreenFocus(status);
-			await expectGreenFocus(main.getByRole('searchbox', { name: 'Search', exact: true }));
+			await expectGreenFocus(heap.getByRole('searchbox', { name: 'Search', exact: true }));
 			await status.selectOption('ready');
-			await expect(page).toHaveURL(/status=ready/);
+			await expect(status).toHaveValue('ready');
+			expect(page.url()).toBe(hostURL);
+			await heap.getByTestId('bh4-dialog-close').click();
+			await expect(heap).toHaveCount(0);
 
-			await page.goto('/notes');
 			await expect(main.getByRole('search', { name: 'Annotations Search' })).toBeVisible();
 			const type = main.getByRole('combobox', { name: 'Annotation Type' });
 			const search = main.getByRole('searchbox', { name: 'Search Annotations', exact: true });
@@ -228,6 +238,24 @@ for (const theme of ['light', 'dark'] as const) {
 		});
 	}
 }
+
+test('the Bookheap dialog opens from the header without leaving the host page', async ({ page }) => {
+	const unexpected = await mockApi(page, { locale: 'en' });
+	await page.goto('/notes');
+	const hostURL = page.url();
+	const trigger = page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true });
+	await trigger.click();
+	const dialog = page.getByRole('dialog', { name: 'Bookheap', exact: true });
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByRole('heading', { name: 'Bookheap', level: 2, exact: true })).toBeVisible();
+	expect(page.url()).toBe(hostURL);
+	await expect(page.getByRole('main').getByRole('heading', { name: 'Annotations', level: 1, exact: true })).toBeAttached();
+	await page.getByTestId('bh4-dialog-close').click();
+	await expect(dialog).toHaveCount(0);
+	expect(page.url()).toBe(hostURL);
+	await expect(trigger).toBeFocused();
+	expect(unexpected).toEqual([]);
+});
 
 for (const locale of ['en', 'zh'] as const) {
 	test(`retired ${locale} bookmarks links redirect to the book list`, async ({ page }) => {

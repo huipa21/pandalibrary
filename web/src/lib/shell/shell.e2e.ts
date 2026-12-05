@@ -346,9 +346,9 @@ test('administrators see the Admin entry with localized Chinese navigation', asy
 	await authenticate(page, 'admin', 'zh');
 	await page.goto('/');
 	const sidebar = page.getByRole('navigation', { name: '主导航' });
-	await expect(sidebar.getByRole('region', { name: '主页' }).getByRole('link')).toHaveText([/仪表盘/, /书堆/, /收藏/, /批注/]);
+	await expect(sidebar.getByRole('region', { name: '主页' }).getByRole('link')).toHaveText([/仪表盘/, /收藏/, /批注/]);
 	await expect(sidebar.locator('a[href="/bookmarks"]')).toHaveCount(0);
-	await expect(sidebar.getByRole('link', { name: /^书堆/ })).toHaveAttribute('href', '/bookheap');
+	await expect(page.getByRole('banner').getByRole('button', { name: '打开书堆', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: '管理面板', exact: true })).toHaveAttribute('href', '/admin');
 	await sidebar.getByRole('button', { name: '书库操作' }).click();
 	await expect(sidebar.getByRole('menuitem', { name: '新建书库' })).toBeVisible();
@@ -364,16 +364,18 @@ test('keeps the mobile search and upload controls separate and usable', async ({
 	const header = page.getByRole('banner');
 	const search = header.getByRole('searchbox', { name: 'Search Books' });
 	const submit = header.getByRole('button', { name: 'Search', exact: true });
+	const heap = header.getByRole('button', { name: 'Open the Bookheap', exact: true });
 	const upload = header.getByRole('button', { name: 'Upload', exact: true });
 	for (const width of [320, 360, 768]) {
 		await page.setViewportSize({ width, height: 844 });
-		const [inputBox, submitBox, uploadBox] = await Promise.all([
-			search.boundingBox(), submit.boundingBox(), upload.boundingBox()
+		const [inputBox, submitBox, heapBox, uploadBox] = await Promise.all([
+			search.boundingBox(), submit.boundingBox(), heap.boundingBox(), upload.boundingBox()
 		]);
-		if (!inputBox || !submitBox || !uploadBox) throw new Error('A header control is not visible');
+		if (!inputBox || !submitBox || !heapBox || !uploadBox) throw new Error('A header control is not visible');
 		expect(inputBox.width).toBeGreaterThanOrEqual(64);
 		expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(submitBox.x);
-		expect(submitBox.x + submitBox.width).toBeLessThanOrEqual(uploadBox.x);
+		expect(submitBox.x + submitBox.width).toBeLessThanOrEqual(heapBox.x);
+		expect(heapBox.x + heapBox.width).toBeLessThanOrEqual(uploadBox.x);
 		await expectNoHorizontalOverflow(page);
 	}
 	await search.fill('panda');

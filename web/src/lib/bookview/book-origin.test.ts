@@ -86,7 +86,7 @@ describe('book origin', () => {
 
 	it('ignores unsafe, book-area, child-flow and sign-in hrefs', () => {
 		rememberBookOrigin('/shelves/1');
-		for (const href of ['https://evil.example/', '//evil.example/', '/\\evil', 'books', '/books/2', '/books/2/files?x=1', '/books/2/metadata?view=search', '/books/2/edit', '/read/2/20', '/login?next=/', '/setup']) {
+		for (const href of ['https://evil.example/', '//evil.example/', '/\\evil', 'books', '/books/2', '/books/2/files?x=1', '/books/2/metadata?view=search', '/books/2/edit', '/read/2/20', '/login?next=/', '/setup', '/bookheap']) {
 			rememberBookOrigin(href);
 			expect(readBookOrigin(), href).toEqual({ href: '/shelves/1', label: null });
 		}
@@ -99,6 +99,13 @@ describe('book origin', () => {
 		}
 		storage.values.set(BOOK_ORIGIN_KEY, JSON.stringify({ href: '/search?q=x', label: 7 }));
 		expect(readBookOrigin()).toEqual({ href: '/search?q=x', label: null });
+	});
+
+	it('rejects a stored Bookheap origin, which is a dialog now', () => {
+		storage.values.set(BOOK_ORIGIN_KEY, JSON.stringify({ href: '/bookheap?status=ready', label: 'Bookheap' }));
+		expect(readBookOrigin()).toBeNull();
+		storage.values.set(BOOK_ORIGIN_KEY, JSON.stringify({ href: '/bookheap', label: null }));
+		expect(readBookOrigin()).toBeNull();
 	});
 
 	it('swallows storage failures and works without storage', () => {
@@ -155,7 +162,6 @@ describe('origin label', () => {
 		expect(originLabel('/')).toBe('Dashboard');
 		expect(originLabel('/books?sort=title')).toBe('All Books');
 		expect(originLabel('/search?q=x')).toBe('Search');
-		expect(originLabel('/bookheap')).toBe('Bookheap');
 		expect(originLabel('/notes')).toBe('Annotations');
 		expect(originLabel('/shelves/system/favorites')).toBe('Collection');
 		expect(originLabel('/authors/3')).toBe('Author');
@@ -165,7 +171,7 @@ describe('origin label', () => {
 	});
 
 	it('returns null for other routes', () => {
-		for (const href of ['/bookmarks', '/shelves', '/authors', '/libraries', '/stats', '/read', '/settings/profile']) {
+		for (const href of ['/bookmarks', '/shelves', '/authors', '/libraries', '/stats', '/read', '/settings/profile', '/bookheap']) {
 			expect(originLabel(href), href).toBeNull();
 		}
 	});

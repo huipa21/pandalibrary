@@ -36,5 +36,5 @@ Installation, configuration, backups and upgrades are in the
 | Search | Header search | Find books by title, author or series |
 | Statistics | Sidebar → **Statistics → Books, Reading, History** | Per-book and monthly totals, daily reading time, streaks and reading history |
 | Settings | Account menu → **Profile** | Profile, language (system default, English, or Chinese), app passwords for devices, and offline storage |
-| Bookheap | Sidebar → **Bookheap** (admins) | Staging area for books that are not in a library yet |
+| Bookheap | Header → **Bookheap** icon (admins) | Staging area for books that are not in a library yet |
 | Admin | Account menu → **Admin** (admins) | Accounts, libraries and access, hidden books, imports, metadata providers, dictionaries, maintenance |

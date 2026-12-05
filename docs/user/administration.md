@@ -36,7 +36,7 @@ There are four ways to add books:
   or assign it from the Bookheap. Retries keep the original library, collection and
   visibility choices.
 - **Bookheap folder:** copy files into the Bookheap folder (subfolders are
-  fine), then select **Scan** on the Bookheap page.
+  fine), then select **Scan** in the Bookheap dialog.
 - **Drop folder:** files copied into the drop folder are imported automatically
   once they have stopped changing for three seconds. A subfolder named after a
   library's slug imports into that library; files at the top level need a
@@ -90,11 +90,13 @@ orphan cleanup retains blobs while any book still references them.
 ## Bookheap
 
 The Bookheap is a staging area for books that are not in a library yet. Readers
-never see it.
+never see it. Administrators open it with the **Bookheap** icon in the header; it
+is a dialog over the current page, not a separate page.
 
-The page lists each file's title, format and status: Ready, Duplicate, Invalid,
+The dialog lists each file's title, format and status: Ready, Duplicate, Invalid,
 Queued/Importing or Failed. Filter by status or search, and switch between grid
-and list view.
+and list view. The filters apply inside the dialog and leave the page address
+unchanged.
 
 Select items (across pages if needed), then:
 

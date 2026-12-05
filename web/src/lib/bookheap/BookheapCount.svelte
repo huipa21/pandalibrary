@@ -7,8 +7,8 @@
 	import { BOOKHEAP_CHANGED_EVENT, BOOKHEAP_PROGRESS_EVENT } from './events.js';
 
 	/**
-	 * Total Bookheap items, independent of the page's search and status filters.
-	 * Loads in the background without blocking the sidebar.
+	 * Total Bookheap items, independent of the dialog's search and status filters.
+	 * Loads in the background without blocking the header.
 	 */
 	let count = $state<number | null>(null);
 	let version = 0;
@@ -65,9 +65,7 @@
 	});
 </script>
 
-{#if count !== null}
-	<span class="shell-count" data-testid="bh4-nav-count" title={m['bh4.nav.total_count']({ count })}>
-		<span aria-hidden="true">{count}</span>
-		<span class="sr-only">{m['bh4.nav.total_count']({ count })}</span>
-	</span>
+{#if count !== null && count > 0}
+	<span class="shell-count-badge" data-testid="bh4-nav-count" title={m['bh4.nav.total_count']({ count })} aria-hidden="true">{count > 99 ? '99+' : count}</span>
+	<span id="bh4-nav-count-desc" class="sr-only">{m['bh4.nav.total_count']({ count })}</span>
 {/if}

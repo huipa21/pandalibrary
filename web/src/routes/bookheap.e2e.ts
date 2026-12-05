@@ -55,9 +55,18 @@ async function imports(page: Page): Promise<ImportJobDTO[]> {
 }
 
 async function runScan(page: Page) {
-	await page.getByRole('main').getByRole('search').getByRole('button', { name: 'Scan', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Bookheap', exact: true }).getByRole('search')
+		.getByRole('button', { name: 'Scan', exact: true }).click();
 	await expect(page.getByTestId('bh4-scan-status')).toContainText('Scan complete', { timeout: 60_000 });
 	return page.getByTestId('bh4-scan-summary');
+}
+
+/** Opens the Bookheap dialog from the admin header; the dedicated `/bookheap` page no longer exists. */
+async function openBookheap(page: Page) {
+	await page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Bookheap', exact: true });
+	await expect(dialog).toBeVisible();
+	return dialog;
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -212,9 +221,8 @@ test('header Upload assigns books to the required library and optional shelf wit
 
 	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(dialog).toBeHidden();
-	await page.goto('/bookheap');
-	await expect(page).toHaveURL('/bookheap');
-	await expect(page.getByTestId('bh4-row')).toHaveCount(2);
+	const heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(2);
 });
 
 test('Scan indexes files copied into the heap folder and reports counts', async ({ page }) => {
@@ -225,16 +233,17 @@ test('Scan indexes files copied into the heap folder and reports counts', async 
 	await seedHeapFile('incoming/readme.txt', Buffer.from('not a book'));
 	await seedHeapFile('incoming/BH5 Broken.epub', Buffer.from('this is not a zip archive'));
 	await signInRealAdmin(page);
-	await page.goto('/bookheap');
+	await page.goto('/');
+	const heapDialog = await openBookheap(page);
 	const summary = await runScan(page);
 	await expect(summary).toContainText('Added: 4');
 	await expect(summary).toContainText('Invalid: 1');
 	await expect(summary).toContainText('Skipped: 1');
 	await expect(summary).toContainText('Duplicates: 0');
 
-	const rows = page.getByTestId('bh4-row');
+	const rows = heapDialog.getByTestId('bh4-row');
 	await expect(rows).toHaveCount(6);
-	await expect(page.getByTestId('bh4-total')).toContainText('Files: 6');
+	await expect(heapDialog.getByTestId('bh4-total')).toContainText('Files: 6');
 	await expect(rows.filter({ hasText: 'BH5 Scanned' }).getByTestId('bh4-row-status')).toHaveText('Ready');
 	await expect(rows.filter({ hasText: 'BH5 Broken' }).getByTestId('bh4-row-status')).toHaveText('Invalid');
 	const formats = (await listHeap(page)).filter((item) =>
@@ -262,7 +271,8 @@ test('Scan indexes files copied into the heap folder and reports counts', async 
 	expect(results).toHaveLength(2);
 	expect(results.every((result) => result.ok)).toBe(true);
 	await page.reload();
-	await expect(rows).toHaveCount(4);
+	const reopened = await openBookheap(page);
+	await expect(reopened.getByTestId('bh4-row')).toHaveCount(4);
 });
 
 test('items selected across pages are assigned to a library and shelf and leave the heap', async ({ page }) => {
@@ -271,36 +281,38 @@ test('items selected across pages are assigned to a library and shelf and leave 
 		await seedHeapFile(`batch/${batchTitle(index)}.epub`, epubFixture(batchTitle(index)));
 	}
 	await signInRealAdmin(page);
-	await page.goto('/bookheap?status=ready');
+	await page.goto('/');
+	const heapDialog = await openBookheap(page);
+	await heapDialog.getByLabel('Status', { exact: true }).selectOption('ready');
 	const summary = await runScan(page);
 	await expect(summary).toContainText(`Added: ${batchSize}`);
 
-	const main = page.getByRole('main');
-	const rows = page.getByTestId('bh4-row');
-	await expect(page.getByTestId('bh4-total')).toContainText(`Files: ${batchSize + 3}`);
+	const rows = heapDialog.getByTestId('bh4-row');
+	await expect(heapDialog.getByTestId('bh4-total')).toContainText(`Files: ${batchSize + 3}`);
 	await expect(rows).toHaveCount(50);
-	await main.getByRole('checkbox', { name: `Select ${batchTitle(1)}`, exact: true }).check();
-	await main.getByRole('button', { name: 'Load more files' }).click();
+	await heapDialog.getByRole('checkbox', { name: `Select ${batchTitle(1)}`, exact: true }).check();
+	await heapDialog.getByRole('button', { name: 'Load more files' }).click();
 	await expect(rows).toHaveCount(batchSize + 3);
 	for (const title of ['BH5 Scanned', 'BH5 Alpha', 'BH5 Beta']) {
-		await main.getByRole('checkbox', { name: `Select ${title}`, exact: true }).check();
+		await heapDialog.getByRole('checkbox', { name: `Select ${title}`, exact: true }).check();
 	}
-	await expect(page.getByTestId('bh4-selected-count')).toHaveText('Selected: 4');
+	await expect(heapDialog.getByTestId('bh4-selected-count')).toHaveText('Selected: 4');
 
-	await page.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Assign…' }).click();
+	await heapDialog.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Assign…' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
 	await expect(dialog.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 4');
 	await dialog.getByLabel('Library').selectOption({ label: 'BH5 Library' });
 	await dialog.getByLabel(/BH5 Shelf/).check();
 	await dialog.getByRole('button', { name: 'Assign (4)' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(page.getByTestId('bh4-notice')).toContainText('Queued for import: 4');
+	await expect(heapDialog.getByTestId('bh4-notice')).toContainText('Queued for import: 4');
 
-	await page.goto('/bookheap');
+	// The dialog filters are local state, so the assigned items are checked by switching back to All.
+	await heapDialog.getByLabel('Status', { exact: true }).selectOption('');
 	for (const title of assignedTitles) {
 		await expect(rows.filter({ hasText: title })).toHaveCount(0, { timeout: 60_000 });
 	}
-	await expect(page.getByTestId('bh4-total')).toContainText(`Files: ${batchSize}`);
+	await expect(heapDialog.getByTestId('bh4-total')).toContainText(`Files: ${batchSize}`);
 
 	const jobs = (await imports(page)).filter((job) => job.source === 'bookheap' && job.library_id === state.libraryID &&
 		assignedTitles.some((title) => job.original_name === `${title}.epub`));
@@ -327,15 +339,17 @@ test('items selected across pages are assigned to a library and shelf and leave 
 
 test('bulk Delete removes an invalid item and its file', async ({ page }) => {
 	await signInRealAdmin(page);
-	await page.goto('/bookheap?status=invalid');
-	const rows = page.getByTestId('bh4-row');
+	await page.goto('/');
+	const heapDialog = await openBookheap(page);
+	await heapDialog.getByLabel('Status', { exact: true }).selectOption('invalid');
+	const rows = heapDialog.getByTestId('bh4-row');
 	await expect(rows).toHaveCount(1);
-	await page.getByRole('main').getByRole('checkbox', { name: 'Select BH5 Broken', exact: true }).check();
-	await page.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Delete…' }).click();
+	await heapDialog.getByRole('checkbox', { name: 'Select BH5 Broken', exact: true }).check();
+	await heapDialog.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Delete…' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Delete from the Bookheap' });
 	await dialog.getByRole('button', { name: 'Delete (1)' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('status').filter({ hasText: 'Deleted from the Bookheap: 1.' })).toBeVisible();
+	await expect(heapDialog.getByTestId('bh4-notice')).toHaveText('Deleted from the Bookheap: 1.');
 	await expect(rows).toHaveCount(0);
 	expect(existsSync(join(heapDir, 'incoming', 'BH5 Broken.epub'))).toBe(false);
 	expect(existsSync(join(heapDir, 'incoming', 'readme.txt'))).toBe(true);
@@ -358,6 +372,7 @@ test('readers see neither Upload nor Bookheap and the heap API refuses them', as
 		await expect(reader).toHaveURL('/');
 		await expect(reader.getByRole('heading', { name: 'Dashboard', level: 1 })).toHaveClass('sr-only');
 		await expect(reader.getByRole('banner').getByRole('button', { name: 'Upload' })).toHaveCount(0);
+		await expect(reader.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true })).toHaveCount(0);
 		await expect(reader.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: /^Bookheap/ })).toHaveCount(0);
 		for (const path of ['/api/v1/admin/bookheap/items', '/api/v1/admin/bookheap/scan']) {
 			expect((await reader.request.get(path)).status(), path).toBe(403);
@@ -370,8 +385,6 @@ test('readers see neither Upload nor Bookheap and the heap API refuses them', as
 		] as const) {
 			expect((await reader.request.post(path, { data, headers: { Origin: origin } })).status(), path).toBe(403);
 		}
-		await reader.goto('/bookheap');
-		await expect(reader.getByRole('alert')).toContainText(/administrator/i);
 	} finally {
 		await context.close();
 		expect((await page.request.delete(`/api/v1/admin/users/${user.id}`)).ok()).toBe(true);

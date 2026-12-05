@@ -3,7 +3,6 @@
 	import { goto } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
 	import { adminNavigationFor, homeNavigationFor, isActive, isAdminRoute, navigationFor, otherNavigationFor, type NavigationItem } from '#lib/nav.js';
-	import BookheapCount from '#lib/bookheap/BookheapCount.svelte';
 	import AnnotationsCount from '#lib/notes/AnnotationsCount.svelte';
 	import FavoritesCount from '#lib/shelves/FavoritesCount.svelte';
 	import WordbooksCount from '#lib/wordbooks/WordbooksCount.svelte';
@@ -37,10 +36,7 @@
 			<li class="relative">
 				<a class={item.id === 'dashboard' ? 'shell-link pr-9' : 'shell-link'} href={item.href} aria-current={isActive(item, pathname) ? 'page' : undefined}>
 					<Icon name={item.icon} class="size-4.5 shrink-0" />
-					{#if item.id === 'bookheap'}
-						<span class="min-w-0 flex-1 truncate">{item.label()}</span>
-						<BookheapCount />
-					{:else if item.id === 'notes'}
+					{#if item.id === 'notes'}
 						<span class="min-w-0 flex-1 truncate">{item.label()}</span>
 						<AnnotationsCount {pathname} />
 					{:else if item.id === 'favorites'}

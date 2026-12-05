@@ -106,6 +106,13 @@ function allBooksPath() {
 	return `/books?author_id=${seed.authorID}`;
 }
 
+async function openBookheap(page: Page) {
+	await page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Bookheap', exact: true });
+	await expect(dialog).toBeVisible();
+	return dialog;
+}
+
 async function assertTile(tile: Locator, width = 208) {
 	await expect(tile).toBeVisible();
 	const cover = tile.locator('.book-cover');
@@ -363,8 +370,12 @@ test('uses the same 208 px tile on dashboard, catalog, shelves, related books an
 		expect(stateRequests, `${surface.path} book-state requests`).toHaveLength(1);
 	}
 	stateRequests.length = 0;
-	await page.goto('/bookheap');
-	const heap = page.locator(`[data-heap-tile][data-id="${seed.heapID}"]`);
+	await page.goto('/');
+	await page.waitForLoadState('networkidle');
+	// Only the heap tiles matter here: the host dashboard legitimately loads its own book states.
+	stateRequests.length = 0;
+	const heapDialog = await openBookheap(page);
+	const heap = heapDialog.locator(`[data-heap-tile][data-id="${seed.heapID}"]`);
 	await assertTile(heap);
 	await expect(heap.getByTestId('bh4-row-title')).toHaveText(seed.heapTitle);
 	await page.waitForLoadState('networkidle');
@@ -462,12 +473,13 @@ test('captures responsive rest, hover and static status states and supports keyb
 		{ name: 'manual-shelf', path: `/shelves/${seed.shelfID}`, tile: () => card(page, title) },
 		{ name: 'system-shelf', path: '/shelves/system/favorites', tile: () => card(page, title) },
 		{ name: 'related', path: `/books/${book(0).id}`, tile: () => card(page.locator('[aria-labelledby="related-books-heading"]'), title) },
-		{ name: 'bookheap', path: '/bookheap', tile: () => page.locator(`[data-heap-tile][data-id="${seed.heapID}"]`) }
+		{ name: 'bookheap', path: '/', tile: () => page.locator(`[data-heap-tile][data-id="${seed.heapID}"]`) }
 	];
 	for (const width of [360, 768, 1440]) {
 		await page.setViewportSize({ width, height: 900 });
 		for (const surface of surfaces) {
 			await page.goto(surface.path);
+			if (surface.name === 'bookheap') await openBookheap(page);
 			const tile = surface.tile();
 			await expect(tile).toBeVisible();
 			await tile.scrollIntoViewIfNeeded();
@@ -475,7 +487,7 @@ test('captures responsive rest, hover and static status states and supports keyb
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
 				`${surface.name} at ${width}px overflows`).toBe(true);
 			if (surface.name === 'bookheap') {
-				const filters = page.getByRole('main').getByRole('search');
+				const filters = page.getByRole('dialog', { name: 'Bookheap', exact: true }).getByRole('search');
 				const search = filters.getByRole('searchbox', { name: 'Search', exact: true });
 				const box = await search.boundingBox();
 				if (!box) throw new Error('Bookheap search is not visible');

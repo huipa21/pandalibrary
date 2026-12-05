@@ -68,6 +68,14 @@ function scanDto(status: 'running' | 'completed', added: number) {
 const problem = (route: Route, status: number) =>
 	route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Error', status }) });
 
+/** Opens the Bookheap dialog from the admin header; the dedicated `/bookheap` page no longer exists. */
+async function openBookheap(page: Page) {
+	await page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Bookheap', exact: true });
+	await expect(dialog).toBeVisible();
+	return dialog;
+}
+
 /** In-memory Bookheap API: list with offset cursors, scan, assign (queued items import after a few polls), delete. */
 async function mockBookheap(page: Page, initial: Item[], { scanAdds = [] as Item[], importAfterPolls = 2 } = {}) {
 	let items = [...initial];
@@ -160,26 +168,32 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	], next_cursor: null } }));
 	await page.route('**/api/v1/books/count*', (route) => route.fulfill({ json: { count: imported ? 1 : 0 } }));
 	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.goto('/bookheap?status=ready');
+	await page.goto('/notes');
+	const heapDialog = await openBookheap(page);
+	await heapDialog.getByLabel('Status', { exact: true }).selectOption('ready');
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(2);
 	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 2');
-	await page.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
-	await page.getByRole('button', { name: 'Assign…' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
-	await dialog.getByLabel('Library', { exact: true }).selectOption({ label: 'Main' });
-	await dialog.getByLabel(/Classics/).check();
-	await dialog.getByRole('button', { name: 'Assign (1)' }).click();
-	await expect(dialog).toBeHidden();
-	await expect(page.getByTestId('bh4-total')).toContainText('Files: 1');
+	await heapDialog.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
+	await heapDialog.getByRole('button', { name: 'Assign…' }).click();
+	const assign = page.getByRole('dialog', { name: 'Assign to a Library' });
+	await assign.getByLabel('Library', { exact: true }).selectOption({ label: 'Main' });
+	await assign.getByLabel(/Classics/).check();
+	await assign.getByRole('button', { name: 'Assign (1)' }).click();
+	await expect(assign).toBeHidden();
+	await expect(heapDialog.getByTestId('bh4-total')).toContainText('Files: 1');
 	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 2');
 	// The active item is no longer in the filtered page, but the counters must keep following it.
 	imported = true;
 	heap.finishImports();
 	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 1', { timeout: 10_000 });
+	// The modal dialog makes the shell inert, so the sidebar is asserted after the close restores it.
+	await heapDialog.getByTestId('bh4-dialog-close').click();
+	await expect(heapDialog).toBeHidden();
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar.getByRole('link', { name: /^Classics/ }).locator('.shell-count')).toHaveText('1');
 });
 
-test('administrators see Bookheap in HOME, an empty heap, and a scan that refreshes the list', async ({ page }) => {
+test('administrators open an empty Bookheap from the header and a scan refreshes the list', async ({ page }) => {
 	await authenticate(page);
 	await mockBookheap(page, [], {
 		scanAdds: [
@@ -189,28 +203,30 @@ test('administrators see Bookheap in HOME, an empty heap, and a scan that refres
 		]
 	});
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto('/bookheap');
+	await page.goto('/notes');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	const home = sidebar.getByRole('region', { name: 'Home' }).getByRole('link');
-	await expect(home).toHaveText([/Dashboard/, /Bookheap/, /Favorites/, /Annotations/]);
-	await expect(sidebar.getByRole('link', { name: /^Bookheap/ })).toHaveAttribute('aria-current', 'page');
-	await expect(page).toHaveTitle(/^Bookheap ·/);
-	await expect(page.getByRole('heading', { level: 1, name: 'Bookheap' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'The Bookheap is empty' })).toBeVisible();
-	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 0');
+	await expect(home).toHaveText([/Dashboard/, /Favorites/, /Annotations/]);
+	await expect(sidebar.getByRole('link', { name: /^Bookheap/ })).toHaveCount(0);
+	await expect(page.getByTestId('bh4-nav-count')).toHaveCount(0);
 
-	await page.getByRole('main').getByRole('search').getByRole('button', { name: 'Scan', exact: true }).click();
-	const summary = page.getByTestId('bh4-scan-summary');
-	await expect(page.getByTestId('bh4-scan-status')).toContainText('Scan complete');
+	const heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByRole('heading', { level: 2, name: 'Bookheap' })).toBeVisible();
+	await expect(heapDialog.getByRole('heading', { name: 'The Bookheap is empty' })).toBeVisible();
+	await expect(page.getByTestId('bh4-nav-count')).toHaveCount(0);
+
+	await heapDialog.getByRole('search').getByRole('button', { name: 'Scan', exact: true }).click();
+	const summary = heapDialog.getByTestId('bh4-scan-summary');
+	await expect(heapDialog.getByTestId('bh4-scan-status')).toContainText('Scan complete');
 	await expect(summary).toContainText('Added: 3');
 	await expect(summary).toContainText('Duplicates: 1');
 	await expect(summary).toContainText('Invalid: 1');
-	await page.getByRole('button', { name: 'Switch to list view', exact: true }).click();
+	await heapDialog.getByRole('button', { name: 'Switch to list view', exact: true }).click();
 
-	const rows = page.getByTestId('bh4-row');
+	const rows = heapDialog.getByTestId('bh4-row');
 	await expect(rows).toHaveCount(3);
-	await expect(page.getByTestId('bh4-total')).toContainText('Files: 3');
+	await expect(heapDialog.getByTestId('bh4-total')).toContainText('Files: 3');
 	const duplicate = rows.filter({ hasText: 'Copy' });
 	await expect(duplicate.getByTestId('bh4-row-status')).toHaveText('Duplicate');
 	await expect(duplicate.getByRole('link', { name: 'View the existing book' })).toHaveAttribute('href', '/books/44');
@@ -228,38 +244,39 @@ for (const view of ['grid', 'list'] as const) {
 			{ id: 60, title: 'Twin', file_name: 'twin.epub', status: 'duplicate', duplicate_of_book_id: 7 }
 		]);
 		await page.setViewportSize({ width: 1280, height: 900 });
-		await page.goto('/bookheap?status=ready');
-		if (view === 'list') await page.getByRole('button', { name: 'Switch to list view', exact: true }).click();
+		await page.goto('/notes');
+		const heapDialog = await openBookheap(page);
+		await heapDialog.getByLabel('Status', { exact: true }).selectOption('ready');
+		if (view === 'list') await heapDialog.getByRole('button', { name: 'Switch to list view', exact: true }).click();
 
-		const main = page.getByRole('main');
-		await expect(main.getByLabel('Status')).toHaveValue('ready');
-		const rows = page.getByTestId('bh4-row');
+		await expect(heapDialog.getByLabel('Status')).toHaveValue('ready');
+		const rows = heapDialog.getByTestId('bh4-row');
 		await expect(rows).toHaveCount(50);
-		await expect(page.getByTestId('bh4-total')).toContainText('Files: 55');
+		await expect(heapDialog.getByTestId('bh4-total')).toContainText('Files: 55');
 
-		await main.getByLabel('Select all shown').check();
-		await expect(page.getByTestId('bh4-selected-count')).toHaveText('Selected: 50');
-		await main.getByRole('button', { name: 'Load more files' }).click();
+		await heapDialog.getByLabel('Select all shown').check();
+		await expect(heapDialog.getByTestId('bh4-selected-count')).toHaveText('Selected: 50');
+		await heapDialog.getByRole('button', { name: 'Load more files' }).click();
 		await expect(rows).toHaveCount(55);
-		await expect(main.getByLabel('Select all shown')).not.toBeChecked();
-		await main.getByRole('checkbox', { name: 'Select Ready 1', exact: true }).check();
-		await expect(page.getByTestId('bh4-selected-count')).toHaveText('Selected: 51');
+		await expect(heapDialog.getByLabel('Select all shown')).not.toBeChecked();
+		await heapDialog.getByRole('checkbox', { name: 'Select Ready 1', exact: true }).check();
+		await expect(heapDialog.getByTestId('bh4-selected-count')).toHaveText('Selected: 51');
 
-		await page.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Assign…' }).click();
-		const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
-		await expect(dialog).toBeVisible();
-		await expect(dialog.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 51');
-		await expect(dialog.getByLabel('Library')).toBeFocused();
-		await expect(dialog.getByRole('checkbox')).toHaveCount(3);
-		await expect(dialog.getByLabel('Favorites')).toBeVisible();
-		await dialog.getByRole('button', { name: 'Assign (51)' }).click();
-		await expect(dialog.getByText('Choose a library.')).toBeVisible();
-		await dialog.getByLabel('Library').selectOption({ label: 'Main' });
-		await dialog.getByLabel(/Classics/).check();
-		await dialog.getByRole('button', { name: 'Assign (51)' }).click();
-		await expect(dialog).toBeHidden();
-		await expect(page.getByTestId('bh4-notice')).toContainText('Queued for import: 51');
-		await expect(page.getByTestId('bh4-bulk-bar')).toBeHidden();
+		await heapDialog.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Assign…' }).click();
+		const assign = page.getByRole('dialog', { name: 'Assign to a Library' });
+		await expect(assign).toBeVisible();
+		await expect(assign.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 51');
+		await expect(assign.getByLabel('Library')).toBeFocused();
+		await expect(assign.getByRole('checkbox')).toHaveCount(3);
+		await expect(assign.getByLabel('Favorites')).toBeVisible();
+		await assign.getByRole('button', { name: 'Assign (51)' }).click();
+		await expect(assign.getByText('Choose a library.')).toBeVisible();
+		await assign.getByLabel('Library').selectOption({ label: 'Main' });
+		await assign.getByLabel(/Classics/).check();
+		await assign.getByRole('button', { name: 'Assign (51)' }).click();
+		await expect(assign).toBeHidden();
+		await expect(heapDialog.getByTestId('bh4-notice')).toContainText('Queued for import: 51');
+		await expect(heapDialog.getByTestId('bh4-bulk-bar')).toBeHidden();
 		expect(heap.assignBodies).toHaveLength(1);
 		const body = heap.assignBodies[0] as { ids: number[]; library_id: number; shelf_ids: number[] };
 		expect(body.library_id).toBe(2);
@@ -267,23 +284,33 @@ for (const view of ['grid', 'list'] as const) {
 		expect(body.ids).toHaveLength(51);
 
 		await expect(rows).toHaveCount(4, { timeout: 15_000 });
-		await expect(page.getByTestId('bh4-total')).toContainText('Files: 4');
+		await expect(heapDialog.getByTestId('bh4-total')).toContainText('Files: 4');
 
-		await main.getByRole('searchbox', { name: 'Search', exact: true }).fill('ready 5');
-		await expect(page).toHaveURL(/status=ready/);
-		await expect(page).toHaveURL(/q=ready\+5/);
-		await main.getByLabel('Status').selectOption('');
-		await expect(page).not.toHaveURL(/status=/);
-		await expect(page).toHaveURL(/q=ready\+5/);
-		await main.getByRole('searchbox', { name: 'Search', exact: true }).fill('nothing here');
-		await expect(main.getByText('No files match these filters.')).toBeVisible();
-		await main.getByRole('button', { name: 'Clear filters' }).first().click();
-		await expect(page).toHaveURL(/\/bookheap$/);
-		await expect(rows).toHaveCount(5);
-
-		await page.goto('/bookheap?status=duplicate&q=twin');
+		// Filters are local state: the controls and rows change, the page URL does not.
+		const search = heapDialog.getByRole('searchbox', { name: 'Search', exact: true });
+		await search.fill('ready 5');
+		await search.press('Enter');
 		await expect(rows).toHaveCount(1);
-		await expect(main.getByRole('searchbox', { name: 'Search', exact: true })).toHaveValue('twin');
+		await expect(heapDialog.getByLabel('Status')).toHaveValue('ready');
+		await heapDialog.getByLabel('Status').selectOption('');
+		await expect(heapDialog.getByLabel('Status')).toHaveValue('');
+		await expect(search).toHaveValue('ready 5');
+		await expect(rows).toHaveCount(1);
+		await search.fill('nothing here');
+		await search.press('Enter');
+		await expect(heapDialog.getByText('No files match these filters.')).toBeVisible();
+		await heapDialog.getByRole('button', { name: 'Clear filters' }).first().click();
+		await expect(heapDialog.getByLabel('Status')).toHaveValue('');
+		await expect(search).toHaveValue('');
+		await expect(rows).toHaveCount(5);
+		expect(new URL(page.url()).pathname).toBe('/notes');
+
+		await heapDialog.getByLabel('Status', { exact: true }).selectOption('duplicate');
+		await search.fill('twin');
+		await search.press('Enter');
+		await expect(rows).toHaveCount(1);
+		await expect(rows).toContainText('Twin');
+		await expect(search).toHaveValue('twin');
 		expect(heap.listQueries.some((query) => query.includes('status=duplicate') && query.includes('q=twin'))).toBe(true);
 	});
 }
@@ -295,12 +322,12 @@ test('Assign skips items that cannot be assigned and the combined active filter 
 		{ id: 2, title: 'Twin', file_name: 'twin.epub', status: 'duplicate', duplicate_of_book_id: 7 },
 		{ id: 3, title: 'Waiting', file_name: 'waiting.epub', status: 'importing' }
 	]);
-	await page.goto('/bookheap');
-	const main = page.getByRole('main');
-	await expect(page.getByTestId('bh4-row')).toHaveCount(3);
-	await main.getByRole('checkbox', { name: 'Select Ready one', exact: true }).check();
-	await main.getByRole('checkbox', { name: 'Select Twin', exact: true }).check();
-	await page.getByRole('button', { name: 'Assign…' }).click();
+	await page.goto('/notes');
+	const heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(3);
+	await heapDialog.getByRole('checkbox', { name: 'Select Ready one', exact: true }).check();
+	await heapDialog.getByRole('checkbox', { name: 'Select Twin', exact: true }).check();
+	await heapDialog.getByRole('button', { name: 'Assign…' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Assign to a Library' });
 	await expect(dialog.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 1');
 	await expect(dialog.getByTestId('bh4-assign-skipped')).toContainText(': 1');
@@ -308,14 +335,14 @@ test('Assign skips items that cannot be assigned and the combined active filter 
 	await expect(dialog.getByText('(Shared)', { exact: true })).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Assign…' })).toBeFocused();
+	await expect(heapDialog.getByRole('button', { name: 'Assign…' })).toBeFocused();
 	expect(heap.assignBodies).toHaveLength(0);
 
-	await main.getByLabel('Status').selectOption({ label: 'Queued/Importing' });
-	await expect(page).toHaveURL(/status=active/);
-	await expect(page.getByTestId('bh4-row')).toHaveCount(1);
-	await expect(page.getByTestId('bh4-row-status')).toHaveText('Importing');
-	await expect(page.getByTestId('bh4-selected-count')).toBeHidden();
+	await heapDialog.getByLabel('Status').selectOption({ label: 'Queued/Importing' });
+	await expect(heapDialog.getByLabel('Status')).toHaveValue('active');
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(1);
+	await expect(heapDialog.getByTestId('bh4-row-status')).toHaveText('Importing');
+	await expect(heapDialog.getByTestId('bh4-selected-count')).toBeHidden();
 	expect(heap.listQueries.filter((query) => /status=(queued|importing)/.test(query)).length).toBeGreaterThanOrEqual(2);
 });
 
@@ -327,12 +354,12 @@ for (const view of ['grid', 'list'] as const) {
 			{ id: 2, title: 'Gone', file_name: 'gone.epub', status: 'ready' },
 			{ id: 3, title: 'Busy', file_name: 'busy.epub', status: 'importing' }
 		]);
-		await page.goto('/bookheap');
-		if (view === 'list') await page.getByRole('button', { name: 'Switch to list view', exact: true }).click();
-		const main = page.getByRole('main');
-		await main.getByRole('checkbox', { name: 'Select Gone', exact: true }).check();
-		await main.getByRole('checkbox', { name: 'Select Busy', exact: true }).check();
-		await page.getByRole('button', { name: 'Delete…' }).click();
+		await page.goto('/notes');
+		const heapDialog = await openBookheap(page);
+		if (view === 'list') await heapDialog.getByRole('button', { name: 'Switch to list view', exact: true }).click();
+		await heapDialog.getByRole('checkbox', { name: 'Select Gone', exact: true }).check();
+		await heapDialog.getByRole('checkbox', { name: 'Select Busy', exact: true }).check();
+		await heapDialog.getByRole('button', { name: 'Delete…' }).click();
 		const dialog = page.getByRole('dialog', { name: 'Delete from the Bookheap' });
 		await expect(dialog).toContainText('Delete 2 files from the server Bookheap? This cannot be undone.');
 		await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -340,7 +367,7 @@ for (const view of ['grid', 'list'] as const) {
 		await expect(dialog).toBeHidden();
 		expect(heap.deleteBodies).toHaveLength(0);
 
-		await page.getByRole('button', { name: 'Delete…' }).click();
+		await heapDialog.getByRole('button', { name: 'Delete…' }).click();
 		await dialog.getByRole('button', { name: 'Delete (2)' }).click();
 		const results = dialog.getByTestId('bh4-bulk-results');
 		await expect(results).toContainText('Deleted: 1. Not deleted: 1.');
@@ -348,8 +375,8 @@ for (const view of ['grid', 'list'] as const) {
 		await expect(results).toContainText('Being imported; try again when it finishes');
 		await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
 		await dialog.getByRole('button', { name: 'Close' }).click();
-		await expect(page.getByTestId('bh4-row')).toHaveCount(2);
-		await expect(page.getByTestId('bh4-selected-count')).toHaveText('Selected: 1');
+		await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(2);
+		await expect(heapDialog.getByTestId('bh4-selected-count')).toHaveText('Selected: 1');
 		expect(heap.deleteBodies).toEqual([{ ids: [2, 3] }]);
 	});
 }
@@ -367,8 +394,9 @@ test('grid is the default, uses standard covers, and respects responsive sizing 
 		body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="navy"/></svg>'
 	}));
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto('/bookheap');
-	await expect(page.getByRole('button', { name: 'Switch to list view', exact: true })).toBeVisible();
+	await page.goto('/notes');
+	const heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByRole('button', { name: 'Switch to list view', exact: true })).toBeVisible();
 	const tiles = page.locator('[data-heap-tile]');
 	await expect(tiles).toHaveCount(4);
 	const generated = tiles.filter({ hasText: 'Ready 2' }).locator('[data-generated-cover]');
@@ -395,19 +423,23 @@ test('grid is the default, uses standard covers, and respects responsive sizing 
 	await expect(frame).toHaveCSS('transform', 'none');
 	await expect(frame).toHaveCSS('transition-duration', '0s');
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole('list', { name: 'Bookheap Files' })).toHaveCSS('grid-template-columns', /^\d+(?:\.\d+)?px \d+(?:\.\d+)?px$/);
+	await expect(heapDialog.getByRole('list', { name: 'Bookheap Files' })).toHaveCSS('grid-template-columns', /^\d+(?:\.\d+)?px \d+(?:\.\d+)?px$/);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('keeps Bookheap filters and view controls usable on narrow screens', async ({ page }) => {
 	await authenticate(page);
 	await mockBookheap(page, readyItems(1, 2));
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/notes');
+	const heapDialog = await openBookheap(page);
+	// Shrinking after the dialog opened keeps the header trigger reachable while the body is measured.
 	await page.setViewportSize({ width: 360, height: 844 });
-	await page.goto('/bookheap');
-	const filters = page.getByRole('main').getByRole('search');
+	const filters = heapDialog.getByRole('search');
 	const search = filters.getByRole('searchbox', { name: 'Search', exact: true });
 	const status = filters.getByRole('combobox', { name: 'Status', exact: true });
 	const views = filters.getByRole('button', { name: 'Switch to list view', exact: true });
+	const body = heapDialog.locator(':scope > div').nth(1);
 	for (const width of [320, 360, 390, 768]) {
 		await page.setViewportSize({ width, height: 844 });
 		const boxes = await Promise.all([search.boundingBox(), status.boundingBox(), views.boundingBox()]);
@@ -422,42 +454,50 @@ test('keeps Bookheap filters and view controls usable on narrow screens', async 
 			expect(separated, `Bookheap search overlaps another control at ${width}px`).toBe(true);
 		}
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+		// The dialog body scrolls on its own, so it must not clip the toolbar horizontally either.
+		const scroll = await body.evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
+		expect(scroll.scroll, `Bookheap dialog body clips its controls at ${width}px`).toBeLessThanOrEqual(scroll.client);
 	}
 	await page.setViewportSize({ width: 320, height: 844 });
 	await search.fill('Ready 2');
 	await search.press('Enter');
-	await expect(page).toHaveURL(/q=Ready(?:\+|%20)2/);
-	await expect(page.getByTestId('bh4-row')).toHaveCount(1);
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(1);
+	await expect(search).toHaveValue('Ready 2');
+	expect(new URL(page.url()).pathname, 'filtering must not navigate away from the host page').toBe('/notes');
 	const filteredBox = await search.boundingBox();
 	if (!filteredBox) throw new Error('Bookheap search disappeared after filtering');
 	expect(filteredBox.width).toBeGreaterThanOrEqual(160);
 	await filters.getByRole('button', { name: 'Clear filters' }).click();
 	await expect(search).toHaveValue('');
-	await expect(page.getByTestId('bh4-row')).toHaveCount(2);
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(2);
 });
 
 test('switching views preserves selection and persists across reload', async ({ page }) => {
 	await authenticate(page);
 	const heap = await mockBookheap(page, readyItems(1, 2));
-	await page.goto('/bookheap?status=ready');
-	await page.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
+	await page.goto('/notes');
+	let heapDialog = await openBookheap(page);
+	await heapDialog.getByLabel('Status', { exact: true }).selectOption('ready');
+	await heapDialog.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
 	const queries = heap.listQueries.length;
-	await page.getByRole('button', { name: 'Switch to list view', exact: true }).click();
+	await heapDialog.getByRole('button', { name: 'Switch to list view', exact: true }).click();
 	await expect(page.locator('[data-heap-tile]')).toHaveCount(0);
-	await expect(page.getByRole('checkbox', { name: 'Select Ready 2', exact: true })).toBeChecked();
-	await expect(page.getByTestId('bh4-selected-count')).toHaveText('Selected: 1');
-	await expect(page.getByTestId('bh4-row').locator('[data-generated-cover]')).toHaveCount(2);
-	await expect(page.getByTestId('bh4-row').first().locator('.book-cover')).toHaveCSS('width', '48px');
+	await expect(heapDialog.getByRole('checkbox', { name: 'Select Ready 2', exact: true })).toBeChecked();
+	await expect(heapDialog.getByTestId('bh4-selected-count')).toHaveText('Selected: 1');
+	await expect(heapDialog.getByTestId('bh4-row').locator('[data-generated-cover]')).toHaveCount(2);
+	await expect(heapDialog.getByTestId('bh4-row').first().locator('.book-cover')).toHaveCSS('width', '48px');
 	expect(heap.listQueries).toHaveLength(queries);
-	await expect(page).toHaveURL(/status=ready/);
+	expect(new URL(page.url()).pathname, 'switching views must not navigate').toBe('/notes');
 	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.bookheap.view'))).toBe('list');
 	await page.reload();
-	await expect(page.getByRole('button', { name: 'Switch to grid view', exact: true })).toBeVisible();
-	await page.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
-	await page.getByRole('button', { name: 'Switch to grid view', exact: true }).click();
-	await expect(page.getByRole('checkbox', { name: 'Select Ready 2', exact: true })).toBeChecked();
+	heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByRole('button', { name: 'Switch to grid view', exact: true })).toBeVisible();
+	await heapDialog.getByRole('checkbox', { name: 'Select Ready 2', exact: true }).check();
+	await heapDialog.getByRole('button', { name: 'Switch to grid view', exact: true }).click();
+	await expect(heapDialog.getByRole('checkbox', { name: 'Select Ready 2', exact: true })).toBeChecked();
 	await page.reload();
-	await expect(page.getByRole('button', { name: 'Switch to list view', exact: true })).toBeVisible();
+	heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByRole('button', { name: 'Switch to list view', exact: true })).toBeVisible();
 	await expect(page.locator('[data-heap-tile]')).toHaveCount(2);
 });
 
@@ -476,12 +516,13 @@ test('storage failures are reported without blocking view changes', async ({ pag
 			return setItem.call(this, key, value);
 		};
 	});
-	await page.goto('/bookheap');
-	await expect(page.getByRole('main').getByRole('alert')).toContainText('Could not load your saved view');
-	await page.getByRole('button', { name: 'Switch to list view', exact: true }).click();
-	await expect(page.getByRole('main').getByRole('alert')).toContainText('Could not save your view');
-	await expect(page.getByRole('button', { name: 'Switch to grid view', exact: true })).toBeVisible();
-	await expect(page.getByTestId('bh4-row')).toHaveCount(1);
+	await page.goto('/notes');
+	const heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByRole('alert')).toContainText('Could not load your saved view');
+	await heapDialog.getByRole('button', { name: 'Switch to list view', exact: true }).click();
+	await expect(heapDialog.getByRole('alert')).toContainText('Could not save your view');
+	await expect(heapDialog.getByRole('button', { name: 'Switch to grid view', exact: true })).toBeVisible();
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(1);
 	await expect(page.locator('[data-heap-tile]')).toHaveCount(0);
 });
 
@@ -496,20 +537,21 @@ test('an unrecognized saved view uses grid and load errors remain retryable in e
 		}
 		return route.fallback();
 	});
-	await page.goto('/bookheap');
-	await expect(page.getByRole('button', { name: 'Switch to list view', exact: true })).toBeVisible();
-	await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
-	await page.getByRole('button', { name: 'Switch to list view', exact: true }).click();
-	await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+	await page.goto('/notes');
+	const heapDialog = await openBookheap(page);
+	await expect(heapDialog.getByRole('button', { name: 'Switch to list view', exact: true })).toBeVisible();
+	await expect(heapDialog.getByRole('alert')).toBeVisible();
+	await heapDialog.getByRole('button', { name: 'Switch to list view', exact: true }).click();
+	await expect(heapDialog.getByRole('alert')).toBeVisible();
 	unavailable = false;
-	await page.getByRole('main').getByRole('alert').getByRole('button', { name: 'Try again', exact: true }).click();
-	await expect(page.getByTestId('bh4-row')).toHaveCount(1);
-	await expect(page.getByRole('main').getByRole('alert')).toBeHidden();
-	await page.getByRole('button', { name: 'Switch to grid view', exact: true }).click();
+	await heapDialog.getByRole('alert').getByRole('button', { name: 'Try again', exact: true }).click();
+	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(1);
+	await expect(heapDialog.getByRole('alert')).toBeHidden();
+	await heapDialog.getByRole('button', { name: 'Switch to grid view', exact: true }).click();
 	await expect(page.locator('[data-heap-tile]')).toHaveCount(1);
 });
 
-test('readers do not see Bookheap and are told the page is for administrators', async ({ page }) => {
+test('readers get no Bookheap header button and make no Bookheap requests', async ({ page }) => {
 	await authenticate(page, 'user');
 	const requests: string[] = [];
 	await page.route('**/api/v1/admin/bookheap/**', (route) => {
@@ -517,10 +559,12 @@ test('readers do not see Bookheap and are told the page is for administrators', 
 		return problem(route, 403);
 	});
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto('/bookheap');
-	await expect(page.getByRole('main').getByRole('alert')).toContainText(/administrator/i);
+	await page.goto('/notes');
+	await expect(page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true })).toHaveCount(0);
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar.getByRole('region', { name: 'Home' }).getByRole('link')).toHaveText([/Dashboard/, /Favorites/, /Annotations/]);
+	await expect(sidebar.getByRole('link', { name: /^Bookheap/ })).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Bookheap', exact: true })).toHaveCount(0);
 	await expect(page.getByTestId('bh4-row')).toHaveCount(0);
 	expect(requests).toEqual([]);
 });
