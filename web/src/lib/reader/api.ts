@@ -1,7 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ApiError, api, type JsonValue } from '#lib/api/client.js';
 import type { BookFile } from '#lib/catalog/types.js';
-import type { BookState, Setting } from './types.js';
+import { normalizeHighlight, type BookState, type HighlightPayload, type Setting } from './types.js';
+
+type BookStateResponse = Omit<BookState, 'highlights' | 'bookmarks' | 'page_annotations'> & {
+	highlights: HighlightPayload[];
+	bookmarks?: BookState['bookmarks'];
+	page_annotations?: BookState['page_annotations'];
+};
 
 export type Mutation = {
 	entity: 'user_books' | 'reading_progress' | 'highlights' | 'bookmarks' | 'page_annotations' | 'user_settings' | 'reading_sessions';
@@ -31,8 +37,13 @@ export class InvalidFileUrlError extends Error {
 }
 
 export async function getBookState(bookId: number): Promise<BookState> {
-	const state = await api.request<BookState & { bookmarks?: BookState['bookmarks'] }>(`/me/books/${bookId}`);
-	return { ...state, bookmarks: state.bookmarks ?? [], page_annotations: state.page_annotations ?? [] };
+	const state = await api.request<BookStateResponse>(`/me/books/${bookId}`);
+	return {
+		...state,
+		highlights: state.highlights.map(normalizeHighlight),
+		bookmarks: state.bookmarks ?? [],
+		page_annotations: state.page_annotations ?? []
+	};
 }
 
 export async function getSettings(): Promise<Setting[]> {

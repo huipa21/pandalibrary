@@ -114,6 +114,13 @@ describe('offline comment replay', () => {
 			.toMatchObject([{ body_md: 'Saved' }]);
 	});
 
+	it('defaults the body of a cached highlight stored before comments existed', () => {
+		const { body_md: _body, ...legacy } = mark;
+		const base = { ...empty, highlights: [legacy as Highlight] };
+		expect(replayMutations(21, base, [], []).state.highlights)
+			.toMatchObject([{ id: mark.id, text: 'Marked', body_md: '' }]);
+	});
+
 	it('drops only the annotation when its delete replays', () => {
 		const deletion: OutboxEntry = {
 			account: 1, sequence: 1, status: 'pending',

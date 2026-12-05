@@ -4,7 +4,7 @@ import {
 } from '#lib/bookview/user-book.js';
 import { isHighlightStyle } from '#lib/reader/annotations.js';
 import { validatePageAnnotationInput } from '#lib/reader/page-annotations.js';
-import type { Bookmark, BookState, Highlight, PageAnnotation, Progress, Setting } from '#lib/reader/types.js';
+import { normalizeHighlight, type Bookmark, type BookState, type Highlight, type PageAnnotation, type Progress, type Setting } from '#lib/reader/types.js';
 import { OfflineStorageError, outbox, rows } from './db.js';
 import type { OutboxEntry, StoredRow, SyncMutation, UserBookRow } from './types.js';
 
@@ -62,7 +62,11 @@ export function replayMutations(
 ): { state: BookState; settings: Setting[] } {
 	let userBook = base.user_book;
 	let progress = base.progress;
-	const highlights = new Map(base.highlights.map((item) => [item.id, item]));
+	// Cached snapshots written before comments merged into highlights lack `body_md`.
+	const highlights = new Map(base.highlights.map((item) => {
+		const row = normalizeHighlight(item);
+		return [row.id, row] as const;
+	}));
 	const bookmarks = new Map((base.bookmarks ?? []).map((item) => [item.id, item]));
 	const pageAnnotations = new Map((base.page_annotations ?? []).map((item) => [item.id, item]));
 	const knownPages = new Map(pageAnnotations);

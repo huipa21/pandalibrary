@@ -105,6 +105,14 @@ export interface Highlight {
 	rev: number;
 }
 
+/** Wire shape: comments landed later, so older rows may omit the body entirely. */
+export type HighlightPayload = Omit<Highlight, 'body_md'> & { body_md?: string | null };
+
+/** Restores the internal `Highlight` invariant that the comment body is always a string. */
+export function normalizeHighlight(row: HighlightPayload): Highlight {
+	return { ...row, body_md: row.body_md ?? '' };
+}
+
 export interface Bookmark {
 	id: string;
 	book_id: number;

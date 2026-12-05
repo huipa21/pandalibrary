@@ -208,6 +208,16 @@ describe('durable R1 synchronization', () => {
 		}, 0)).toThrow('invalid row');
 	});
 
+	it('keeps pull validation strict for highlights without a comment body', () => {
+		const row = {
+			id: 'legacy', book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
+			text: 'Marked', color: 'yellow', style: 'highlight', chapter: null,
+			created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 1
+		};
+		expect(() => parsePullResponse({ ...pull(1), highlights: [row] }, 0)).toThrow('invalid row');
+		expect(() => parsePullResponse({ ...pull(1), highlights: [{ ...row, body_md: null }] }, 0)).toThrow('invalid row');
+	});
+
 	it('performs one schema-upgrade full pull without discarding newly queued writes', async () => {
 		await persistPull(1, 0, pull(10), true, 9000);
 		await setLegacyCursor(10, 9000);

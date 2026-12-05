@@ -31,6 +31,20 @@ describe('reader API', () => {
 		await expect(getBookState(2)).resolves.toMatchObject({ bookmarks: [], page_annotations: [] });
 	});
 
+	it('defaults a highlight comment body that an older response omits', async () => {
+		vi.spyOn(api, 'request').mockResolvedValue({
+			user_book: null,
+			progress: null,
+			highlights: [{
+				id: 'legacy', book_id: 2, book_file_id: 3, locator: { type: 'pdf', page: 1 },
+				position: 0.2, text: 'Marked', color: 'yellow', chapter: null,
+				created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null, rev: 1
+			}]
+		});
+		const state = await getBookState(2);
+		expect(state.highlights).toMatchObject([{ id: 'legacy', body_md: '', text: 'Marked' }]);
+	});
+
 	it('downloads only the catalog-provided same-origin hash-versioned URL', async () => {
 		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('book'));
 		const blob = await downloadBookFile(2, file, 'https://library.test', fetcher);
