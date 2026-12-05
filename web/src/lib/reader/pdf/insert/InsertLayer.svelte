@@ -125,19 +125,6 @@
 			pending = event.detail;
 			context.tool.set('insert');
 		}
-		async function editFromSidebar(event: Event) {
-			if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') return;
-			const item = context.controller.pageAnnotations.find((item): item is PdfAnnotation => item.id === event.detail && item.locator.type === 'pdf');
-			if (!item) {
-				context.announce(m['ux6.unavailable']());
-				return;
-			}
-			if (mode && !await confirmAction(m['pv9.discard_insert']())) return;
-			mode = null; target = null; editing = null; pending = null;
-			context.tool.set('select');
-			selected = item.id;
-			active = contexts.get(item.locator.page) ?? null;
-		}
 		function click(event: MouseEvent) {
 			if (context.tool.current === 'hand' || mode || event.defaultPrevented) return;
 			const item = itemFrom(event);
@@ -178,12 +165,10 @@
 		}
 		surface.addEventListener('click', click);
 		surface.addEventListener('keydown', key);
-		surface.addEventListener('reader-edit-insert', editFromSidebar);
 		surface.addEventListener('reader-start-insert', startInsert);
 		ready = true;
 		return () => {
 			clearTimeout(undoTimer); surface.removeEventListener('click', click); surface.removeEventListener('keydown', key);
-			surface.removeEventListener('reader-edit-insert', editFromSidebar);
 			surface.removeEventListener('reader-start-insert', startInsert);
 			unregister(); contexts.clear();
 		};

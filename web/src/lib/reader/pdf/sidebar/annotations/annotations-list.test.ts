@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bookmark, Highlight, PageAnnotation } from '../../../types.js';
-import { buildAnnotationList, excerpt, filterEntries, formatStamp, markdownExcerpt } from './annotations-list.js';
+import { buildAnnotationList, entryRects, excerpt, filterEntries, followEntry, formatStamp, markdownExcerpt } from './annotations-list.js';
 import { ANNOTATION_ROW_HEIGHT, annotationWindow } from './virtual-window.js';
 
 const dates = { created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-02T10:00:00Z', deleted_at: null, rev: 1 };
@@ -39,10 +39,9 @@ function fixture() {
 }
 
 describe('annotation list', () => {
-	it('excludes bookmarks and deleted rows, sorts by page, y and creation, and separates other files', () => {
+	it('excludes bookmarks, deleted rows and other files, and sorts by page, y and creation', () => {
 		const list = fixture();
 		expect(list.entries.map((entry) => entry.id)).toEqual(['older', 'first', 'image', 'ink', 'text', 'low', 'later-page']);
-		expect(list.otherFile.map((entry) => entry.id).sort()).toEqual(['cfi', 'other', 'other-insert']);
 		expect(list.count).toBe(7);
 		expect(list.entries[0]).toMatchObject({ swatch: { kind: 'mark', style: 'underline', hex: '#000000' } });
 		expect(list.entries[1]).toMatchObject({
@@ -126,7 +125,7 @@ describe('annotation list', () => {
 		expect(list.count).toBe(3);
 	});
 
-	it('keeps other-file and incompatible locators read-only in a CFI list', () => {
+	it('skips other-file and incompatible locators in a CFI list', () => {
 		const list = buildAnnotationList({
 			fileId: 31, locatorType: 'cfi',
 			highlights: [
@@ -138,8 +137,35 @@ describe('annotation list', () => {
 			pageAnnotations: [insert]
 		});
 		expect(list.entries.map((entry) => entry.id)).toEqual(['current']);
-		expect(list.otherFile.map((entry) => entry.id).sort()).toEqual(['invalid', 'other', 'pdf', 'text']);
 		expect(list.count).toBe(1);
+	});
+
+	it('reports the rectangles a page outline draws, or null without page geometry', () => {
+		const list = fixture();
+		expect(entryRects(list.entries.find((entry) => entry.id === 'first')!)).toEqual([{ ...rect, y: 0.1 }]);
+		expect(entryRects(list.entries.find((entry) => entry.id === 'ink')!)).toEqual([rect]);
+		const cfi = buildAnnotationList({
+			fileId: 31, locatorType: 'cfi',
+			highlights: [{ ...highlight('cfi', 1), locator: { type: 'cfi', value: 'epubcfi(/6/2)' } }],
+			pageAnnotations: []
+		});
+		expect(entryRects(cfi.entries[0])).toBeNull();
+	});
+
+	it('follows the nearest row on the page while keeping a selection that is still on it', () => {
+		const list = buildAnnotationList({
+			fileId: 31,
+			highlights: [highlight('top', 1, 0.1), highlight('middle', 1, 0.5), highlight('bottom', 1, 0.9), highlight('next-page', 2, 0.1)],
+			pageAnnotations: []
+		});
+		expect(followEntry(list.entries, 1, 0.48, null)).toEqual({ id: 'middle', kind: 'mark' });
+		// Equal distance keeps reading order, which the sorted list already encodes.
+		expect(followEntry(list.entries, 1, 0.3, null)).toEqual({ id: 'top', kind: 'mark' });
+		const current = { id: 'bottom', kind: 'mark' as const };
+		expect(followEntry(list.entries, 1, 0.1, current)).toEqual(current);
+		// A page without entries keeps the last selection instead of clearing it.
+		expect(followEntry(list.entries, 9, 0.1, current)).toEqual(current);
+		expect(followEntry(list.entries, 2, 0.1, current)).toEqual({ id: 'next-page', kind: 'mark' });
 	});
 
 	it('strips Markdown from the first comment and caps excerpts at 160 code points', () => {

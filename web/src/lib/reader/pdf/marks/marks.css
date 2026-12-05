@@ -155,6 +155,20 @@
 :root[data-theme='dark'] .pv8-text-button { border-color: rgb(255 255 255 / 20%); }
 :root[data-theme='dark'] .pv8-primary { border-color: #059669; background: #059669; }
 
+/* Persistent outline of the annotation the annotations panel points at; the painter owns the layer. */
+.reader-pdf .pv-layer[data-layer='annotation-selection'] {
+	pointer-events: none;
+}
+
+.reader-pdf .pv-annotation-selection {
+	position: absolute;
+	box-sizing: border-box;
+	border-radius: 2px;
+	outline: 2px solid var(--shell-active);
+	outline-offset: 2px;
+	pointer-events: none;
+}
+
 .reader-pdf .pv-flow-selection {
 	position: absolute;
 	box-sizing: border-box;

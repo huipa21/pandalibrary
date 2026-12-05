@@ -275,6 +275,17 @@
 		else await engine[direction === 1 ? 'next' : 'previous']();
 	}
 
+	// A URL-driven jump lands on a row the sidebar has to show once. The controller owns the selection;
+	// this view only forwards the request, and `seq` is what keeps a re-render from revealing it twice.
+	let revealedSeq = 0;
+	$effect(() => {
+		if (!controller.ready) return;
+		const request = controller.revealRequest;
+		if (!request || request.seq === revealedSeq) return;
+		revealedSeq = request.seq;
+		sidebar.reveal(request.kind, request.id);
+	});
+
 	let lastInset: number | undefined;
 	let insetVersion = 0;
 	$effect.pre(() => {

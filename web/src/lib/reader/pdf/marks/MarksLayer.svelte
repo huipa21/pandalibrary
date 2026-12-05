@@ -3,7 +3,7 @@
 	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
 	import { canonicalColor, markGroup, noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
-	import type { Highlight, HighlightStyle, ReaderSelection } from '../../types.js';
+	import { isPdfLocator, type Highlight, type HighlightStyle, type ReaderSelection } from '../../types.js';
 	import type { NormalizedRect } from '../types.js';
 	import { beginFlowSelection, finishFlowSelection, flowSelectionAnchor, updateFlowSelection, type FlowSession } from '../ocr/flow-selection.js';
 	import { getPdfReaderContext } from '../context.js';
@@ -94,6 +94,44 @@
 		const { pages, signatures: next } = changedPages(signatures, marks);
 		signatures = next;
 		for (const page of pages) engine.pageLayers.repaint(page);
+	});
+
+	/** A page-only mark has no rectangles, so its selection outlines the page itself. */
+	const PAGE_OUTLINE: NormalizedRect = { x: 0.02, y: 0.02, width: 0.96, height: 0.96 };
+
+	/** The outline drawn around the annotation the annotations panel points at: its page and rectangles. */
+	interface SelectionOutline {
+		id: string;
+		page: number;
+		rects: NormalizedRect[];
+	}
+
+	// A selection the sidebar made still exists while its delete or its filter changes; resolving it from
+	// the live rows is what drops the outline instead of leaving it on a page that no longer has the row.
+	function selectionOutline(): SelectionOutline | null {
+		const active = controller.activeAnnotation;
+		const fileId = controller.file?.id;
+		if (!active || fileId === undefined) return null;
+		if (active.kind === 'insert') {
+			const row = controller.pageAnnotations.find((item) => item.id === active.id);
+			return row && row.locator.type === 'pdf'
+				? { id: active.id, page: row.locator.page, rects: [row.locator.rect] }
+				: null;
+		}
+		const row = controller.highlights.find((item) => item.id === active.id && !item.deleted_at && item.book_file_id === fileId);
+		if (!row || !isPdfLocator(row.locator)) return null;
+		// Legacy and page-only marks carry no rectangles; outline the page so the selection is still visible.
+		return { id: active.id, page: row.locator.page, rects: row.locator.rects?.length ? row.locator.rects : [PAGE_OUTLINE] };
+	}
+
+	/** Pages that carried the outline at the previous selection, so a change repaints both sides of it. */
+	let outlinePages = new Set<number>();
+	$effect(() => {
+		const next = selectionOutline();
+		const previous = outlinePages;
+		outlinePages = new Set(next ? [next.page] : []);
+		for (const page of previous) engine.pageLayers.repaint(page);
+		if (next) engine.pageLayers.repaint(next.page);
 	});
 
 	$effect(() => {
@@ -510,6 +548,22 @@
 		const viewport = engine.viewport;
 		bounds = clientRect(viewport);
 		const unregister = engine.pageLayers.register(textMarkPainter(() => marks, () => m['pv8.open_comment'](), () => engine.viewport));
+		// Always mounted, so the outline survives closing the sidebar the selection came from.
+		const unregisterOutline = engine.pageLayers.register({
+			name: 'annotation-selection',
+			z: 40,
+			paint({ page, layer, toCss }) {
+				const outline = selectionOutline();
+				if (!outline || outline.page !== page) return;
+				for (const rect of outline.rects) {
+					const element = document.createElement('div');
+					element.className = 'pv-annotation-selection';
+					element.dataset.annotationSelected = outline.id;
+					Object.assign(element.style, toCss(rect));
+					layer.append(element);
+				}
+			}
+		});
 		const unregisterFlow = engine.pageLayers.register({
 			name: 'flow-selection',
 			z: 2,
@@ -689,6 +743,7 @@
 			engine.setSelectionCapture(null);
 			unsubscribe();
 			unregisterFlow();
+			unregisterOutline();
 			unregister();
 			flowSession = null;
 			flowRects = new Map();

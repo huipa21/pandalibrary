@@ -63,6 +63,11 @@ interface DrawAnnotation {
 	draw: (shape: typeof import('foliate-js/overlayer.js').Overlayer.highlight, options: { color: string; writingMode?: string }) => void;
 }
 
+/** The bundled foliate-js declarations omit `Overlayer.outline`, which the runtime does export. */
+type OutlineShape = (rects: DOMRect[], options: { color: string; width: number; padding: number; radius: number }) => SVGElement;
+
+const SELECTED_OUTLINE_COLOR = 'var(--shell-active)';
+
 interface SelectionBounds {
 	left: number;
 	top: number;
@@ -111,6 +116,7 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 	private view: View | null = null;
 	private book: FoliateBook | null = null;
 	private annotations = new Map<string, ReaderAnnotation>();
+	private selectedAnnotationId: string | null = null;
 	private documents = new Map<number, Document>();
 	private location: Relocation | null = null;
 	private visibleRange: Range | null = null;
@@ -326,57 +332,67 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 				const element = shape(rects, options);
 				element.setAttribute('data-annotation-style', style);
 				const last = rects.at(-1);
-				if (!annotation.hasNote || !last) return element;
-				const group = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
-				const marker = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
-				const vertical = options.writingMode?.startsWith('vertical');
-				// A not-yet-laid-out frame reports 0 for the root client size: fall through to the
-				// window size (or Infinity) instead of pinning the marker at the origin.
-				const limitX = doc?.documentElement?.clientWidth || doc?.defaultView?.innerWidth || Infinity;
-				const limitY = doc?.documentElement?.clientHeight || doc?.defaultView?.innerHeight || Infinity;
-				let x: number;
-				let y: number;
-				if (vertical) {
-					x = last.right + NOTE_MARKER_GAP;
-					if (x + NOTE_MARKER_SIZE > limitX) x = last.left - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
-					x = clampMarkerOffset(x, limitX);
-					y = last.bottom + NOTE_MARKER_GAP;
-					if (y + NOTE_MARKER_SIZE > limitY) y = last.top - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
-					y = clampMarkerOffset(y, limitY);
-				} else {
-					x = last.right + NOTE_MARKER_GAP;
-					if (x + NOTE_MARKER_SIZE > limitX) x = last.left - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
-					x = clampMarkerOffset(x, limitX);
-					y = clampMarkerOffset(last.top + (last.height - NOTE_MARKER_SIZE) / 2, limitY);
+				let root = element;
+				if (annotation.hasNote && last) {
+					const group = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
+					const marker = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+					const vertical = options.writingMode?.startsWith('vertical');
+					// A not-yet-laid-out frame reports 0 for the root client size: fall through to the
+					// window size (or Infinity) instead of pinning the marker at the origin.
+					const limitX = doc?.documentElement?.clientWidth || doc?.defaultView?.innerWidth || Infinity;
+					const limitY = doc?.documentElement?.clientHeight || doc?.defaultView?.innerHeight || Infinity;
+					let x: number;
+					let y: number;
+					if (vertical) {
+						x = last.right + NOTE_MARKER_GAP;
+						if (x + NOTE_MARKER_SIZE > limitX) x = last.left - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
+						x = clampMarkerOffset(x, limitX);
+						y = last.bottom + NOTE_MARKER_GAP;
+						if (y + NOTE_MARKER_SIZE > limitY) y = last.top - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
+						y = clampMarkerOffset(y, limitY);
+					} else {
+						x = last.right + NOTE_MARKER_GAP;
+						if (x + NOTE_MARKER_SIZE > limitX) x = last.left - NOTE_MARKER_GAP - NOTE_MARKER_SIZE;
+						x = clampMarkerOffset(x, limitX);
+						y = clampMarkerOffset(last.top + (last.height - NOTE_MARKER_SIZE) / 2, limitY);
+					}
+					marker.setAttribute('x', String(x));
+					marker.setAttribute('y', String(y));
+					marker.setAttribute('width', String(NOTE_MARKER_SIZE));
+					marker.setAttribute('height', String(NOTE_MARKER_SIZE));
+					marker.setAttribute('viewBox', '0 0 16 16');
+					marker.setAttribute('data-annotation-note', 'true');
+					marker.setAttribute('role', 'button');
+					marker.setAttribute('tabindex', '0');
+					marker.setAttribute('aria-label', m['pv8.edit_comment']());
+					marker.style.pointerEvents = 'auto';
+					marker.style.cursor = 'pointer';
+					const activate = (event: Event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						if (annotation.id) for (const listener of this.annotationListeners) listener(annotation.id);
+					};
+					marker.addEventListener('click', activate);
+					marker.addEventListener('keydown', (event) => {
+						if (event.key === 'Enter' || event.key === ' ') activate(event);
+					});
+					const path = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+					path.setAttribute('d', 'M3 1.5h7l3 3v10H3z M10 1.5v3h3 M5 7h6 M5 10h6');
+					path.setAttribute('fill', tintFor(annotation.color));
+					path.setAttribute('stroke', '#493d1b');
+					path.setAttribute('stroke-linejoin', 'round');
+					marker.append(path);
+					group.append(element, marker);
+					root = group;
 				}
-				marker.setAttribute('x', String(x));
-				marker.setAttribute('y', String(y));
-				marker.setAttribute('width', String(NOTE_MARKER_SIZE));
-				marker.setAttribute('height', String(NOTE_MARKER_SIZE));
-				marker.setAttribute('viewBox', '0 0 16 16');
-				marker.setAttribute('data-annotation-note', 'true');
-				marker.setAttribute('role', 'button');
-				marker.setAttribute('tabindex', '0');
-				marker.setAttribute('aria-label', m['pv8.edit_comment']());
-				marker.style.pointerEvents = 'auto';
-				marker.style.cursor = 'pointer';
-				const activate = (event: Event) => {
-					event.preventDefault();
-					event.stopPropagation();
-					if (annotation.id) for (const listener of this.annotationListeners) listener(annotation.id);
-				};
-				marker.addEventListener('click', activate);
-				marker.addEventListener('keydown', (event) => {
-					if (event.key === 'Enter' || event.key === ' ') activate(event);
-				});
-				const path = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-				path.setAttribute('d', 'M3 1.5h7l3 3v10H3z M10 1.5v3h3 M5 7h6 M5 10h6');
-				path.setAttribute('fill', tintFor(annotation.color));
-				path.setAttribute('stroke', '#493d1b');
-				path.setAttribute('stroke-linejoin', 'round');
-				marker.append(path);
-				group.append(element, marker);
-				return group;
+				if (annotation.id) {
+					root.setAttribute('data-annotation-id', annotation.id);
+					// Appended last so the follow outline sits above the mark it belongs to.
+					if (annotation.id === this.selectedAnnotationId) {
+						root.append(this.outline(rects, Overlayer as unknown as { outline: OutlineShape }));
+					}
+				}
+				return root;
 			}, {
 				color: style === 'strikeout' ? STRIKEOUT_INK : resolveMarkColor(annotation.color),
 				writingMode: doc?.documentElement
@@ -582,12 +598,34 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 
 	async removeAnnotation(annotation: ReaderAnnotation): Promise<void> {
 		this.annotations.delete(annotation.id);
+		if (this.selectedAnnotationId === annotation.id) this.selectedAnnotationId = null;
 		const view = this.requireView();
 		if (view.isFixedLayout) {
 			for (const [index, doc] of this.documents) this.paintFixedPage(index, doc);
 		} else if (isCfiLocator(annotation.locator)) {
 			await view.deleteAnnotation({ value: annotation.locator.value, color: annotation.color });
 		}
+	}
+
+	/**
+	 * Outlines the annotation the annotations sidebar follows. A fixed-layout comic marks the row only,
+	 * so this is a no-op there; both the abandoned and the new annotation redraw, keeping exactly one.
+	 */
+	setSelectedAnnotation(id: string | null): void {
+		if (!this.view || this.view.isFixedLayout || id === this.selectedAnnotationId) return;
+		const previous = this.selectedAnnotationId;
+		this.selectedAnnotationId = id;
+		for (const candidate of [previous, id]) {
+			const annotation = candidate ? this.annotations.get(candidate) : null;
+			if (annotation) void this.drawAnnotation(annotation).catch(this.events.error);
+		}
+	}
+
+	/** The follow outline for the selected annotation, kept above the mark it belongs to. */
+	private outline(rects: DOMRect[], overlayer: { outline: OutlineShape }): SVGElement {
+		const element = overlayer.outline(rects, { color: SELECTED_OUTLINE_COLOR, width: 2, padding: 2, radius: 2 });
+		element.style.setProperty('stroke', SELECTED_OUTLINE_COLOR);
+		return element;
 	}
 
 	/** Live native text-selection bounds in the reader host's viewport, not page coordinates. */
@@ -854,6 +892,7 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 		}
 		this.listeners.abort();
 		this.selectionDocument = null;
+		this.selectedAnnotationId = null;
 		this.selectionListeners.clear();
 		this.selectionKeyboardListeners.clear();
 		this.annotationListeners.clear();

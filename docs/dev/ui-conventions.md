@@ -28,8 +28,7 @@ Forbidden:
 Exempt:
 
 - Themed-surface X controls, which keep their existing styling and must not be forced onto slate Tailwind
-  classes: `web/src/lib/reader/pdf/sidebar/annotations/AnnotationDialog.svelte`,
-  `web/src/lib/dictionary/LookupPanel.svelte`, `web/src/lib/reader/views/ReflowReaderView.svelte`,
+  classes: `web/src/lib/dictionary/LookupPanel.svelte`,
   `web/src/lib/reader/StickyNote.svelte`, `web/src/lib/reader/frame/ReaderCloseButton.svelte`.
 - Popovers and menus that dismiss on outside-click/Escape without a visible X (shelf popover, format menu, wordbook
   menu, mark toolbar, text box editor, insert layer).

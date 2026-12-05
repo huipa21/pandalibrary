@@ -52,6 +52,19 @@ export interface BookmarkDraft {
 	editing: boolean;
 }
 
+export type ActiveAnnotationKind = 'mark' | 'insert';
+
+/** The annotation the current page follows while the annotations sidebar is open. */
+export interface ActiveAnnotation {
+	readonly id: string;
+	readonly kind: ActiveAnnotationKind;
+}
+
+/** One URL-driven annotation jump, numbered so a sidebar can reveal each request exactly once. */
+export interface RevealRequest extends ActiveAnnotation {
+	readonly seq: number;
+}
+
 export function createReaderController(params: () => { bookId: string; fileId: string; bookmarkId: string | null; highlightId: string | null; annotationId?: string | null; contextLocator?: string | null; contextFraction?: string | null; localHash?: string | null }) {
 
 	let book = $state<Book | null>(null);
@@ -80,6 +93,9 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	let otherPageAnnotations = $state<PageAnnotation[]>([]);
 	let location = $state<Relocation | null>(null);
 	let selection = $state<ReaderSelection | null>(null);
+	let activeAnnotation = $state<ActiveAnnotation | null>(null);
+	let revealRequest = $state<RevealRequest | null>(null);
+	let revealSeq = 0;
 	let reader: Reader | null = null;
 	let progressWriter: PeriodicProgressWriter | null = null;
 	const retiredProgressWriters = new Set<PeriodicProgressWriter>();
@@ -280,6 +296,8 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		format = null;
 		location = null;
 		selection = null;
+		activeAnnotation = null;
+		revealRequest = null;
 		highlights = [];
 		bookmarks = [];
 		pageAnnotations = [];
@@ -780,10 +798,14 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			? m['reader.annotations.delete_comment_confirm']()
 			: m['reader.annotations.delete_highlight_confirm']();
 		if (options.confirm !== false && !await confirmAction(confirmText)) return;
+		const previousActive = activeAnnotation;
 		busy = true;
 		actionError = '';
 		try {
-			return await deleteHighlight(highlight);
+			const removed = await deleteHighlight(highlight);
+			if (!removed) activeAnnotation = previousActive;
+			else if (previousActive?.id === highlight.id) activeAnnotation = null;
+			return removed;
 		} finally {
 			busy = false;
 		}
@@ -1075,15 +1097,18 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		annotationVersion += 1;
 		const version = requestVersion;
 		const previous = pageAnnotations;
+		const previousActive = activeAnnotation;
 		busy = true;
 		actionError = '';
 		pageAnnotations = pageAnnotations.filter((item) => item.id !== row.id);
 		try {
 			await saveMutation(deletePageAnnotation(row.id));
+			if (previousActive?.id === row.id) activeAnnotation = null;
 			return true;
 		} catch (error) {
 			if (version === requestVersion) {
 				pageAnnotations = previous;
+				activeAnnotation = previousActive;
 				reportActionError(error);
 			}
 			return false;
@@ -1251,11 +1276,13 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			if (highlightId) {
 				const requested = highlights.find((item) => item.id === highlightId);
 				const annotation = requested ? annotationForReader(requested, fileId, selectedFormat) : null;
-				if (!annotation) {
+				if (!annotation || !requested) {
 					actionError = m['ux6.unavailable']();
 				} else {
 					try {
 						await currentReader.goTo(annotation.locator);
+						activeAnnotation = { id: requested.id, kind: 'mark' };
+						revealRequest = { id: requested.id, kind: 'mark', seq: ++revealSeq };
 					} catch (error) {
 						console.error('Could not open the highlight', error);
 						actionError = m['ux6.jump_failed']();
@@ -1271,6 +1298,8 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 						await currentReader.goTo(requested.locator.type === 'pdf'
 							? { type: 'pdf', page: requested.locator.page, rects: [requested.locator.rect] }
 							: { type: 'cfi', value: requested.locator.value });
+						activeAnnotation = { id: requested.id, kind: 'insert' };
+						revealRequest = { id: requested.id, kind: 'insert', seq: ++revealSeq };
 					} catch (error) {
 						console.error('Could not open the page annotation', error);
 						actionError = m['ux6.jump_failed']();
@@ -1344,6 +1373,9 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		get bookmarks() { return bookmarks; },
 		get location() { return location; },
 		get selection() { return selection; },
+		get activeAnnotation() { return activeAnnotation; },
+		setActiveAnnotation(value: ActiveAnnotation | null) { activeAnnotation = value; },
+		get revealRequest() { return revealRequest; },
 		get orderedHighlights() { return orderedHighlights; },
 		get availableBookmarks() { return availableBookmarks; },
 		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, findMarkAt, updateMarkAppearance, saveNote,

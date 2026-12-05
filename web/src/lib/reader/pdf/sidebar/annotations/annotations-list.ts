@@ -3,6 +3,7 @@ import { decodeHTML } from 'entities';
 import { buildMarks, foldText } from '#lib/bookview/highlights/highlights-model.js';
 import * as m from '#lib/paraglide/messages.js';
 import { noteBackground, resolveMarkColor } from '../../../annotations.js';
+import type { ActiveAnnotation } from '../../../session/reader-controller.svelte.js';
 import {
 	isCfiLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect, type PageAnnotation
 } from '../../../types.js';
@@ -44,6 +45,31 @@ export function excerpt(value: string, limit = 160): string {
 	const chars = Array.from(text);
 	if (chars.length <= limit) return text;
 	return `${chars.slice(0, Math.max(0, limit - 1)).join('').trimEnd()}…`;
+}
+
+/** The rectangles a page outline draws for one entry, or null when the entry has no page geometry.
+ *  The PDF painter resolves rows directly (`MarksLayer.selectionOutline`); keep both rules in sync. */
+export function entryRects(entry: AnnotationEntry): NormalizedRect[] | null {
+	if (isMarkEntry(entry)) {
+		return isPdfLocator(entry.row.locator) && entry.row.locator.rects?.length ? entry.row.locator.rects : null;
+	}
+	return entry.rect ? [entry.rect] : null;
+}
+
+/**
+ * The annotation the PDF page follows: the selection stays while it is on the page, and otherwise the
+ * nearest row by vertical offset wins. Reading order breaks ties, because `entries` is already sorted.
+ */
+export function followEntry(entries: readonly AnnotationEntry[], page: number, offset: number,
+	current: ActiveAnnotation | null): ActiveAnnotation | null {
+	const onPage = entries.filter((entry) => entry.page === page);
+	if (!onPage.length) return current;
+	if (current && onPage.some((entry) => entry.id === current.id)) return current;
+	let nearest = onPage[0];
+	for (const entry of onPage) {
+		if (Math.abs(entry.y - offset) < Math.abs(nearest.y - offset)) nearest = entry;
+	}
+	return { id: nearest.id, kind: isMarkEntry(nearest) ? 'mark' : 'insert' };
 }
 
 function tokenText(tokens: readonly Token[]): string {
@@ -116,12 +142,12 @@ export function buildAnnotationList(input: {
 	locatorType?: 'pdf' | 'cfi';
 }) {
 	const entries: AnnotationEntry[] = [];
-	const otherFile: AnnotationEntry[] = [];
 	function add(entry: AnnotationEntry) {
+		if (entry.row.book_file_id !== input.fileId) return;
 		const compatible = input.locatorType === 'cfi'
 			? isCfiLocator(entry.row.locator)
 			: entry.page !== null;
-		(entry.row.book_file_id === input.fileId && compatible ? entries : otherFile).push(entry);
+		if (compatible) entries.push(entry);
 	}
 	for (const row of buildMarks(input.highlights)) {
 		const locator = isPdfLocator(row.locator) ? row.locator : null;
@@ -155,9 +181,5 @@ export function buildAnnotationList(input: {
 	entries.sort(input.locatorType === 'cfi'
 		? (a, b) => a.row.position - b.row.position || compare(a, b)
 		: compare);
-	otherFile.sort(compare);
-	return {
-		entries, otherFile,
-		count: entries.length
-	};
+	return { entries, count: entries.length };
 }

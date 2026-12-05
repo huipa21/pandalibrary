@@ -27,8 +27,7 @@ function lineAt(text: string, index: number): number {
  * Each entry states why, because the shared button is the default the UI conventions require.
  */
 const closeButtonAllowlist = new Map<string, string>([
-	['lib/bookheap/UploadDialog.svelte', 'reference implementation: guarded X with its own stop-and-close confirm flow'],
-	['lib/reader/pdf/sidebar/annotations/AnnotationDialog.svelte', 'reader-themed surface styled by the scoped annotations.css icon button']
+	['lib/bookheap/UploadDialog.svelte', 'reference implementation: guarded X with its own stop-and-close confirm flow']
 ]);
 
 /**

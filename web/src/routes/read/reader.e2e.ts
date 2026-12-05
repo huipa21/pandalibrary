@@ -351,6 +351,31 @@ test('isolates EPUB scripts and round-trips progress, highlights, comments and s
 	await expect(selectionToolbar).toBeVisible();
 	await selectionToolbar.getByRole('button', { name: 'Highlight', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(1);
+	// The toolbar Comment action creates the body on that one row; the row itself only jumps and deletes.
+	await frame.evaluate(() => {
+		const passage = document.querySelector('#passage');
+		if (!passage) throw new Error('Missing passage');
+		const range = document.createRange();
+		range.selectNodeContents(passage);
+		const selected = window.getSelection();
+		selected?.removeAllRanges();
+		selected?.addRange(range);
+		document.dispatchEvent(new Event('selectionchange'));
+	});
+	await expect(selectionToolbar).toBeVisible();
+	await selectionToolbar.getByRole('button', { name: 'Comment', exact: true }).click();
+	const comment = '**Keep this** <img src=x onerror="window.top.__noteAttack=true"><script>window.top.__noteAttack=true</script>';
+	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill(comment);
+	await expect(page.locator('.reader-note-preview')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Save note' }).click();
+	await expect.poll(() => state.highlights.filter((row) => row.body_md).length).toBe(1);
+	await expect(page.getByRole('button', { name: 'Add book note' })).toHaveCount(0);
+	// Saving keeps the sticky note open on the saved comment, so close it before reading the row.
+	const savedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(savedNote).toBeVisible();
+	await expect(savedNote.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
+	await savedNote.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(savedNote).toHaveCount(0);
 	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
 	const annotations = page.getByRole('tabpanel', { name: 'Annotations', exact: true });
 	await expect(annotations.getByRole('button', { name: 'Add book note', exact: true })).toHaveCount(0);
@@ -358,24 +383,7 @@ test('isolates EPUB scripts and round-trips progress, highlights, comments and s
 	await expect(annotations.getByText('Selected Text', { exact: true })).toHaveCount(0);
 	await expect(annotations.getByRole('combobox')).toHaveCount(0);
 	const highlight = page.locator('.rp7-entry').filter({ hasText: 'A passage worth highlighting.' });
-	await highlight.locator('.rp7-edit').click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Add note to highlight' }).click();
-	const comment = '**Keep this** <img src=x onerror="window.top.__noteAttack=true"><script>window.top.__noteAttack=true</script>';
-	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill(comment);
-	await expect(page.locator('.reader-note-preview')).toHaveCount(0);
-	await page.getByRole('button', { name: 'Save note' }).click();
-	await expect.poll(() => state.highlights.filter((row) => row.body_md).length).toBe(1);
-	await expect(page.getByRole('button', { name: 'Add book note' })).toHaveCount(0);
-	// Saving keeps the sticky note open on the saved comment, so close it before reaching the detail card.
-	const savedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
-	await expect(savedNote).toBeVisible();
-	await expect(savedNote.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
-	await savedNote.getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect(savedNote).toHaveCount(0);
-	const detailDialog = page.getByRole('dialog', { name: 'Edit', exact: true });
-	await detailDialog.getByLabel('Highlight color').selectOption('blue');
-	await expect.poll(() => state.highlights[0]?.color).toBe('blue');
-	await page.getByRole('button', { name: 'Close annotation details' }).click();
+	await expect(highlight.locator('.rp7-comment')).toContainText('**Keep this**');
 
 	await page.getByRole('button', { name: 'More View Options' }).click();
 	await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
@@ -430,27 +438,32 @@ test('isolates EPUB scripts and round-trips progress, highlights, comments and s
 	await expect(page.getByText('Book-level note')).toHaveCount(0);
 	await expect(highlight.locator('img, script, strong')).toHaveCount(0);
 	await highlight.locator('[data-panel-jump]').click();
+	await expect(highlight).toHaveAttribute('data-panel-selected', '');
 	await expect.poll(() => page.evaluate(() => (window as Window & { __readerDraws?: number }).__readerDraws ?? 0)).toBeGreaterThan(0);
-	if (await annotationsTab.getAttribute('aria-selected') !== 'true') await annotationsTab.click();
-	await highlight.locator('.rp7-edit').click();
-	const noteCard = page.getByRole('dialog').locator('.reader-markdown');
-	await expect(noteCard.locator('strong')).toHaveText('Keep this');
-	expect(await noteCard.innerText()).not.toContain('**');
-	await expect(page.getByRole('dialog').locator('img, script, [onerror]')).toHaveCount(0);
-	const detailPanel = page.getByRole('dialog', { name: 'Edit', exact: true });
-	await detailPanel.getByRole('button', { name: 'Edit', exact: true }).click();
-	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Edited note');
-	await page.getByRole('button', { name: 'Save note' }).click();
-	await expect.poll(() => state.highlights.find((row) => row.body_md)?.body_md).toBe('Edited note');
-	// The saved comment keeps its editor open, which hides the detail card until the editor closes.
+	// The in-page note marker is the only comment editor: it reopens the saved body on the same annotation.
+	frame = await bookFrame(page);
+	const noteFrame = await frame.frameElement();
+	await expect.poll(() => noteFrame.evaluate((element) =>
+		element.parentElement!.querySelectorAll('[data-annotation-note]').length)).toBe(1);
+	await noteFrame.evaluate((element) => {
+		element.parentElement!.querySelector('[data-annotation-note]')!
+			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	});
 	const editedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(editedNote.getByRole('textbox', { name: 'Comment', exact: true })).toHaveValue(comment);
+	await expect(page.getByRole('dialog').locator('img, script, [onerror]')).toHaveCount(0);
+	await editedNote.getByRole('textbox', { name: 'Comment', exact: true }).fill('Edited note');
+	await editedNote.getByRole('button', { name: 'Save note' }).click();
+	await expect.poll(() => state.highlights.find((row) => row.body_md)?.body_md).toBe('Edited note');
+	// The saved comment keeps its editor open on the committed body, so closing needs no discard confirm.
 	await expect(editedNote.getByRole('textbox', { name: 'Comment', exact: true })).toHaveValue('Edited note');
 	await editedNote.getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect(detailPanel).toBeVisible();
-	await detailPanel.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(editedNote).toHaveCount(0);
+	await expect(highlight.locator('.rp7-comment')).toContainText('Edited note');
+	// The jump collapsed the overlay above, so reopen the annotations tab before the row delete.
+	if (await annotationsTab.getAttribute('aria-selected') !== 'true') await annotationsTab.click();
+	await highlight.locator('[data-rp7-delete]').click();
 	// Deleting the last comment asks for confirmation and takes the whole annotation with it.
-	// Dispatch the click directly: the spec's confirmation locator handler would otherwise intercept it.
-	await page.locator('#app-confirmation').getByRole('button', { name: 'Confirm', exact: true }).dispatchEvent('click');
 	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
 	await expect.poll(() => state.highlights.length).toBe(0);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -1011,6 +1024,22 @@ for (const { format, fixture, locator, target, start } of [
 		await page.goto('/read/21/31?highlight=hl-target');
 		await visibleText(target);
 		if (format !== 'pdf') await expect(page.getByRole('button', { name: 'Next page' })).toBeEnabled();
+		// A URL-driven jump opens the annotations tab and reveals the matching row exactly once.
+		await expect(page.getByRole('tab', { name: 'Annotations', exact: true })).toHaveAttribute('aria-selected', 'true');
+		const revealed = page.locator('[data-panel-selected]');
+		await expect(revealed).toHaveCount(1);
+		await expect(revealed).toHaveAttribute('data-panel-entry', 'hl-target');
+		await expect(revealed.locator('[data-panel-jump]')).toBeFocused();
+		// PDF paints the selection as a page outline that outlives the jump; EPUB outlines inside the page.
+		if (format === 'pdf') {
+			await expect(page.locator('[data-annotation-selected="hl-target"]')).toBeVisible();
+		} else {
+			const outlineFrame = await bookFrame(page, target);
+			const iframe = await outlineFrame.frameElement();
+			// The selection outline is a stroke-only group appended after the mark itself.
+			await expect.poll(() => iframe.evaluate((element) =>
+				element.parentElement!.querySelectorAll('[data-annotation-id="hl-target"] g[fill="none"]').length)).toBe(1);
+		}
 	});
 }
 

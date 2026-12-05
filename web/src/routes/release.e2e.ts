@@ -93,19 +93,18 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 		selection?.addRange(range);
 		document.dispatchEvent(new Event('selectionchange'));
 	});
+	// One annotation: the Comment action creates the mark and its body rides on that same highlight row.
 	await page.getByRole('toolbar', { name: 'Selection actions', exact: true })
-		.getByRole('button', { name: 'Highlight', exact: true }).click();
-	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
-	await page.locator('.rp7-entry .rp7-edit').click();
-	await page.getByRole('button', { name: 'Add note to highlight' }).click();
+		.getByRole('button', { name: 'Comment', exact: true }).click();
 	await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Release validation note');
 	await page.getByRole('button', { name: 'Save note' }).click();
-	// Saving keeps the editor open, which unmounts the detail card until the editor closes.
+	// Saving keeps the editor open, so close it before reading the sidebar row.
 	const savedNote = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(savedNote.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
 	await savedNote.getByRole('button', { name: 'Cancel', exact: true }).click();
-	await page.getByRole('button', { name: 'Close annotation details' }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
+	await expect(page.locator('.rp7-entry .rp7-comment')).toHaveText('Release validation note');
 	await page.getByRole('button', { name: 'Next page' }).click();
 	await expect.poll(async () => page.evaluate(async (bookID) => {
 		const response = await fetch(`/api/v1/me/books/${bookID}`);

@@ -3,9 +3,8 @@
 	import { confirmAction, checkDraftGuards } from '#lib/shell/confirmation.js';
 	import { onMount, tick, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { annotationForReader, canonicalColor, highlightColor, HIGHLIGHT_COLORS, noteBackground, noteColor, type HighlightColor, type NoteColor } from '#lib/reader/annotations.js';
+	import { annotationForReader, noteColor, type NoteColor } from '#lib/reader/annotations.js';
 	import { bookmarkForPosition } from '#lib/reader/bookmarks.js';
-	import { renderNoteMarkdown } from '#lib/reader/markdown.js';
 	import { bookmarkExcerpt } from '#lib/reader/foliate-bookmarks.js';
 	import StickyNote from '#lib/reader/StickyNote.svelte';
 	import { noteFrame } from '#lib/reader/note-frame.js';
@@ -39,7 +38,7 @@
 	import type { FoliateTocItem } from 'foliate-js/view.js';
 	import { createSidebarState, PANEL_WIDTH, RAIL_WIDTH, type SidebarTab } from '#lib/reader/pdf/sidebar/sidebar-state.svelte.js';
 	import { backgroundFor, withBackground } from '#lib/reader/appearance.js';
-	import type { Bookmark, HighlightStyle } from '#lib/reader/types.js';
+	import { isCfiLocator, type Bookmark, type HighlightStyle } from '#lib/reader/types.js';
 	import type { ReaderController, NoteDraft, BookmarkDraft } from '#lib/reader/session/reader-controller.svelte.js';
 	let { controller }: { controller: ReaderController } = $props();
 	let surface = $state<HTMLDivElement>();
@@ -51,8 +50,6 @@
 	/** Ink a just-opened comment overwrote on a pre-existing mark, put back when that comment is cancelled empty. */
 	let createdCommentPrevious = $state<{ id: string; color: string; style?: HighlightStyle } | null>(null);
 	let noteTrigger: HTMLElement | null = null;
-	let detail = $state<{ id: string; readonly: boolean; trigger: HTMLButtonElement } | null>(null);
-	let detailHost = $state<HTMLDivElement>();
 	let query = $state('');
 	let scrollRoot = $state<HTMLElement>();
 	let bookmarkDraft = $state<BookmarkDraft | null>(null);
@@ -78,14 +75,55 @@
 	});
 	const annotationList = $derived(buildAnnotationList({
 		highlights: controller.highlights,
-		pageAnnotations: [...controller.pageAnnotations, ...controller.otherPageAnnotations],
+		pageAnnotations: controller.pageAnnotations,
 		fileId: controller.file?.id ?? -1, locatorType: 'cfi'
 	}));
 	const entries = $derived(filterEntries(annotationList.entries, query));
-	const otherEntries = $derived(filterEntries(annotationList.otherFile, query));
-	const detailEntry = $derived([...annotationList.entries, ...annotationList.otherFile].find((entry) => entry.id === detail?.id));
+	const visibleAnnotations = $derived.by(() => {
+		// A relocation is what moves a locator onto a page, so read it to recompute per reading position.
+		if (!controller.location || !engine) return [] as AnnotationEntry[];
+		const reader = engine;
+		return annotationList.entries.filter((entry) =>
+			isCfiLocator(entry.row.locator) && reader.isOnCurrentPage(entry.row.locator));
+	});
+	const visibleSignature = $derived(visibleAnnotations.map((entry) => entry.id).join('\n'));
+	// A reveal target is a jump to one row; a bookmark or tab request is none of this list's business.
+	const revealTarget = $derived.by(() => {
+		const target = sidebar.target;
+		return target && (target.kind === 'mark' || target.kind === 'insert' || target.kind === 'note')
+			? { id: target.id, seq: target.seq } : null;
+	});
+	let followToken = $state(0);
+	let followSignature: string | null = null;
+	let handledReveal = 0;
+	// EPUB has no page rectangle, so the page outline redraws the selected annotation inside the book.
 	$effect(() => {
-		if (detailHost && detail && !draft) detailHost.querySelector('button')?.focus({ preventScroll: true });
+		if (!engine) return;
+		// The outline persists while the sidebar is open, matching the PDF painter across tab switches.
+		engine.setSelectedAnnotation(sidebar.open ? controller.activeAnnotation?.id ?? null : null);
+	});
+	$effect(() => {
+		const signature = visibleSignature;
+		if (signature === followSignature) return;
+		followSignature = signature;
+		followToken += 1;
+	});
+	/** Follows the visible annotations while its tab is open; a closed sidebar keeps the last selection. */
+	$effect(() => {
+		if (!sidebar.open || sidebar.tab !== 'annotations') return;
+		const visible = visibleAnnotations;
+		const current = controller.activeAnnotation;
+		// Nothing on this page keeps the last selection, exactly like a search filter hiding its row.
+		if (!visible.length) return;
+		if (current && visible.some((entry) => entry.id === current.id)) return;
+		const first = visible[0];
+		controller.setActiveAnnotation({ id: first.id, kind: isMarkEntry(first) ? 'mark' : 'insert' });
+	});
+	$effect(() => {
+		const request = controller.revealRequest;
+		if (!request || !controller.ready || request.seq === handledReveal) return;
+		handledReveal = request.seq;
+		sidebar.reveal(request.kind, request.id);
 	});
 	$effect(() => {
 		// Cleanup only: a vanished highlight closes the card without saving or reviving it.
@@ -279,7 +317,7 @@
 	}
 	function restoreNoteFocus() {
 		void tick().then(() => {
-			const target = noteTrigger?.isConnected ? noteTrigger : detailHost?.querySelector('button') ?? surface;
+			const target = noteTrigger?.isConnected ? noteTrigger : surface;
 			target?.focus({ preventScroll: true });
 		});
 	}
@@ -324,24 +362,12 @@
 			noteSaving = false;
 		}
 	}
-	async function editAnnotation(entry: AnnotationEntry, trigger: HTMLButtonElement, readonly = false) {
-		const replacedBody = openNoteGuardBody();
-		canOpenNote();
-		// The comment card is gone either way, so no rollback target may outlive it.
-		settleCommentCard(replacedBody, isMarkEntry(entry) ? entry.row.id : undefined);
-		draft = null;
-		detail = { id: entry.id, readonly, trigger };
-	}
-	function closeDetail() {
-		const trigger = detail?.trigger;
-		detail = null;
-		void tick().then(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); });
-	}
 	async function jumpAnnotation(entry: AnnotationEntry): Promise<boolean> {
 		if (!isMarkEntry(entry)) {
 			if (entry.row.book_file_id !== controller.file?.id || entry.row.locator.type !== 'cfi' || !engine) return false;
 			try {
 				await engine.goTo(entry.row.locator);
+				controller.setActiveAnnotation({ id: entry.id, kind: 'insert' });
 				if (!sidebar.docked) sidebar.collapse();
 				return true;
 			} catch {
@@ -351,6 +377,7 @@
 		}
 		if (!controller.file || !controller.format || !annotationForReader(entry.row, controller.file.id, controller.format)) return false;
 		await navigate(() => controller.goToHighlight(entry.row));
+		controller.setActiveAnnotation({ id: entry.id, kind: 'mark' });
 		if (!sidebar.docked) sidebar.collapse();
 		return true;
 	}
@@ -362,15 +389,7 @@
 			forgetCreatedCommentMark();
 		} else canOpenNote();
 		const removed = !!await controller.removeHighlight(entry.row, { confirm: false });
-		if (removed && detail?.id === entry.id) closeDetail();
 		return removed;
-	}
-	/** One annotation, one delete: removing the comment removes its mark group after one confirm. */
-	async function removeDetailNote(): Promise<void> {
-		const entry = detailEntry;
-		if (!entry || !isMarkEntry(entry)) return;
-		if (!await controller.removeHighlight(entry.row)) return;
-		if (!controller.highlights.some((row) => row.id === entry.row.id && !row.deleted_at)) closeDetail();
 	}
 	function editBookmark(bookmark: Bookmark) {
 		bookmarkDraft = { id: bookmark.id, label: bookmark.label, original: bookmark.label, editing: true };
@@ -380,26 +399,6 @@
 		const existing = controller.bookmarks.find((bookmark) => bookmark.id === bookmarkDraft?.id);
 		const saved = existing && await controller.updateBookmark(existing, bookmarkDraft);
 		if (saved) bookmarkDraft = null;
-	}
-	function colorLabel(color: HighlightColor): string {
-		switch (color) {
-			case 'yellow': return m['reader.annotations.yellow']();
-			case 'green': return m['reader.annotations.green']();
-			case 'blue': return m['reader.annotations.blue']();
-			case 'pink': return m['reader.annotations.pink']();
-			case 'orange': return m['reader.annotations.orange']();
-			case 'purple': return m['reader.annotations.purple']();
-			case 'red': return m['rp3.red']();
-			case 'teal': return m['rp3.teal']();
-			case 'lime': return m['rp3.lime']();
-			case 'gray': return m['rp3.gray']();
-			case 'cyan': return m['rp3.cyan']();
-			case 'indigo': return m['rp3.indigo']();
-			case 'rose': return m['rp3.rose']();
-			case 'brown': return m['rp3.brown']();
-			case 'slate': return m['rp3.slate']();
-			case 'black': return m['rp3.black']();
-		}
 	}
 </script>
 
@@ -529,20 +528,12 @@
 				<span class="rp7-count">{m['rp7.count']({ count: annotationList.count })}</span>
 			</header>
 			<div class="rp7-content" bind:this={scrollRoot}>
-			{#if !entries.length && (!query.trim() || !otherEntries.length)}
+			{#if !entries.length}
 				<p class="rp7-empty">{query.trim() ? m['rp7.no_match']() : m['rp7.empty']()}</p>
 			{/if}
-			<VirtualList {entries} {scrollRoot} virtual={entries.length + otherEntries.length > VIRTUAL_THRESHOLD}
-				busy={controller.busy} target={null} onjump={jumpAnnotation} onedit={editAnnotation}
-				ondelete={removeAnnotation} onexpand={editAnnotation} />
-			{#if otherEntries.length}
-				<details class="rp7-other">
-					<summary>{m['rp7.other_files']()} ({otherEntries.length})</summary>
-					<VirtualList entries={otherEntries} {scrollRoot} virtual={entries.length + otherEntries.length > VIRTUAL_THRESHOLD}
-						readonly busy={controller.busy} target={null} onjump={jumpAnnotation}
-						ondelete={removeAnnotation} onexpand={editAnnotation} />
-				</details>
-			{/if}
+			<VirtualList {entries} {scrollRoot} virtual={entries.length > VIRTUAL_THRESHOLD}
+				busy={controller.busy} target={revealTarget} selectedId={controller.activeAnnotation?.id ?? null}
+				followToken={followToken} onjump={jumpAnnotation} ondelete={removeAnnotation} />
 			</div>
 		</section>
 
@@ -603,44 +594,6 @@
 				{/if}
 			{/snippet}
 		</ReaderSidebar>
-		{#if detail && detailEntry && isMarkEntry(detailEntry) && !draft}
-			<div bind:this={detailHost} class="reader-annotation-detail" role="dialog" tabindex="-1" aria-label={m['reader.annotations.edit']()}
-				onkeydown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDetail(); } }}>
-				<header class="flex items-center justify-between gap-3">
-					<h2>{m['reader.annotations.title']()}</h2>
-					<button class="reader-action" aria-label={m['rp7.close']()} onclick={closeDetail}><Icon name="x" /></button>
-				</header>
-				<blockquote class="rp7-quote">{detailEntry.row.text || m['reader.annotations.page_highlight']()}</blockquote>
-				{#if !detail.readonly}
-					{#if detailEntry.row.style !== 'strikeout'}
-						<label class="block space-y-1">
-							<span>{m['reader.annotations.color']()}</span>
-							<select class="reader-action" aria-label={m['reader.annotations.color']()} value={highlightColor(canonicalColor(detailEntry.row.color))} disabled={controller.busy}
-								onchange={(event) => { if (detailEntry && isMarkEntry(detailEntry)) void controller.updateHighlight(detailEntry.row, { color: event.currentTarget.value }); }}>
-								{#if !HIGHLIGHT_COLORS.includes(highlightColor(canonicalColor(detailEntry.row.color)) as HighlightColor)}
-									<option value={highlightColor(canonicalColor(detailEntry.row.color))}>{canonicalColor(detailEntry.row.color)}</option>
-								{/if}
-								{#each HIGHLIGHT_COLORS as color}<option value={color}>{colorLabel(color)}</option>{/each}
-							</select>
-						</label>
-					{/if}
-					{#if !detailEntry.row.body_md.trim()}
-						<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id)}>{m['reader.annotations.attach_note']()}</button>
-					{/if}
-				{/if}
-				{#if detailEntry.row.body_md.trim()}
-					<div class="rp7-note-card space-y-2" style:--note-bg={noteBackground(detailEntry.row.color)} data-note-id={detailEntry.row.id}>
-						<div class="reader-markdown break-words">{@html renderNoteMarkdown(detailEntry.row.body_md)}</div>
-						{#if !detail.readonly}
-							<div class="flex gap-3">
-								<button class="reader-action" disabled={controller.busy} onclick={() => openNote(detailEntry!.id)}>{m['reader.annotations.edit']()}</button>
-								<button class="reader-action" disabled={controller.busy} onclick={() => void removeDetailNote()}>{m['reader.annotations.delete']()}</button>
-							</div>
-						{/if}
-					</div>
-				{/if}
-			</div>
-		{/if}
 		{#if draft}
 			<div class="reader-sticky-popup" bind:this={stickyHost} use:noteFrame={{ mode: 'absolute', key: 'reflow-note' }}>
 				{#key draft.id}
@@ -673,8 +626,6 @@
 	.reader-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 400; }
 	.reader-divider { width: 1px; height: 20px; margin: 0 2px; background: var(--shell-border, #94a3b8); flex: none; }
 	.reader-position { background: var(--pv-chrome); color: var(--shell-text); }
-	.reader-action { border: 1px solid var(--shell-border); border-radius: 6px; padding: 6px 10px; }
-	.reader-action:disabled { opacity: .5; }
 	.reflow-bookmark { position: relative; border: 1px solid var(--shell-border); border-radius: 6px; background: var(--shell-surface); }
 	.reflow-bookmark-jump { display: block; width: 100%; min-width: 0; padding: 10px 12px; text-align: left; border-radius: 6px; }
 	.reflow-bookmark-jump:hover:not(:disabled) { background: color-mix(in srgb, var(--shell-text) 5%, transparent); }
@@ -692,7 +643,4 @@
 	.reader-panel :global(select), .reader-panel :global(input) { background: var(--shell-surface); color: var(--shell-text); }
 	.reader-annotations-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 	.reader-sticky-popup { position: absolute; z-index: 30; box-sizing: border-box; }
-	.reader-annotation-detail { position: absolute; z-index: 30; top: 16px; right: 16px; max-width: calc(100% - 32px); }
-	.reader-annotation-detail { width: 360px; max-height: calc(100% - 32px); overflow: auto; padding: 16px; border: 1px solid var(--shell-border); border-radius: 8px; background: var(--shell-surface); color: var(--shell-text); box-shadow: 0 8px 24px #0003; }
-	.reader-annotation-detail > :global(*) + :global(*) { margin-top: 12px; }
 </style>

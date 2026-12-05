@@ -361,7 +361,7 @@ test('EPUB toolbar saves three CFI mark styles and remembers independent palette
 	await expect(page.locator('.rp7-excerpt')).toHaveText([passage, 'worth', 'highlighting.']);
 });
 
-test('EPUB annotation pane reflects toolbar comments and highlight edits and deletions', async ({ page }) => {
+test('EPUB annotation pane reflects toolbar comments, row jumps and deletions', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
@@ -393,42 +393,21 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await expect(row.locator('.rp7-swatch')).toHaveClass(/rp7-note-swatch/);
 	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(255, 243, 175)');
 	await expect(row).toHaveCSS('height', '56px');
-	expect(await row.evaluate((element) => {
-		const edit = element.querySelector('.rp7-edit')!;
-		const remove = element.querySelector('[data-rp7-delete]')!;
-		return !!(edit.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING);
-	})).toBe(true);
-	await row.locator('.rp7-edit').click();
-	const details = page.getByRole('dialog', { name: 'Edit', exact: true });
-	// The detail pane renders the saved body, while the list excerpt above stays plain text.
-	const markdown = details.locator('.reader-markdown');
-	await expect(markdown.locator('strong')).toHaveText(['linked']);
-	await expect(markdown).toContainText('A linked EPUB comment');
-	expect(await markdown.innerText()).not.toContain('**');
-	await details.getByRole('combobox', { name: 'Highlight color', exact: true }).selectOption('green');
-	await expect.poll(() => state.highlights[0].color).toBe('green');
-	// The note tint follows the mark colour, so changing the mark to green turns the comment row green with it.
-	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(217, 242, 208)');
-	await details.getByRole('button', { name: 'Edit', exact: true }).click();
-	// Editing a comment swaps the detail card for its sticky note; the two never coexist.
-	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
-	await editor.locator('textarea').fill('Edited **plain** comment');
-	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect.poll(() => state.highlights[0]?.body_md).toBe('Edited **plain** comment');
-	// Saving keeps the editor open with the committed body, so closing needs no discard confirm.
-	await expect(editor.locator('textarea')).toHaveValue('Edited **plain** comment');
-	await expect(editor.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
-	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect(details).toBeVisible();
-	await details.getByRole('button', { name: 'Close annotation details', exact: true }).click();
-	await expect(row.locator('.rp7-comment')).toHaveText('Edited **plain** comment');
-	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('missing');
+	// The row is the whole annotation: one jump target and one delete action, with no other-file section.
+	await expect(row.locator('[data-panel-jump]')).toHaveCount(1);
+	await expect(row.locator('[data-rp7-delete]')).toHaveCount(1);
+	await expect(page.getByText('Other Files')).toHaveCount(0);
+	// A row jump selects the annotation the reading position follows and keeps a docked sidebar open.
+	await row.locator('[data-panel-jump]').click();
+	await expect(row).toHaveAttribute('data-panel-selected', '');
+	// A search that hides the row keeps the selection; clearing it brings the same row back selected.
+	const search = page.getByRole('searchbox', { name: 'Search Annotations', exact: true });
+	await search.fill('missing');
 	await expect(row).toHaveCount(0);
-	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('plain');
-	await expect(row).toHaveCount(1);
-	await page.getByRole('searchbox', { name: 'Search Annotations', exact: true }).fill('');
-	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
+	await search.fill('');
+	await expect(row).toHaveAttribute('data-panel-selected', '');
 
+	// The page note marker still opens the saved note card, which is the only comment editor left.
 	const frame = await bookFrame(page);
 	const iframe = await frame.frameElement();
 	await expect.poll(() => iframe.evaluate((element) =>
@@ -437,15 +416,26 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 		element.parentElement!.querySelector('[data-annotation-note]')!
 			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	});
-	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true }).locator('textarea')).toHaveValue('Edited **plain** comment');
-	await page.getByRole('dialog', { name: 'Edit comment', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
-
+	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(editor.locator('textarea')).toHaveValue('A **linked** EPUB comment');
+	await editor.locator('textarea').fill('Edited **plain** comment');
+	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
+	await expect.poll(() => state.highlights[0]?.body_md).toBe('Edited **plain** comment');
+	// Saving keeps the editor open with the committed body, so closing needs no discard confirm.
+	await expect(editor.locator('textarea')).toHaveValue('Edited **plain** comment');
+	await expect(editor.getByRole('button', { name: 'Delete note', exact: true })).toBeVisible();
+	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await openAnnotations(page);
-	await row.locator('.rp7-edit').click();
-	await confirmInApp(page, () => page.getByRole('dialog', { name: 'Edit', exact: true }).getByRole('button', { name: 'Delete', exact: true }).click());
+	await expect(row.locator('.rp7-comment')).toHaveText('Edited **plain** comment');
+	await search.fill('plain');
+	await expect(row).toHaveCount(1);
+	await search.fill('');
+
+	// A comment row deletes as one unit: its button is the confirmation, so no dialog is expected here.
+	await row.locator('[data-rp7-delete]').click();
 	// Deleting the last comment removes the annotation instead of leaving a bare highlight behind.
 	await expect.poll(() => state.highlights.length).toBe(0);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(row).toHaveCount(0);
 	await selectPassage(page);
 	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
@@ -502,43 +492,6 @@ test('EPUB cancelling an empty comment on an already marked range keeps the mark
 	await expect.poll(() => highlights(state).at(-1)?.data.color).toBe('red');
 });
 
-test('EPUB switching to another annotation puts a commented mark\'s own colour back', async ({ page }) => {
-	const state = await setup(page);
-	await openAnnotations(page);
-	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Red', exact: true }).click();
-	await expect.poll(() => state.highlights.length).toBe(1);
-	const markId = state.highlights[0].id as string;
-	expect(state.highlights[0]).toMatchObject({ color: 'red', style: 'highlight' });
-
-	// A second annotation gives the open comment card somewhere else to go.
-	await selectPassage(page, 'worth');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
-	await expect.poll(() => state.highlights.length).toBe(2);
-	const otherId = state.highlights.find((row) => row.id !== markId)?.id as string;
-	expect(otherId).toBeTruthy();
-	expect(otherId).not.toBe(markId);
-
-	// Commenting the same range recolours that row instead of adding a duplicate, so the card owns
-	// a mark that the reader already had.
-	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
-	await expect.poll(() => state.highlights.find((row) => row.id === markId)?.color).toBe('yellow');
-	await expect(page.getByRole('dialog', { name: 'Add comment', exact: true })).toBeVisible();
-
-	// Switching to another annotation instead of cancelling must not leave the note ink behind.
-	await page.locator(`[data-panel-entry="${otherId}"] [data-rp7-edit]`).click();
-	await expect.poll(() => page.getByRole('dialog', { name: 'Add comment', exact: true }).count()).toBe(0);
-	await expect.poll(() => state.highlights.length).toBe(2);
-	await expect.poll(() => state.highlights.find((row) => row.id === markId)?.color).toBe('red');
-	expect(state.highlights.find((row) => row.id === markId)).toMatchObject({
-		id: markId, color: 'red', style: 'highlight', body_md: ''
-	});
-	expect(state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete')).toEqual([]);
-	await expect.poll(() => highlights(state).at(-1)?.data.color).toBe('red');
-});
-
 test('EPUB closing a comment with typed text auto-saves the note without a discard dialog', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
@@ -553,37 +506,6 @@ test('EPUB closing a comment with typed text auto-saves the note without a disca
 	await openAnnotations(page);
 	await expect(page.locator('.rp7-comment')).toHaveText('Saved by closing');
 	await expect(page.locator('.rp7-swatch')).toHaveClass(/rp7-note-swatch/);
-});
-
-test('EPUB commenting an existing red mark keeps its colour instead of recolouring it to the note default', async ({ page }) => {
-	const state = await setup(page);
-	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Red', exact: true }).click();
-	await expect.poll(() => highlights(state).length).toBe(1);
-	const mark = state.highlights[0];
-	expect(mark).toMatchObject({ color: 'red', style: 'highlight' });
-
-	// Adding the first comment reuses the mark's own hue instead of falling back to the palette default.
-	await openAnnotations(page);
-	await page.locator('.rp7-entry .rp7-edit').click();
-	const details = page.getByRole('dialog', { name: 'Edit', exact: true });
-	await details.getByRole('button', { name: 'Add note to highlight', exact: true }).click();
-	// Saving flips the card title from "Add comment" to "Edit comment", so match either title.
-	const editor = page.getByRole('dialog', { name: /^(?:Add|Edit) comment$/ });
-	await expect(editor).toBeVisible();
-	await expect(editor).toHaveCSS('background-color', 'rgb(255, 215, 213)');
-	await editor.locator('textarea').fill('A red EPUB mark keeps its hue');
-	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect.poll(() => state.highlights[0]).toMatchObject({ id: mark.id, body_md: 'A red EPUB mark keeps its hue', color: 'red' });
-	// No yellow upsert lands, so the mark keeps its red ink and its comment card keeps the red tint.
-	expect(highlights(state).map((mutation) => mutation.data.color)).not.toContain('yellow');
-	await expect.poll(() => state.highlights.find((row) => row.id === mark.id)?.color).toBe('red');
-	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-	// Cancelling the note card closes only the editor; the annotation detail pane stays open behind it.
-	await expect(editor).toHaveCount(0);
-	await openAnnotations(page);
-	await expect(page.locator('.rp7-note-card')).toHaveCSS('background-color', 'rgb(255, 215, 213)');
 });
 
 test('EPUB clearing a saved comment to blank restores its body when the card closes', async ({ page }) => {

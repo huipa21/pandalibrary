@@ -4,29 +4,32 @@
 	import { ANNOTATION_ROW_HEIGHT, annotationWindow } from './virtual-window.js';
 	import AnnotationRow from './AnnotationEntry.svelte';
 
-	let { entries, scrollRoot, virtual, readonly = false, busy, target, onjump, onedit, ondelete, onexpand }: {
+	let { entries, scrollRoot, virtual, busy, target, selectedId, followToken, onjump, ondelete }: {
 		entries: AnnotationEntry[];
 		scrollRoot: HTMLElement | undefined;
 		virtual: boolean;
-		readonly?: boolean;
 		busy: boolean;
 		target: { id: string; seq: number } | null;
+		selectedId: string | null;
+		followToken: number;
 		onjump: (entry: AnnotationEntry) => Promise<boolean>;
-		onedit?: (entry: AnnotationEntry, trigger: HTMLButtonElement) => void;
 		ondelete: (entry: AnnotationEntry) => Promise<boolean>;
-		onexpand: (entry: AnnotationEntry, trigger: HTMLButtonElement, readonly: boolean) => void;
 	} = $props();
 	let list = $state<HTMLUListElement>();
 	let metrics = $state({ top: 0, height: 0, offset: 0 });
-	let flashId = $state<string | null>(null);
-	let flashTimer: ReturnType<typeof setTimeout> | undefined;
+	let paused = $state(false);
 	let handled = 0;
-	let focusVersion = 0;
+	let followSeen = -1;
+	// Follow and requested reveals get separate counters, so a follow can never cancel a focus request.
+	let followVersion = 0;
+	let requestVersion = 0;
 
-	function measure() {
-		if (!list || !scrollRoot) return;
+	function measure(): { top: number; height: number; offset: number } {
+		if (!list || !scrollRoot) return metrics;
 		const offset = list.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top + scrollRoot.scrollTop;
-		metrics = { top: scrollRoot.scrollTop - offset, height: scrollRoot.clientHeight, offset };
+		const next = { top: scrollRoot.scrollTop - offset, height: scrollRoot.clientHeight, offset };
+		metrics = next;
+		return next;
 	}
 	$effect(() => {
 		const root = scrollRoot;
@@ -49,48 +52,84 @@
 	});
 	const visible = $derived(entries.slice(range.start, range.end));
 
-	async function focusIndex(index: number, part: 'body' | 'expand', flash = false) {
+	function rowFor(id: string): HTMLElement | undefined {
+		return [...(list?.querySelectorAll<HTMLElement>('[data-panel-entry]') ?? [])]
+			.find((element) => element.dataset.panelEntry === id);
+	}
+	function rowVisible(m: { offset: number }, index: number): boolean {
+		if (!scrollRoot) return false;
+		const top = m.offset + index * ANNOTATION_ROW_HEIGHT;
+		return top >= scrollRoot.scrollTop && top + ANNOTATION_ROW_HEIGHT <= scrollRoot.scrollTop + scrollRoot.clientHeight;
+	}
+	/** Scrolls one row into view; only a requested reveal moves focus, a follow never does. */
+	async function reveal(index: number, focus: 'body' | 'delete' | null) {
 		const root = scrollRoot;
 		const id = entries[index]?.id;
 		if (!root || !id) return;
-		const version = ++focusVersion;
-		measure();
-		root.scrollTop = Math.max(0, metrics.offset + index * ANNOTATION_ROW_HEIGHT -
-			Math.max(0, (root.clientHeight - ANNOTATION_ROW_HEIGHT) / 2));
-		measure();
+		const version = focus ? ++requestVersion : ++followVersion;
+		// Read the measurement through a local value: reading the reactive metrics after writing them
+		// would make this effect depend on its own output and loop.
+		const m = measure();
+		if (!rowVisible(m, index)) {
+			root.scrollTop = Math.max(0, m.offset + index * ANNOTATION_ROW_HEIGHT -
+				Math.max(0, (root.clientHeight - ANNOTATION_ROW_HEIGHT) / 2));
+			measure();
+		}
 		await tick();
-		if (version !== focusVersion) return;
-		const item = [...(list?.querySelectorAll<HTMLElement>('[data-panel-entry]') ?? [])]
-			.find((element) => element.dataset.panelEntry === id);
-		const button = item?.querySelector<HTMLButtonElement>(part === 'body' && !readonly ? '[data-panel-jump]' : '[data-rp7-expand]');
+		if (version !== (focus ? requestVersion : followVersion)) return;
+		const item = rowFor(id);
 		item?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-		button?.focus({ preventScroll: true });
-		if (flash && item) {
-			flashId = id;
-			clearTimeout(flashTimer);
-			flashTimer = setTimeout(() => { flashId = null; }, 1000);
+		if (focus) {
+			item?.querySelector<HTMLButtonElement>(focus === 'body' ? '[data-panel-jump]' : '[data-rp7-delete]')
+				?.focus({ preventScroll: true });
 		}
 	}
+
+	$effect(() => {
+		const token = followToken;
+		if (token === followSeen) return;
+		followSeen = token;
+		paused = false;
+	});
+
+	// Reading the row list keeps a follow target correct when the list itself changes.
+	$effect(() => {
+		const id = selectedId;
+		if (paused || !id || !scrollRoot || !list) return;
+		const index = entries.findIndex((entry) => entry.id === id);
+		if (index < 0) return;
+		void reveal(index, null);
+	});
+
 	$effect(() => {
 		const requested = target;
 		if (!requested || requested.seq === handled || !scrollRoot || !list) return;
 		const index = entries.findIndex((entry) => entry.id === requested.id);
 		if (index < 0) return;
 		handled = requested.seq;
-		void focusIndex(index, 'body', true);
+		void reveal(index, 'body');
 	});
 
-	function onkey(event: KeyboardEvent, index: number, part: 'body' | 'edit' | 'delete' | 'expand') {
+	$effect(() => {
+		const element = list;
+		if (!element) return;
+		const pause = () => { paused = true; };
+		const events = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
+		for (const name of events) element.addEventListener(name, pause, { passive: true });
+		return () => { for (const name of events) element.removeEventListener(name, pause); };
+	});
+
+	function onkey(event: KeyboardEvent, index: number, part: 'body' | 'delete') {
 		if (!virtual || event.key !== 'Tab') return;
-		if (!event.shiftKey && part === 'expand' && index === range.end - 1 && index + 1 < entries.length) {
+		if (!event.shiftKey && part === 'delete' && index >= range.end - 1 && index + 1 < entries.length) {
 			event.preventDefault();
-			void focusIndex(index + 1, readonly ? 'expand' : 'body');
-		} else if (event.shiftKey && part === (readonly ? 'expand' : 'body') && index === range.start && index > 0) {
+			void reveal(index + 1, 'body');
+		} else if (event.shiftKey && part === 'body' && index <= range.start && index > 0) {
 			event.preventDefault();
-			void focusIndex(index - 1, 'expand');
+			void reveal(index - 1, 'delete');
 		}
 	}
-	onDestroy(() => { focusVersion += 1; clearTimeout(flashTimer); });
+	onDestroy(() => { requestVersion += 1; followVersion += 1; });
 </script>
 
 <ul class="rp7-list" bind:this={list}>
@@ -103,12 +142,9 @@
 			index={range.start + offset}
 			size={entries.length}
 			{busy}
-			{readonly}
-			flashed={flashId === entry.id}
+			selected={selectedId === entry.id}
 			{onjump}
-			{onedit}
 			{ondelete}
-			{onexpand}
 			{onkey}
 		/>
 	{/each}

@@ -224,11 +224,10 @@ test('PDF navigation, sidebar, marks, appearance and bookmarks work together', a
 	await expect(entry(underline.id).locator('.rp7-swatch')).toHaveCSS('color', 'rgb(0, 0, 0)');
 	await expect(entry(red.id).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(239, 68, 68)');
 	await expect(entry(custom.id).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
-	await entry(red.id).locator('[data-rp7-expand]').click();
-	const dialog = page.locator('dialog.rp7-dialog');
-	await expect(dialog).toContainText('Second PDF page text');
-	await expect(dialog).toContainText('Red');
-	await dialog.getByRole('button', { name: 'Close annotation details' }).click();
+	await entry(red.id).locator('[data-panel-jump]').click();
+	await expect(entry(red.id)).toHaveAttribute('data-panel-selected', '');
+	// The selection is persistent: the page keeps an outline after the row jump instead of a flash.
+	await expect(page.locator(`.pv-annotation-selection[data-annotation-selected="${red.id}"]`)).toBeVisible();
 
 	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	const display = page.getByRole('menu', { name: 'Page Display' });

@@ -1,110 +1,74 @@
 <script lang="ts">
-	import { checkDraftGuards, type DraftGuard } from '#lib/shell/confirmation.js';
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import SearchField from '#lib/search/SearchField.svelte';
-	import { isPdfLocator, type Highlight } from '../../../types.js';
 	import { getPdfReaderContext } from '../../context.js';
-	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry, type MarkEntry } from './annotations-list.js';
+	import {
+		buildAnnotationList, filterEntries, followEntry, isMarkEntry, type AnnotationEntry
+	} from './annotations-list.js';
 	import { VIRTUAL_THRESHOLD } from './virtual-window.js';
-	import AnnotationDialog from './AnnotationDialog.svelte';
 	import VirtualList from './VirtualList.svelte';
 	import './annotations.css';
 
 	const ctx = getPdfReaderContext();
 	const controller = ctx.controller;
-	let root = $state<HTMLElement>();
 	let scrollRoot = $state<HTMLElement>();
 	let query = $state('');
-	let otherOpen = $state(false);
-	let selected = $state<{ entry: AnnotationEntry; readonly: boolean; trigger: HTMLButtonElement; editing: boolean } | null>(null);
-	let reveal = $state<{ id: string; seq: number; other: boolean } | null>(null);
-	let flashed = $state<AnnotationEntry | null>(null);
+	let reveal = $state<{ id: string; seq: number } | null>(null);
+	let followSeq = $state(0);
 	let undo = $state<Parameters<typeof controller.restoreDeletedAnnotation>[0] | null>(null);
 	let undoTimer: ReturnType<typeof setTimeout> | undefined;
-	let flashTimer: ReturnType<typeof setTimeout> | undefined;
 	let jumpVersion = 0;
 	let handledReveal = 0;
-	const guards = new Set<DraftGuard>();
+	let followPage = -1;
 
 	const list = $derived(buildAnnotationList({
 		highlights: controller.highlights,
-		pageAnnotations: [...controller.pageAnnotations, ...controller.otherPageAnnotations],
+		pageAnnotations: controller.pageAnnotations,
 		fileId: controller.file?.id ?? -1
 	}));
 	const entries = $derived(filterEntries(list.entries, query));
-	const other = $derived(filterEntries(list.otherFile, query));
-	const virtual = $derived(entries.length + other.length > VIRTUAL_THRESHOLD);
-	const dialogEntry = $derived.by(() => {
-		const current = selected;
-		if (!current) return null;
-		// A comment entry flips back to a bare highlight when its last note goes, so match the row family.
-		const live = [...list.entries, ...list.otherFile].find((entry) =>
-			entry.id === current.entry.id && isMarkEntry(entry) === isMarkEntry(current.entry));
-		if (live) return live;
-		// A delete drops the local row before its push settles, so a rejection would restore a row whose
-		// dialog the effect below already unmounted. Keep the cached entry for that window; once the write
-		// settles, a still-missing row means the row is gone for good and never revives here.
-		return controller.busy ? current.entry : null;
+	const virtual = $derived(entries.length > VIRTUAL_THRESHOLD);
+	const selectedId = $derived(controller.activeAnnotation?.id ?? null);
+
+	onMount(() => () => {
+		jumpVersion += 1;
+		clearTimeout(undoTimer);
 	});
 
-	function registerGuard(guard: DraftGuard) {
-		guards.add(guard);
-		return () => { guards.delete(guard); };
-	}
-	/**
-	 * Closing a note card auto-saves it, so the only remaining guard is the inserted-text draft; a note
-	 * draft is written by the dialog's own guard before this returns true.
-	 */
-	function canDiscard() { return checkDraftGuards([...guards]); }
+	/** Follows the reading position while this tab is open; a closed sidebar keeps the last selection. */
+	$effect(() => {
+		if (!ctx.sidebar.open || ctx.sidebar.tab !== 'annotations') return;
+		const page = ctx.view.page;
+		const next = followEntry(list.entries, page, ctx.view.offset, controller.activeAnnotation);
+		if (next?.id !== controller.activeAnnotation?.id) controller.setActiveAnnotation(next);
+		if (page !== followPage) {
+			followPage = page;
+			followSeq += 1;
+		}
+	});
 
-	onMount(() => {
-		const unregisterDraft = controller.registerDraftGuard(canDiscard);
-		const unregisterTab = ctx.sidebar.registerGuard(canDiscard);
-		const unregisterPainter = ctx.engine.pageLayers.register({
-			name: 'annotation-focus', z: 50,
-			paint(context) {
-				context.layer.style.pointerEvents = 'none';
-				if (flashed?.page !== context.page) return;
-				const rects = isMarkEntry(flashed) && isPdfLocator(flashed.row.locator)
-					? flashed.row.locator.rects : flashed.rect ? [flashed.rect] : undefined;
-				for (const rect of rects?.length ? rects : [{ x: 0.02, y: 0.02, width: 0.96, height: 0.96 }]) {
-					const outline = document.createElement('div');
-					outline.dataset.panelFlash = flashed.id;
-					outline.className = 'rp7-page-flash';
-					Object.assign(outline.style, {
-						position: 'absolute', outline: '3px solid #10b981', outlineOffset: '3px',
-						...context.toCss(rect)
-					});
-					context.layer.append(outline);
-				}
-			}
-		});
-		return () => {
-			jumpVersion += 1;
-			clearTimeout(undoTimer);
-			clearTimeout(flashTimer);
-			unregisterPainter();
-			unregisterTab();
-			unregisterDraft();
-		};
+	$effect(() => {
+		const target = ctx.sidebar.target;
+		if (!target || target.seq === handledReveal || !ctx.sidebar.open || ctx.sidebar.tab !== 'annotations') return;
+		const matches = (entry: AnnotationEntry) => target.kind === 'insert'
+			? !isMarkEntry(entry) && entry.id === target.id
+			: (target.kind === 'mark' || target.kind === 'note') && isMarkEntry(entry) && entry.id === target.id;
+		const found = list.entries.find(matches);
+		if (!found) return;
+		handledReveal = target.seq;
+		if (!filterEntries([found], query).length) query = '';
+		controller.setActiveAnnotation({ id: found.id, kind: isMarkEntry(found) ? 'mark' : 'insert' });
+		reveal = { id: found.id, seq: target.seq };
 	});
 
 	async function jump(entry: AnnotationEntry): Promise<boolean> {
-		if (entry.page === null || entry.row.book_file_id !== controller.file?.id) return false;
+		if (entry.page === null) return false;
 		const version = ++jumpVersion;
 		try {
 			await ctx.engine.goToPage(entry.page, entry.y);
 			if (version !== jumpVersion) return false;
-			const previous = flashed?.page;
-			clearTimeout(flashTimer);
-			flashed = entry;
-			if (previous && previous !== entry.page) ctx.engine.pageLayers.repaint(previous);
-			ctx.engine.pageLayers.repaint(entry.page);
-			flashTimer = setTimeout(() => {
-				flashed = null;
-				if (entry.page !== null) ctx.engine.pageLayers.repaint(entry.page);
-			}, 1000);
+			controller.setActiveAnnotation({ id: entry.id, kind: isMarkEntry(entry) ? 'mark' : 'insert' });
 			if (!ctx.sidebar.docked) ctx.sidebar.collapse();
 			return true;
 		} catch (error) {
@@ -114,11 +78,6 @@
 		}
 	}
 
-	async function dialogJump(entry: AnnotationEntry): Promise<boolean> {
-		// Jumping navigates away, so the dialog guard flushes its dirty note draft before the move.
-		return await canDiscard() && await jump(entry);
-	}
-
 	function offerUndo(value: NonNullable<typeof undo>) {
 		undo = value;
 		clearTimeout(undoTimer);
@@ -126,7 +85,6 @@
 		ctx.announce(m['pv10.deleted']());
 	}
 	async function remove(entry: AnnotationEntry): Promise<boolean> {
-		if (!await canDiscard()) return false;
 		if (isMarkEntry(entry)) {
 			// A comment deletes as one unit and the controller asks with the comment wording; the row's
 			// own two-step button is the confirmation for a plain mark.
@@ -143,16 +101,6 @@
 		}
 		return false;
 	}
-	/** One annotation, one delete: removing the comment removes its highlight group. */
-	async function removeComment(row: Highlight) {
-		if (!await canDiscard()) return;
-		const entry = [...list.entries, ...list.otherFile]
-			.find((item): item is MarkEntry => isMarkEntry(item) && item.id === row.id);
-		if (!await controller.removeHighlight(row)) return;
-		// The dialog edits this annotation, so close it before offering an undo on a removed row.
-		void closeDialog(false, false);
-		if (entry) offerUndo({ kind: 'mark', row: entry.row, rows: entry.rows ?? [entry.row] });
-	}
 	async function restore() {
 		if (!undo) return;
 		if (await controller.restoreDeletedAnnotation(undo)) {
@@ -160,62 +108,9 @@
 			undo = null;
 		}
 	}
-
-	function expand(entry: AnnotationEntry, trigger: HTMLButtonElement, readonly: boolean) {
-		selected = { entry, readonly, trigger, editing: false };
-	}
-	async function edit(entry: AnnotationEntry, trigger: HTMLButtonElement) {
-		if (!await canDiscard()) return;
-		if (entry.kind === 'ink' || entry.kind === 'image') {
-			if (await jump(entry)) {
-				ctx.engine.viewport.dispatchEvent(new CustomEvent('reader-edit-insert', { detail: entry.id }));
-			}
-			return;
-		}
-		selected = { entry, readonly: false, trigger, editing: true };
-	}
-	async function closeDialog(restoreFocus: boolean, checkDraft = true) {
-		// A cascade delete closes the dialog while it is still awaiting, so a late second close is a no-op
-		// instead of moving focus again.
-		if (!selected) return;
-		if (checkDraft && !await canDiscard()) return;
-		const trigger = selected?.trigger;
-		selected = null;
-		if (restoreFocus) void tick().then(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); });
-		else if (!ctx.sidebar.open) ctx.engine.viewport.focus({ preventScroll: true });
-	}
-
-	/**
-	 * A note delete cascades into a highlight delete, so the open row can vanish from the list. The dialog
-	 * closes instead of keeping an editor whose `highlightId` no longer exists; `closeDialog` is idempotent,
-	 * so a delete path that already closed it is unaffected. `dialogEntry` holds the cached entry while a
-	 * write is in flight, so this only fires once the write settled: a restored row keeps its dialog, a row
-	 * still missing after a successful delete closes it.
-	 */
-	$effect(() => {
-		if (selected && !dialogEntry) void closeDialog(false, false);
-	});
-
-	$effect(() => {
-		const target = ctx.sidebar.target;
-		if (!target || target.seq === handledReveal || !ctx.sidebar.open || ctx.sidebar.tab !== 'annotations') return;
-		const matches = (entry: AnnotationEntry) => target.kind === 'note'
-			? isMarkEntry(entry) && entry.id === target.id
-			: target.kind === 'mark' ? isMarkEntry(entry) && entry.id === target.id
-				: target.kind === 'insert' && !isMarkEntry(entry) && entry.id === target.id;
-		const current = list.entries.find(matches);
-		const fromOther = current ? undefined : list.otherFile.find(matches);
-		const found = current ?? fromOther;
-		if (found) {
-			handledReveal = target.seq;
-			if (!filterEntries([found], query).length) query = '';
-			if (fromOther) otherOpen = true;
-			reveal = { id: found.id, seq: target.seq, other: !!fromOther };
-		}
-	});
 </script>
 
-<div class="rp7-tab" bind:this={root}>
+<div class="rp7-tab">
 	<header class="rp7-header">
 		<form class="min-w-0 flex-1" role="search" onsubmit={(event) => event.preventDefault()}>
 			<SearchField label={m['pv10.search']()} placeholder={m['pv10.search']()} bind:value={query} clear={query.trim() !== ''} onclear={() => (query = '')} />
@@ -231,7 +126,7 @@
 		</div>
 	{/if}
 	<div class="rp7-content" bind:this={scrollRoot}>
-		{#if !entries.length && (!query.trim() || !other.length)}
+		{#if !entries.length}
 			<p class="rp7-empty">{query.trim() ? m['rp7.no_match']() : m['rp7.empty']()}</p>
 		{/if}
 		<VirtualList
@@ -239,28 +134,12 @@
 			{scrollRoot}
 			{virtual}
 			busy={controller.busy}
-			target={reveal && !reveal.other ? reveal : null}
+			target={reveal}
+			selectedId={selectedId}
+			followToken={followSeq}
 			onjump={jump}
-			onedit={edit}
 			ondelete={remove}
-			onexpand={expand}
 		/>
-		{#if other.length}
-			<details class="rp7-other" bind:open={otherOpen}>
-				<summary>{m['rp7.other_files']()} ({other.length})</summary>
-				<VirtualList
-					entries={other}
-					{scrollRoot}
-					{virtual}
-					readonly
-					busy={controller.busy}
-					target={reveal?.other ? reveal : null}
-					onjump={jump}
-					ondelete={remove}
-					onexpand={expand}
-				/>
-			</details>
-		{/if}
 	</div>
 	{#if undo}
 		<div role="status" class="rp7-undo">
@@ -269,16 +148,3 @@
 		</div>
 	{/if}
 </div>
-{#if selected && dialogEntry}
-	<AnnotationDialog
-		entry={dialogEntry}
-		readonly={selected.readonly}
-		editComments={selected.editing}
-		{controller}
-		{registerGuard}
-		ondeleteComment={removeComment}
-		onclose={closeDialog}
-		onjump={dialogJump}
-		ondelete={remove}
-	/>
-{/if}

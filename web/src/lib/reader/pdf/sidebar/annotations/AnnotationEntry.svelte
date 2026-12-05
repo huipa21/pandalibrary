@@ -6,18 +6,15 @@
 	import DeleteButton from './DeleteButton.svelte';
 	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 
-	let { entry, index, size, busy, readonly = false, flashed = false, onjump, onedit, ondelete, onexpand, onkey }: {
+	let { entry, index, size, busy, selected, onjump, ondelete, onkey }: {
 		entry: AnnotationEntry;
 		index: number;
 		size: number;
 		busy: boolean;
-		readonly?: boolean;
-		flashed?: boolean;
+		selected: boolean;
 		onjump: (entry: AnnotationEntry) => Promise<boolean>;
-		onedit?: (entry: AnnotationEntry, trigger: HTMLButtonElement) => void;
 		ondelete: (entry: AnnotationEntry) => Promise<boolean>;
-		onexpand: (entry: AnnotationEntry, trigger: HTMLButtonElement, readonly: boolean) => void;
-		onkey?: (event: KeyboardEvent, index: number, part: 'body' | 'edit' | 'delete' | 'expand') => void;
+		onkey?: (event: KeyboardEvent, index: number, part: 'body' | 'delete') => void;
 	} = $props();
 	const label = $derived(entry.excerpt || entryLabel(entry));
 	/** A comment is deleted as one unit, so its button names the comment and leaves the confirm to the controller. */
@@ -32,10 +29,11 @@
 
 <li
 	class="rp7-entry"
-	class:rp7-entry-editable={!readonly && !!onedit}
-	class:rp7-entry-flash={flashed}
+	class:rp7-entry-selected={selected}
 	data-panel-entry={entry.id}
 	data-panel-kind={entry.kind}
+	data-panel-selected={selected ? '' : undefined}
+	aria-current={selected ? 'location' : undefined}
 	aria-posinset={index + 1}
 	aria-setsize={size}
 >
@@ -44,7 +42,6 @@
 		class="rp7-entry-body"
 		data-panel-jump={entry.id}
 		data-panel-kind={entry.kind}
-		disabled={readonly}
 		onclick={() => onjump(entry)}
 		onkeydown={(event) => onkey?.(event, index, 'body')}
 	>
@@ -65,36 +62,11 @@
 		<span class="rp7-comment" title={entry.commentExcerpt}>{entry.commentExcerpt}</span>
 		<span class="rp7-page">{entry.page === null ? '' : m['rp7.page']({ page: entry.page })}</span>
 	</button>
-	{#if !readonly}
-		{#if onedit}
-			<button
-				type="button"
-				class="rp7-edit"
-				data-rp7-edit
-				aria-label={`${m['reader.annotations.edit']()}: ${label}`}
-				title={m['reader.annotations.edit']()}
-				disabled={busy}
-				onclick={(event) => onedit?.(entry, event.currentTarget)}
-				onkeydown={(event) => onkey?.(event, index, 'edit')}
-			><Icon name="pencil" class="size-4" /></button>
-		{/if}
-		<DeleteButton
-			excerpt={deleteLabel}
-			{busy}
-			twoStep={!comment}
-			ondelete={async () => { await ondelete(entry); }}
-			onkeydown={(event) => onkey?.(event, index, 'delete')}
-		/>
-	{:else}
-		<span class="rp7-action-spacer"></span>
-	{/if}
-	<button
-		type="button"
-		class="rp7-expand"
-		data-rp7-expand
-		aria-label={m['rp7.expand']({ excerpt: label })}
-		title={m['rp7.expand']({ excerpt: label })}
-		onclick={(event) => onexpand(entry, event.currentTarget, readonly)}
-		onkeydown={(event) => onkey?.(event, index, 'expand')}
-	><Icon name="external" class="size-4" /></button>
+	<DeleteButton
+		excerpt={deleteLabel}
+		{busy}
+		twoStep={!comment}
+		ondelete={async () => { await ondelete(entry); }}
+		onkeydown={(event) => onkey?.(event, index, 'delete')}
+	/>
 </li>
