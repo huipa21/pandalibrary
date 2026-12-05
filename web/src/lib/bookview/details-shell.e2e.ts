@@ -248,7 +248,7 @@ test('previous and next step through the list the book was opened from', async (
 test('shelf → book → reader → close → back icon returns to the shelf', async ({ page }) => {
 	await mockApi(page);
 	await page.goto('/shelves/5');
-	await expect(page.getByRole('heading', { name: 'Shelf Five' })).toHaveClass('sr-only');
+	await expect(page.getByRole('heading', { name: 'Shelf Five', level: 1, exact: true })).toHaveClass('sr-only');
 	await openTile(page, 1);
 	await expect(page).toHaveURL('/books/1');
 	await expect(backIcon(page)).toHaveAccessibleName('Back to Shelf Five');
@@ -264,7 +264,7 @@ test('shelf → book → reader → close → back icon returns to the shelf', a
 	await expect(page.getByText('1 / 3', { exact: true })).toBeVisible();
 	await backIcon(page).click();
 	await expect(page).toHaveURL('/shelves/5');
-	await expect(page.getByRole('heading', { name: 'Shelf Five' })).toHaveClass('sr-only');
+	await expect(page.getByRole('heading', { name: 'Shelf Five', level: 1, exact: true })).toHaveClass('sr-only');
 });
 
 test('All Books with a query → tabs → back returns to the same URL', async ({ page }) => {

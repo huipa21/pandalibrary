@@ -149,7 +149,7 @@ test('Libraries and Collections use section headings while collection navigation
 	await expect(secondPage).toHaveAttribute('href', '/shelves/12');
 	await secondPage.click();
 	await expect(page).toHaveURL('/shelves/12');
-	await expect(page.getByRole('main').getByRole('heading', { name: 'Second-page shelf', exact: true })).toBeAttached();
+	await expect(page.getByRole('main').getByRole('heading', { name: 'Second-page shelf', level: 1, exact: true })).toBeAttached();
 	await expect.poll(() => requests.some((url) =>
 		url.pathname.endsWith('/shelves/12/books') && !url.searchParams.has('library_id')
 	)).toBe(true);

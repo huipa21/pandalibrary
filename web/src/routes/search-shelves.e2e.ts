@@ -318,7 +318,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	await expect(page.getByRole('main').locator('ul.book-grid').getByRole('link', { name: 'To read', exact: true })).toHaveCount(1);
 
 	await page.goto('/shelves/8');
-	await expect(page.getByRole('heading', { name: 'Staff picks' })).toHaveClass('sr-only');
+	await expect(page.getByRole('heading', { name: 'Staff picks', level: 1 })).toHaveClass('sr-only');
 	await expect(page.getByTitle('A Book', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Remove manual membership of “A Book” in this collection' })).toHaveCount(0);

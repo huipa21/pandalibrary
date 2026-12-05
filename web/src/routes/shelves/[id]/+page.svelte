@@ -152,12 +152,12 @@
 </svelte:head>
 
 {#if loadError}
-	<div class="space-y-4" role="alert">
+	<div class="card min-w-0 space-y-4 p-4 sm:p-6" role="alert">
 		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{loadError}</p>
 		<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => loadShelf(page.params.id ?? '', collectionLibraryID(page.url))}>{m['shelves.retry']()}</button>
 	</div>
 {:else if loading}
-	<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>
+	<p use:showLoadingAfterDelay class="card min-w-0 p-4 text-slate-600 sm:p-6" role="status">{m['shelves.loading']()}</p>
 {:else if shelf}
 	{#if managing}
 		<section class="card space-y-4 p-6" aria-labelledby="edit-shelf-heading">
@@ -194,11 +194,14 @@
 			{/if}
 		</section>
 	{:else}
-		<article aria-labelledby="shelf-heading">
+		<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="shelf-heading">
 			<h1 id="shelf-heading" class="sr-only">{shelf.name}</h1>
-			{#if notice}<p class="mb-4 rounded-md bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
-			{#if actionError}<p class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{actionError}</p>{/if}
+			<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+				<h2 class="text-xl font-semibold break-words">{shelf.name}</h2>
+			</header>
+			{#if notice}<p class="rounded-md bg-green-50 p-3 text-green-800" role="status">{notice}</p>{/if}
+			{#if actionError}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{actionError}</p>{/if}
 			<BookBrowser scope={browseScope} showHeading={false} {fetchBooks} {bookErrorMessage} />
-		</article>
+		</section>
 	{/if}
 {/if}

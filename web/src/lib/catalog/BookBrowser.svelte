@@ -420,7 +420,7 @@
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if books.length === 0}
-		<p class="card p-6 text-slate-600">{m['catalog.books.empty']()}</p>
+		<p class="rounded-md border border-slate-200 bg-slate-50 p-4 text-slate-600">{m['catalog.books.empty']()}</p>
 	{:else}
 		<ul class={mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}>
 			{#each books as book (book.id)}

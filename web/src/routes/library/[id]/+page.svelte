@@ -51,16 +51,19 @@
 	}
 </script>
 
-{#if error}
-	<div class="space-y-4" role="alert">
-		<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>
-		<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => loadLibrary(page.params.id ?? '')}>{m['catalog.retry']()}</button>
-	</div>
-{:else if loading}
-	<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
-{:else if library}
-	<section>
-		<h1 class="sr-only">{library.name}</h1>
+<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby={library ? 'library-heading' : undefined}>
+	{#if error}
+		<div class="space-y-4" role="alert">
+			<p class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>
+			<button class="underline underline-offset-4 focus-visible:outline-2" onclick={() => loadLibrary(page.params.id ?? '')}>{m['catalog.retry']()}</button>
+		</div>
+	{:else if loading}
+		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
+	{:else if library}
+		<h1 id="library-heading" class="sr-only">{library.name}</h1>
+		<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+			<h2 class="text-xl font-semibold break-words">{library.name}</h2>
+		</header>
 		<BookBrowser scope={{ library_id: library.id }} showHeading={false} selectionEnabled showCoverSize />
-	</section>
-{/if}
+	{/if}
+</section>

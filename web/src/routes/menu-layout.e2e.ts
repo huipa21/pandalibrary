@@ -106,9 +106,8 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		const main = page.getByRole('main');
 		const heading = main.getByRole('heading', { name: destination.heading, level: 1, exact: true });
 		await expect(heading).toHaveClass('sr-only');
-		// Every destination opens with a card surface; browse routes join once BookBrowser is
-		// card-wrapped, and admin panels use `panelClass` instead of `.card`.
-		if (['/', '/notes', '/libraries', '/shelves', '/stats'].includes(destination.path)) {
+		// Every destination opens with a card surface; admin panels use `panelClass` instead of `.card`.
+		if (['/', '/notes', '/libraries', '/shelves', '/stats', '/shelves/11', '/shelves/system/unshelved', '/shelves/system/favorites'].includes(destination.path)) {
 			await expect(main.locator('.card').first()).toBeVisible();
 		}
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);
@@ -129,6 +128,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 	await page.goto('/books');
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Books', level: 2 })).toHaveClass('sr-only');
 	await page.goto('/library/1');
+	await expect(page.getByRole('main').locator('.card').first()).toBeVisible();
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Fiction', level: 1 })).toHaveClass('sr-only');
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Books', level: 2 })).toHaveClass('sr-only');
 	expect(unexpected).toEqual([]);

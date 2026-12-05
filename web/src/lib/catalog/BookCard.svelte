@@ -25,7 +25,7 @@
 <li
 	class={mode === 'grid'
 		? 'relative min-w-0'
-		: 'relative flex gap-4 rounded-lg border border-slate-200 bg-white p-3 sm:p-4'}
+		: 'relative flex gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4'}
 	class:ring-2={selectable && selected}
 	class:ring-emerald-600={selectable && selected}
 	class:ring-offset-2={selectable && selected}

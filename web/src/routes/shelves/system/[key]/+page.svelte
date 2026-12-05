@@ -80,7 +80,8 @@
 	<title>{shelf ? systemShelfTitle(key) : m['shelves.title']()} · {m['common.app_name']()}</title>
 </svelte:head>
 
-<div>
+<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="system-shelf-heading">
+	<h1 id="system-shelf-heading" class="sr-only">{systemShelfTitle(key)}</h1>
 	{#if error}
 		<div class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
 			<p>{error}</p>
@@ -89,9 +90,11 @@
 	{:else if !shelf}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>
 	{:else}
-		<h1 class="sr-only">{systemShelfTitle(key)}</h1>
+		<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+			<h2 class="text-xl font-semibold">{systemShelfTitle(key)}</h2>
+		</header>
 		{#if showingDetails || shelf.description}
-			<div class="mb-6 space-y-3">
+			<div class="space-y-3">
 				{#if showingDetails}
 				<a class="inline-block text-sm underline underline-offset-4 focus-visible:outline-2" href={browseHref}>{m['collections.back_to_books']()}</a>
 				{/if}
@@ -100,4 +103,4 @@
 		{/if}
 		<BookBrowser scope={browseScope} showHeading={false} {fetchBooks} {bookErrorMessage} />
 	{/if}
-</div>
+</section>
