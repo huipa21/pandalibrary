@@ -35,9 +35,10 @@
 	<title>{m['ux1.shelves.more']()} · {m['common.app_name']()}</title>
 </svelte:head>
 
-<section class="space-y-8" aria-labelledby="shelves-heading">
-	<header class="flex flex-wrap items-center justify-between gap-4">
-		<h1 id="shelves-heading" class="text-3xl font-semibold tracking-tight">{m['ux1.shelves.more']()}</h1>
+<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="shelves-heading">
+	<h1 id="shelves-heading" class="sr-only">{m['ux1.shelves.more']()}</h1>
+	<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+		<h2 class="text-xl font-semibold">{m['ux1.shelves.more']()}</h2>
 	</header>
 
 	{#if created}
@@ -56,7 +57,7 @@
 		{:else if pager.status !== 'ready'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>
 		{:else if pager.empty}
-			<div class="card space-y-2 p-6 text-slate-600">
+			<div class="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-4 text-slate-600">
 				<p>{m['shelves.empty']()}</p>
 				<p>{m['ux1.shelves.create_help']()}</p>
 			</div>

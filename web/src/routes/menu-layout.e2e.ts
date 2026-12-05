@@ -105,8 +105,12 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		await page.goto(destination.path);
 		const main = page.getByRole('main');
 		const heading = main.getByRole('heading', { name: destination.heading, level: 1, exact: true });
-		if (destination.path === '/libraries' || destination.path === '/shelves') await expect(heading).toBeVisible();
-		else await expect(heading).toHaveClass('sr-only');
+		await expect(heading).toHaveClass('sr-only');
+		// Every destination opens with a card surface; browse routes join once BookBrowser is
+		// card-wrapped, and admin panels use `panelClass` instead of `.card`.
+		if (['/', '/notes', '/libraries', '/shelves', '/stats'].includes(destination.path)) {
+			await expect(main.locator('.card').first()).toBeVisible();
+		}
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);
 		if (destination.path === '/shelves') {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' })

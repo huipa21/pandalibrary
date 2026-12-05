@@ -88,7 +88,7 @@ test('admin cards open settings and deep links load targets beyond the first pag
 		document.body.append(link);
 	});
 	await page.getByRole('link', { name: 'Open all libraries' }).click();
-	await expect(page.getByRole('heading', { name: 'All Libraries', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'All Libraries', exact: true, level: 2 })).toBeVisible();
 	await expect(page.locator('#library-settings-99-name')).toHaveCount(0);
 });
 
@@ -166,16 +166,19 @@ for (const width of [1280, 390]) {
 			await page.goto(destination.path);
 			const main = page.getByRole('main');
 			const heading = main.getByRole('heading', { name: destination.heading, level: 1, exact: true });
-			await expect(heading).toBeVisible({ timeout: 30_000 });
+			await expect(heading).toHaveClass('sr-only');
+			const cardHeading = main.getByRole('heading', { name: destination.heading, level: 2, exact: true });
+			await expect(cardHeading).toBeVisible({ timeout: 30_000 });
+			await expect(main.locator('.card').first()).toBeVisible();
 			await page.evaluate(() => document.fonts.ready);
 			const card = main.getByRole('listitem').filter({ has: page.getByRole('heading', { name: destination.name, exact: true }) });
 			await expect(card.getByRole('link')).toHaveAttribute('href', destination.href);
 			await expect(card).toContainText('12 books');
 			await expect(card.getByRole('button')).toHaveCount(0);
 			await expect(card.getByText(/^(Private|Shared)$/)).toHaveCount(0);
-			layouts.push(await heading.evaluate((element) => {
+			layouts.push(await cardHeading.evaluate((element) => {
 				const headingRect = element.getBoundingClientRect();
-				const grid = document.querySelector('main .book-grid');
+				const grid = element.closest('.card')?.querySelector('.book-grid');
 				const cover = grid?.querySelector('li > a');
 				if (!grid || !cover) throw new Error('Management cover grid is missing');
 				const coverRect = cover.getBoundingClientRect();

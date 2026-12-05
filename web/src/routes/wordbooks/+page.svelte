@@ -216,8 +216,11 @@
 
 <svelte:head><title>{m['wordbooks.title']()} · {m['common.app_name']()}</title></svelte:head>
 
-<section class="min-w-0 space-y-5" aria-label={m['wordbooks.title']()} aria-busy={busy || loading}>
-	<Header bind:category bind:keyword bind:wordbookSort bind:status {sort} {view} inside={!!selected} disabled={busy || loading} canDelete={books.length > 1} importDisabled={!!selected?.archived} onchange={changePreferences} onoverviewchange={saveOverviewPreferences} oncreate={() => beginName('new')} onsettings={() => beginName('rename')} ondelete={beginDelete} onback={() => navigate(null)} onimport={importBook} onexport={exportBook} />
+<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="wordbooks-heading" aria-busy={busy || loading}>
+	<h1 id="wordbooks-heading" class="sr-only">{m['wordbooks.title']()}</h1>
+	<div class="border-b border-slate-200 pb-4">
+		<Header bind:category bind:keyword bind:wordbookSort bind:status {sort} {view} inside={!!selected} disabled={busy || loading} canDelete={books.length > 1} importDisabled={!!selected?.archived} onchange={changePreferences} onoverviewchange={saveOverviewPreferences} oncreate={() => beginName('new')} onsettings={() => beginName('rename')} ondelete={beginDelete} onback={() => navigate(null)} onimport={importBook} onexport={exportBook} />
+	</div>
 	{#if selected}
 		<div data-wordbook-summary class="flex flex-wrap items-center gap-3">
 			<span class="flex items-center gap-1 text-sm text-slate-500" aria-label={m['wordbooks.language']()}>
@@ -247,7 +250,7 @@
 		{:else if !sorted.length && !error}<p class="text-slate-600">{keyword || category !== 'wordbooks' ? m['wordbooks.no_matches']() : m['wordbooks.empty']()}</p>
 		{:else}
 			<ol data-view={view} aria-label={selected.name} class={view === 'cards' ? 'grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'divide-y divide-slate-200'}>
-				{#each sorted as entry (entry.id)}<li data-entry-id={entry.id} class={view === 'cards' ? 'min-w-0 rounded-lg border border-slate-200 bg-white p-4' : 'min-w-0 bg-white p-4'}><Entry {entry} language={selected.language ?? ''} meaningLanguage={selected.meaning_language ?? ''} meaningLanguages={selected.meaning_languages} showSources={showSources} disabled={busy || selected.archived} onsave={saveEntry} ondelete={deleteEntry} /></li>{/each}
+				{#each sorted as entry (entry.id)}<li data-entry-id={entry.id} class={view === 'cards' ? 'min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-4' : 'min-w-0 p-4'}><Entry {entry} language={selected.language ?? ''} meaningLanguage={selected.meaning_language ?? ''} meaningLanguages={selected.meaning_languages} showSources={showSources} disabled={busy || selected.archived} onsave={saveEntry} ondelete={deleteEntry} /></li>{/each}
 			</ol>
 		{/if}
 	{:else if selectedId === null}
@@ -255,7 +258,7 @@
 		<ul data-wordbooks data-view={view} class={view === 'cards' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}>
 			{#each visibleBooks as book (book.id)}
 				<li class="min-w-0">
-					<a href="/wordbooks?id={book.id}" aria-label={book.name} class={view === 'cards' ? 'notebook book-tile-lift group block min-w-0 focus-visible:outline-2' : 'notebook group flex min-w-0 gap-4 rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400 focus-visible:outline-2'}>
+					<a href="/wordbooks?id={book.id}" aria-label={book.name} class={view === 'cards' ? 'book-tile-lift group block min-w-0 focus-visible:outline-2' : 'group flex min-w-0 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 hover:border-slate-400 focus-visible:outline-2'}>
 						<div class="relative shrink-0" class:w-20={view === 'list'}>
 							<BookCover id={book.id} title={book.name} coverColor={book.cover_color} coverUrl={book.cover_image} centeredTitle size={view === 'cards' ? 'md' : 'sm'} />
 							<span data-entry-count class="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 text-xs text-slate-700" aria-label={m['wordbooks.entry_count']({ count: book.entry_count ?? cached[book.id]?.length ?? 0 })}>{book.entry_count ?? cached[book.id]?.length ?? 0}</span>

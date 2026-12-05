@@ -104,9 +104,10 @@
 	<title>{m['ux1.library.manage']()} · {m['common.app_name']()}</title>
 </svelte:head>
 
-<section class="space-y-8" aria-labelledby="libraries-heading">
-	<header class="flex flex-wrap items-center justify-between gap-4">
-		<h1 id="libraries-heading" class="text-3xl font-semibold tracking-tight">{m['ux1.library.manage']()}</h1>
+<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="libraries-heading">
+	<h1 id="libraries-heading" class="sr-only">{m['ux1.library.manage']()}</h1>
+	<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+		<h2 class="text-xl font-semibold">{m['ux1.library.manage']()}</h2>
 	</header>
 	{#if error}
 		<div class="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
@@ -116,7 +117,7 @@
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if libraries.length === 0}
-		<p class="card p-6 text-slate-600">{m['catalog.home.empty']()}</p>
+		<p class="rounded-md border border-slate-200 bg-slate-50 p-4 text-slate-600">{m['catalog.home.empty']()}</p>
 	{:else}
 		<ul class="book-grid book-grid-configurable" style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}>
 			{#each libraries as library (library.id)}

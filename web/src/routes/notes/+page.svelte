@@ -71,9 +71,9 @@
 	<title>{query ? `${query} · ${m['notes.title']()}` : m['notes.title']()} · {m['common.app_name']()}</title>
 </svelte:head>
 
-<section class="space-y-8" aria-labelledby="notes-heading">
+<section class="card min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="notes-heading">
 	<h1 id="notes-heading" class="sr-only">{m['notes.title']()}</h1>
-	<form role="search" aria-label={m['notes.landmark']()} class="flex min-w-0 flex-wrap items-center gap-3" onsubmit={submit} novalidate>
+	<form role="search" aria-label={m['notes.landmark']()} class="flex min-w-0 flex-wrap items-center gap-3 border-b border-slate-200 pb-4" onsubmit={submit} novalidate>
 		<KindFilter value={kind} onchange={(next) => goto(notesPageHref(draft, next), { reset: false })} />
 		<SearchField
 			class="min-w-52 flex-1 sm:max-w-sm"

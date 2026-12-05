@@ -317,6 +317,6 @@ test('creation links open the library modal and dismiss without retaining the cr
 	await expect(dialog).toHaveCount(0);
 	await expect(page).toHaveURL('/libraries');
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'All Libraries', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'All Libraries', level: 2, exact: true })).toBeVisible();
 	await expect(dialog).toHaveCount(0);
 });

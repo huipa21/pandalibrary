@@ -21,7 +21,7 @@
 		: m['notes.title']());
 </script>
 
-<a {href} class="flex min-w-0 items-start gap-3 rounded-md py-4 text-inherit no-underline hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
+<a {href} class="flex min-w-0 items-start gap-3 rounded-md px-2 py-4 text-inherit no-underline hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
 	<div class="w-12 shrink-0">
 		<BookCover id={item.book_id} title={item.book_title} coverUrl={item.cover_url} size="xs" class="w-12" />
 	</div>
@@ -36,7 +36,7 @@
 			<blockquote class="border-l-2 border-emerald-700 pl-3 text-sm text-slate-600">{item.anchor}</blockquote>
 		{/if}
 		{#if kind === 'ink' && item.locator && item.data}
-			<svg class="h-32 max-w-full rounded border border-slate-200 bg-white" role="img" aria-label={m['pv10.drawing']()}
+			<svg class="h-32 max-w-full rounded border border-slate-200 bg-slate-50" role="img" aria-label={m['pv10.drawing']()}
 				viewBox={`${item.locator.rect.x} ${item.locator.rect.y} ${item.locator.rect.width} ${item.locator.rect.height}`}>
 				{#each item.data.strokes as stroke}
 					<path d={strokePath(stroke)} fill="none" stroke={item.data.color} stroke-width={item.data.width} stroke-linecap="round" stroke-linejoin="round" />

@@ -638,7 +638,7 @@ test('collection settings have an icon-only Back link to All Collections', async
 	await expect(back.locator('svg')).toHaveAttribute('data-icon', 'arrow-left');
 	await back.click();
 	await expect(page).toHaveURL('/shelves');
-	await expect(page.getByRole('main').getByRole('heading', { name: 'All Collections', exact: true })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('heading', { name: 'All Collections', level: 2, exact: true })).toBeVisible();
 });
 
 test('failed library and collection pages keep retry without back links', async ({ page }) => {

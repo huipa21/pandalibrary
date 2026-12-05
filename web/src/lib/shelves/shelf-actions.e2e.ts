@@ -148,7 +148,7 @@ test('shelf actions are a keyboard-accessible three-dot menu in both themes', as
 	await expect(trigger).toBeFocused();
 
 	await trigger.click();
-	await page.getByRole('heading', { name: 'All Collections' }).click();
+	await page.getByRole('heading', { name: 'All Collections', level: 2 }).click();
 	await expect(menu).toHaveCount(0);
 	await trigger.click();
 	const lightBackground = await menu.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -173,7 +173,7 @@ test('one creation dialog refreshes the management page and sidebar', async ({ p
 	await sidebar.getByRole('menuitem', { name: 'All Collections' }).click();
 	await expect(page).toHaveURL('/shelves');
 	const main = page.getByRole('main');
-	await expect(main.getByRole('heading', { name: 'All Collections' })).toBeVisible();
+	await expect(main.getByRole('heading', { name: 'All Collections', level: 2 })).toBeVisible();
 	await expect(main.getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
 	await expect(main.getByLabel('Collection Name')).toHaveCount(0);
 
@@ -299,7 +299,7 @@ test('shelf actions stay available when sidebar shelf loading fails', async ({ p
 	await expect(sidebar.getByRole('menuitem', { name: 'New collection' })).toBeVisible();
 	await sidebar.getByRole('menuitem', { name: 'All Collections' }).click();
 	await expect(page).toHaveURL('/shelves');
-	await expect(page.getByRole('main').getByRole('heading', { name: 'All Collections' })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('heading', { name: 'All Collections', level: 2 })).toBeVisible();
 });
 
 test('the full shelf menu remains visible in a short mobile drawer', async ({ page }) => {
