@@ -10,7 +10,7 @@ import { downloadedFile } from '#lib/sync/db.js';
 import { loadBook as loadSavedBook, loadFile, loadReaderState } from '#lib/sync/library.js';
 import { readerState } from '#lib/sync/state.js';
 import type { Book } from '#lib/catalog/types.js';
-import type { BookState, PageAnnotationInput, ReaderEvents, Setting } from '../types.js';
+import type { BookState, Highlight, PageAnnotationInput, ReaderEvents, Setting } from '../types.js';
 import * as m from '#lib/paraglide/messages.js';
 import { createReaderController } from './reader-controller.svelte.js';
 import { wordbooks } from '#lib/wordbooks/api.js';
@@ -1163,6 +1163,73 @@ describe('reader controller PDF extensions', () => {
 		const other = await controller.addHighlight({ ...selection, locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/6,/1:0,/1:9)' } }, 'green');
 		expect(controller.highlights).toHaveLength(2);
 		expect(other!.id).not.toBe(first!.id);
+		controller.dispose();
+	});
+
+	async function reflowController(seed: Highlight[] = []) {
+		const locator = { type: 'cfi' as const, value: 'epubcfi(/6/2!/4/4,/1:0,/1:29)' };
+		vi.mocked(getBook).mockResolvedValue({ ...book, files: [{ ...book.files[0], format: 'epub' }] });
+		vi.mocked(getBookState).mockResolvedValue({ ...empty, highlights: seed });
+		let events!: ReaderEvents;
+		const reader = {
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator })),
+			previous: vi.fn(), next: vi.fn()
+		};
+		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => { events = next; return reader; });
+		const controller = createReaderController(params);
+		await controller.retry();
+		vi.stubGlobal('document', { hidden: true });
+		await controller.attach({} as HTMLElement);
+		return { controller, reader, locator };
+	}
+
+	it('finds only the live mark on the open file that owns the reflow locator', async () => {
+		const range = 'epubcfi(/6/2!/4/4,/1:0,/1:29)';
+		const row = (patch: Partial<Highlight>): Highlight => ({
+			id: 'mark', book_id: 21, book_file_id: 31, locator: { type: 'cfi', value: range },
+			position: 0, text: 'A passage', body_md: '', color: 'red', style: 'highlight', chapter: null,
+			created_at: '', updated_at: '', deleted_at: null, rev: 1, ...patch
+		});
+		const { controller, locator } = await reflowController([
+			row({ id: 'same-range' }),
+			row({ id: 'other-file', book_file_id: 32 }),
+			row({ id: 'deleted', deleted_at: '2026-11-03T00:00:00Z' }),
+			row({ id: 'other-range', locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/6,/1:0,/1:9)' } })
+		]);
+		expect(controller.findMarkAt(locator)).toMatchObject({ id: 'same-range', color: 'red', style: 'highlight' });
+		expect(controller.findMarkAt({ type: 'cfi', value: 'epubcfi(/6/2!/4/8,/1:0,/1:3)' })).toBeNull();
+		// A per-page PDF locator never matches a reflow CFI, so the PDF mark toolbar stays out of this.
+		expect(controller.findMarkAt({ type: 'pdf', page: 1 })).toBeNull();
+		controller.dispose();
+	});
+
+	it('restores the appearance a cancelled comment recoloured in place', async () => {
+		const { controller, reader, locator } = await reflowController();
+		const selection = { text: 'A passage', fraction: 0, locator };
+		const mark = await controller.addHighlight(selection, 'red');
+		// The Comment action recolours the range it found in place, so the row keeps its id.
+		const recoloured = await controller.addHighlight(selection, 'yellow');
+		expect(recoloured).toMatchObject({ id: mark!.id, color: 'yellow' });
+		expect(controller.findMarkAt(locator)).toMatchObject({ id: mark!.id, color: 'yellow' });
+		vi.mocked(reader.addAnnotation).mockClear();
+		vi.mocked(reader.removeAnnotation).mockClear();
+
+		expect(await controller.updateMarkAppearance(mark!.id, 'red', 'highlight')).toBe(true);
+		expect(controller.highlights).toHaveLength(1);
+		expect(controller.highlights[0]).toMatchObject({ id: mark!.id, color: 'red', style: 'highlight' });
+		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
+			entity: 'highlights', id: mark!.id, op: 'upsert',
+			data: expect.objectContaining({ color: 'red', style: 'highlight', locator })
+		}));
+		expect(reader.removeAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: mark!.id, color: 'yellow' }));
+		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: mark!.id, color: 'red' }));
+
+		// An unchanged appearance writes nothing, and an unknown row cannot be repainted.
+		const writes = vi.mocked(saveMutation).mock.calls.length;
+		expect(await controller.updateMarkAppearance(mark!.id, 'red', 'highlight')).toBe(true);
+		expect(vi.mocked(saveMutation)).toHaveBeenCalledTimes(writes);
+		expect(await controller.updateMarkAppearance('missing', 'red', 'highlight')).toBe(false);
 		controller.dispose();
 	});
 

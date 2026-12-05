@@ -572,6 +572,18 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		}
 	}
 
+	/**
+	 * The live mark that already owns `locator` on the open file, or null. The recolour branch of
+	 * `addHighlight` and the selection toolbar share this one predicate, so "same range" never
+	 * means two different things.
+	 */
+	function findMarkAt(locator: JsonValue): Highlight | null {
+		const activeFileId = file?.id;
+		if (activeFileId === undefined) return null;
+		return highlights.find((row) => !row.deleted_at && row.book_file_id === activeFileId &&
+			sameReflowRange(row.locator, locator)) ?? null;
+	}
+
 	/** Creates a highlight and returns the new row, or null when nothing was saved. */
 	async function addHighlight(
 		chosenSelection: ReaderSelection | null = selection,
@@ -590,9 +602,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			// Re-marking a range that already holds a highlight (for example picking another colour
 			// after selecting it again) recolours that row instead of adding a duplicate with the
 			// same locator, which would leave one entry that can never own the painted mark.
-			const activeFileId = file.id;
-			const recolour = highlights.find((row) => !row.deleted_at && row.book_file_id === activeFileId &&
-				sameReflowRange(row.locator, chosen.locator));
+			const recolour = findMarkAt(chosen.locator);
 			if (recolour) {
 				const nextColor = highlightColor(color);
 				await saveMutation(highlightWrite(recolour, { color: nextColor, style }));
@@ -638,6 +648,36 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		highlights = highlights.map((item) => item.id === updated.id ? updated : item);
 		await repaintAnnotation(updated, current);
 		return true;
+	}
+
+	/**
+	 * Puts one mark back to an appearance it held before, used when a cancelled comment recoloured
+	 * a pre-existing row in place. Queued like a colour change, so it never interleaves with a
+	 * flush rollback, and it reads the live row so a body saved meanwhile survives.
+	 */
+	async function updateMarkAppearance(markId: string, color: string, style: HighlightStyle): Promise<boolean> {
+		if (!reader || !file || !format || busy) return false;
+		busy = true;
+		actionError = '';
+		try {
+			if (!isMarkColor(color)) throw new Error('Invalid highlight color.');
+			return await queueWrite(async () => {
+				const current = highlights.find((row) => row.id === markId && !row.deleted_at);
+				if (!current) return false;
+				const nextColor = highlightColor(color);
+				if (current.color === nextColor && (current.style ?? 'highlight') === style) return true;
+				await saveMutation(highlightWrite(current, { color: nextColor, style }));
+				const restored: Highlight = { ...current, color: nextColor, style };
+				highlights = highlights.map((row) => row.id === restored.id ? restored : row);
+				await repaintAnnotation(restored, current);
+				return true;
+			});
+		} catch (error) {
+			reportActionError(error);
+			return false;
+		} finally {
+			busy = false;
+		}
 	}
 
 	/** Queued, so a failing flush rollback can never revert an already pushed colour. */
@@ -1306,7 +1346,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		get selection() { return selection; },
 		get orderedHighlights() { return orderedHighlights; },
 		get availableBookmarks() { return availableBookmarks; },
-		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, saveNote,
+		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, findMarkAt, updateMarkAppearance, saveNote,
 		addPageAnnotation: (input: PageAnnotationInput) => writePageAnnotation(input),
 		updatePageAnnotation: (row: PageAnnotation, patch: Partial<PageAnnotationInput>) => {
 			const input = { ...row, ...patch };

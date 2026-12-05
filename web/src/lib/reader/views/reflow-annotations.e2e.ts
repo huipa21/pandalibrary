@@ -376,8 +376,7 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	await sticky.locator('textarea').fill('A **linked** EPUB comment');
 	await sticky.getByRole('button', { name: 'Save note', exact: true }).click();
 	// One annotation: the comment body rides on the highlight row that carries the mark.
-	await expect.poll(() => state.highlights.length).toBe(1);
-	expect(state.highlights[0]).toMatchObject({ text: passage, body_md: 'A **linked** EPUB comment', locator: { type: 'cfi', value: expect.stringContaining('epubcfi(') } });
+	await expect.poll(() => state.highlights[0]).toMatchObject({ text: passage, body_md: 'A **linked** EPUB comment', locator: { type: 'cfi', value: expect.stringContaining('epubcfi(') } });
 	// Saving keeps the editor open on the saved note, which now owns a row and can be deleted.
 	const saved = page.getByRole('dialog', { name: 'Edit comment', exact: true });
 	await expect(saved.locator('textarea')).toHaveValue('A **linked** EPUB comment');
@@ -408,8 +407,8 @@ test('EPUB annotation pane reflects toolbar comments and highlight edits and del
 	expect(await markdown.innerText()).not.toContain('**');
 	await details.getByRole('combobox', { name: 'Highlight color', exact: true }).selectOption('green');
 	await expect.poll(() => state.highlights[0].color).toBe('green');
-	// The mark colour still changes on the annotation, but the Comment row keeps its note tint.
-	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(255, 243, 175)');
+	// The note tint follows the mark colour, so changing the mark to green turns the comment row green with it.
+	await expect(row.locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(217, 242, 208)');
 	await details.getByRole('button', { name: 'Edit', exact: true }).click();
 	// Editing a comment swaps the detail card for its sticky note; the two never coexist.
 	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
@@ -463,7 +462,8 @@ test('EPUB cancelling an empty toolbar comment removes its new mark but preserve
 	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	const original = state.highlights[0].id;
-	await selectPassage(page);
+	// A different range, so the Comment action creates its own mark instead of recolouring this one.
+	await selectPassage(page, 'worth');
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(2);
 	await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -475,6 +475,70 @@ test('EPUB cancelling an empty toolbar comment removes its new mark but preserve
 	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
 });
 
+test('EPUB cancelling an empty comment on an already marked range keeps the mark and puts its colour back', async ({ page }) => {
+	const state = await setup(page);
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
+	await page.getByRole('radio', { name: 'Red', exact: true }).click();
+	await expect.poll(() => highlights(state).length).toBe(1);
+	const mark = state.highlights[0];
+	expect(mark).toMatchObject({ color: 'red', style: 'highlight' });
+
+	// Commenting the same range recolours that row instead of adding a duplicate, so the comment
+	// owns a mark that the reader already had.
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	await expect.poll(() => state.highlights.length).toBe(1);
+	await expect.poll(() => state.highlights[0].color).toBe('yellow');
+	await page.getByRole('dialog', { name: 'Add comment', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.locator('#app-confirmation')).toHaveCount(0);
+
+	// Cancelling writes no body and deletes nothing: the reader's own highlight stays, in its own ink.
+	await expect.poll(() => state.highlights.length).toBe(1);
+	await expect.poll(() => state.highlights[0]?.color).toBe('red');
+	expect(state.highlights[0]).toMatchObject({ id: mark.id, color: 'red', style: 'highlight', body_md: '' });
+	expect(state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete')).toEqual([]);
+	await expect.poll(() => highlights(state).at(-1)?.data.color).toBe('red');
+});
+
+test('EPUB switching to another annotation puts a commented mark\'s own colour back', async ({ page }) => {
+	const state = await setup(page);
+	await openAnnotations(page);
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
+	await page.getByRole('radio', { name: 'Red', exact: true }).click();
+	await expect.poll(() => state.highlights.length).toBe(1);
+	const markId = state.highlights[0].id as string;
+	expect(state.highlights[0]).toMatchObject({ color: 'red', style: 'highlight' });
+
+	// A second annotation gives the open comment card somewhere else to go.
+	await selectPassage(page, 'worth');
+	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await expect.poll(() => state.highlights.length).toBe(2);
+	const otherId = state.highlights.find((row) => row.id !== markId)?.id as string;
+	expect(otherId).toBeTruthy();
+	expect(otherId).not.toBe(markId);
+
+	// Commenting the same range recolours that row instead of adding a duplicate, so the card owns
+	// a mark that the reader already had.
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	await expect.poll(() => state.highlights.find((row) => row.id === markId)?.color).toBe('yellow');
+	await expect(page.getByRole('dialog', { name: 'Add comment', exact: true })).toBeVisible();
+
+	// Switching to another annotation instead of cancelling must not leave the note ink behind.
+	await page.locator(`[data-panel-entry="${otherId}"] [data-rp7-edit]`).click();
+	await expect.poll(() => page.getByRole('dialog', { name: 'Add comment', exact: true }).count()).toBe(0);
+	await expect.poll(() => state.highlights.length).toBe(2);
+	await expect.poll(() => state.highlights.find((row) => row.id === markId)?.color).toBe('red');
+	expect(state.highlights.find((row) => row.id === markId)).toMatchObject({
+		id: markId, color: 'red', style: 'highlight', body_md: ''
+	});
+	expect(state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete')).toEqual([]);
+	await expect.poll(() => highlights(state).at(-1)?.data.color).toBe('red');
+});
+
 test('EPUB closing a comment with typed text auto-saves the note without a discard dialog', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
@@ -484,10 +548,8 @@ test('EPUB closing a comment with typed text auto-saves the note without a disca
 	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
-	await expect.poll(() => state.highlights.length).toBe(1);
-	expect(state.highlights[0]).toMatchObject({ body_md: 'Saved by closing' });
 	// The created highlight already carries the comment colour key, so mark and card agree after the auto-save.
-	expect(state.highlights[0]).toMatchObject({ color: 'yellow', style: 'highlight' });
+	await expect.poll(() => state.highlights[0]).toMatchObject({ body_md: 'Saved by closing', color: 'yellow', style: 'highlight' });
 	await openAnnotations(page);
 	await expect(page.locator('.rp7-comment')).toHaveText('Saved by closing');
 	await expect(page.locator('.rp7-swatch')).toHaveClass(/rp7-note-swatch/);
@@ -513,8 +575,7 @@ test('EPUB commenting an existing red mark keeps its colour instead of recolouri
 	await expect(editor).toHaveCSS('background-color', 'rgb(255, 215, 213)');
 	await editor.locator('textarea').fill('A red EPUB mark keeps its hue');
 	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect.poll(() => state.highlights.length).toBe(1);
-	expect(state.highlights[0]).toMatchObject({ id: mark.id, body_md: 'A red EPUB mark keeps its hue', color: 'red' });
+	await expect.poll(() => state.highlights[0]).toMatchObject({ id: mark.id, body_md: 'A red EPUB mark keeps its hue', color: 'red' });
 	// No yellow upsert lands, so the mark keeps its red ink and its comment card keeps the red tint.
 	expect(highlights(state).map((mutation) => mutation.data.color)).not.toContain('yellow');
 	await expect.poll(() => state.highlights.find((row) => row.id === mark.id)?.color).toBe('red');

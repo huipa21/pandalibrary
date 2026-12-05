@@ -39,7 +39,7 @@
 	import type { FoliateTocItem } from 'foliate-js/view.js';
 	import { createSidebarState, PANEL_WIDTH, RAIL_WIDTH, type SidebarTab } from '#lib/reader/pdf/sidebar/sidebar-state.svelte.js';
 	import { backgroundFor, withBackground } from '#lib/reader/appearance.js';
-	import type { Bookmark } from '#lib/reader/types.js';
+	import type { Bookmark, HighlightStyle } from '#lib/reader/types.js';
 	import type { ReaderController, NoteDraft, BookmarkDraft } from '#lib/reader/session/reader-controller.svelte.js';
 	let { controller }: { controller: ReaderController } = $props();
 	let surface = $state<HTMLDivElement>();
@@ -48,6 +48,8 @@
 	let noteSaving = $state(false);
 	let stickyHost = $state<HTMLDivElement>();
 	let createdCommentMark = $state<string | null>(null);
+	/** Ink a just-opened comment overwrote on a pre-existing mark, put back when that comment is cancelled empty. */
+	let createdCommentPrevious = $state<{ id: string; color: string; style?: HighlightStyle } | null>(null);
 	let noteTrigger: HTMLElement | null = null;
 	let detail = $state<{ id: string; readonly: boolean; trigger: HTMLButtonElement } | null>(null);
 	let detailHost = $state<HTMLDivElement>();
@@ -91,7 +93,7 @@
 			!controller.highlights.some((highlight) => highlight.id === draft?.highlightId);
 		if (orphaned) {
 			draft = null;
-			createdCommentMark = null;
+			forgetCreatedCommentMark();
 		}
 		if (bookmarkDraft?.editing && !controller.bookmarks.some((bookmark) => bookmark.id === bookmarkDraft?.id)) bookmarkDraft = null;
 	});
@@ -148,11 +150,9 @@
 	}
 	async function openNote(highlightId: string) {
 		const replacedBody = openNoteGuardBody();
-		const replacedCreatedMark = createdCommentMark;
 		canOpenNote();
-		if (replacedCreatedMark !== highlightId) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
+		settleCommentCard(replacedBody, highlightId);
 		noteTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		createdCommentMark = null;
 		// The annotation's own row owns the comment body and its only colour.
 		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
 		const body = row?.body_md ?? '';
@@ -166,6 +166,26 @@
 	const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 	async function idle() {
 		while (controller.busy) await sleep(25);
+	}
+
+	/** Drops both comment-rollback targets; a closed card must never repaint a later row. */
+	function forgetCreatedCommentMark(): void {
+		createdCommentMark = null;
+		createdCommentPrevious = null;
+	}
+
+	/**
+	 * Leaves the open comment card. An empty card takes back the mark it created and puts back the
+	 * ink it overwrote, so no exit path leaves a note-coloured mark without a note. `keep` names the
+	 * mark that stays because the card reopens on it.
+	 */
+	function settleCommentCard(body: string, keep?: string): void {
+		const created = createdCommentMark === keep ? null : createdCommentMark;
+		const previous = createdCommentPrevious?.id === keep ? null : createdCommentPrevious;
+		// Cleared first, so every exit path forgets the rollback targets before the writes below land.
+		forgetCreatedCommentMark();
+		discardCreatedCommentMark(created, body);
+		restoreCommentAppearance(previous, body);
 	}
 
 	/** A brand-new comment that saved nothing takes back the highlight the Comment action created. */
@@ -191,17 +211,18 @@
 		}
 		return true;
 	}
-	function commentOnSelection(highlightId: string) {
+	function commentOnSelection(highlightId: string, created = true, previous?: { color: string; style?: HighlightStyle }) {
 		// Replacing the open card saves typed text first, exactly like every other entry point.
 		const replacedBody = openNoteGuardBody();
-		const replacedCreatedMark = createdCommentMark;
 		canOpenNote();
+		settleCommentCard(replacedBody, highlightId);
 		noteTrigger = surface ?? null;
-		createdCommentMark = highlightId;
+		// Only a mark this comment created leaves the page when the card closes empty. A range that
+		// already held a mark is recoloured in place, so cancelling restores its earlier ink instead.
+		createdCommentMark = created ? highlightId : null;
+		createdCommentPrevious = !created && previous ? { id: highlightId, color: previous.color, style: previous.style } : null;
 		// Same colour key the toolbar used for the created mark, so both agree from the first paint.
 		draft = { id: highlightId, highlightId, body: '', original: '', editing: false, color: noteColor() };
-		// A replaced brand-new comment saved nothing, so its created highlight goes with the old card.
-		if (replacedCreatedMark !== highlightId) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
 	}
 	function toggleReadingMode() {
 		readingMode = !readingMode;
@@ -242,12 +263,19 @@
 		if (await navigate(() => controller.jumpToBookmark(bookmark)) && !sidebar.docked) sidebar.collapse();
 	}
 	function cancelNote(body: string) {
-		const created = createdCommentMark;
 		if (draft && body.trim() !== draft.original.trim()) controller.flushNoteDraft({ ...draft, body });
 		draft = null;
-		createdCommentMark = null;
-		discardCreatedCommentMark(created, body);
+		settleCommentCard(body);
 		restoreNoteFocus();
+	}
+	/** An empty comment that recoloured a pre-existing mark puts that mark's own ink back. */
+	function restoreCommentAppearance(previous: { id: string; color: string; style?: HighlightStyle } | null, body: string): void {
+		if (!previous || body.trim()) return;
+		// `updateMarkAppearance` refuses while another write owns the controller, so wait it out like the mark actions.
+		void (async () => {
+			await idle();
+			await controller.updateMarkAppearance(previous.id, previous.color, previous.style ?? 'highlight');
+		})();
 	}
 	function restoreNoteFocus() {
 		void tick().then(() => {
@@ -277,7 +305,7 @@
 		try {
 			if (!await controller.removeHighlight(row)) return;
 			draft = null;
-			createdCommentMark = null;
+			forgetCreatedCommentMark();
 			restoreNoteFocus();
 		} finally {
 			noteSaving = false;
@@ -291,18 +319,16 @@
 			// Keep the editor open and mounted: the committed body becomes the new baseline, so a
 			// second save updates this note instead of prompting to discard an already-saved draft.
 			draft = { ...draft, body, original: body, editing: true };
-			createdCommentMark = null;
+			forgetCreatedCommentMark();
 		} finally {
 			noteSaving = false;
 		}
 	}
 	async function editAnnotation(entry: AnnotationEntry, trigger: HTMLButtonElement, readonly = false) {
 		const replacedBody = openNoteGuardBody();
-		const replacedCreatedMark = createdCommentMark;
 		canOpenNote();
-		if (!isMarkEntry(entry) || entry.row.id !== replacedCreatedMark) discardCreatedCommentMark(replacedCreatedMark, replacedBody);
 		// The comment card is gone either way, so no rollback target may outlive it.
-		createdCommentMark = null;
+		settleCommentCard(replacedBody, isMarkEntry(entry) ? entry.row.id : undefined);
 		draft = null;
 		detail = { id: entry.id, readonly, trigger };
 	}
@@ -333,7 +359,7 @@
 		// Deleting the mark being edited drops its draft instead of auto-saving text into a removed comment.
 		if (draft && draft.highlightId === entry.row.id) {
 			draft = null;
-			createdCommentMark = null;
+			forgetCreatedCommentMark();
 		} else canOpenNote();
 		const removed = !!await controller.removeHighlight(entry.row, { confirm: false });
 		if (removed && detail?.id === entry.id) closeDetail();
