@@ -50,7 +50,7 @@ async function mockApi(page: Page, state: MockState) {
 			const key = path.split('/').at(-1);
 			return route.fulfill({ json: { shelf: {
 				...customShelf, id: key === 'favorites' ? 12 : 13, name: key, system_key: key,
-				description: key === 'favorites' ? 'Books marked as favorites.' : null
+				description: null
 			} } });
 		}
 		if (path === '/libraries/1') return route.fulfill({ json: { library: {
@@ -90,7 +90,6 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/shelves', heading: 'All Collections', description: 'Organize books on your private shelves and browse shared shelves.' },
 		{ path: '/shelves/11', heading: 'Weekend reads' },
 		{ path: '/shelves/system/unshelved', heading: 'Uncollected' },
-		{ path: '/shelves/system/favorites', heading: 'Favorites' },
 		{ path: '/libraries', heading: 'All Libraries', description: 'Choose a library to browse its books.' },
 		{ path: '/authors', heading: 'Authors' },
 		{ path: '/series', heading: 'Series' },
@@ -107,7 +106,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		const heading = main.getByRole('heading', { name: destination.heading, level: 1, exact: true });
 		await expect(heading).toHaveClass('sr-only');
 		// Every destination opens with a card surface; admin panels use `panelClass` instead of `.card`.
-		if (['/', '/notes', '/libraries', '/shelves', '/stats', '/shelves/11', '/shelves/system/unshelved', '/shelves/system/favorites'].includes(destination.path)) {
+		if (['/', '/notes', '/libraries', '/shelves', '/stats', '/shelves/11', '/shelves/system/unshelved'].includes(destination.path)) {
 			await expect(main.locator('.card').first()).toBeVisible();
 		}
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);
@@ -117,7 +116,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		} else if (destination.path === '/admin/general') {
 			await expect(page.getByRole('navigation', { name: 'Administration sections' })
 				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
-		} else if (['/', '/notes', '/shelves/11', '/shelves/system/favorites'].includes(destination.path)) {
+		} else if (['/', '/notes', '/shelves/11'].includes(destination.path)) {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator(`a[href="${destination.path}"]`))
 				.toHaveAttribute('aria-current', 'page');
 		} else {
@@ -143,10 +142,6 @@ test('shelf descriptions remain available without showing introductory text by d
 	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
 	await page.getByRole('main').getByRole('link', { name: 'Weekend reads', exact: true }).click();
 	await expect(page.getByLabel('Description (Optional)')).toHaveValue('Picked for weekends.');
-	await page.goto('/shelves/system/favorites');
-	await expect(page.getByText('Books marked as favorites.')).toBeHidden();
-	await page.getByRole('main').getByText('Collection Details', { exact: true }).click();
-	await expect(page.getByText('Books marked as favorites.')).toBeVisible();
 	expect(unexpected).toEqual([]);
 });
 

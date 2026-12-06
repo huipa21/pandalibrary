@@ -3,6 +3,14 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getSystemShelf } from './api.js';
 
+	interface Props {
+		/** Id of the screen-reader description supplied by the header trigger. */
+		describedBy?: string;
+		testid?: string;
+	}
+
+	let { describedBy, testid }: Props = $props();
+
 	let count = $state<number | null>(null);
 	let version = 0;
 
@@ -29,9 +37,9 @@
 	});
 </script>
 
-{#if count !== null}
-	<span class="shell-count" title={m['ux1.shelves.count']({ count })}>
-		<span aria-hidden="true">{count}</span>
-		<span class="sr-only">{m['ux1.shelves.count']({ count })}</span>
-	</span>
+{#if count !== null && count > 0}
+	<span class="shell-count-badge" data-testid={testid} title={m['ux1.shelves.count']({ count })} aria-hidden="true">{count > 99 ? '99+' : count}</span>
+{/if}
+{#if describedBy && count !== null}
+	<span id={describedBy} class="sr-only">{m['ux1.shelves.count']({ count })}</span>
 {/if}

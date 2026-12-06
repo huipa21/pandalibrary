@@ -59,8 +59,6 @@ describe('shelf API helpers', () => {
 			expect(collectionLibraryID(new URL('http://localhost/shelves/system/unshelved'))).toBeUndefined();
 			expect(collectionLibraryID(new URL('http://localhost/shelves/7?library_id=3'))).toBe(3);
 			expect(collectionLibraryID(new URL('http://localhost/shelves/7?library_id=bad'))).toBeNull();
-			expect(collectionLibraryID(new URL('http://localhost/shelves/system/favorites?library_id=3'))).toBeUndefined();
-			expect(collectionLibraryID(new URL('http://localhost/zh/shelves/system/favorites?library_id=3'))).toBeUndefined();
 		} finally { selectedLibrary.set(null); }
 	});
 
@@ -86,7 +84,7 @@ describe('shelf API helpers', () => {
 
 	it('sends catalog filters and sort to collection and system book endpoints', () => {
 		const options = { library_id: 2, author_id: 3, series_id: 4, tag_id: 5, sort: 'series' as const, cursor: 'next/+page' };
-		for (const path of [buildShelfBooksPath(7, options), buildSystemShelfBooksPath('favorites', options)]) {
+		for (const path of [buildShelfBooksPath(7, options), buildSystemShelfBooksPath('unshelved', options)]) {
 			const params = new URLSearchParams(path.split('?')[1]);
 			expect(Object.fromEntries(params)).toEqual({
 				limit: '50', cursor: 'next/+page', sort: 'series',

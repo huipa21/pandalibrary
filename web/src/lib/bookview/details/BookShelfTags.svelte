@@ -45,10 +45,15 @@
 			const removal = shelves.remove(shelf);
 			await Promise.all([removal, tick().then(() => {
 				if (title === bookTitle) {
-					(root.querySelector<HTMLAnchorElement>(`[data-shelf-id="${nextId}"] a`) ?? label).focus();
+					(root.querySelector<HTMLElement>(`[data-shelf-id="${nextId}"] > a, [data-shelf-id="${nextId}"] > span`) ?? label).focus();
 				}
 			})]);
-			if (title === bookTitle) pushToast({ kind: 'success', message: m['bd5.removed']({ shelf: name }) });
+			if (title === bookTitle) {
+				pushToast({
+					kind: 'success',
+					message: shelf.system_key === 'favorites' ? m['bd5.removed_favorites']() : m['bd5.removed']({ shelf: name })
+				});
+			}
 		} catch (cause) {
 			if (title === bookTitle) {
 				error = cause instanceof Error ? cause.message : m['shelves.error.api']();
@@ -69,11 +74,19 @@
 		<ul aria-labelledby={labelId} class="flex flex-wrap gap-3">
 			{#each shelves.items as shelf (shelf.id)}
 				<li data-shelf-id={shelf.id} class="shelf-chip group relative inline-flex max-w-full rounded-full bg-slate-100 text-xs font-medium text-slate-700 hover:bg-slate-200">
-					<a
-						href={shelf.system_key === 'favorites' ? '/shelves/system/favorites' : `/shelves/${shelf.id}`}
-						class="inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 focus-visible:outline-2 focus-visible:outline-emerald-700"
-						title={`${m['bd5.shelves']()}: ${shelfName(shelf)}`}
-					><Icon name="bookmark" class="size-3.5 shrink-0" /><span class="truncate">{shelfName(shelf)}</span></a>
+					{#if shelf.system_key === 'favorites'}
+						<span
+							tabindex="-1"
+							class="inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1"
+							title={`${m['bd5.shelves']()}: ${shelfName(shelf)}`}
+						><Icon name="bookmark" class="size-3.5 shrink-0" /><span class="truncate">{shelfName(shelf)}</span></span>
+					{:else}
+						<a
+							href={`/shelves/${shelf.id}`}
+							class="inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 focus-visible:outline-2 focus-visible:outline-emerald-700"
+							title={`${m['bd5.shelves']()}: ${shelfName(shelf)}`}
+						><Icon name="bookmark" class="size-3.5 shrink-0" /><span class="truncate">{shelfName(shelf)}</span></a>
+					{/if}
 					{#if !offline && shelves.canRemove(shelf)}
 						<button
 							type="button"

@@ -3,11 +3,9 @@ import { buildBookQueryPath, buildPagePath, MAX_PAGE_SIZE, type PageOptions } fr
 import type { Book, BookFilters, BookSort, Page } from '#lib/catalog/types.js';
 import type { SessionViewer, Shelf, ShelfInput, ShelfPatch, SystemShelf } from './types.js';
 import { parseLibraryID } from '#lib/libraries/context.js';
-import { deLocalizeHref } from '#lib/paraglide/runtime.js';
 
-/** Collections are global unless an old link explicitly requests a valid library filter. */
+/** Collections are global unless the link explicitly requests a valid library filter. */
 export function collectionLibraryID(url: { readonly pathname: string; readonly searchParams: Pick<URLSearchParams, 'get' | 'has'> }): number | undefined | null {
-	if (deLocalizeHref(url.pathname).replace(/\/+$/, '') === '/shelves/system/favorites') return undefined;
 	return url.searchParams.has('library_id') ? parseLibraryID(url.searchParams.get('library_id')) ?? null : undefined;
 }
 

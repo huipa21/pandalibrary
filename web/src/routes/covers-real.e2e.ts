@@ -395,7 +395,6 @@ test('uses the same 208 px tile on dashboard, catalog, shelves, related books an
 		{ path: '/', tile: () => card(page.locator('[data-dashboard-section="continue_reading"]'), title) },
 		{ path: allBooksPath(), tile: () => card(page, title) },
 		{ path: `/shelves/${seed.shelfID}`, tile: () => card(page, title) },
-		{ path: '/shelves/system/favorites', tile: () => card(page, title) },
 		{ path: `/books/${book(0).id}`, tile: () => card(page.locator('[aria-labelledby="related-books-heading"]'), title) }
 	];
 	for (const surface of surfaces) {
@@ -509,7 +508,6 @@ test('captures responsive rest, hover and static status states and supports keyb
 		{ name: 'dashboard', path: '/', tile: () => card(page.locator('[data-dashboard-section="continue_reading"]'), title) },
 		{ name: 'all-books', path: allBooksPath(), tile: () => card(page, title) },
 		{ name: 'manual-shelf', path: `/shelves/${seed.shelfID}`, tile: () => card(page, title) },
-		{ name: 'system-shelf', path: '/shelves/system/favorites', tile: () => card(page, title) },
 		{ name: 'related', path: `/books/${book(0).id}`, tile: () => card(page.locator('[aria-labelledby="related-books-heading"]'), title) },
 		{ name: 'bookheap', path: '/', tile: () => page.locator(`[data-heap-tile][data-id="${seed.heapID}"]`) }
 	];

@@ -108,8 +108,8 @@ async function mount(page: Page, locale: 'en' | 'zh' = 'en') {
 test('tags respect permissions; Cancel keeps a tag, OK sends one DELETE and moves focus', async ({ page }) => {
 	const { state, section } = await mount(page);
 	const chips = section.locator('li[data-shelf-id]');
-	await expect(chips.locator('a')).toHaveText(['Favorites', 'Owned shelf', 'Shared shelf']);
-	await expect(section.getByRole('link', { name: 'Favorites', exact: true })).toHaveAttribute('href', '/shelves/system/favorites');
+	await expect(chips.locator('a')).toHaveText(['Owned shelf', 'Shared shelf']);
+	await expect(chips.filter({ hasText: 'Favorites' }).locator('a')).toHaveCount(0);
 	await expect(section.getByRole('button', { name: 'Remove Manual Membership in Shared shelf', exact: true })).toHaveCount(0);
 	const remove = section.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true });
 	await section.getByRole('link', { name: 'Owned shelf', exact: true }).hover();
@@ -196,7 +196,8 @@ test('removing the final chip focuses the label and shows the empty state', asyn
 
 test('localizes shelf labels, removal confirmation, and notices in Chinese', async ({ page }) => {
 	const { section } = await mount(page, 'zh');
-	await expect(section.getByRole('link', { name: '收藏', exact: true })).toHaveAttribute('href', '/shelves/system/favorites');
+	await expect(section.getByText('收藏', { exact: true })).toBeVisible();
+	await expect(section.locator('li[data-shelf-id]').filter({ hasText: '收藏' }).locator('a')).toHaveCount(0);
 	await section.getByRole('link', { name: 'Owned shelf', exact: true }).hover();
 	await confirmInApp(page, () => section.getByRole('button', { name: '移除在Owned shelf中的手动成员资格', exact: true }).click(), true, (message) => {
 		expect(message).toBe('确定移除《Shelf Book 21》在“Owned shelf”中的手动成员资格吗？仍匹配自动规则的图书会保留。');

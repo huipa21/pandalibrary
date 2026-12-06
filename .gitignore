@@ -19,6 +19,7 @@
 
 # Local agent session state
 /.pi/
+/.codebuddy/
 
 # OpenWiki transient run state (the wiki itself stays tracked)
 /openwiki/.run.json

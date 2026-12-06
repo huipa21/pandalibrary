@@ -489,9 +489,8 @@ test('Favorites toggles once while busy, persists, and synchronizes Home and she
 	const add = page.getByRole('button', { name: 'Add to Favorites', exact: true });
 	await expect(add).toBeEnabled();
 	await expect(add).toHaveAttribute('aria-pressed', 'false');
-	const home = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('region', { name: 'Home' });
-	const count = home.getByRole('link', { name: /^Favorites/ }).locator('span[aria-hidden="true"]');
-	await expect(count).toHaveText('0');
+	const count = page.getByTestId('favorites-nav-count');
+	await expect(count).toHaveCount(0);
 	const pending = Promise.withResolvers<void>();
 	state.shelfWriteWait = pending.promise;
 	try {
@@ -509,7 +508,7 @@ test('Favorites toggles once while busy, persists, and synchronizes Home and she
 	await expect(count).toHaveText('1');
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
 	await page.goto('/books/21/files');
-	await expect(tags.getByRole('link', { name: 'Favorites', exact: true })).toBeVisible();
+	await expect(tags.getByText('Favorites', { exact: true })).toBeVisible();
 	await page.goto('/books/21');
 	await page.reload();
 	await expect(toggle).toBeEnabled();
@@ -519,14 +518,16 @@ test('Favorites toggles once while busy, persists, and synchronizes Home and she
 	await expect(add).toBeEnabled();
 	await expect(add).toHaveAttribute('aria-pressed', 'false');
 	await expect(count).toHaveText('0');
+	await expect(page.getByRole('status').filter({ hasText: 'Removed from Favorites' })).toBeVisible();
 	expect(state.shelfDeletes).toEqual(['/shelves/44/books/21']);
 
 	await add.click();
 	await expect(toggle).toBeEnabled();
 	await page.goto('/books/21/files');
-	await expect(tags.getByRole('link', { name: 'Favorites', exact: true })).toBeVisible();
+	await expect(tags.getByText('Favorites', { exact: true })).toBeVisible();
 	await confirmInApp(page, () => tags.getByRole('button', { name: 'Remove Manual Membership in Favorites', exact: true }).click());
-	await expect(tags.getByRole('link', { name: 'Favorites', exact: true })).toHaveCount(0);
+	await expect(tags.getByText('Favorites', { exact: true })).toHaveCount(0);
+	await expect(page.getByRole('status').filter({ hasText: 'Removed from Favorites' })).toBeVisible();
 	await expect(count).toHaveText('0');
 	await page.goto('/books/21');
 	await expect(add).toBeEnabled();

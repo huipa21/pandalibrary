@@ -416,16 +416,12 @@ async function expectFluidTwoColumns(page: Page) {
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 }
 
-test('manual and system shelves use the standard tile grid', async ({ page }) => {
+test('manual shelves use the standard tile grid', async ({ page }) => {
 	await authenticate(page);
 	const books = [1, 2, 3, 4, 5].map((index) => ({ ...book, id: 60 + index, title: `Shelf Book ${index}`, sort_title: `Shelf Book ${index}` }));
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [shelf(7, 'Favorites', 'private', books.length)], next_cursor: null } }));
 	await page.route('**/api/v1/shelves/7', (route) => route.fulfill({ json: { shelf: shelf(7, 'Favorites', 'private', books.length) } }));
 	await page.route('**/api/v1/shelves/7/books?*', (route) => route.fulfill({ json: { items: books, next_cursor: null } }));
-	await page.route('**/api/v1/shelves/system/favorites', (route) => route.fulfill({ json: { shelf: {
-		...shelf(12, 'favorites', 'private', books.length), mode: 'system', system_key: 'favorites'
-	} } }));
-	await page.route('**/api/v1/shelves/system/favorites/books?*', (route) => route.fulfill({ json: { items: books, next_cursor: null } }));
 
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/shelves/7');
@@ -445,12 +441,4 @@ test('manual and system shelves use the standard tile grid', async ({ page }) =>
 	await expect(page.getByRole('main').getByRole('button', { name: 'Display Settings' })).toHaveCount(0);
 	await expect(page.getByText('Manage book membership', { exact: true })).toHaveCount(0);
 	await expect(remove).toHaveCount(0);
-
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto('/shelves/system/favorites');
-	await expect(page.getByTitle('Shelf Book 1', { exact: true })).toHaveAttribute('href', '/books/61');
-	await expectStandardTiles(page, books.length);
-	await expect(page.locator('ul.book-grid li li')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Remove manual membership of “Shelf Book 1” in this collection' })).toHaveCount(0);
-	await expectFluidTwoColumns(page);
 });

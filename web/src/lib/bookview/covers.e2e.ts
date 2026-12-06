@@ -224,7 +224,6 @@ function card(page: Page, title: string) {
 
 for (const [surface, path] of [
 	['dashboard', '/'],
-	['favorites', '/shelves/system/favorites'],
 	['library', '/books?library_id=1'],
 	['collection', '/shelves/9']
 ] as const) {

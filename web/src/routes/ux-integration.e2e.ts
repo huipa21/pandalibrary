@@ -346,17 +346,13 @@ test('real libraries, collections and Favorites share filtering and series order
 	} });
 	expect(automatic.status()).toBe(201);
 	const { shelf: ruleShelf } = await automatic.json() as { shelf: { id: number } };
-	const { shelf: favorites } = await (await page.request.get('/api/v1/shelves/system/favorites')).json() as { shelf: { shelf_id: number } };
 	for (const item of imported.slice(0, 2)) {
-		for (const id of [shelf.id, favorites.shelf_id]) {
-			expect((await page.request.put(`/api/v1/shelves/${id}/books/${item.bookID}`, { data: {} })).status()).toBe(200);
-		}
+		expect((await page.request.put(`/api/v1/shelves/${shelf.id}/books/${item.bookID}`, { data: {} })).status()).toBe(200);
 	}
 	for (const destination of [
 		{ path: `/library/${imported[0].libraryID}`, ids: [imported[0].bookID] },
 		{ path: `/shelves/${shelf.id}`, ids: [imported[1].bookID, imported[0].bookID] },
 		{ path: `/shelves/${ruleShelf.id}`, ids: [imported[1].bookID, imported[0].bookID, imported[2].bookID] },
-		{ path: '/shelves/system/favorites', ids: [imported[1].bookID, imported[0].bookID] },
 		{ path: '/shelves/system/unshelved', ids: [imported[2].bookID] }
 	]) {
 		await page.goto(destination.path);
@@ -432,9 +428,10 @@ test('real sidebar shelves, automatic rule changes, favorites and bilingual resp
 	expect((await page.request.patch(`/api/v1/books/${book.id}`, { data: { title: 'UXPDF' } })).ok()).toBe(true);
 	const { shelf: favorites } = await (await page.request.get('/api/v1/shelves/system/favorites')).json() as { shelf: { shelf_id: number } };
 	expect((await page.request.put(`/api/v1/shelves/${favorites.shelf_id}/books/${book.id}`, { data: {} })).ok()).toBe(true);
-	await page.goto('/shelves/system/favorites');
-	await expect(shelfBook).toBeVisible();
-	await expect(shelfBook).toHaveAttribute('title', 'UXPDF');
+	await page.getByTestId('favorites-nav-button').click();
+	const favoritesDialog = page.getByRole('dialog', { name: 'Favorites' });
+	await expect(favoritesDialog.getByTestId('favorites-dialog-link')).toContainText('UXPDF');
+	await page.keyboard.press('Escape');
 	const { user } = await (await page.request.get('/api/v1/auth/me')).json() as { user: { id: number } };
 	for (const locale of ['en', 'zh']) {
 		expect((await page.request.patch(`/api/v1/admin/users/${user.id}`, { data: { locale } })).ok()).toBe(true);

@@ -23,7 +23,6 @@ export interface NavigationItem {
  */
 export const homeNavigation: readonly NavigationItem[] = [
 	{ id: 'dashboard', href: '/', label: m['ux1.nav.dashboard'], icon: 'home', match: 'exact' },
-	{ id: 'favorites', href: '/shelves/system/favorites', label: m['ux3.shelves.favorites'], icon: 'star' },
 	{ id: 'notes', href: '/notes', label: m['notes.nav'], icon: 'message' }
 ];
 

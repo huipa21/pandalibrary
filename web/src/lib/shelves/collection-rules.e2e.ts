@@ -279,9 +279,7 @@ test('cover display preferences come from the shared appearance settings', async
 	await page.reload();
 	await expect(page.locator('#appearance-cover-size')).toHaveValue('280');
 	// Collections no longer carry their own cover controls; the shared preference applies to all.
-	for (const path of ['/shelves/system/favorites', '/shelves/system/unshelved']) {
-		await page.goto(path);
-		await expect(page.getByRole('main').getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
-	}
+	await page.goto('/shelves/system/unshelved');
+	await expect(page.getByRole('main').getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 });
 

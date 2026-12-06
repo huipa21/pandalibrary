@@ -80,25 +80,32 @@ function contrastRatio(foreground: string, background: string): number {
 	return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
-test('Favorites stays under Home on desktop and mobile, never in the shelf section', async ({ page }) => {
+test('Favorites opens from the header on desktop and mobile, never from the sidebar', async ({ page }) => {
 	await authenticate(page);
 	await mockCatalog(page);
 	await page.route('**/api/v1/shelves/system/favorites/books?*', (route) =>
-		route.fulfill({ json: { items: [], next_cursor: null } })
+		route.fulfill({ json: { items: [book], next_cursor: null } })
 	);
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/books');
-		if (width < 1024) await page.getByRole('button', { name: 'Open navigation menu' }).click();
 		const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-		const favorite = sidebar.getByRole('region', { name: 'Home' }).getByRole('link', { name: /^Favorites/ });
-		await expect(favorite).toBeVisible();
-		await expect(favorite).toHaveAttribute('href', '/shelves/system/favorites');
-		await expect(sidebar.locator('[data-slot="sidebar-shelves"] a[href="/shelves/system/favorites"]')).toHaveCount(0);
-		await favorite.click();
-		await expect(page).toHaveURL('/shelves/system/favorites');
-		if (width < 1024) await page.getByRole('button', { name: 'Open navigation menu' }).click();
-		await expect(favorite).toHaveAttribute('aria-current', 'page');
+		if (width < 1024) {
+			await page.getByRole('button', { name: 'Open navigation menu' }).click();
+			await expect(sidebar.getByRole('link', { name: /^Favorites/ })).toHaveCount(0);
+			await page.getByRole('button', { name: 'Close navigation menu' }).click();
+		} else {
+			await expect(sidebar.getByRole('link', { name: /^Favorites/ })).toHaveCount(0);
+		}
+		const trigger = page.getByTestId('favorites-nav-button');
+		await expect(trigger).toBeVisible();
+		await trigger.click();
+		const dialog = page.getByRole('dialog', { name: 'Favorites' });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByTestId('favorites-dialog-link')).toContainText('A Book');
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await expect(dialog).toBeHidden();
+		await expect(trigger).toBeFocused();
 	}
 });
 
@@ -283,8 +290,8 @@ test('desktop sidebar lists HOME links, Library, and All Books across every libr
 	await expect(sidebar).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeHidden();
 	const home = sidebar.getByRole('region', { name: 'Home' }).getByRole('link');
-	await expect(home).toHaveText([/Dashboard/, /Favorites/, /Annotations/]);
-	await expect(home.filter({ hasText: 'Favorites' })).toHaveAttribute('href', '/shelves/system/favorites');
+	await expect(home).toHaveText([/Dashboard/, /Annotations/]);
+	await expect(sidebar.locator('a[href="/shelves/system/favorites"]')).toHaveCount(0);
 	await expect(sidebar.locator('a[href="/bookmarks"]')).toHaveCount(0);
 	await expect(sidebar.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current', 'page');
 	await expect(sidebar.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);

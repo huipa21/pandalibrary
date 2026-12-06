@@ -8,6 +8,7 @@
 	import SearchBox from '#lib/search/SearchBox.svelte';
 	import BookheapButton from '#lib/bookheap/BookheapButton.svelte';
 	import UploadButton from '#lib/bookheap/UploadButton.svelte';
+	import FavoritesButton from '#lib/shelves/FavoritesButton.svelte';
 	import AvatarMenu from './AvatarMenu.svelte';
 	import LanguageMenu from './LanguageMenu.svelte';
 	import Sidebar from './Sidebar.svelte';
@@ -126,6 +127,7 @@
 					<div class="shell-search min-w-0">
 						<SearchBox />
 					</div>
+					<FavoritesButton />
 				{/if}
 				{#if viewer?.role === 'admin' && !immersive}
 					<BookheapButton />

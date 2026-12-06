@@ -163,7 +163,7 @@ describe('origin label', () => {
 		expect(originLabel('/books?sort=title')).toBe('All Books');
 		expect(originLabel('/search?q=x')).toBe('Search');
 		expect(originLabel('/notes')).toBe('Annotations');
-		expect(originLabel('/shelves/system/favorites')).toBe('Collection');
+		expect(originLabel('/shelves/7')).toBe('Collection');
 		expect(originLabel('/authors/3')).toBe('Author');
 		expect(originLabel('/series/3')).toBe('Series');
 		expect(originLabel('/tags/3')).toBe('Tag');

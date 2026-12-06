@@ -405,7 +405,7 @@ test('library and collection controls are left-aligned without repeated headings
 	const { unexpected } = await mockLibraries(page);
 	await page.route((url) =>
 		url.pathname === '/api/v1/books' ||
-		/^\/api\/v1\/shelves\/(?:11|12|system\/(?:favorites|unshelved))\/books$/.test(url.pathname),
+		/^\/api\/v1\/shelves\/(?:11|12|system\/unshelved)\/books$/.test(url.pathname),
 		(route) => route.fulfill({ json: { items: [displayBook], next_cursor: null } })
 	);
 	const destinations = [
@@ -413,7 +413,6 @@ test('library and collection controls are left-aligned without repeated headings
 		{ path: '/library/2', title: 'History', type: 'library' },
 		{ path: '/shelves/11', title: 'Weekend reads', type: 'collection' },
 		{ path: '/shelves/12', title: 'Second-page shelf', type: 'collection' },
-		{ path: '/shelves/system/favorites', title: 'Favorites', type: 'system' },
 		{ path: '/shelves/system/unshelved', title: 'Uncollected', type: 'system' }
 	] as const;
 
@@ -497,7 +496,7 @@ test('collections and system collections apply catalog filters, sorting, paging,
 			: kind === 'series' ? { id: 8, name: 'Saga' } : { id: 9, name: 'Adventure' };
 		return route.fulfill({ json: { items: [{ ...entity, visible_book_count: 2 }], next_cursor: null } });
 	});
-	await page.route((url) => /^\/api\/v1\/shelves\/(?:11|12|system\/(?:favorites|unshelved))\/books$/.test(url.pathname), (route) => {
+	await page.route((url) => /^\/api\/v1\/shelves\/(?:11|12|system\/unshelved)\/books$/.test(url.pathname), (route) => {
 		const url = new URL(route.request().url());
 		bookURLs.push(url);
 		const matches = url.searchParams.get('tag_id') === '9' ? items.slice(0, 1) : items;
@@ -511,7 +510,6 @@ test('collections and system collections apply catalog filters, sorting, paging,
 	for (const destination of [
 		{ path: '/shelves/11?library_id=2', api: '/api/v1/shelves/11', library: '2' },
 		{ path: '/shelves/12', api: '/api/v1/shelves/12', library: null },
-		{ path: '/shelves/system/favorites', api: '/api/v1/shelves/system/favorites', library: null },
 		{ path: '/shelves/system/unshelved?library_id=2', api: '/api/v1/shelves/system/unshelved', library: '2' }
 	]) {
 		await page.goto(destination.path);
@@ -551,14 +549,6 @@ test('collections and system collections apply catalog filters, sorting, paging,
 		expect(latest()?.searchParams.has('author_id')).toBe(false);
 	}
 	expect(unexpected).toEqual([]);
-});
-
-test('empty Favorites reports books rather than missing collections', async ({ page }) => {
-	await mockLibraries(page);
-	await page.goto('/shelves/system/favorites');
-	const main = page.getByRole('main');
-	await expect(main.getByText('No books match these filters.')).toBeVisible();
-	await expect(main.getByText('There are no collections yet.')).toHaveCount(0);
 });
 
 test('a stale collection page can be reloaded from the beginning', async ({ page }) => {

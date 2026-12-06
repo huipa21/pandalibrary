@@ -23,7 +23,7 @@
 		try {
 			if (member) {
 				await shelves.remove(member);
-				pushToast({ kind: 'success', message: m['bd5.removed']({ shelf: m['ux3.shelves.favorites']() }) });
+				pushToast({ kind: 'success', message: m['bd5.removed_favorites']() });
 			} else {
 				const shelf = await getSystemShelf('favorites');
 				if (shelf.shelf_id === null) throw new Error(m['shelves.error.not_found']());

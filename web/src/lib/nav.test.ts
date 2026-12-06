@@ -28,19 +28,20 @@ describe('navigationFor', () => {
 });
 
 describe('homeNavigation', () => {
-	it('lists Home destinations without the computed All Books entry', () => {
+	it('lists Home destinations without Favorites or the computed All Books entry', () => {
 		expect(homeNavigation.map((entry) => [entry.id, entry.href])).toEqual([
 			['dashboard', '/'],
-			['favorites', '/shelves/system/favorites'],
 			['notes', '/notes']
 		]);
 	});
 
-	it('leaves the Bookheap to the admin header button', () => {
+	it('leaves Favorites to the header popup and Bookheap to the admin header button', () => {
 		for (const role of ['admin', 'user', null]) {
-			expect(homeNavigationFor(role).some((entry) => entry.id === 'bookheap' || entry.href === '/bookheap')).toBe(false);
+			const entries = homeNavigationFor(role);
+			expect(entries.some((entry) => entry.id === 'favorites')).toBe(false);
+			expect(entries.some((entry) => entry.id === 'bookheap' || entry.href === '/bookheap')).toBe(false);
 		}
-		expect(homeNavigationFor('admin').map((entry) => entry.id)).toEqual(['dashboard', 'favorites', 'notes']);
+		expect(homeNavigationFor('admin').map((entry) => entry.id)).toEqual(['dashboard', 'notes']);
 	});
 });
 
