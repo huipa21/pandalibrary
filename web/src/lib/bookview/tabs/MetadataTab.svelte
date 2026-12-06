@@ -72,12 +72,12 @@
 	{#if !context.metadataAccessKnown}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if context.offline}
-		<AppMessage kind="info" message={m['metadata.tab.offline']()} />
+		<AppMessage kind="info" inline message={m['metadata.tab.offline']()} />
 	{:else if !context.canEditMetadata || editor.forbidden}
-		<AppMessage kind="warning" message={m['metadata.edit.forbidden']()} />
+		<AppMessage kind="warning" inline message={m['metadata.edit.forbidden']()} />
 		<a class="underline underline-offset-4 focus-visible:outline-2" href={`/books/${book.id}`}>{m['metadata.edit.back']()}</a>
 	{:else if editor.error}
-		<AppMessage kind="error" message={editor.error} />
+		<AppMessage kind="error" inline message={editor.error} />
 	{:else}
 		{#if editor.notice}<AppMessage kind="info" message={editor.notice} />{/if}
 		{#if view === 'search'}

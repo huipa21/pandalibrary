@@ -243,7 +243,7 @@
 	{#if notice}<AppMessage kind="success" message={notice} />{/if}
 	{#if conflict || $offlineStatus.issues}
 		<!-- A rejected change can also surface while syncing in the background, not only on save. -->
-		<AppMessage kind="warning">
+		<AppMessage kind="warning" inline>
 			<div class="min-w-0 flex-1 space-y-1">
 				<p>{m['ux5.conflict']()}</p>
 				<a class="font-medium underline focus-visible:outline-2" href="/settings/conflicts">{m['ux5.review_conflicts']()}</a>

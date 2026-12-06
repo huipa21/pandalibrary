@@ -72,7 +72,7 @@
 <section class="space-y-6">
 	<h1 class="sr-only">{title}</h1>
 	{#if error}
-		<AppMessage kind="error" message={error} action={{ label: m['catalog.retry'](), onclick: loadEntities }} />
+		<AppMessage kind="error" inline message={error} action={{ label: m['catalog.retry'](), onclick: loadEntities }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if entities.length === 0}
@@ -89,7 +89,7 @@
 			{/each}
 		</ul>
 		{#if moreError}
-			<AppMessage kind="error" message={moreError} action={{ label: m['catalog.retry'](), onclick: loadMore }} />
+			<AppMessage kind="error" inline message={moreError} action={{ label: m['catalog.retry'](), onclick: loadMore }} />
 		{/if}
 		{#if hasNextPage(nextCursor)}
 			<button

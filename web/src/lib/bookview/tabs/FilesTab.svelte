@@ -283,9 +283,9 @@
 				{/if}
 			{/snippet}
 		</FilesSummary>
-		{#if libraryError}<AppMessage kind="warning" message={libraryError} />{/if}
+		{#if libraryError}<AppMessage kind="warning" inline message={libraryError} />{/if}
 		{#if progressError}
-			<AppMessage kind="warning" message={progressError}
+			<AppMessage kind="warning" inline message={progressError}
 				action={{ label: m['catalog.retry'](), onclick: () => loadProgress(book.id, !online) }} />
 		{/if}
 		{#if actionError}<AppMessage kind="error" message={actionError} />{/if}

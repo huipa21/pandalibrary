@@ -228,7 +228,7 @@ func coverURL(bookID int64, hash sql.NullString) *string {
 	if !hash.Valid || !blobstore.ValidHash(hash.String) {
 		return nil
 	}
-	url := fmt.Sprintf("/api/v1/books/%d/cover", bookID)
+	url := fmt.Sprintf("/api/v1/books/%d/cover?v=%s", bookID, hash.String)
 	return &url
 }
 

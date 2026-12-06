@@ -216,7 +216,7 @@ func resultFromRow(row sqlc.SearchBooksFTSRow) (Result, error) {
 		if !blobstore.ValidHash(row.CoverSha256.String) {
 			return Result{}, fmt.Errorf("book %d has an invalid cover hash", row.ID)
 		}
-		url := fmt.Sprintf("/api/v1/books/%d/cover", row.ID)
+		url := fmt.Sprintf("/api/v1/books/%d/cover?v=%s", row.ID, row.CoverSha256.String)
 		result.CoverURL = &url
 	}
 	return result, nil

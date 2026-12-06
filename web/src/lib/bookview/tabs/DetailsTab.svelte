@@ -164,14 +164,14 @@
 	<article class="min-w-0 space-y-8">
 		{#if offline}<p class="text-sm text-slate-500">{m['bv6.offline_read_only']()}</p>{/if}
 		{#if detailsError}
-			<AppMessage kind="error" message={detailsError}
+			<AppMessage kind="error" inline message={detailsError}
 				action={{ label: m['catalog.retry'](), onclick: () => (detailsRevision += 1) }} />
 		{/if}
 
 		<div class="grid min-w-0 gap-6 md:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_20rem]">
 			<aside class="min-w-0 space-y-3">
 				<BookCover id={book.id} title={book.title} subtitle={book.subtitle} series={book.series?.name} authors={book.authors.map((author) => author.name)} coverUrl={context.coverSource} files={book.files} size="lg" badge loading="eager" />
-				{#if context.coverError}<AppMessage kind="warning" message={context.coverError} />{/if}
+				{#if context.coverError}<AppMessage kind="warning" inline message={context.coverError} />{/if}
 				<div class="flex items-center gap-2">
 					<button type="button" class="inline-flex w-full min-w-0 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60" disabled={!readable || readBusy} aria-busy={readBusy} onclick={read}>
 						<Icon name="book-open" class="size-4" />
@@ -230,7 +230,7 @@
 
 		{#if related}<RelatedBooks {related} />{/if}
 		{#if relatedError}
-			<AppMessage kind="error" message={relatedError}
+			<AppMessage kind="error" inline message={relatedError}
 				action={{ label: m['catalog.retry'](), onclick: () => (relatedRevision += 1) }} />
 		{/if}
 	</article>

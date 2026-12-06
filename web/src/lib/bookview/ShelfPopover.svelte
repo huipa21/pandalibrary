@@ -168,7 +168,7 @@
 			{#if status === 'loading'}
 				<p class="px-2 py-2 text-sm text-slate-600" role="status">{m['shelves.book.loading']()}</p>
 			{:else if status === 'error'}
-				<AppMessage kind="error" class="mx-2 my-2" message={loadError}
+				<AppMessage kind="error" inline class="mx-2 my-2" message={loadError}
 					action={{ label: m['shelves.retry'](), onclick: () => void load() }} />
 			{:else if shelves.length === 0}
 				<p class="px-2 py-2 text-sm text-slate-600">

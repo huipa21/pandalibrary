@@ -151,7 +151,7 @@
 
 {#if loadError}
 	<div class="card min-w-0 space-y-4 p-4 sm:p-6">
-		<AppMessage kind="error" message={loadError}
+		<AppMessage kind="error" inline message={loadError}
 			action={{ label: m['shelves.retry'](), onclick: () => loadShelf(page.params.id ?? '', collectionLibraryID(page.url)) }} />
 	</div>
 {:else if loading}

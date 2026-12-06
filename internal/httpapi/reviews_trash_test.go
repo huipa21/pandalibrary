@@ -91,7 +91,7 @@ func TestReviewTrashRecreationAndModeration(t *testing.T) {
 	items := list(f.reader)
 	if len(items) != 1 || items[0].Title != "old review" || items[0].Subtitle != "" || items[0].RestoreTo != "" ||
 		items[0].Cover == nil || *items[0].Cover != (trash.Cover{Kind: "book", ID: 101, Title: "Visible",
-		URL: "/api/v1/books/101/cover"}) {
+		URL: "/api/v1/books/101/cover?v=" + f.coverHash}) {
 		t.Fatalf("deleted review trash: %+v", items)
 	}
 	// The book title stays searchable now that no subtitle shows it.

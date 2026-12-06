@@ -295,7 +295,7 @@
 						<a class={linkClass} href="/login">{m['stats.sign_in']()}</a>
 					</AppMessage>
 				{:else}
-					<AppMessage kind="error" class="my-4" message={m['trash.load_error']()}
+					<AppMessage kind="error" inline class="my-4" message={m['trash.load_error']()}
 						action={{ label: m['trash.retry'](), onclick: () => trash.load() }} />
 				{/if}
 			{:else if trash.loading}
@@ -372,7 +372,7 @@
 			{#if loadingDestinations}
 				<p use:showLoadingAfterDelay role="status">{m['catalog.loading']()}</p>
 			{:else if destinationError}
-				<AppMessage kind="error" message={m['trash.library_destination_error']()} />
+				<AppMessage kind="error" inline message={m['trash.library_destination_error']()} />
 			{:else if destinations.length === 0}
 				<p class={warningBox} role="alert">{m['trash.library_destination_empty']()}</p>
 			{:else}

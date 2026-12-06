@@ -151,7 +151,7 @@ test('New Library is a keyboard-accessible modal with creation fields and a visi
 	await dialog.getByRole('radio', { name: 'Star', exact: true }).check();
 	server.failCreate(true);
 	await dialog.getByRole('button', { name: 'Create library', exact: true }).click();
-	await expect(dialog.getByRole('alert')).toBeVisible();
+	await expect(page.getByTestId('toast')).toBeVisible();
 	await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('History');
 	server.failCreate(false);
 	await dialog.getByRole('button', { name: 'Create library', exact: true }).click();
@@ -277,7 +277,7 @@ test('the last library cannot be deleted and never sends a deletion request', as
 	await page.goto('/libraries/1');
 	await page.getByRole('button', { name: 'Delete Fiction', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Delete', exact: true });
-	await expect(dialog.getByRole('alert')).toContainText('This is the last library.');
+	await expect(page.getByTestId('toast')).toContainText('This is the last library.');
 	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
 	await expect(dialog.getByLabel('Move All Books To')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -297,7 +297,7 @@ test('deletion requires a destination, keeps failures in the dialog, and refresh
 	await expect(destination.locator('option[value="1"]')).toHaveCount(0);
 	await destination.selectOption('2');
 	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-	await expect(dialog.getByRole('alert')).toContainText('The library could not be deleted.');
+	await expect(page.getByTestId('toast')).toContainText('The library could not be deleted.');
 	await expect(destination).toHaveValue('2');
 	await expect(page).toHaveURL('/libraries/1');
 	expect(server.destinations).toEqual(['2']);

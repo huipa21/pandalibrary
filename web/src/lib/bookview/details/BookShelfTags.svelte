@@ -67,7 +67,7 @@
 	{#if shelves.status === 'loading'}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-500" role="status">{m['shelves.book.loading']()}</p>
 	{:else if shelves.status === 'error'}
-		<AppMessage kind="error" message={shelves.error}
+		<AppMessage kind="error" inline message={shelves.error}
 			action={{ label: m['shelves.retry'](), onclick: () => shelves.reload() }} />
 	{/if}
 	{#if shelves.items.length}

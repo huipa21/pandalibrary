@@ -29,7 +29,7 @@ describe('toast store', () => {
 
 		expect(toast.id).toBe(id);
 		expect(toast.kind).toBe('success');
-		expect(toast.durationMs).toBe(5000);
+		expect(toast.durationMs).toBe(3000);
 	});
 
 	it('keeps one toast per kind and message and returns the existing id', () => {
@@ -40,13 +40,20 @@ describe('toast store', () => {
 		expect(second).toBe(first);
 	});
 
+	it('stores an optional Title Case heading', () => {
+		pushToast({ kind: 'primary', title: 'Copied', message: 'Link copied to the clipboard.' });
+
+		expect(toasts()[0].title).toBe('Copied');
+		expect(toasts()[0].message).toBe('Link copied to the clipboard.');
+	});
+
 	it('refreshes the pending timer when the same toast is pushed again', () => {
 		pushToast({ kind: 'success', message: 'Shelf saved' });
-		vi.advanceTimersByTime(4000);
+		vi.advanceTimersByTime(2000);
 		pushToast({ kind: 'success', message: 'Shelf saved' });
 
 		expect(toasts()).toHaveLength(1);
-		vi.advanceTimersByTime(4999);
+		vi.advanceTimersByTime(2999);
 		expect(toasts()).toHaveLength(1);
 		vi.advanceTimersByTime(1);
 		expect(toasts()).toHaveLength(0);
@@ -91,20 +98,38 @@ describe('toast store', () => {
 		expect(toasts().map((toast) => toast.message)).toEqual(['Two', 'Three', 'Four']);
 	});
 
-	it('auto-dismisses a success toast after 5000ms', () => {
+	it('auto-dismisses a success toast after 3000ms', () => {
 		pushToast({ kind: 'success', message: 'Shelf saved' });
 
-		vi.advanceTimersByTime(4999);
+		vi.advanceTimersByTime(2999);
 		expect(toasts()).toHaveLength(1);
 		vi.advanceTimersByTime(1);
 		expect(toasts()).toHaveLength(0);
 	});
 
-	it('never auto-dismisses an error toast', () => {
+	it('gives every kind its own lifetime', () => {
+		const expected: Record<string, number> = {
+			primary: 4000,
+			success: 3000,
+			info: 4000,
+			warning: 6000,
+			error: 8000
+		};
+
+		for (const [kind, duration] of Object.entries(expected)) {
+			clearToasts();
+			pushToast({ kind: kind as 'primary', message: `Message ${kind}` });
+			expect(toasts()[0].durationMs).toBe(duration);
+		}
+	});
+
+	it('auto-dismisses an error toast after 8000ms', () => {
 		pushToast({ kind: 'error', message: 'Could not save' });
 
-		vi.advanceTimersByTime(60_000);
+		vi.advanceTimersByTime(7999);
 		expect(toasts()).toHaveLength(1);
+		vi.advanceTimersByTime(1);
+		expect(toasts()).toHaveLength(0);
 	});
 
 	it('never arms a timer for an explicit zero duration', () => {
@@ -155,7 +180,7 @@ describe('toast store', () => {
 		expect(toasts()).toHaveLength(1);
 
 		resumeToast(id);
-		vi.advanceTimersByTime(5000);
+		vi.advanceTimersByTime(3000);
 		expect(toasts()).toHaveLength(0);
 	});
 
@@ -168,7 +193,7 @@ describe('toast store', () => {
 		expect(toasts()).toHaveLength(1);
 
 		resumeToast(id);
-		vi.advanceTimersByTime(5000);
+		vi.advanceTimersByTime(3000);
 		expect(toasts()).toHaveLength(0);
 	});
 
@@ -181,7 +206,7 @@ describe('toast store', () => {
 
 		vi.stubGlobal('document', { hidden: false });
 		resumeToast(id);
-		vi.advanceTimersByTime(5000);
+		vi.advanceTimersByTime(3000);
 		expect(toasts()).toHaveLength(0);
 	});
 
@@ -210,7 +235,7 @@ describe('toast store', () => {
 		// Only the success timer survives; the cleared error one can no longer fire.
 		expect(vi.getTimerCount()).toBe(1);
 
-		vi.advanceTimersByTime(5000);
+		vi.advanceTimersByTime(3000);
 		expect(toasts()).toHaveLength(0);
 	});
 
@@ -229,19 +254,5 @@ describe('toast store', () => {
 
 		expect(() => pushToast({ kind: 'error', message: 'Could not save' })).not.toThrow();
 		expect(toasts().map((toast) => toast.message)).toEqual(['Could not save']);
-	});
-
-	it('warns only when a modal dialog is open', () => {
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-		vi.stubGlobal('document', { hidden: false, querySelector: () => null });
-		pushToast({ kind: 'success', message: 'Shelf saved' });
-		expect(warn).not.toHaveBeenCalled();
-
-		vi.stubGlobal('document', { hidden: false, querySelector: () => ({ tagName: 'DIALOG' }) });
-		pushToast({ kind: 'success', message: 'Shelf renamed' });
-		expect(warn).toHaveBeenCalledWith(expect.stringContaining('modal dialog'));
-
-		warn.mockRestore();
 	});
 });

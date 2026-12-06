@@ -175,7 +175,7 @@ func TestSearchHTTPMatchingAndVisibility(t *testing.T) {
 	item := page.Items[0]
 	if item.ID != 101 || !reflect.DeepEqual(item.Authors, []string{"Shared Author"}) ||
 		item.Series == nil || item.Series.Name != "Visible Series" || item.CoverURL == nil ||
-		*item.CoverURL != "/api/v1/books/101/cover" {
+		*item.CoverURL != "/api/v1/books/101/cover?v="+fixture.coverHash {
 		t.Fatalf("result DTO = %+v", item)
 	}
 	annotations := fixture.request(http.MethodGet, "/api/v1/search/annotations?q=test", nil, fixture.reader, nil)

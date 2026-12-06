@@ -2736,5 +2736,10 @@
 	"reader.local.match.empty": "未找到匹配的图书。",
 	"reader.local.match.hint": "此文件不在书库中。请联系管理员导入。",
 	"reader.local.match.confirm": "打开此图书",
-	"reader.local.match.error": "无法搜索书库。"
+	"reader.local.match.error": "无法搜索书库。",
+	"ui.toast.primary": "提示",
+	"ui.toast.success": "已完成",
+	"ui.toast.warning": "注意",
+	"ui.toast.info": "信息",
+	"ui.toast.error": "出错了"
 }

@@ -356,7 +356,7 @@
 					<p class="text-sm text-slate-600">{m['bh4.assign.no_shelves']()}</p>
 				{/if}
 				{#if librariesError}
-					<AppMessage kind="error" message={librariesError}
+					<AppMessage kind="error" inline message={librariesError}
 						action={{ label: m['admin.retry'](), onclick: () => void loadLibraries() }} />
 				{/if}
 			</div>

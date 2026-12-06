@@ -65,7 +65,7 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 	if got[1].BookFileID == nil || *got[1].BookFileID != 201 {
 		t.Fatalf("activity file target = %+v", got[1])
 	}
-	if got[0].CoverURL == nil || *got[0].CoverURL != "/api/v1/books/101/cover" {
+	if got[0].CoverURL == nil || *got[0].CoverURL != "/api/v1/books/101/cover?v="+strings.Repeat("a", 64) {
 		t.Fatalf("cover URL = %v", got[0].CoverURL)
 	}
 	for _, kind := range []string{"review", "comment", "highlight", "underline", "strikeout", "text", "ink", "image"} {

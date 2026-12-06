@@ -232,7 +232,7 @@
 	{:else if status === 'loading'}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-500" role="status">{m['bd7.reviews_loading']()}</p>
 	{:else if status === 'error'}
-		<AppMessage kind="error" message={m['bd7.reviews_error']()}
+		<AppMessage kind="error" inline message={m['bd7.reviews_error']()}
 			action={{ label: m['catalog.retry'](), onclick: () => void load(bookId) }} />
 	{:else}
 		{#if editing}
@@ -249,7 +249,7 @@
 			<p class="text-sm text-slate-500">{m['bd7.no_reviews']()}{#if canWrite}{' '}{m['bd7.be_first']()}{/if}</p>
 		{/if}
 		{#if more === 'error'}
-			<AppMessage kind="error" message={m['bd7.reviews_error']()}
+			<AppMessage kind="error" inline message={m['bd7.reviews_error']()}
 				action={{ label: m['catalog.retry'](), onclick: () => void loadMore() }} />
 		{:else if nextCursor}
 			<button

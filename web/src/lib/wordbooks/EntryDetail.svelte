@@ -201,7 +201,7 @@
 		</section>
 	{/if}
 	{#if entry.dictionary_warning}
-		<AppMessage kind="warning" message={m['wordbooks.dictionary_warning']()} />
+		<AppMessage kind="warning" inline message={m['wordbooks.dictionary_warning']()} />
 	{/if}
 	<div class="space-y-1 text-sm text-slate-600">
 		<p class="break-words"><span class="font-medium">{m['wordbooks.source']()}:</span> {entry.source.book_title}{entry.source.chapter ? ` · ${entry.source.chapter}` : ''}{page ? ` · ${m['reader.search.page']({ page })}` : ''}</p>

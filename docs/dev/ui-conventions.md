@@ -63,54 +63,70 @@ X runs its own in-progress-confirm close flow; the rule still applies everywhere
 
 ## Messages
 
-Two surfaces share one vocabulary (`web/src/lib/ui/message.ts`), and the choice between them is about anchoring:
+One vocabulary (`web/src/lib/ui/message.ts`), one look, two placements. The look is a neutral card — white
+surface, `1px` border, `rounded-xl`, a `3px` severity rail on the left and a `28px` tinted icon badge — so five
+kinds can be on screen at once without the page turning into a colour chart. Severity is carried by the rail, the
+badge and the icon, never by a tinted body.
 
-- **Floating toast** (`web/src/lib/ui/ToastRegion.svelte`) is the receipt of a completed action: saved, deleted, queued,
-copied. It is mounted once in `web/src/routes/+layout.svelte` as a sibling of `AppShell`, never inside `main`.
-- **Inline message** (`web/src/lib/ui/AppMessage.svelte`) is anchored to the control, form field, panel, or load state it
-describes. Reach for it when the reader must still see the context of the failure.
+- **Floating notification** (`web/src/lib/ui/ToastRegion.svelte`, queue in `web/src/lib/ui/toast.svelte.ts`) is the
+  default for anything the reader does not have to answer: saved, deleted, queued, copied, exported, plus failed
+  attempts that need no repair work. New code calls `pushToast({ kind, message, title?, action? })` directly, or
+  renders `<AppMessage kind message />` without `inline`, which raises the same notification and draws nothing.
+- **Anchored message** (`web/src/lib/ui/AppMessage.svelte` with `inline`, or with a `children` snippet) is the
+  exception. Use it only when the copy must stay next to the thing it describes: field/form validation, a panel or
+  page whose own load failed and offers Retry, a batch result list, a permissions/offline state that replaces the
+  surface, or a static advisory block. Rich `children` content always stays inline because it cannot travel into a
+  notification.
 
-Four kinds, with fixed styling and live semantics:
+Five kinds, with fixed rail/badge colours, live semantics and lifetimes:
 
-| Kind | Classes | Icon | Role | Duration |
-| --- | --- | --- | --- | --- |
-| Success | `rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950` | `check` | `status` | 5000ms |
-| Error | `rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-950` | `circle-alert` | `alert` | persistent |
-| Warning | `rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950` | `triangle-alert` | `status` | 8000ms |
-| Info | `rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950` | `info` | `status` | 5000ms |
+| Kind | Rail | Badge | Icon | Role | Duration |
+| --- | --- | --- | --- | --- | --- |
+| Primary | `bg-slate-400` | `bg-slate-100 text-slate-600` | `message` | `status` | 4000ms |
+| Success | `bg-emerald-600` | `bg-emerald-50 text-emerald-700` | `check` | `status` | 3000ms |
+| Warning | `bg-amber-500` | `bg-amber-50 text-amber-700` | `triangle-alert` | `status` | 6000ms |
+| Info | `bg-sky-500` | `bg-sky-50 text-sky-700` | `info` | `status` | 4000ms |
+| Error | `bg-red-600` | `bg-red-50 text-red-700` | `circle-alert` | `alert` | 8000ms |
 
-- **Duration:** success and info expire after 5s, warnings after 8s, errors never. An explicit `durationMs` always
-wins, and `0` means persistent. The X is available on every toast regardless of duration; hovering or focusing a
-toast pauses its timer, and leaving restarts it from the full duration. A message pushed while the tab is hidden
-starts paused, and the visibility handler restarts the whole queue when the tab is visible again.
-- **Roles:** only `error` is assertive (`alert`); success, warning and info are `status`, so advisories such as
-ignored files or a stalled scan never interrupt assistive technology. The card carries `role` and
-`aria-atomic="true"`; no `aria-live` on the container, and no competing announcement from the inline variant.
+- **Every notification expires.** An explicit `durationMs` always wins and `0` means persistent (reserved for a
+  surface that replaces the whole page). The X is available on every card regardless of duration; hovering or
+  focusing a card pauses its timer, and leaving restarts it from the full duration. A message pushed while the tab
+  is hidden starts paused, and the `visibilitychange` handler restarts the queue when the tab is visible again.
+- **Title and copy:** the card renders a Title Case heading (`toast.title`, or the kind's default label from
+  `ui.toast.*`) above the message copy, which stays sentence case. Action labels follow the existing Title Case
+  rule.
+- **Roles:** only `error` is assertive (`alert`); primary, success, warning and info are `status`, so advisories
+  such as ignored files or a stalled scan never interrupt assistive technology. Each card carries `role` and
+  `aria-atomic="true"`; there is no `aria-live` on the container, and no competing announcement from the inline
+  variant.
 - **One close control:** dismissals use `web/src/lib/shell/DialogCloseButton.svelte` with
-`label={m['common.close']()}` and `testid="toast-close"` for toasts or `testid="app-message-close"` for inline
-messages. Never a `×`/`✕` glyph, and never a second close affordance on the same surface.
-- **Labels:** action button labels follow the existing Title Case rule; message copy stays sentence case.
-- **Empty state:** the toast region renders nothing at all when the queue is empty — no wrapper element, no empty
-live region. A non-empty queue renders a single `data-testid="toast-region"` element that hosts every message, so
-that testid identifies the region and never counts messages; `data-testid="toast"` plus `data-kind` identify each
-message card. Assert on `data-testid="toast"` for a count and on `data-testid="toast-region"` for presence.
-- **Stacking:** at most three toasts, newest at the bottom of the stack; a repeated kind+message refreshes the live
-toast instead of adding a duplicate. Eviction drops the oldest toast nobody is holding: a paused card (pointer or
-focus on it) survives until every card is paused. Hovering and focusing hold a card, and the `visibilitychange`
-handler resumes only the cards that are not held, so returning to the tab never restarts a toast the reader is
-still pointing at or focused on.
-- **Positioning:** `z-50`, horizontally centred, `min(100% - 1.5rem, 28rem)` wide, offset
-`calc(var(--spacing-shell-header) + 0.75rem)` from the top, or `calc(44px + 0.5rem)` while `$readerChrome` is `full`
-because the reader toolbar owns the top 44px at `z-index: 100`. The container is `pointer-events-none` so it never
-swallows clicks in the header strips between cards; each message card is `pointer-events-auto` for its own buttons.
-- **Motion:** toasts drop in with an 8px translate and fade, suppressed under `prefers-reduced-motion: reduce`. The
-region never traps focus and its cards carry no `tabindex`.
-- **Display surface:** a modal opened with `showModal()` sits in the top layer, so a toast pushed from inside it is
-invisible. Actions that keep the dialog open render their receipt as an inline `AppMessage` inside the dialog body;
-only actions that close the dialog first push a toast. A development build warns on the console whenever `pushToast`
-runs while a `dialog[open]` is on the page, so a misplaced receipt surfaces while it is being written.
-- **Route change:** error toasts are persistent, so the layout drops them after a navigation whose path differs from
-the previous one; a failure raised on one page never floats over the next, while in-page state updates keep it.
+  `label={m['common.close']()}`, `testid="toast-close"` for notifications and `testid="app-message-close"` for
+  anchored messages. Never a `×`/`✕` glyph, and never a second close affordance on the same surface.
+- **Top layer:** the notification region is a manual popover (`<div popover="manual">` + `showPopover()`), so it
+  joins the top layer and stays visible above a `showModal()` dialog. Do not move a receipt into the dialog body to
+  work around stacking; do not re-add a modal-open console warning. Browsers without the Popover API fall back to a
+  plain fixed region.
+- **Positioning:** top-right, `right: 0.75rem` (`1rem` from `sm`), `top: calc(var(--spacing-shell-header) + 0.75rem)`,
+  or `calc(44px + 0.5rem)` while `$readerChrome` is `full` because the reader toolbar owns the top 44px. Width is
+  `min(22rem, 100vw - 1.5rem)` and stacks vertically with a `0.625rem` gap. The region is `pointer-events-none` so it
+  never swallows clicks, and every card is `pointer-events-auto` for its own buttons.
+- **Stacking:** at most three notifications, newest at the bottom; a repeated kind+message refreshes the live card
+  instead of adding a duplicate. Eviction drops the oldest card nobody is holding: a paused card survives until
+  every card is paused. The `visibilitychange` handler resumes only the cards that are not held, so returning to the
+  tab never restarts a card the reader is still pointing at.
+- **Empty state:** the region renders nothing at all while the queue is empty — no wrapper element, no empty live
+  region. A non-empty queue renders one `data-testid="toast-region"` element hosting every card, so that testid
+  identifies the region and never counts messages; `data-testid="toast"` plus `data-kind` identify each card. Assert
+  on `data-testid="toast"` for a count and on `data-testid="toast-region"` for presence. A receipt that used to
+  carry its own `data-testid` inside a panel is now found at page level with
+  `page.getByTestId('toast').filter({ hasText: … })`.
+- **Motion:** cards slide in from the right by 18px with a fade (180ms) and slide out by 12px (140ms), suppressed
+  under `prefers-reduced-motion: reduce`. The region never traps focus and its cards carry no `tabindex`.
+- **Route change:** the layout drops every error notification after a navigation whose path differs from the
+  previous one, so a failure raised on one page never floats over the next, while in-page state updates keep it.
+- **Dark theme:** the card uses `bg-white`/`border-slate-200`/`text-slate-900` inside `.message-surface`, all
+  remapped by the `:root[data-theme='dark'] :is(.app-panel, .message-surface)` block in `layout.css`. A new kind or
+  shade must add its `--color-<family>-<shade>` remap in that block; `message-tokens.test.ts` fails otherwise.
 
 ## Verification
 
@@ -118,3 +134,5 @@ the previous one; a failure raised on one page never floats over the next, while
 - `pnpm --dir web test`
 
 `web/src/lib/ui/close-buttons.test.ts` enforces the X rule and the glyph ban.
+`web/src/lib/ui/message-tokens.test.ts` enforces dark-theme remaps for every message colour class.
+`web/src/lib/ui/message-surfaces.test.ts` forbids hand-rolled message boxes outside `messageBox(kind)`.

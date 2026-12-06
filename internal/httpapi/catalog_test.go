@@ -30,13 +30,14 @@ import (
 )
 
 type catalogHTTPFixture struct {
-	router http.Handler
-	db     *db.DB
-	admin  *http.Cookie
-	reader *http.Cookie
-	other  *http.Cookie
-	data   []byte
-	hash   string
+	router    http.Handler
+	db        *db.DB
+	admin     *http.Cookie
+	reader    *http.Cookie
+	other     *http.Cookie
+	data      []byte
+	hash      string
+	coverHash string
 }
 
 func TestCatalogHTTPDeleteLibraryWithDestination(t *testing.T) {
@@ -186,7 +187,7 @@ func newCatalogHTTPFixture(t *testing.T) catalogHTTPFixture {
 	}
 	return catalogHTTPFixture{
 		router: router, db: databases, admin: cookies[0], reader: cookies[1], other: cookies[2],
-		data: data, hash: hash,
+		data: data, hash: hash, coverHash: normalized.FullSHA256,
 	}
 }
 

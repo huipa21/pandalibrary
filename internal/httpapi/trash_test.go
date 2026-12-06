@@ -116,7 +116,7 @@ func TestTrashHTTPFilterContract(t *testing.T) {
 	}
 	if items := trashItems(t, res.Body.Bytes()); len(items) != 1 || items[0].Subtitle != "PDF" || items[0].RestoreTo != "Main" ||
 		items[0].Cover == nil || *items[0].Cover != (trash.Cover{Kind: "book", ID: 102, Title: "Hidden",
-		URL: "/api/v1/books/102/cover"}) {
+		URL: "/api/v1/books/102/cover?v=" + f.coverHash}) {
 		t.Fatalf("format item = %+v", items)
 	}
 	// The parent book title stays searchable now that the subtitle no longer shows it.

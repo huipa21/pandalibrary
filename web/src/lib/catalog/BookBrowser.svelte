@@ -406,11 +406,11 @@
 	{#if optionsLoading}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-600" role="status">{m['catalog.books.loading_filters']()}</p>
 	{:else if optionsError}
-		<AppMessage kind="error" message={optionsError} action={{ label: m['catalog.retry'](), onclick: loadFilterOptions }} />
+		<AppMessage kind="error" inline message={optionsError} action={{ label: m['catalog.retry'](), onclick: loadFilterOptions }} />
 	{/if}
 
 	{#if error}
-		<AppMessage kind="error" message={error} action={{ label: m['catalog.retry'](), onclick: () => (reloadVersion += 1) }} />
+		<AppMessage kind="error" inline message={error} action={{ label: m['catalog.retry'](), onclick: () => (reloadVersion += 1) }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if books.length === 0}
@@ -431,7 +431,7 @@
 			{/each}
 		</ul>
 		{#if moreError}
-			<AppMessage kind="error" message={moreError}
+			<AppMessage kind="error" inline message={moreError}
 				action={{ label: m['catalog.retry'](), onclick: () => staleMore ? (reloadVersion += 1) : loadMore() }} />
 		{/if}
 		{#if hasNextPage(nextCursor)}

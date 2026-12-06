@@ -52,7 +52,7 @@
 		<section class="space-y-4" aria-labelledby="search-results-heading" aria-busy={pager.status === 'loading'}>
 			<h2 id="search-results-heading" class="text-xl font-semibold break-words">{m['search.results_heading']({ query })}</h2>
 			{#if pager.status === 'error'}
-				<AppMessage kind="error" message={translate(searchErrorKey(pager.error))}
+				<AppMessage kind="error" inline message={translate(searchErrorKey(pager.error))}
 					action={errorRestarts
 						? { label: m['search.restart'](), onclick: restart }
 						: { label: m['search.retry'](), onclick: () => pager.retry() }} />
@@ -67,7 +67,7 @@
 					{/each}
 				</ol>
 				{#if pager.moreError}
-					<AppMessage kind="error" message={translate(searchErrorKey(pager.moreError))}
+					<AppMessage kind="error" inline message={translate(searchErrorKey(pager.moreError))}
 						action={moreErrorRestarts
 							? { label: m['search.restart'](), onclick: () => pager.reload() }
 							: { label: m['search.retry'](), onclick: () => pager.loadMore() }} />

@@ -89,7 +89,7 @@
 	</div>
 	<div id="sidebar-library-list">
 		{#if libraryError}
-			<AppMessage kind="error" class="mt-1" message={libraryError}
+			<AppMessage kind="error" inline class="mt-1" message={libraryError}
 				action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
 		{:else if loading}
 			<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['catalog.loading']()}</p>
@@ -126,7 +126,7 @@
 		<ShelfActionsMenu {pathname} {role} />
 	</div>
 	{#if collectionError}
-		<AppMessage kind="error" class="mt-1" message={collectionError}
+		<AppMessage kind="error" inline class="mt-1" message={collectionError}
 			action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['ux1.shelves.loading']()}</p>

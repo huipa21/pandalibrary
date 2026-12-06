@@ -130,7 +130,7 @@
 		</p>
 		{#if errors.password}<p id="error-password" class="mt-1 text-sm text-red-600">{errors.password}</p>{/if}
 	</div>
-	{#if errors.form}<AppMessage kind="error" message={errors.form} />{/if}
+	{#if errors.form}<AppMessage kind="error" inline message={errors.form} />{/if}
 	<div class="flex gap-2">
 		<button type="submit" class={primaryButton} disabled={busy}>
 			{mode === 'create' ? m['admin.users.form.submit_create']() : m['admin.users.form.submit_save']()}

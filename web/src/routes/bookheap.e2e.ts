@@ -305,7 +305,7 @@ test('items selected across pages are assigned to a library and shelf and leave 
 	await dialog.getByLabel(/BH5 Shelf/).check();
 	await dialog.getByRole('button', { name: 'Assign (4)' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(heapDialog.getByTestId('bh4-notice')).toContainText('Queued for import: 4');
+	await expect(page.getByTestId('toast').filter({ hasText: 'Queued for import: 4' })).toBeVisible();
 
 	// The dialog filters are local state, so the assigned items are checked by switching back to All.
 	await heapDialog.getByLabel('Status', { exact: true }).selectOption('');
@@ -349,7 +349,7 @@ test('bulk Delete removes an invalid item and its file', async ({ page }) => {
 	const dialog = page.getByRole('dialog', { name: 'Delete from the Bookheap' });
 	await dialog.getByRole('button', { name: 'Delete (1)' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(heapDialog.getByTestId('bh4-notice')).toHaveText('Deleted from the Bookheap: 1.');
+	await expect(page.getByTestId('toast').filter({ hasText: 'Deleted from the Bookheap: 1.' })).toBeVisible();
 	await expect(rows).toHaveCount(0);
 	expect(existsSync(join(heapDir, 'incoming', 'BH5 Broken.epub'))).toBe(false);
 	expect(existsSync(join(heapDir, 'incoming', 'readme.txt'))).toBe(true);

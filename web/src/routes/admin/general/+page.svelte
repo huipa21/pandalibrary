@@ -191,7 +191,7 @@
 	{#if status === 'loading'}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.general.loading']()}</p>
 	{:else if status === 'error'}
-		<AppMessage kind="error" message={loadError} action={{ label: m['admin.general.retry'](), onclick: load }} />
+		<AppMessage kind="error" inline message={loadError} action={{ label: m['admin.general.retry'](), onclick: load }} />
 	{:else}
 		<section class={panelClass} aria-labelledby="time-format-heading">
 			<div class="space-y-1">

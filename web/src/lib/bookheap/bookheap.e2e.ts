@@ -270,12 +270,12 @@ for (const view of ['grid', 'list'] as const) {
 		await expect(assign.getByRole('checkbox')).toHaveCount(3);
 		await expect(assign.getByLabel('Favorites')).toBeVisible();
 		await assign.getByRole('button', { name: 'Assign (51)' }).click();
-		await expect(assign.getByText('Choose a library.')).toBeVisible();
+		await expect(page.getByTestId('toast').filter({ hasText: 'Choose a library.' })).toBeVisible();
 		await assign.getByLabel('Library').selectOption({ label: 'Main' });
 		await assign.getByLabel(/Classics/).check();
 		await assign.getByRole('button', { name: 'Assign (51)' }).click();
 		await expect(assign).toBeHidden();
-		await expect(heapDialog.getByTestId('bh4-notice')).toContainText('Queued for import: 51');
+		await expect(page.getByTestId('toast').filter({ hasText: 'Queued for import: 51' })).toBeVisible();
 		await expect(heapDialog.getByTestId('bh4-bulk-bar')).toBeHidden();
 		expect(heap.assignBodies).toHaveLength(1);
 		const body = heap.assignBodies[0] as { ids: number[]; library_id: number; shelf_ids: number[] };

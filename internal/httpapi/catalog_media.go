@@ -40,7 +40,8 @@ func (h *catalogHTTP) serveCover(w http.ResponseWriter, r *http.Request, viewer 
 	if !ok {
 		return
 	}
-	values, ok := h.query(w, r, "w")
+	// `v` versions the URL with the cover hash so a replaced cover can never be served from cache.
+	values, ok := h.query(w, r, "w", "v")
 	if !ok {
 		return
 	}

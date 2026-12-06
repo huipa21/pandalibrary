@@ -122,7 +122,7 @@ func TestSearchAnnotationPresentationAndDestinations(t *testing.T) {
 			if result.Kind == "text" {
 				fileID = 202
 			}
-			if result.BookTitle != "Visible" || result.CoverURL == nil || *result.CoverURL != "/api/v1/books/101/cover" ||
+			if result.BookTitle != "Visible" || result.CoverURL == nil || *result.CoverURL != "/api/v1/books/101/cover?v="+strings.Repeat("b", 64) ||
 				result.BookFileID == nil || *result.BookFileID != fileID {
 				t.Fatalf("missing book metadata: %+v", result)
 			}

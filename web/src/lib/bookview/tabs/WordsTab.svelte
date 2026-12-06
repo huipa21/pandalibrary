@@ -148,7 +148,7 @@
 	{/if}
 
 	{#if pager.status === 'ready' && !appliedQuery && total >= maxWords && maxWords > 0}
-		<AppMessage kind="warning" message={m['bv4.words.limit']({ max: maxWords })} />
+		<AppMessage kind="warning" inline message={m['bv4.words.limit']({ max: maxWords })} />
 	{/if}
 
 	{#if deleteError}
@@ -158,7 +158,7 @@
 	{#if pager.status === 'idle' || pager.status === 'loading'}
 		<p use:showLoadingAfterDelay role="status" class="text-sm text-slate-600">{m['catalog.loading']()}</p>
 	{:else if pager.status === 'error'}
-		<AppMessage kind="error" message={m[wordsErrorKey(pager.error)]()}
+		<AppMessage kind="error" inline message={m[wordsErrorKey(pager.error)]()}
 			action={{ label: m['catalog.retry'](), onclick: () => void pager.retry() }} />
 	{:else if pager.empty}
 		<p class="text-sm text-slate-600">{appliedQuery ? m['bv4.words.no_matches']() : m['bv4.words.empty']()}</p>

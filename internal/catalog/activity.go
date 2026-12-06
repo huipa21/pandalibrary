@@ -177,7 +177,7 @@ func (s *Service) ListPersonalActivity(ctx context.Context, viewer Viewer, optio
 				_ = rows.Close()
 				return PersonalActivityPage{}, fmt.Errorf("book %d has an invalid cover hash", item.BookID)
 			}
-			url := fmt.Sprintf("/api/v1/books/%d/cover", item.BookID)
+			url := fmt.Sprintf("/api/v1/books/%d/cover?v=%s", item.BookID, coverHash.String)
 			item.CoverURL = &url
 		}
 		items = append(items, item)

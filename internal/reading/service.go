@@ -1293,7 +1293,7 @@ func (s *Service) SearchAnnotations(
 				return fmt.Errorf("read annotation book: %w", err)
 			}
 			if cover.Valid {
-				url := fmt.Sprintf("/api/v1/books/%d/cover", item.BookID)
+				url := fmt.Sprintf("/api/v1/books/%d/cover?v=%s", item.BookID, cover.String)
 				item.CoverURL = &url
 			}
 			var fileID sql.NullInt64

@@ -60,7 +60,7 @@
 		<ShelfActionsMenu pathname={`/library/${libraryID}`} {role} />
 	</div>
 	{#if error}
-		<AppMessage kind="error" message={error}
+		<AppMessage kind="error" inline message={error}
 			action={{ label: m['shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-sm text-slate-600" role="status">{m['shelves.loading']()}</p>

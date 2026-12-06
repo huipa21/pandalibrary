@@ -130,7 +130,7 @@ func (s *Service) ListUserBookmarks(ctx context.Context, viewer Viewer, options 
 				if !blobstore.ValidHash(row.BookCoverSha256.String) {
 					return fmt.Errorf("book %d has an invalid cover hash", row.BookID)
 				}
-				url := fmt.Sprintf("/api/v1/books/%d/cover", row.BookID)
+				url := fmt.Sprintf("/api/v1/books/%d/cover?v=%s", row.BookID, row.BookCoverSha256.String)
 				coverURL = &url
 			}
 			response.Items = append(response.Items, BookmarkItem{

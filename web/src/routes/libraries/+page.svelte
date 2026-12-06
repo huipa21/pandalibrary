@@ -111,7 +111,7 @@
 		<h2 class="text-xl font-semibold">{m['ux1.library.manage']()}</h2>
 	</header>
 	{#if error}
-		<AppMessage kind="error" message={error} action={{ label: m['catalog.retry'](), onclick: loadLibraries }} />
+		<AppMessage kind="error" inline message={error} action={{ label: m['catalog.retry'](), onclick: loadLibraries }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if libraries.length === 0}
@@ -130,7 +130,7 @@
 			{/each}
 		</ul>
 		{#if moreError}
-			<AppMessage kind="error" message={moreError} action={{ label: m['catalog.retry'](), onclick: loadMore }} />
+			<AppMessage kind="error" inline message={moreError} action={{ label: m['catalog.retry'](), onclick: loadMore }} />
 		{/if}
 		{#if hasNextPage(nextCursor)}
 			<button

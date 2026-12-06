@@ -269,7 +269,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 		if !blobstore.ValidHash(row.CoverSha256.String) {
 			return Book{}, fmt.Errorf("book %d has an invalid cover hash", row.ID)
 		}
-		url := fmt.Sprintf("/api/v1/books/%d/cover", row.ID)
+		url := fmt.Sprintf("/api/v1/books/%d/cover?v=%s", row.ID, row.CoverSha256.String)
 		book.CoverURL = &url
 	}
 	authors, err := queries.CatalogBookAuthors(ctx, sqlc.CatalogBookAuthorsParams{

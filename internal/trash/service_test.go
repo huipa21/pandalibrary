@@ -178,7 +178,7 @@ func TestFileRestoreAndPurge(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].ID != "2" || items[0].Title != "active.pdf" || items[0].Subtitle != "PDF" || items[0].RestoreTo != "Library" {
 		t.Fatalf("file trash list = %+v, %v", items, err)
 	}
-	if want := (Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover"}); items[0].Cover == nil || *items[0].Cover != want {
+	if want := (Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover?v=" + strings.Repeat("c", 64)}); items[0].Cover == nil || *items[0].Cover != want {
 		t.Fatalf("file cover = %+v, want %+v", items[0].Cover, want)
 	}
 	if err := s.Apply(ctx, admin, []Ref{ref}, true); err != nil {
@@ -231,7 +231,7 @@ func TestListCoversAndSubtitleCleanup(t *testing.T) {
 			byID[item.Type+"/"+item.ID] = item
 		}
 	}
-	bookCover := Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover"}
+	bookCover := Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover?v=" + strings.Repeat("c", 64)}
 	wordbookCover := Cover{Kind: "wordbook", ID: 2, Title: "Active words", URL: "/api/v1/wordbooks/2/cover", Color: "forest"}
 	for _, tc := range []struct {
 		key       string
@@ -535,7 +535,7 @@ func TestListFoldsDuplicateAnnotationsToCanonical(t *testing.T) {
 		got.Subtitle != "" || got.RestoreTo != "" {
 		t.Fatalf("canonical note = %+v", got)
 	}
-	if want := (Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover"}); got.Cover == nil || *got.Cover != want {
+	if want := (Cover{Kind: "book", ID: 2, Title: "Active book", URL: "/api/v1/books/2/cover?v=" + strings.Repeat("c", 64)}); got.Cover == nil || *got.Cover != want {
 		t.Fatalf("note cover = %+v, want %+v", got.Cover, want)
 	}
 	items, err = s.List(ctx, reader, nil, "beta passage")

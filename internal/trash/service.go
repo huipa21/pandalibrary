@@ -88,7 +88,7 @@ func coverFor(kind string, id int64, title, hasImage, color, hash string) *Cover
 	case kind == "wordbook" && hasImage != "":
 		url = fmt.Sprintf("/api/v1/wordbooks/%d/cover", id)
 	case kind == "book" && blobstore.ValidHash(hash):
-		url = fmt.Sprintf("/api/v1/books/%d/cover", id)
+		url = fmt.Sprintf("/api/v1/books/%d/cover?v=%s", id, hash)
 	}
 	return &Cover{Kind: kind, ID: id, Title: title, URL: url, Color: color}
 }

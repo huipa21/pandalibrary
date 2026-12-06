@@ -174,7 +174,7 @@ func TestSearchIndexedColumnsAndResultDTO(t *testing.T) {
 		series.Index == nil || *series.Index != 1.5 {
 		t.Errorf("series DTO = %+v", series)
 	}
-	if byID[111].CoverURL == nil || *byID[111].CoverURL != "/api/v1/books/111/cover" {
+	if byID[111].CoverURL == nil || *byID[111].CoverURL != "/api/v1/books/111/cover?v="+strings.Repeat("a", 64) {
 		t.Errorf("cover URL = %v", byID[111].CoverURL)
 	}
 	if byID[115].Authors == nil || len(byID[115].Authors) != 0 {

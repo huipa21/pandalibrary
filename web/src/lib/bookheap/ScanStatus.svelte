@@ -42,10 +42,10 @@
 			</div>
 		</AppMessage>
 	{:else if controller.state === 'error'}
-		<AppMessage kind="error" message={translate(heapErrorKey(controller.error, 'scan'))}
+		<AppMessage kind="error" inline message={translate(heapErrorKey(controller.error, 'scan'))}
 			action={{ label: m['admin.retry'](), onclick: () => controller.retry() }} />
 	{:else if controller.state === 'stalled'}
-		<AppMessage kind="warning" message={m['bh4.scan.stalled']()}
+		<AppMessage kind="warning" inline message={m['bh4.scan.stalled']()}
 			action={{ label: m['bh4.scan.check_again'](), onclick: () => controller.retry() }} />
 	{/if}
 </div>

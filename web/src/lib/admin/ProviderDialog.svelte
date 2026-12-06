@@ -279,7 +279,7 @@
 			{/if}
 
 			{#if error}<AppMessage kind="error" message={error} />{/if}
-			{#if fieldErrorFor('form')}<AppMessage kind="error" message={fieldErrorFor('form')} />{/if}
+			{#if fieldErrorFor('form')}<AppMessage kind="error" inline message={fieldErrorFor('form')} />{/if}
 
 			<div class="flex flex-wrap items-center gap-2">
 				<button type="button" class={`${secondaryButton} ml-auto`} disabled={busy} onclick={close}>

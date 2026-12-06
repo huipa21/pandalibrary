@@ -1,6 +1,6 @@
 import { messageDuration } from './message.js';
 
-export type ToastKind = 'success' | 'error' | 'warning' | 'info';
+export type ToastKind = 'primary' | 'success' | 'warning' | 'info' | 'error';
 
 export interface ToastAction {
 	label: string;
@@ -10,6 +10,8 @@ export interface ToastAction {
 export interface Toast {
 	id: number;
 	kind: ToastKind;
+	/** Title Case heading; the message copy below it stays sentence case. */
+	title?: string;
 	message: string;
 	durationMs: number;
 	action?: ToastAction;
@@ -53,30 +55,19 @@ function removeAt(index: number): void {
 	paused.delete(removed.id);
 }
 
-/**
- * Development guard: a toast pushed while a native dialog is open renders under the top layer, so the reader never
- * sees it. The dialog keeps its own receipt as an inline `AppMessage`; the toast belongs after the dialog closes.
- */
-function warnIfModalOpen(): void {
-	if (!import.meta.env?.DEV || typeof document === 'undefined') return;
-	if (!document.querySelector?.('dialog[open]')) return;
-	console.warn(
-		'[toast] pushed while a modal dialog is open; use AppMessage inside the dialog or push after close'
-	);
-}
-
 /** Adds a toast and returns its id. A repeated kind+message reuses the live toast instead of stacking. */
 export function pushToast(input: {
 	kind: ToastKind;
 	message: string;
+	title?: string;
 	durationMs?: number;
 	action?: ToastAction;
 }): number {
-	warnIfModalOpen();
 	const existing = state.items.find(
 		(item) => item.kind === input.kind && item.message === input.message
 	);
 	if (existing) {
+		if (input.title !== undefined) existing.title = input.title;
 		if (!existing.action && input.action) existing.action = input.action;
 		armTimer(existing);
 		return existing.id;
@@ -88,6 +79,7 @@ export function pushToast(input: {
 		message: input.message,
 		durationMs: input.durationMs ?? messageDuration(input.kind)
 	};
+	if (input.title !== undefined) toast.title = input.title;
 	if (input.action) toast.action = input.action;
 
 	while (state.items.length >= MAX_TOASTS) {

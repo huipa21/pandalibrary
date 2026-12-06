@@ -239,7 +239,7 @@
 	{#if pager.status === 'idle' || pager.status === 'loading'}
 		<p use:showLoadingAfterDelay class="px-5 pb-5 text-sm text-slate-500" role="status">{m['bv8.sessions_loading']()}</p>
 	{:else if pager.status === 'error'}
-		<AppMessage kind="error" class="mx-5 mb-5" message={m['bv8.sessions_error']()}
+		<AppMessage kind="error" inline class="mx-5 mb-5" message={m['bv8.sessions_error']()}
 			action={{ label: m['bv8.retry'](), onclick: () => pager.retry() }} />
 	{:else if pager.items.length === 0}
 		<p class="px-5 pb-5 text-sm text-slate-500">{m['bv8.sessions_empty']()}</p>
@@ -299,7 +299,7 @@
 			</table>
 		</div>
 		{#if pager.moreError}
-			<AppMessage kind="error" class="mx-5 mt-4" message={m['bv8.load_more_failed']()} />
+			<AppMessage kind="error" inline class="mx-5 mt-4" message={m['bv8.load_more_failed']()} />
 		{/if}
 		{#if pager.hasMore}
 			<div class="p-5">

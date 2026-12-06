@@ -54,7 +54,7 @@
 
 <section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby={library ? 'library-heading' : undefined}>
 	{#if error}
-		<AppMessage kind="error" message={error} action={{ label: m['catalog.retry'](), onclick: () => loadLibrary(page.params.id ?? '') }} />
+		<AppMessage kind="error" inline message={error} action={{ label: m['catalog.retry'](), onclick: () => loadLibrary(page.params.id ?? '') }} />
 	{:else if loading}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if library}

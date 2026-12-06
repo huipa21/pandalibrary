@@ -80,7 +80,7 @@
 <section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="system-shelf-heading">
 	<h1 id="system-shelf-heading" class="sr-only">{m['ux3.shelves.unshelved']()}</h1>
 	{#if error}
-		<AppMessage kind="error" message={error}
+		<AppMessage kind="error" inline message={error}
 			action={{ label: m['shelves.retry'](), onclick: () => void loadShelf(collectionLibraryID(page.url)) }} />
 	{:else if !shelf}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>

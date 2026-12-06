@@ -132,7 +132,7 @@
 		{#if loading}
 			<p use:showLoadingAfterDelay class="py-8 text-center text-sm text-slate-600" role="status">{m['shelves.books.loading']()}</p>
 		{:else if error}
-			<AppMessage kind="error" message={error} action={{ label: m['shelves.retry'](), onclick: () => void loadFirst() }} />
+			<AppMessage kind="error" inline message={error} action={{ label: m['shelves.retry'](), onclick: () => void loadFirst() }} />
 		{:else if books.length === 0}
 			<p class="py-8 text-center text-sm text-slate-600">{m['shelves.books.empty']()}</p>
 		{:else}
@@ -160,7 +160,7 @@
 			{#if loadingMore}
 				<p class="py-2 text-center text-sm text-slate-600" role="status">{m['shelves.books.loading']()}</p>
 			{:else if moreError}
-				<AppMessage kind="error" message={moreError} action={{ label: m['shelves.retry'](), onclick: () => void loadMore() }} />
+				<AppMessage kind="error" inline message={moreError} action={{ label: m['shelves.retry'](), onclick: () => void loadMore() }} />
 			{/if}
 		{/if}
 	</div>

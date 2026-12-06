@@ -245,7 +245,7 @@
 
 			{#if fieldMessage('form')}<p class="text-sm text-slate-700" role="status">{fieldMessage('form')}</p>{/if}
 			{#if notice}<AppMessage kind="success" message={notice} dismissable onclose={onnoticedismiss} class="mt-3" />{/if}
-			{#if row.error}<AppMessage kind="error" message={row.error} />{/if}
+			{#if row.error}<AppMessage kind="error" inline message={row.error} />{/if}
 
 			<div aria-live="polite">
 				{#if row.test.kind === 'error'}

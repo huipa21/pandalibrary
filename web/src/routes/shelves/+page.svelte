@@ -53,7 +53,7 @@
 
 	<div class="space-y-4" aria-busy={pager.status === 'loading'}>
 		{#if pager.status === 'error'}
-			<AppMessage kind="error" message={translate(shelfErrorKey(pager.error, 'load'))}
+			<AppMessage kind="error" inline message={translate(shelfErrorKey(pager.error, 'load'))}
 				action={{ label: m['shelves.retry'](), onclick: () => pager.retry() }} />
 		{:else if pager.status !== 'ready'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>

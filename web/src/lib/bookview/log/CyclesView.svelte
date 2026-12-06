@@ -114,7 +114,7 @@
 		</div>
 	{:else}
 		{#if error}
-			<AppMessage kind="error" message={error}
+			<AppMessage kind="error" inline message={error}
 				action={{ label: m['bv8.retry'](), onclick: retry }} />
 		{/if}
 		{#if cycles && overview && loadedBookId === context.bookId}

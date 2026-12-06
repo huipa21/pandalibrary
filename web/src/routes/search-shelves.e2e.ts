@@ -308,7 +308,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 
 	await creator.getByLabel('Collection Name').fill('Favorites');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
-	await expect(creator.getByRole('alert')).toContainText('A collection with this name already exists.');
+	await expect(page.getByTestId('toast')).toContainText('A collection with this name already exists.');
 
 	await creator.getByLabel('Collection Name').fill('  To read  ');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();

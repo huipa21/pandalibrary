@@ -135,7 +135,7 @@
 		{#if targetsStatus === 'loading'}
 			<p use:showLoadingAfterDelay class="mt-4 text-sm text-slate-600" role="status">{m['bh4.assign.loading']()}</p>
 		{:else if targetsStatus === 'error'}
-			<AppMessage kind="error" class="mt-4" message={targetsError}
+			<AppMessage kind="error" inline class="mt-4" message={targetsError}
 				action={{ label: m['admin.retry'](), onclick: loadTargets }} />
 		{/if}
 

@@ -2736,5 +2736,10 @@
 	"reader.local.match.empty": "No matching books found.",
 	"reader.local.match.hint": "This file is not in the library. Ask an administrator to import it.",
 	"reader.local.match.confirm": "Open This Book",
-	"reader.local.match.error": "Could not search the library."
+	"reader.local.match.error": "Could not search the library.",
+	"ui.toast.primary": "Notice",
+	"ui.toast.success": "Done",
+	"ui.toast.warning": "Careful",
+	"ui.toast.info": "Info",
+	"ui.toast.error": "Error"
 }

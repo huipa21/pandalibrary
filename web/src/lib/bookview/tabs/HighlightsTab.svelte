@@ -275,7 +275,7 @@
 		{#if status === 'loading'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['bv9.loading']()}</p>
 		{:else if status === 'error'}
-			<AppMessage kind="error" message={m['bv9.error']()}
+			<AppMessage kind="error" inline message={m['bv9.error']()}
 				action={{ label: m['bv9.retry'](), onclick: () => load() }} />
 		{:else if total === 0}
 			<p class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600" role="status">{m['bv9.empty']()}</p>
