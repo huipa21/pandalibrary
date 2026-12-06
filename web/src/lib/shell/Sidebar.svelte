@@ -46,7 +46,7 @@
 					{/if}
 				</a>
 				{#if item.id === 'dashboard'}
-					<button type="button" class="shell-icon-button absolute top-1/2 right-1 -translate-y-1/2" aria-haspopup="dialog" aria-label={m['ux5.configure']()} title={m['ux5.configure']()} onclick={configureDashboard}>
+					<button type="button" class="sidebar-dots-button absolute top-1/2 right-1 -translate-y-1/2" aria-haspopup="dialog" aria-label={m['ux5.configure']()} title={m['ux5.configure']()} onclick={configureDashboard}>
 						<svg aria-hidden="true" viewBox="0 0 20 20" class="size-4" fill="currentColor"><circle cx="10" cy="4" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="10" cy="16" r="1.6" /></svg>
 					</button>
 				{/if}

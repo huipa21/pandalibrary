@@ -40,6 +40,62 @@ Reference implementation: `web/src/lib/bookheap/UploadDialog.svelte` (header X +
 header X is a bare inline `<svg>` and is an explicit exemption from the forbidden bare-`<svg>` rule above, because the
 X runs its own in-progress-confirm close flow; the rule still applies everywhere else.
 
+## Icon Button Frames
+
+Every standalone icon-only control (a button or link whose only visible content is an icon) carries the
+bordered rounded-square frame shared by the toolbar control system: a `1px` `var(--shell-border)` border,
+`border-radius: var(--control-radius)`, and a `var(--shell-surface)` background. Hover keeps the tinted wash
+(`--shell-hover` background, `--shell-active` color); focus uses the standard inset/offset outline.
+
+Implementations:
+
+- Shell controls use `.shell-icon-button` (defined in `web/src/routes/layout.css`), optionally with `size-9`
+  in the header: header language and theme triggers (`LanguageMenu.svelte`, `ThemeToggle.svelte`) and the
+  header hamburger.
+- Toolbar/catalog controls use `iconControlClass` (`control-button control-square` from
+  `web/src/lib/catalog/filter-styles.ts`): favorites, bookheap, upload, view toggles, admin page
+  refresh/clear-cache buttons. Danger-tinted icon controls (admin users delete) add the `control-danger`
+  class on top of `iconControlClass`.
+- Avatar initials are square with `var(--control-radius)` corners (`web/src/routes/layout.css`
+  `.avatar-initials`), never a circle. The header avatar trigger (`AvatarMenu.svelte`, `.avatar-trigger`)
+  is frameless by design: the control itself is the initials square and its green fill covers the entire
+  box instead of sitting inside a framed icon button.
+
+Frameless exceptions (bare glyph, shared tinted hover wash, no border):
+
+- The sidebar dashboard dots trigger (`Sidebar.svelte`, `.sidebar-dots-button`) is just the three-dot
+  glyph, matching the surrounding nav rows — no frame, never wrap it in a bordered box.
+- Info help triggers that toggle an inline help panel use `helpControlClass` (`control-help` from
+  `web/src/lib/catalog/filter-styles.ts`): the info icon buttons on `admin/users`, `admin/dictionaries`,
+  and `admin/providers`. They are disclosure controls, not toolbar actions, so they never carry the
+  bordered frame. Any future info button that only opens an inline help panel joins this exception.
+
+Forbidden: a standalone icon button rendered without the frame outside the two exceptions above (bare
+hover-only background), and any circular avatar presentation. Do not hand-roll the frame with Tailwind
+utilities; use one of the two shared classes.
+
+Exempt: reader chrome (`web/src/lib/reader/**`) keeps its own control system, and the compact `shell-menu-row`
+drawer rows are text rows, not icon buttons. Inline row/chip removal controls rendered via the shared classes
+(for example the pending-file delete in `AddFileButton`) simply inherit the frame at their compact size.
+
+## Search Fields
+
+Every search bar uses the shared `web/src/lib/search/SearchField.svelte`. Its layout is fixed:
+
+- The magnifier icon is a decorative glyph inside the input on the left (`aria-hidden`, `pointer-events:
+  none`); it turns `--shell-active` while the field has focus. It is never a button.
+- The clear X is a small button inside the input on the right and appears only while the field has text and
+  `clear`/`onclear` are provided. There are no buttons outside the input.
+- Search is triggered by Enter: fields inside a `<form role="search">` submit natively; fields with an
+  `onsearch` prop call it on Enter (`preventDefault`, so an empty `onsearch` suppresses submission). Click-to-
+  search submit buttons are forbidden.
+
+Live-filter fields (annotations tabs, wordbooks header, history dashboard) keep filter-as-you-type and simply
+render the same component; a surrounding form with `onsubmit preventDefault` is the accepted pattern there.
+
+Reference styling: the `.search-field*` component classes in `web/src/routes/layout.css` built on
+`.control-field` tokens.
+
 ## Label Casing
 
 - **Label casing:** User-visible page/dialog titles, section headings, menu items, tabs, field labels, table headers, legends, and option labels use Title Case: capitalize every word except articles, coordinating conjunctions, and short prepositions (unless first or last). Keep prose, hints, errors, placeholders, status/instruction text, and dynamic values in sentence case. Never alter Paraglide placeholders such as `{name}` when editing messages.

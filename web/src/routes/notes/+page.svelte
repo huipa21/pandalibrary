@@ -84,7 +84,6 @@
 			placeholder={m['notes.placeholder']()}
 			aria-invalid={validation ? 'true' : undefined}
 			aria-describedby={validation ? 'notes-validation' : undefined}
-			buttonLabel={m['notes.submit']()}
 			clearLabel={m['notes.clear']()}
 			disabled={search.status === 'loading'}
 			clear={showClear}

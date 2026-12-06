@@ -26,7 +26,9 @@
 	const panelId = $derived(`${menuId}-panel`);
 
 	function focusTarget(selector: string) {
-		root?.querySelector<HTMLElement>(selector)?.focus();
+		const target = root?.querySelector<HTMLElement>(selector);
+		target?.focus();
+		return target ?? null;
 	}
 
 	async function setOpen(next: boolean, returnFocus = false) {
@@ -36,7 +38,14 @@
 			window.dispatchEvent(new CustomEvent('pandalibrary:header-menu-open', { detail: menuId }));
 			await tick();
 			if (popup === 'menu') focusTarget('[role="menuitem"]');
-			else onopen?.();
+			else {
+				onopen?.();
+				await tick();
+				// Dialog popups without an autofocus target land on the selected item (language menu).
+				if (!root?.contains(document.activeElement)) {
+					if (!focusTarget('[role="option"][aria-selected="true"]')) focusTarget('[role="option"]');
+				}
+			}
 		} else if (returnFocus) {
 			await tick();
 			focusTarget('button');

@@ -403,7 +403,7 @@
 	.trash-tools { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; align-items: center; gap: .75rem; }
 	.trash-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 	.selection-count { flex: none; width: 6.5rem; font-size: .75rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; overflow: hidden; }
-	.trash-select-all { flex-shrink: 0; }
+	.trash-select-all { flex-shrink: 0; margin-inline-start: -.35rem; }
 	.trash-filter-trigger { position: relative; }
 	.filter-count { position: absolute; top: -.3rem; right: -.3rem; min-width: 1rem; padding: 0 .2rem; border-radius: 999px; background: var(--shell-active); color: var(--shell-surface); font-size: .6rem; line-height: 1rem; text-align: center; }
 	.trash-filters { display: grid; gap: .5rem; font-size: .8rem; }
@@ -456,6 +456,7 @@
 	@media (max-width: 60rem) { .trash-layout { height: auto; grid-template-columns: minmax(0, 1fr); } .trash-summary { width: 100%; max-width: 36rem; } }
 	@media (max-width: 30rem) {
 		.trash-toolbar { padding: .75rem; }
+		.trash-select-all { margin-inline-start: -.5rem; }
 		.trash-content { padding: 0 .75rem; }
 		.trash-row { grid-template-columns: 1rem max-content max-content minmax(0, 1fr); grid-template-areas: "select meta cover tag" "select title title title"; gap: .35rem .6rem; padding: .75rem .25rem; }
 	}

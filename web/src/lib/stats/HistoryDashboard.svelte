@@ -15,6 +15,7 @@
 		type HistoryRow, type HistorySummary, type HistoryYearSelection
 	} from './history.js';
 	import YearSelect from './YearSelect.svelte';
+	import SearchField from '#lib/search/SearchField.svelte';
 
 	const timeZone = $derived(displayPreferences.timeZone);
 	const initialYear = new Date().getFullYear();
@@ -195,8 +196,13 @@
 		<section class="history-container card" aria-labelledby="history-heading">
 			<header class="history-toolbar">
 				<h1 id="history-heading">{m['organize.history']()}</h1>
-				<label for="history-search" class="sr-only">{m['history.search']()}</label>
-				<input id="history-search" type="search" placeholder={m['history.search']()} bind:value={search} />
+				<SearchField
+					id="history-search"
+					class="flex-1"
+					label={m['history.search']()}
+					placeholder={m['history.search']()}
+					bind:value={search}
+				/>
 				<YearSelect year={year} label={m['history.year']()} class="history-year" allLabel={m['history.all']()}
 					onchange={(value) => { year = value; changeYear(); }} />
 			</header>
@@ -327,12 +333,10 @@
 	.history-toolbar { border-bottom: 1px solid var(--shell-border); padding: .75rem 1rem; }
 	h1 { font-size: .85rem; font-weight: 700; }
 	.muted { color: var(--shell-muted); }
-	button, input { border: 1px solid var(--shell-border); border-radius: .375rem; background: var(--shell-surface); color: var(--shell-text); padding: .4rem .65rem; font-size: .8rem; }
-	button { cursor: pointer; }
+	button { border: 1px solid var(--shell-border); border-radius: .375rem; background: var(--shell-surface); color: var(--shell-text); padding: .4rem .65rem; font-size: .8rem; cursor: pointer; }
 	button:hover:not(:disabled) { background: var(--shell-hover); }
 	button:disabled { opacity: .5; cursor: default; }
-	button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--shell-active); outline-offset: 3px; }
-	input { flex: 1; min-width: 8rem; width: 100%; }
+	button:focus-visible, a:focus-visible { outline: 2px solid var(--shell-active); outline-offset: 3px; }
 	:global(.history-year) { width: 6rem; margin-left: auto; }
 	.history-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 	.history-container { min-width: 0; overflow: hidden; }

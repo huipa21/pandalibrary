@@ -136,7 +136,7 @@ test('Users searches all pages and exposes selection-aware actions above numbere
 	const search = page.getByRole('search', { name: 'Search Accounts' });
 	await expect(search.getByLabel('Category')).toHaveCount(0);
 	await search.getByRole('searchbox').fill('Beta');
-	await search.getByRole('button', { name: 'Search Accounts' }).click();
+	await search.getByRole('searchbox').press('Enter');
 	await expect(alpha).toHaveCount(0);
 	await expect(beta.getByRole('cell').first()).toHaveText('1');
 	expect(queries.at(-1)?.get('q')).toBe('Beta');
@@ -144,7 +144,7 @@ test('Users searches all pages and exposes selection-aware actions above numbere
 	expect(queries.at(-1)?.has('cursor')).toBe(false);
 	await page.getByRole('checkbox', { name: 'Select beta', exact: true }).check();
 	await search.getByRole('searchbox').fill('Not found');
-	await search.getByRole('button', { name: 'Search Accounts' }).click();
+	await search.getByRole('searchbox').press('Enter');
 	await expect(page.getByText('No users found.')).toBeVisible();
 	await expect(page.getByRole('toolbar')).toHaveCount(0);
 });
@@ -405,15 +405,16 @@ test('shows compact import history, search, deleted titles, and live status upda
 
 	const main = page.getByRole('main');
 	const search = main.getByRole('search');
-	await search.getByRole('searchbox', { name: 'Search Uploads' }).fill('Removed');
-	await search.getByRole('button', { name: 'Search Uploads' }).click();
+	const uploadsBox = search.getByRole('searchbox', { name: 'Search Uploads' });
+	await uploadsBox.fill('Removed');
+	await uploadsBox.press('Enter');
 	await expect.poll(() => lastSearch).toBe('Removed');
 	await expect(page.getByRole('row')).toHaveCount(2);
 	await expect(page.getByText('Removed Book')).toBeVisible();
 	await expect(page.getByText('Dune')).toHaveCount(0);
 
-	await search.getByRole('searchbox', { name: 'Search Uploads' }).fill('nothing');
-	await search.getByRole('button', { name: 'Search Uploads' }).click();
+	await uploadsBox.fill('nothing');
+	await uploadsBox.press('Enter');
 	await expect(page.getByText('No uploads match your search.')).toBeVisible();
 });
 

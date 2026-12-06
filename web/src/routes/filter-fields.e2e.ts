@@ -140,9 +140,6 @@ for (const theme of ['light', 'dark']) {
 		const field = dialog.getByRole('searchbox', { name: 'Search', exact: true });
 		await expect(field).toHaveAccessibleName('Search');
 		expect(await fieldStyle(field), 'Bookheap search').toEqual(standard);
-		const button = dialog.getByRole('button', { name: 'Search', exact: true });
-		await expect(button).toHaveCSS('background-color', 'rgb(4, 120, 87)');
-		await expect(button.locator('svg')).toBeVisible();
 		await checkNarrowLayout(page, field);
 		const requested = page.waitForRequest((request) => {
 			const url = new URL(request.url());
@@ -168,8 +165,6 @@ for (const theme of ['light', 'dark']) {
 		const standard = await fieldStyle(author);
 		const standardLabel = await labelStyle(author);
 		const standardSearch = await fieldStyle(page.getByRole('banner').getByRole('searchbox'));
-		const standardSearchButton = page.getByRole('banner').getByRole('button', { name: 'Search', exact: true });
-		await expect(standardSearchButton).toHaveCSS('background-color', 'rgb(4, 120, 87)');
 		expect(standard).toMatchObject({
 			height: 36, fontSize: '14px', fontWeight: '400', lineHeight: 'normal',
 			paddingTop: '0px', paddingRight: '12px', paddingBottom: '0px', paddingLeft: '12px',
@@ -188,7 +183,6 @@ for (const theme of ['light', 'dark']) {
 		const search = heap.getByRole('searchbox', { name: 'Search', exact: true });
 		expect.soft(await fieldStyle(status), 'Bookheap status').toEqual(standard);
 		expect.soft(await fieldStyle(search), 'Bookheap search').toEqual(standardSearch);
-		await expect(heap.getByRole('button', { name: 'Search', exact: true })).toHaveCSS('background-color', 'rgb(4, 120, 87)');
 		expect.soft((await status.boundingBox())!.width).toBeGreaterThanOrEqual(160);
 		const searchBox = await search.boundingBox();
 		expect.soft(searchBox!.width).toBeGreaterThanOrEqual(160);
@@ -237,7 +231,6 @@ for (const theme of ['light', 'dark']) {
 		await page.goto('/notes');
 		const notes = page.locator('#notes-query');
 		expect.soft(await fieldStyle(notes), 'Annotation search').toEqual(standardSearch);
-		await expect(page.getByRole('main').getByRole('button', { name: 'Search', exact: true })).toHaveCSS('background-color', 'rgb(4, 120, 87)');
 		await checkNarrowLayout(page, notes);
 
 		await page.goto('/shelves/7');

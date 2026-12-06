@@ -10,7 +10,7 @@
 	import type { ProviderPatch, ProviderSettings } from '#lib/admin/types.js';
 	import { focusRing, panelClass } from '#lib/admin/ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { controlIconClass } from '#lib/catalog/filter-styles.js';
+	import { controlIconClass, helpControlClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
@@ -110,7 +110,6 @@
 					name="q"
 					class="min-w-0 flex-1"
 					label={m['admin.providers.search']()}
-					buttonLabel={m['admin.providers.search']()}
 					placeholder={m['admin.providers.search_placeholder']()}
 					bind:value={query}
 					disabled={busy}
@@ -119,7 +118,7 @@
 			<div class="ml-auto flex items-center gap-2">
 				<button
 					type="button"
-					class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 app-focus-ring"
+					class={helpControlClass}
 					aria-label={m['admin.providers.title']()}
 					title={m['admin.providers.title']()}
 					aria-expanded={showHelp}

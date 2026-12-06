@@ -5,7 +5,7 @@
 		| ExtraIconName
 		| 'info' | 'play' | 'book-open' | 'notebook' | 'books' | 'library' | 'folder' | 'external' | 'eye' | 'eye-off' | 'folder-plus'
 		| 'download' | 'x' | 'chevron-left' | 'chevron-right' | 'chevron-down'
-		| 'trash' | 'copy' | 'more' | 'star' | 'star-half' | 'pencil' | 'save'
+		| 'trash' | 'copy' | 'more' | 'star' | 'star-half' | 'pencil' | 'save' | 'ban'
 		| 'search' | 'plus' | 'refresh' | 'file' | 'arrow-left'
 		| 'zoom-in' | 'zoom-out' | 'zoom-auto' | 'fit-page' | 'fit-width'
 		| 'actual-size' | 'layout-single' | 'layout-continuous' | 'layout-split'
@@ -78,6 +78,8 @@
 		<path d="m9 6 6 6-6 6" />
 	{:else if name === 'chevron-down'}
 		<path d="m6 9 6 6 6-6" />
+	{:else if name === 'ban'}
+		<circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" />
 	{:else if name === 'trash'}
 		<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
 	{:else if name === 'copy'}

@@ -343,8 +343,8 @@
 </svelte:head>
 
 <ConfirmationDialog />
-<AppShell pathname={shellPathname} {viewer} onlogout={logout} onlocale={changeLocale} onreset={resetLocale}
-	onsettings={openSettings} systemLocale={languageMode === 'system'}>
+<AppShell pathname={shellPathname} {viewer} onlogout={logout} onlocale={changeLocale}
+	onsettings={openSettings}>
 	{#snippet shelves()}
 		<ShelfNavigation pathname={page.url.pathname} role={viewer?.role ?? ''} />
 	{/snippet}

@@ -3,14 +3,13 @@
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { controlIconClass, filterControlClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
+	import { controlIconClass, filterControlClass } from '#lib/catalog/filter-styles.js';
 
 	let {
 		value = $bindable(''),
 		input = $bindable<HTMLInputElement | null>(null),
 		label,
 		class: className = 'flex-1',
-		buttonLabel = m['search.submit'](),
 		clearLabel = m['search.clear'](),
 		disabled = false,
 		onsearch,
@@ -22,16 +21,16 @@
 		input?: HTMLInputElement | null;
 		label: string;
 		class?: string;
-		buttonLabel?: string;
 		clearLabel?: string;
 		disabled?: boolean;
+		/** Called on Enter; when omitted the surrounding form submits natively. */
 		onsearch?: () => void;
-		/** Clears the field; the trailing button switches to it while `clear` is true. */
+		/** Clears the field; the trailing X inside the field appears while `clear` is true. */
 		onclear?: () => unknown;
 		clear?: boolean;
 	} = $props();
 
-	const clearing = $derived(clear && Boolean(onclear));
+	const clearing = $derived(clear && Boolean(onclear) && value !== '');
 
 	async function runClear() {
 		value = '';
@@ -39,9 +38,18 @@
 		await tick();
 		input?.focus({ preventScroll: true });
 	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || !onsearch) return;
+		event.preventDefault();
+		onsearch();
+	}
 </script>
 
-<div class="flex min-w-0 items-center gap-2 {className}">
+<div class="search-field {className}">
+	<span class="search-field-glyph" aria-hidden="true">
+		<Icon name="search" class={controlIconClass} />
+	</span>
 	<input
 		{...attributes}
 		type="search"
@@ -50,21 +58,12 @@
 		autocomplete="off"
 		bind:value
 		bind:this={input}
+		{disabled}
+		{onkeydown}
 	/>
 	{#if clearing}
-		<button type="button" class={primaryIconControlClass} aria-label={clearLabel} title={clearLabel} onclick={runClear}>
-			<Icon name="x" class={controlIconClass} />
-		</button>
-	{:else}
-		<button
-			type={onsearch ? 'button' : 'submit'}
-			class={primaryIconControlClass}
-			aria-label={buttonLabel}
-			title={buttonLabel}
-			{disabled}
-			onclick={onsearch}
-		>
-			<Icon name="search" class={controlIconClass} />
+		<button type="button" class="search-field-clear" aria-label={clearLabel} title={clearLabel} onclick={runClear}>
+			<Icon name="x" class="size-4" />
 		</button>
 	{/if}
 </div>

@@ -120,7 +120,6 @@
 				name="q"
 				class="min-w-0 flex-1"
 				label={m['bv4.words.search']()}
-				buttonLabel={m['bv4.words.search']()}
 				placeholder={m['bv4.words.search_placeholder']()}
 				bind:value={query}
 				disabled={deleting}

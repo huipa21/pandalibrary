@@ -4,3 +4,5 @@ export const controlButtonClass = 'control-button';
 export const iconControlClass = 'control-button control-square';
 export const primaryIconControlClass = 'control-button control-button-primary control-square';
 export const controlIconClass = 'control-icon';
+/** Frameless icon-only info trigger that opens an inline help panel (no toolbar frame). */
+export const helpControlClass = 'control-help';

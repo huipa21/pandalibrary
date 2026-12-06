@@ -29,7 +29,7 @@
 		DictionaryProviderCatalogEntry,
 		DictionaryProviderPatch
 	} from '#lib/admin/types.js';
-	import { controlIconClass } from '#lib/catalog/filter-styles.js';
+	import { controlIconClass, helpControlClass, iconControlClass } from '#lib/catalog/filter-styles.js';
 	import { focusRing, panelClass } from '#lib/admin/ui.js';
 	import type { DictionaryDirection, DictionaryLanguage, DictionaryStatus } from '#lib/dictionary/types.js';
 	import { translate } from '#lib/paging/translate.js';
@@ -339,7 +339,6 @@
 					name="q"
 					class="min-w-0 flex-1"
 					label={m['admin.dictionaries.search']()}
-					buttonLabel={m['admin.dictionaries.search']()}
 					placeholder={m['admin.dictionaries.search_placeholder']()}
 					bind:value={query}
 					disabled={status !== 'ready'}
@@ -348,7 +347,7 @@
 			<div class="ml-auto flex items-center gap-2">
 				<button
 					type="button"
-					class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 app-focus-ring"
+					class={helpControlClass}
 					aria-label={m['admin.dictionaries.title']()}
 					title={m['admin.dictionaries.title']()}
 					aria-expanded={showHelp}
@@ -359,7 +358,7 @@
 				</button>
 				<button
 					type="button"
-					class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 app-focus-ring disabled:opacity-60"
+					class={`${iconControlClass} hover:bg-red-50 hover:text-red-700`}
 					aria-label={m['admin.dictionaries.clear_cache']()}
 					title={m['admin.dictionaries.clear_cache']()}
 					disabled={clearing || status !== 'ready'}

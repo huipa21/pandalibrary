@@ -11,9 +11,9 @@
 	import { formatTimestamp, isActiveImport } from '#lib/admin/jobs.js';
 	import { BoundedPoller } from '#lib/admin/poller.js';
 	import type { ImportJob } from '#lib/admin/types.js';
-	import { focusRing, linkClass, panelClass } from '#lib/admin/ui.js';
+	import { linkClass, panelClass } from '#lib/admin/ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { controlIconClass } from '#lib/catalog/filter-styles.js';
+	import { controlIconClass, iconControlClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 
@@ -117,7 +117,6 @@
 					name="q"
 					class="min-w-0 flex-1"
 					label={m['admin.imports.search']()}
-					buttonLabel={m['admin.imports.search']()}
 					placeholder={m['admin.imports.search_placeholder']()}
 					bind:value={query}
 				/>
@@ -125,7 +124,7 @@
 			{#if history.status === 'ready'}
 				<button
 					type="button"
-					class={`ml-auto inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 ${focusRing}`}
+					class={`ml-auto ${iconControlClass}`}
 					aria-label={m['admin.imports.refresh']()}
 					title={m['admin.imports.refresh']()}
 					disabled={history.refreshing}

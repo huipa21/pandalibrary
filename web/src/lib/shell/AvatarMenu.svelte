@@ -20,7 +20,7 @@
 	{#snippet trigger({ expanded, controls, popup, toggle, onkeydown })}
 		<button
 			type="button"
-			class="avatar-trigger shell-icon-button size-9"
+			class="avatar-trigger size-9"
 			aria-label={m['hm1.account.button']()}
 			title={m['hm1.account.button']()}
 			aria-haspopup={popup}

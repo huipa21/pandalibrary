@@ -151,8 +151,9 @@ test('Words shows a searchable table and opens full details on demand', async ({
 	await expect(phraseDetails).toContainText('Original source is unavailable');
 	await phraseDetails.getByRole('button', { name: 'Close', exact: true }).first().click();
 
-	await page.getByRole('searchbox', { name: 'Search Words', exact: true }).fill('in');
-	await page.getByRole('button', { name: 'Search Words', exact: true }).click();
+	const wordsBox = page.getByRole('searchbox', { name: 'Search Words', exact: true });
+	await wordsBox.fill('in');
+	await wordsBox.press('Enter');
 	await expect(table.locator('tbody tr')).toHaveCount(1);
 	await expect(table.locator('tbody tr').first()).toContainText('in time');
 	await expect(page.getByText('1 of 1000 words')).toBeVisible();

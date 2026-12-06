@@ -107,8 +107,9 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 	await jumpToPdfPage(page, 1);
 	await page.goto('/notes');
 	const search = page.getByRole('search', { name: 'Annotations Search' });
-	await search.getByRole('searchbox').fill('扣子');
-	await search.getByRole('button', { name: 'Search', exact: true }).click();
+	const box = search.getByRole('searchbox');
+	await box.fill('扣子');
+	await box.press('Enter');
 	const matches = page.getByRole('list', { name: 'Matching annotations, newest first' });
 	await expect(matches.getByRole('listitem')).toHaveCount(3);
 	for (const text of ['这是一个扣子的大纲', '扣子已经关闭了', 'AI实战使用扣子']) {

@@ -241,7 +241,11 @@ body {
 		pointer-events: none;
 	}
 
-	/* Header controls keep their size; the search box absorbs the remaining width. */
+	/*
+	 * Icon button frame convention: every standalone icon-only shell control carries
+	 * the bordered rounded-square frame shared with `.control-button` toolbar buttons.
+	 * Hover keeps the tinted wash; see docs/dev/ui-conventions.md (Icon Button Frames).
+	 */
 	.shell-icon-button {
 		display: inline-flex;
 		flex-shrink: 0;
@@ -249,13 +253,38 @@ body {
 		justify-content: center;
 		width: 1.75rem;
 		height: 1.75rem;
-		border-radius: 0.375rem;
+		border: 1px solid var(--shell-border);
+		border-radius: var(--control-radius);
+		background-color: var(--shell-surface);
 		color: var(--shell-muted);
 	}
 
 	.shell-icon-button:hover {
 		background-color: var(--shell-hover);
 		color: var(--shell-active);
+	}
+
+	/* Frameless dots trigger on sidebar rows (dashboard configure): no bordered frame, just the
+	   glyph with the shared tinted hover wash; see docs/dev/ui-conventions.md. */
+	.sidebar-dots-button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: var(--control-radius);
+		color: var(--shell-muted);
+		transition: background-color 120ms, color 120ms;
+	}
+
+	.sidebar-dots-button:hover {
+		background-color: var(--shell-hover);
+		color: var(--shell-active);
+	}
+
+	.sidebar-dots-button:focus-visible {
+		outline: 2px solid var(--shell-active);
+		outline-offset: -2px;
 	}
 
 	.shell-text-button {
@@ -450,11 +479,30 @@ body {
 	height: 1.75rem;
 	flex: 0 0 auto;
 	place-items: center;
-	border-radius: 9999px;
+	border-radius: var(--control-radius);
 	background: color-mix(in srgb, #10b981 20%, var(--shell-surface));
 	color: var(--shell-active);
 	font-size: 0.75rem;
 	font-weight: 700;
+}
+
+/* Header avatar trigger: the control itself is the initials square — the green fill covers the
+   whole box instead of sitting inside a framed icon button. */
+.avatar-trigger {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	border-radius: var(--control-radius);
+	background: color-mix(in srgb, #10b981 20%, var(--shell-surface));
+	color: var(--shell-active);
+	font-size: 0.875rem;
+	font-weight: 700;
+	transition: background 120ms;
+}
+
+.avatar-trigger:hover {
+	background: color-mix(in srgb, #10b981 32%, var(--shell-surface));
 }
 
 .header-menu-separator {
@@ -499,14 +547,6 @@ body {
 	gap: 0.625rem;
 }
 
-.language-section {
-	min-width: 0;
-}
-
-.language-section .shell-heading {
-	padding: 0.25rem 0.625rem;
-}
-
 .language-option {
 	display: flex;
 	min-height: 2.5rem;
@@ -532,20 +572,78 @@ body {
 	white-space: nowrap;
 }
 
-.language-localized {
+/* Marks the option matching the browser/system language (see LanguageMenu.svelte). */
+.language-system-tag {
 	flex: 0 0 auto;
+	border: 1px solid var(--shell-border);
+	border-radius: 9999px;
+	padding: 0.0625rem 0.5rem;
 	color: var(--shell-muted);
 	font-size: 0.75rem;
 	white-space: nowrap;
 }
 
-.language-empty {
-	padding: 0.75rem 0.625rem;
-	color: var(--shell-muted);
-	font-size: 0.875rem;
-}
-
 @layer components {
+	/*
+	 * Search field convention: the magnifier lives inside the input as a decorative
+	 * left glyph (not clickable), the clear X sits inside on the right and only shows
+	 * while there is text, and search is triggered with Enter (see SearchField.svelte).
+	 */
+	.search-field {
+		position: relative;
+		display: flex;
+		min-width: 0;
+		align-items: center;
+	}
+
+	.search-field .control-field {
+		padding-left: 2.125rem;
+	}
+
+	.search-field:has(.search-field-clear) .control-field {
+		padding-right: 2.25rem;
+	}
+
+	.search-field-glyph {
+		position: absolute;
+		top: 50%;
+		left: 0.5rem;
+		z-index: 1;
+		display: inline-flex;
+		transform: translateY(-50%);
+		pointer-events: none;
+		color: var(--shell-muted);
+	}
+
+	.search-field:focus-within .search-field-glyph {
+		color: var(--shell-active);
+	}
+
+	.search-field-clear {
+		position: absolute;
+		top: 50%;
+		right: 0.25rem;
+		z-index: 1;
+		display: inline-flex;
+		width: 1.75rem;
+		height: 1.75rem;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border-radius: calc(var(--control-radius) - 0.125rem);
+		color: var(--shell-muted);
+	}
+
+	.search-field-clear:hover {
+		color: var(--shell-active);
+		background-color: var(--shell-hover);
+	}
+
+	.search-field-clear:focus-visible {
+		outline: 2px solid var(--shell-active);
+		outline-offset: -2px;
+	}
+
 	/* One control system for search boxes, filters and toolbar buttons so every row lines up. */
 	.control-field {
 		box-sizing: border-box;
@@ -663,6 +761,43 @@ body {
 		width: var(--control-icon-size);
 		height: var(--control-icon-size);
 		flex-shrink: 0;
+	}
+
+	/* Frameless info/help trigger: opens an inline help panel and deliberately carries no
+	   toolbar frame; see docs/dev/ui-conventions.md (Icon Button Frames, exceptions). */
+	.control-help {
+		display: inline-flex;
+		box-sizing: border-box;
+		height: var(--control-height);
+		width: var(--control-height);
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--control-radius);
+		color: var(--shell-muted);
+		transition: background-color 120ms, color 120ms;
+	}
+
+	.control-help:not(:disabled):hover {
+		background-color: var(--shell-hover);
+		color: var(--shell-active);
+	}
+
+	.control-help:focus-visible {
+		outline: 2px solid var(--shell-active);
+		outline-offset: -2px;
+	}
+
+	/* Destructive icon-only control (same frame, danger tint). */
+	.control-button.control-danger:not(:disabled) {
+		border-color: color-mix(in oklab, var(--shell-danger, #b91c1c) 40%, var(--shell-border));
+		color: var(--shell-danger, #b91c1c);
+	}
+
+	.control-button.control-danger:not(:disabled, [aria-disabled='true']):hover {
+		border-color: var(--shell-danger, #b91c1c);
+		background-color: color-mix(in oklab, var(--shell-danger, #b91c1c) 8%, var(--shell-surface));
+		color: var(--shell-danger, #b91c1c);
 	}
 
 	/* Inset ring: controls often sit flush with the sticky header band or inside scrolling panels. */

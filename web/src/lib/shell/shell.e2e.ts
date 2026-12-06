@@ -370,23 +370,21 @@ test('keeps the mobile search and upload controls separate and usable', async ({
 	await page.goto('/books');
 	const header = page.getByRole('banner');
 	const search = header.getByRole('searchbox', { name: 'Search Books' });
-	const submit = header.getByRole('button', { name: 'Search', exact: true });
 	const heap = header.getByRole('button', { name: 'Open the Bookheap', exact: true });
 	const upload = header.getByRole('button', { name: 'Upload', exact: true });
 	for (const width of [320, 360, 768]) {
 		await page.setViewportSize({ width, height: 844 });
-		const [inputBox, submitBox, heapBox, uploadBox] = await Promise.all([
-			search.boundingBox(), submit.boundingBox(), heap.boundingBox(), upload.boundingBox()
+		const [inputBox, heapBox, uploadBox] = await Promise.all([
+			search.boundingBox(), heap.boundingBox(), upload.boundingBox()
 		]);
-		if (!inputBox || !submitBox || !heapBox || !uploadBox) throw new Error('A header control is not visible');
+		if (!inputBox || !heapBox || !uploadBox) throw new Error('A header control is not visible');
 		expect(inputBox.width).toBeGreaterThanOrEqual(64);
-		expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(submitBox.x);
-		expect(submitBox.x + submitBox.width).toBeLessThanOrEqual(heapBox.x);
+		expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(heapBox.x);
 		expect(heapBox.x + heapBox.width).toBeLessThanOrEqual(uploadBox.x);
 		await expectNoHorizontalOverflow(page);
 	}
 	await search.fill('panda');
-	await submit.click();
+	await search.press('Enter');
 	await expect(page).toHaveURL('/search?q=panda');
 });
 
@@ -424,7 +422,7 @@ test('mobile drawer toggles by keyboard, traps focus, closes on Escape and navig
 	const drawerLanguage = drawer.getByRole('button', { name: 'Language' });
 	await drawerLanguage.click();
 	const languageDialog = page.getByRole('dialog', { name: 'Language' });
-	await expect(languageDialog.getByRole('searchbox', { name: 'Search Languages' })).toBeFocused();
+	await expect(languageDialog.getByRole('option', { name: 'English', exact: true })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(drawerLanguage).toBeFocused();
 	await expect(drawer).toBeVisible();
@@ -469,7 +467,6 @@ test('header controls keep their order and responsive visibility', async ({ page
 	const header = page.getByRole('banner');
 	const orderedControls = [
 		header.getByRole('searchbox', { name: 'Search Books' }),
-		header.getByRole('button', { name: 'Search', exact: true }),
 		header.getByRole('button', { name: 'Upload' }),
 		header.getByRole('button', { name: 'Language' }),
 		header.getByRole('button', { name: 'Switch to Dark Mode' }),
@@ -511,13 +508,9 @@ test('language selection persists through the profile API and shows local-only f
 	await expect(page.getByRole('button', { name: 'Account Menu' })).toBeVisible();
 	await page.getByRole('button', { name: 'Language' }).click();
 	await expect(page.getByRole('dialog', { name: 'Language' })).toBeVisible();
-	const search = page.getByRole('searchbox', { name: 'Search Languages' });
-	await expect(search).toBeFocused();
-	await search.fill('简体中文');
 	const chinese = page.getByRole('option', { name: /简体中文/ });
-	await search.press('ArrowDown');
-	await expect(chinese).toBeFocused();
-	await page.keyboard.press('Enter');
+	await expect(chinese).not.toBeFocused();
+	await chinese.click();
 	await expect.poll(() => profileBody).toEqual({ locale: 'zh' });
 	await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
 
@@ -525,8 +518,7 @@ test('language selection persists through the profile API and shows local-only f
 		route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Unavailable', status: 503 }) })
 	);
 	await page.getByRole('button', { name: '语言' }).click();
-	await page.getByRole('searchbox', { name: '搜索语言' }).fill('English');
-	await page.getByRole('option', { name: /English/ }).last().click();
+	await page.getByRole('option', { name: /English/ }).click();
 	const localOnlyNotice = page.getByText('Language changed on this device only', { exact: true });
 	await expect(localOnlyNotice).toHaveAttribute('role', 'status');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
@@ -545,7 +537,7 @@ test('follows the system language until an explicit language is chosen', async (
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
 	await page.getByRole('button', { name: 'Language' }).click();
-	await expect(page.getByRole('button', { name: 'Use browser language' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('option', { name: /English/ })).toContainText('System');
 	await page.keyboard.press('Escape');
 
 	await page.addInitScript(() => {
@@ -562,7 +554,6 @@ test('signed-out language selection updates the login page', async ({ page }) =>
 	}));
 	await page.goto('/login');
 	await page.getByRole('button', { name: 'Language' }).click();
-	await page.getByRole('searchbox', { name: 'Search Languages' }).fill('简体中文');
 	await page.getByRole('option', { name: /简体中文/ }).click();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
 	await expect(page.getByRole('heading', { name: '登录' })).toBeVisible();

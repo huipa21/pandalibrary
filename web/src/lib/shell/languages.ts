@@ -30,33 +30,7 @@ export function browserLocale(navigatorLanguages: readonly string[]): Locale {
 	return 'en';
 }
 
-export function suggestedLocales(current: string, navigatorLanguages: readonly string[]): Locale[] {
-	const matches: Locale[] = [];
-	const add = (locale: string) => {
-		if (locales.includes(locale as Locale) && !matches.includes(locale as Locale)) {
-			matches.push(locale as Locale);
-		}
-	};
-
-	add(current);
-	for (const language of navigatorLanguages) {
-		const primary = language.trim().split(/[-_]/, 1)[0].toLowerCase();
-		if (primary) add(primary);
-	}
-	return matches;
-}
-
-function normalize(value: string): string {
-	return value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
-}
-
-export function filterLanguages(query: string, uiLocale: Locale): Language[] {
-	const needle = normalize(query.trim());
-	return languageTable
-		.filter((language) => {
-			if (!needle) return true;
-			return [language.nativeName, language.localizedNames[uiLocale], language.code]
-				.some((value) => normalize(value).includes(needle));
-		})
-		.sort((a, b) => a.nativeName.localeCompare(b.nativeName));
+/** Languages offered in the UI, restricted to the compiled Paraglide locales. */
+export function supportedLanguages(): Language[] {
+	return languageTable.filter((language) => locales.includes(language.code));
 }

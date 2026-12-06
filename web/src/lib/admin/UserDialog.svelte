@@ -6,12 +6,13 @@
 	import type { UserFormDraft } from './form.js';
 	import type { User } from './types.js';
 
-	let { open, mode, user, onclose, onsave }: {
+	let { open, mode, user, onclose, onsave, onrevoke }: {
 		open: boolean;
 		mode: 'create' | 'edit';
 		user?: User;
 		onclose: () => void;
 		onsave: (input: UserFormDraft) => Promise<string | null>;
+		onrevoke?: () => Promise<string | null>;
 	} = $props();
 
 	let dialogElement = $state<HTMLDialogElement | null>(null);
@@ -68,7 +69,7 @@
 			<DialogCloseButton label={m['common.close']()} disabled={submitting} onclick={close} />
 		</div>
 		{#key `${mode}-${user?.id ?? 'new'}`}
-			<UserForm {mode} {user} onsubmit={save} oncancel={close} />
+			<UserForm {mode} {user} onsubmit={save} oncancel={close} {onrevoke} />
 		{/key}
 	</dialog>
 {/if}

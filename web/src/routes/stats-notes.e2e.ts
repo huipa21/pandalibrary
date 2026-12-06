@@ -318,19 +318,15 @@ test('Notes shows inserted text and drawing previews and searches reviews using 
 	await expect(feed.getByRole('listitem').nth(2).getByRole('link')).toHaveAttribute('href', '/read/21/31?annotation=ink');
 	const feedText = await feed.getByRole('listitem').nth(1).innerHTML();
 	const form = page.getByRole('search', { name: 'Annotations Search' });
-	const submit = form.getByRole('button', { name: 'Search', exact: true });
+	const box = form.getByRole('searchbox');
 	const clear = form.getByRole('button', { name: 'Clear search' });
-	await expect(submit).toHaveClass(/control-button-primary/);
-	await expect(submit).toHaveText('');
 	await expect(clear).toHaveCount(0);
-	await form.getByRole('searchbox').fill('扣子');
-	await submit.click();
+	await box.fill('扣子');
+	await box.press('Enter');
 	const matches = page.getByRole('list', { name: 'Matching annotations, newest first' });
 	await expect(matches.getByRole('listitem')).toHaveCount(3);
-	// The applied query turns the same button into a clear icon, matching the header search.
-	await expect(submit).toHaveCount(0);
-	await expect(clear).toHaveClass(/control-button-primary/);
-	await expect(clear).toHaveText('');
+	// The applied query shows the clear X inside the field, matching the header search.
+	await expect(clear).toBeVisible();
 	await expect(matches).toContainText('Review');
 	await expect(matches).toContainText('Inserted text');
 	await expect(matches).toContainText('Comment');

@@ -193,7 +193,7 @@ test('Trash keeps search alongside the active detail filters', async ({ page }) 
 	await page.keyboard.press('Escape');
 	const search = page.getByRole('searchbox', { name: 'Search Trash' });
 	await search.fill('annotation');
-	await page.getByRole('search', { name: 'Search Trash', exact: true }).getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('search', { name: 'Search Trash', exact: true }).getByRole('searchbox').press('Enter');
 	await expect(page.getByTestId('trash-row')).toHaveCount(1);
 	await expect(page.getByTestId('trash-row')).toContainText('Deleted annotation');
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();

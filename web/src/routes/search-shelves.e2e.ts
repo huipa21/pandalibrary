@@ -104,7 +104,6 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 	await page.goto('/');
 	const header = page.getByRole('banner');
 	const search = header.getByRole('searchbox', { name: 'Search Books' });
-	const submit = header.getByRole('button', { name: 'Search', exact: true });
 	const clear = header.getByRole('button', { name: 'Clear search', exact: true });
 	await search.fill('dune');
 	await search.press('Enter');
@@ -113,7 +112,7 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 	await expect(search).toHaveValue('dune');
 	await expect(clear).toBeVisible();
 	await expect(clear).toHaveAttribute('title', 'Clear search');
-	await expect(submit).toHaveCount(0);
+	await expect(header.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
 	await expectNativeSearchCancelHidden(page, search);
 	await expect(page.getByRole('main').getByRole('button', { name: /^(Search|Clear search)$/ })).toHaveCount(0);
 	await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator('a[href="/search"]')).toHaveCount(0);
@@ -134,7 +133,6 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 	expect(queries).toHaveLength(2);
 
 	await search.fill('stale');
-	await expect(submit).toBeVisible();
 	await search.press('Enter');
 	await expect(page).toHaveURL(/\/search\?q=stale$/);
 	await page.getByRole('button', { name: 'Load more results' }).click();
@@ -154,7 +152,6 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 	await expect(search).toBeFocused();
 
 	await search.fill('nothing');
-	await expect(submit).toBeVisible();
 	await expect(clear).toHaveCount(0);
 	await search.press('Enter');
 	await expect(page.getByText('No books match “nothing”.')).toBeVisible();
@@ -165,7 +162,6 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 	await expect(page).toHaveURL(new URL('/', page.url()).href);
 	await expect(search).toHaveValue('');
 	await expect(search).toBeFocused();
-	await expect(submit).toBeVisible();
 
 	await search.fill('dune');
 	await search.press('Enter');
@@ -173,7 +169,6 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 	await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Annotations', exact: true }).click();
 	await expect(page).toHaveURL(/\/notes$/);
 	await expect(search).toHaveValue('');
-	await expect(submit).toBeVisible();
 	await expect(clear).toHaveCount(0);
 });
 
@@ -229,7 +224,6 @@ test('clearing a directly opened search falls back to the dashboard', async ({ p
 	await expect(page).toHaveURL(dashboard);
 	await expect(header.getByRole('searchbox', { name: 'Search Books' })).toHaveValue('');
 	await expect(header.getByRole('searchbox', { name: 'Search Books' })).toBeFocused();
-	await expect(header.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
 });
 
 test('submitting an empty header search returns to its original page', async ({ page }) => {

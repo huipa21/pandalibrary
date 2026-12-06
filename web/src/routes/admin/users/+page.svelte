@@ -10,9 +10,9 @@
 	import { adminErrorKey, userPatch, type UserFormDraft } from '#lib/admin/form.js';
 	import { formatTimestamp } from '#lib/admin/jobs.js';
 	import type { User } from '#lib/admin/types.js';
-	import { panelClass, smallDangerButton, smallSecondaryButton } from '#lib/admin/ui.js';
+	import { panelClass } from '#lib/admin/ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { controlIconClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
+	import { controlIconClass, helpControlClass, iconControlClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
@@ -169,6 +169,36 @@
 			message: m['admin.users.bulk_completed']({ count: completed })
 		});
 	}
+
+	async function revokeSingle(): Promise<string | null> {
+		const user = editingUser;
+		if (!user || actionInProgress) return null;
+		const confirmed = await confirmAction(m['admin.users.bulk_confirm']({
+			action: m['ux8.revoke'](),
+			users: user.username,
+			warning: m['admin.users.bulk_credentials_warning']()
+		}));
+		if (!confirmed) return null;
+		actionInProgress = true;
+		actionError = '';
+		try {
+			const self = user.id === currentAccount();
+			await withSessionLock(async () => {
+				await revokeUserCredentials(user.id);
+				if (self) await deactivateOffline();
+			});
+			editingUser = null;
+			selectedIDs = selectedIDs.filter((id) => id !== user.id);
+			await users.reload();
+			if (self) window.location.assign('/login');
+			else pushToast({ kind: 'success', message: m['admin.users.bulk_completed']({ count: 1 }) });
+			return null;
+		} catch (cause) {
+			return translate(adminErrorKey(cause, 'update'));
+		} finally {
+			actionInProgress = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -181,7 +211,7 @@
 
 	<UserDialog open={creating} mode="create" onclose={() => (creating = false)} onsave={createAccount} />
 	{#if editingUser}
-		<UserDialog open mode="edit" user={editingUser} onclose={() => (editingUser = null)} onsave={updateAccount} />
+		<UserDialog open mode="edit" user={editingUser} onclose={() => (editingUser = null)} onsave={updateAccount} onrevoke={revokeSingle} />
 	{/if}
 
 	<section class={panelClass} aria-busy={users.status === 'loading'}>
@@ -192,16 +222,18 @@
 					name="q"
 					class="min-w-0 flex-1"
 					label={m['admin.users.search']()}
-					buttonLabel={m['admin.users.search']()}
 					placeholder={m['admin.users.selector.search_placeholder']()}
 					bind:value={query}
 					disabled={busy}
 				/>
 			</form>
+			{#if selected.length > 0}
+				<span class="text-sm text-slate-600">{m['admin.users.selected_count']({ count: selected.length })}</span>
+			{/if}
 			<div class="ml-auto flex items-center gap-2">
 				<button
 					type="button"
-					class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 app-focus-ring"
+					class={helpControlClass}
 					aria-label={m['admin.accounts.heading']()}
 					title={m['admin.accounts.heading']()}
 					aria-expanded={showHelp}
@@ -209,6 +241,36 @@
 					onclick={() => (showHelp = !showHelp)}
 				>
 					<Icon name="info" class={controlIconClass} />
+				</button>
+				<button
+					type="button"
+					class={iconControlClass}
+					aria-label={m['admin.users.edit']()}
+					title={m['admin.users.edit']()}
+					disabled={busy || !single}
+					onclick={() => (editingUser = single)}
+				>
+					<Icon name="pencil" class={controlIconClass} />
+				</button>
+				<button
+					type="button"
+					class={iconControlClass}
+					aria-label={bulkToggleLabel}
+					title={bulkToggleLabel}
+					disabled={busy || bulkToggleDisabled}
+					onclick={() => bulk(bulkToggle)}
+				>
+					<Icon name="ban" class={controlIconClass} />
+				</button>
+				<button
+					type="button"
+					class={`${iconControlClass} control-danger`}
+					aria-label={m['admin.users.delete']()}
+					title={m['admin.users.delete']()}
+					disabled={busy || selected.length === 0}
+					onclick={() => bulk('delete')}
+				>
+					<Icon name="trash" class={controlIconClass} />
 				</button>
 				<button
 					type="button"
@@ -230,15 +292,6 @@
 					<li><code class="rounded bg-slate-100 px-1">pandalibrary user reset-password --username &lt;name&gt;</code></li>
 				</ul>
 				<p>{m['admin.accounts.ids']()}</p>
-			</div>
-		{/if}
-		{#if selected.length > 0}
-			<div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label={m['admin.users.actions']()}>
-				<span class="text-sm">{m['admin.users.selected_count']({ count: selected.length })}</span>
-				<button type="button" class={smallSecondaryButton} disabled={busy || !single} onclick={() => (editingUser = single)}>{m['admin.users.edit']()}</button>
-				<button type="button" class={smallSecondaryButton} disabled={busy || bulkToggleDisabled} onclick={() => bulk(bulkToggle)}>{bulkToggleLabel}</button>
-				<button type="button" class={smallDangerButton} disabled={busy} onclick={() => bulk('revoke')}>{m['ux8.revoke']()}</button>
-				<button type="button" class={smallDangerButton} disabled={busy} onclick={() => bulk('delete')}>{m['admin.users.delete']()}</button>
 			</div>
 		{/if}
 		{#if users.status === 'error'}

@@ -14,9 +14,11 @@
 		user?: User;
 		onsubmit: (input: UserFormDraft) => Promise<string | null>;
 		oncancel: () => void;
+		/** Edit mode only: revoke the user's credentials; returns an error message or null. */
+		onrevoke?: () => Promise<string | null>;
 	}
 
-	const { mode, user, onsubmit, oncancel }: Props = $props();
+	const { mode, user, onsubmit, oncancel, onrevoke }: Props = $props();
 	const initial = untrack(() => user);
 	let username = $state(initial?.username ?? '');
 	let displayName = $state(initial?.display_name ?? '');
@@ -25,6 +27,7 @@
 	let role = $state(initial?.role ?? 'user');
 	const locale = untrack(() => initial?.locale ?? 'en');
 	let busy = $state(false);
+	let revoking = $state(false);
 	let copied = $state(false);
 	let errors = $state<Record<string, string>>({});
 
@@ -45,6 +48,17 @@
 			copied = true;
 		} catch {
 			copied = false;
+		}
+	}
+
+	async function handleRevoke() {
+		if (!onrevoke || revoking) return;
+		revoking = true;
+		try {
+			const error = await onrevoke();
+			if (error) errors.form = error;
+		} finally {
+			revoking = false;
 		}
 	}
 
@@ -124,6 +138,13 @@
 				onclick={regenerate}>
 				<Icon name="refresh" class={controlIconClass} />
 			</button>
+			{#if mode === 'edit' && onrevoke}
+				<button type="button" class={iconControlClass} disabled={busy || revoking}
+					aria-label={m['ux8.revoke']()} title={m['ux8.revoke']()}
+					onclick={handleRevoke}>
+					<Icon name="lock" class={controlIconClass} />
+				</button>
+			{/if}
 		</div>
 		<p id="hint-password" class="mt-1 text-sm text-slate-600">
 			{mode === 'create' ? m['admin.users.form.password_generated_help']() : m['admin.users.form.password_edit_help']()}
