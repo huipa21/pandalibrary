@@ -35,6 +35,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import HelpPopover from '#lib/ui/HelpPopover.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 
 	type TestState = { kind: 'idle' } | { kind: 'testing' } | { kind: 'ok'; status: DictionaryStatus } | { kind: 'error'; message: string };
@@ -71,7 +72,6 @@
 	let dialogNotice = $state('');
 	let query = $state('');
 	let activeQuery = $state('');
-	let showHelp = $state(false);
 	let controller: AbortController | null = null;
 
 	const orderedRows = $derived.by(() =>
@@ -345,17 +345,24 @@
 				/>
 			</form>
 			<div class="ml-auto flex items-center gap-2">
-				<button
-					type="button"
-					class={helpControlClass}
-					aria-label={m['admin.dictionaries.title']()}
-					title={m['admin.dictionaries.title']()}
-					aria-expanded={showHelp}
-					aria-controls="dictionaries-help"
-					onclick={() => (showHelp = !showHelp)}
-				>
-					<Icon name="info" class={controlIconClass} />
-				</button>
+				<HelpPopover popoverId="dictionaries-help" label={m['admin.dictionaries.title']()}>
+					{#snippet trigger({ expanded, controls, toggle })}
+						<button
+							type="button"
+							class={helpControlClass}
+							aria-label={m['admin.dictionaries.title']()}
+							title={m['admin.dictionaries.title']()}
+							aria-expanded={expanded}
+							aria-controls={controls}
+							onclick={toggle}
+						>
+							<Icon name="info" class={controlIconClass} />
+						</button>
+					{/snippet}
+					<p>{m['admin.dictionaries.description']()}</p>
+					<p>{m['admin.dictionaries.list_hint']()}</p>
+					<p>{m['admin.dictionaries.cache_description']()}</p>
+				</HelpPopover>
 				<button
 					type="button"
 					class={`${iconControlClass} hover:bg-red-50 hover:text-red-700`}
@@ -367,17 +374,9 @@
 					<Icon name={clearing ? 'refresh' : 'trash'} class={`${controlIconClass}${clearing ? ' animate-spin motion-reduce:animate-none' : ''}`} />
 				</button>
 			</div>
-		</div>
-
-		{#if showHelp}
-			<div id="dictionaries-help" class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-				<p>{m['admin.dictionaries.description']()}</p>
-				<p>{m['admin.dictionaries.list_hint']()}</p>
-				<p>{m['admin.dictionaries.cache_description']()}</p>
 			</div>
-		{/if}
 
-		{#if status === 'error'}
+			{#if status === 'error'}
 			<AdminAlert message={translate(adminErrorKey(loadError, 'load'))} error={loadError} onretry={() => void load()} />
 		{:else if status === 'loading'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.dictionaries.loading']()}</p>

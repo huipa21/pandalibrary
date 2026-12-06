@@ -13,6 +13,7 @@
 	import { controlIconClass, helpControlClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
+	import HelpPopover from '#lib/ui/HelpPopover.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
@@ -22,7 +23,6 @@
 	let controller: AbortController | null = null;
 	let query = $state('');
 	let activeQuery = $state('');
-	let showHelp = $state(false);
 
 	const busy = $derived(editing !== null);
 	const visibleProviders = $derived.by(() => {
@@ -116,27 +116,27 @@
 				/>
 			</form>
 			<div class="ml-auto flex items-center gap-2">
-				<button
-					type="button"
-					class={helpControlClass}
-					aria-label={m['admin.providers.title']()}
-					title={m['admin.providers.title']()}
-					aria-expanded={showHelp}
-					aria-controls="providers-help"
-					onclick={() => (showHelp = !showHelp)}
-				>
-					<Icon name="info" class={controlIconClass} />
-				</button>
+				<HelpPopover popoverId="providers-help" label={m['admin.providers.title']()}>
+					{#snippet trigger({ expanded, controls, toggle })}
+						<button
+							type="button"
+							class={helpControlClass}
+							aria-label={m['admin.providers.title']()}
+							title={m['admin.providers.title']()}
+							aria-expanded={expanded}
+							aria-controls={controls}
+							onclick={toggle}
+						>
+							<Icon name="info" class={controlIconClass} />
+						</button>
+					{/snippet}
+					<p>{m['admin.providers.description']()}</p>
+					<p>{m['admin.providers.list_hint']()}</p>
+				</HelpPopover>
 			</div>
-		</div>
-		{#if showHelp}
-			<div id="providers-help" class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-				<p>{m['admin.providers.description']()}</p>
-				<p>{m['admin.providers.list_hint']()}</p>
 			</div>
-		{/if}
 
-		{#if status === 'error'}
+			{#if status === 'error'}
 			<AdminAlert message={translate(adminErrorKey(loadError, 'load'))} error={loadError} onretry={() => void load()} />
 		{:else if status === 'loading'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.providers.loading']()}</p>

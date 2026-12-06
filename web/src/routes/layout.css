@@ -451,6 +451,18 @@ body {
 	box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
 }
 
+/* Help popover panel (`web/src/lib/ui/HelpPopover.svelte`): shares .header-menu-panel
+   geometry and tokens; adds reading typography for multi-paragraph help copy. */
+.help-popover-panel {
+	padding: 1rem;
+	font-size: 0.875rem;
+	line-height: 1.5;
+}
+
+.help-popover-panel > * + * {
+	margin-top: 0.5rem;
+}
+
 .header-menu-panel.shelf-actions-menu {
 	width: 12rem;
 	font-size: 0.875rem;
@@ -763,7 +775,7 @@ body {
 		flex-shrink: 0;
 	}
 
-	/* Frameless info/help trigger: opens an inline help panel and deliberately carries no
+	/* Frameless info/help trigger: opens an anchored help popover and deliberately carries no
 	   toolbar frame; see docs/dev/ui-conventions.md (Icon Button Frames, exceptions). */
 	.control-help {
 		display: inline-flex;

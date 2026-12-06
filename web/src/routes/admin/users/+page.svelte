@@ -17,6 +17,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import SearchField from '#lib/search/SearchField.svelte';
+	import HelpPopover from '#lib/ui/HelpPopover.svelte';
 	import { currentAccount, deactivateOffline } from '#lib/sync/client.js';
 	import { withSessionLock } from '#lib/sync/engine.js';
 
@@ -26,7 +27,6 @@
 	let actionInProgress = $state(false);
 	let actionError = $state('');
 	let query = $state('');
-	let showHelp = $state(false);
 	let selectedIDs = $state<number[]>([]);
 	const selected = $derived(users.items.filter((user) => selectedIDs.includes(user.id)));
 	const single = $derived(selected.length === 1 ? selected[0] : null);
@@ -231,17 +231,27 @@
 				<span class="text-sm text-slate-600">{m['admin.users.selected_count']({ count: selected.length })}</span>
 			{/if}
 			<div class="ml-auto flex items-center gap-2">
-				<button
-					type="button"
-					class={helpControlClass}
-					aria-label={m['admin.accounts.heading']()}
-					title={m['admin.accounts.heading']()}
-					aria-expanded={showHelp}
-					aria-controls="users-help"
-					onclick={() => (showHelp = !showHelp)}
-				>
-					<Icon name="info" class={controlIconClass} />
-				</button>
+				<HelpPopover popoverId="users-help" label={m['admin.accounts.heading']()}>
+					{#snippet trigger({ expanded, controls, toggle })}
+						<button
+							type="button"
+							class={helpControlClass}
+							aria-label={m['admin.accounts.heading']()}
+							title={m['admin.accounts.heading']()}
+							aria-expanded={expanded}
+							aria-controls={controls}
+							onclick={toggle}
+						>
+							<Icon name="info" class={controlIconClass} />
+						</button>
+					{/snippet}
+					<p>{m['admin.accounts.cli']()}</p>
+					<ul class="list-disc space-y-1 pl-6">
+						<li><code class="rounded bg-slate-100 px-1">pandalibrary user create --username &lt;name&gt;</code></li>
+						<li><code class="rounded bg-slate-100 px-1">pandalibrary user reset-password --username &lt;name&gt;</code></li>
+					</ul>
+					<p>{m['admin.accounts.ids']()}</p>
+				</HelpPopover>
 				<button
 					type="button"
 					class={iconControlClass}
@@ -283,18 +293,8 @@
 					<Icon name="plus" class={controlIconClass} />
 				</button>
 			</div>
-		</div>
-		{#if showHelp}
-			<div id="users-help" class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-				<p>{m['admin.accounts.cli']()}</p>
-				<ul class="list-disc space-y-1 pl-6">
-					<li><code class="rounded bg-slate-100 px-1">pandalibrary user create --username &lt;name&gt;</code></li>
-					<li><code class="rounded bg-slate-100 px-1">pandalibrary user reset-password --username &lt;name&gt;</code></li>
-				</ul>
-				<p>{m['admin.accounts.ids']()}</p>
 			</div>
-		{/if}
-		{#if users.status === 'error'}
+			{#if users.status === 'error'}
 			<AdminAlert message={translate(adminErrorKey(users.error, 'load'))} error={users.error} onretry={() => users.retry()} />
 		{:else if users.status !== 'ready'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.users.list_loading']()}</p>

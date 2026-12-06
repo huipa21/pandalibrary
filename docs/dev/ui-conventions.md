@@ -65,10 +65,13 @@ Frameless exceptions (bare glyph, shared tinted hover wash, no border):
 
 - The sidebar dashboard dots trigger (`Sidebar.svelte`, `.sidebar-dots-button`) is just the three-dot
   glyph, matching the surrounding nav rows — no frame, never wrap it in a bordered box.
-- Info help triggers that toggle an inline help panel use `helpControlClass` (`control-help` from
-  `web/src/lib/catalog/filter-styles.ts`): the info icon buttons on `admin/users`, `admin/dictionaries`,
-  and `admin/providers`. They are disclosure controls, not toolbar actions, so they never carry the
-  bordered frame. Any future info button that only opens an inline help panel joins this exception.
+- Info help triggers use `helpControlClass` (`control-help` from `web/src/lib/catalog/filter-styles.ts`)
+  and open an anchored help popover via `web/src/lib/ui/HelpPopover.svelte`: the info icon buttons on
+  `admin/users`, `admin/dictionaries`, and `admin/providers`. They are disclosure controls, not toolbar
+  actions, so they never carry the bordered frame. Help content must never expand inline and push page
+  content down — always render it in the anchored popover panel (`.help-popover-panel` on top of
+  `.header-menu-panel`), which closes on outside click, focus-out and Escape (with focus returned to the
+  trigger). Any future info button joins this exception and reuses `HelpPopover.svelte`.
 
 Forbidden: a standalone icon button rendered without the frame outside the two exceptions above (bare
 hover-only background), and any circular avatar presentation. Do not hand-roll the frame with Tailwind
