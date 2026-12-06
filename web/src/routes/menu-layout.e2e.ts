@@ -106,7 +106,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		const heading = main.getByRole('heading', { name: destination.heading, level: 1, exact: true });
 		await expect(heading).toHaveClass('sr-only');
 		// Every destination opens with a card surface; admin panels use `panelClass` instead of `.card`.
-		if (['/', '/notes', '/libraries', '/shelves', '/stats', '/shelves/11', '/shelves/system/unshelved'].includes(destination.path)) {
+		if (['/', '/notes', '/libraries', '/shelves', '/stats', '/search', '/shelves/11', '/shelves/system/unshelved'].includes(destination.path)) {
 			await expect(main.locator('.card').first()).toBeVisible();
 		}
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);

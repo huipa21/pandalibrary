@@ -643,16 +643,21 @@ body {
 		align-items: center;
 		justify-content: center;
 		border-radius: calc(var(--control-radius) - 0.125rem);
-		color: var(--shell-muted);
+		/* Red delete glyph blended into the search bar background: no bordered frame,
+		   no surface fill, no hover wash — just the red icon, matching the clear intent. */
+		border: none;
+		background: transparent;
+		color: var(--shell-danger, #dc2626);
+		transform: translateY(-50%);
+		transition: color 120ms;
 	}
 
 	.search-field-clear:hover {
-		color: var(--shell-active);
-		background-color: var(--shell-hover);
+		color: var(--shell-danger, #b91c1c);
 	}
 
 	.search-field-clear:focus-visible {
-		outline: 2px solid var(--shell-active);
+		outline: 2px solid var(--shell-danger, #dc2626);
 		outline-offset: -2px;
 	}
 

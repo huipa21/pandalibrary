@@ -63,8 +63,11 @@ Implementations:
 
 Frameless exceptions (bare glyph, shared tinted hover wash, no border):
 
-- The sidebar dashboard dots trigger (`Sidebar.svelte`, `.sidebar-dots-button`) is just the three-dot
-  glyph, matching the surrounding nav rows — no frame, never wrap it in a bordered box.
+- Every sidebar section "three-dots" trigger is frameless: the dashboard configure dots
+  (`Sidebar.svelte`), the LIBRARIES actions dots (`LibraryActionsMenu.svelte`) and the COLLECTIONS
+  actions dots (`ShelfActionsMenu.svelte`) all render just the three-dot glyph via
+  `.sidebar-dots-button`, matching the surrounding nav rows — no bordered box, ever. Any future
+  sidebar section dots trigger joins this exception and reuses `.sidebar-dots-button`.
 - Info help triggers use `helpControlClass` (`control-help` from `web/src/lib/catalog/filter-styles.ts`)
   and open an anchored help popover via `web/src/lib/ui/HelpPopover.svelte`: the info icon buttons on
   `admin/users`, `admin/dictionaries`, and `admin/providers`. They are disclosure controls, not toolbar
@@ -87,8 +90,10 @@ Every search bar uses the shared `web/src/lib/search/SearchField.svelte`. Its la
 
 - The magnifier icon is a decorative glyph inside the input on the left (`aria-hidden`, `pointer-events:
   none`); it turns `--shell-active` while the field has focus. It is never a button.
-- The clear X is a small button inside the input on the right and appears only while the field has text and
-  `clear`/`onclear` are provided. There are no buttons outside the input.
+- The clear control is a small delete icon inside the input on the right and appears only while the field
+  has text and `clear`/`onclear` are provided. It is a red glyph (`--shell-danger`) with no bordered
+  frame and no surface/hover wash, so it blends into the search bar background — the red color carries
+  the "remove" intent. There are no buttons outside the input.
 - Search is triggered by Enter: fields inside a `<form role="search">` submit natively; fields with an
   `onsearch` prop call it on Enter (`preventDefault`, so an empty `onsearch` suppresses submission). Click-to-
   search submit buttons are forbidden.

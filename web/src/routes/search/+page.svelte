@@ -39,18 +39,18 @@
 	<title>{query ? `${query} · ${m['search.title']()}` : m['search.title']()} · {m['common.app_name']()}</title>
 </svelte:head>
 
-<section class="space-y-8" aria-labelledby="search-heading">
+<section class="card min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="search-heading">
 	<h1 id="search-heading" class="sr-only">{m['search.title']()}</h1>
 
 	{#if tooLong}
 		<p id="search-validation" class="text-sm text-red-700" role="alert">{m['search.too_long']()}</p>
-	{/if}
-
-	{#if !query}
-		<p class="card p-6 text-slate-600">{m['search.prompt']()}</p>
-	{:else if !tooLong}
-		<section class="space-y-4" aria-labelledby="search-results-heading" aria-busy={pager.status === 'loading'}>
+	{:else if !query}
+		<p class="text-slate-600">{m['search.prompt']()}</p>
+	{:else}
+		<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
 			<h2 id="search-results-heading" class="text-xl font-semibold break-words">{m['search.results_heading']({ query })}</h2>
+		</header>
+		<section class="space-y-4" aria-labelledby="search-results-heading" aria-busy={pager.status === 'loading'}>
 			{#if pager.status === 'error'}
 				<AppMessage kind="error" inline message={translate(searchErrorKey(pager.error))}
 					action={errorRestarts
@@ -59,7 +59,7 @@
 			{:else if pager.status === 'loading' || pager.status === 'idle'}
 				<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['search.loading']()}</p>
 			{:else if pager.empty}
-				<p class="card p-6 text-slate-600" role="status">{m['search.empty']({ query })}</p>
+				<p class="rounded-lg bg-slate-50 px-4 py-3 text-slate-600" role="status">{m['search.empty']({ query })}</p>
 			{:else}
 				<ol class="space-y-3">
 					{#each pager.items as result (result.id)}

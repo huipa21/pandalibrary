@@ -18,7 +18,7 @@
 	{#snippet trigger({ expanded, controls, popup, toggle, onkeydown })}
 		<button
 			type="button"
-			class="shell-icon-button"
+			class="sidebar-dots-button"
 			aria-label={m['ux1.shelves.actions']()}
 			title={m['ux1.shelves.actions']()}
 			aria-haspopup={popup}

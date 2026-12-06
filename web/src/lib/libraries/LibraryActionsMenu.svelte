@@ -15,7 +15,7 @@
 
 <HeaderMenu menuId="sidebar-library-menu" popup="menu" label={m['ux1.library.actions']()} panelClass="shelf-actions-menu">
 	{#snippet trigger({ expanded, controls, popup, toggle, onkeydown })}
-		<button type="button" class="shell-icon-button" aria-label={m['ux1.library.actions']()} title={m['ux1.library.actions']()} aria-haspopup={popup} aria-expanded={expanded} aria-controls={controls} onclick={toggle} onkeydown={onkeydown}>
+		<button type="button" class="sidebar-dots-button" aria-label={m['ux1.library.actions']()} title={m['ux1.library.actions']()} aria-haspopup={popup} aria-expanded={expanded} aria-controls={controls} onclick={toggle} onkeydown={onkeydown}>
 			<svg aria-hidden="true" viewBox="0 0 20 20" class="size-4" fill="currentColor">
 				<circle cx="10" cy="4" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="10" cy="16" r="1.6" />
 			</svg>
