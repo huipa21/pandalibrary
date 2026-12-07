@@ -4,6 +4,7 @@ import type { UploadVisibility } from '#lib/bookheap/types.js';
 import type { DictionaryStatus } from '#lib/dictionary/types.js';
 import type {
 	AccessEntry,
+	CheckReport,
 	DictionaryProvider,
 	DictionaryProviderCatalogEntry,
 	DictionaryProviderInput,
@@ -15,11 +16,13 @@ import type {
 	LibraryPatch,
 	MaintenanceJob,
 	MaintenanceRun,
+	MetadataSettings,
 	Page,
 	ProviderCreate,
 	ProviderList,
 	ProviderPatch,
 	ProviderSettings,
+	SourceCheck,
 	User,
 	UserPatch
 } from './types.js';
@@ -240,6 +243,55 @@ export async function updateProvider(provider: string, patch: ProviderPatch): Pr
 			body
 		})
 	).provider;
+}
+
+/** Reads the effective administrator-tunable metadata settings. */
+export async function fetchMetadataSettings(signal?: AbortSignal): Promise<MetadataSettings> {
+	return (await api.request<{ settings: MetadataSettings }>('/admin/metadata/settings', { signal })).settings;
+}
+
+/** Replaces metadata settings; the PUT body is the settings object itself, not an envelope. */
+export async function saveMetadataSettings(settings: MetadataSettings): Promise<MetadataSettings> {
+	const body: { [key: string]: JsonValue } = {
+		version: settings.version,
+		auto_complete: settings.auto_complete,
+		prefetch_cover: settings.prefetch_cover,
+		proxy: settings.proxy,
+		cover_user_agent: settings.cover_user_agent,
+		cover_referer: settings.cover_referer,
+		cover_hosts: settings.cover_hosts
+	};
+	return (await api.request<{ settings: MetadataSettings }>('/admin/metadata/settings', { method: 'PUT', body })).settings;
+}
+
+/** Probes the requested sources; an empty `providers` array selects every builtin provider. */
+export async function checkAllSources(providers: string[] = [], signal?: AbortSignal): Promise<CheckReport> {
+	const response = await api.request<{ report?: Partial<CheckReport> }>('/admin/metadata/providers/check', {
+		method: 'POST',
+		body: { providers },
+		signal
+	});
+	return {
+		providers: response?.report?.providers ?? [],
+		generated_at: response?.report?.generated_at ?? 0,
+		settings_hash: response?.report?.settings_hash ?? ''
+	};
+}
+
+/** Probes a single named provider and returns its three-stage result. */
+export async function checkSource(provider: string): Promise<SourceCheck> {
+	return (
+		await api.request<{ check: SourceCheck }>(`/admin/metadata/providers/${encodeURIComponent(provider)}/check`, {
+			method: 'POST'
+		})
+	).check;
+}
+
+/** Reads the RFC 9457 `code` extension so a failed request can name its precise cause. */
+export function problemCode(cause: unknown): string {
+	if (!(cause instanceof ApiError)) return 'unknown';
+	const code = cause.problem?.code;
+	return typeof code === 'string' && code !== '' ? code : 'unknown';
 }
 
 function normalizeDictionaryProvider(provider: DictionaryProvider): DictionaryProvider {

@@ -323,6 +323,174 @@ func TestRedirectsRevalidateHostsAndResolvedAddresses(t *testing.T) {
 	}
 }
 
+func TestProxyStillRejectsPrivateTargets(t *testing.T) {
+	settings := DefaultMetadataSettings()
+	settings.Proxy = "http://127.0.0.1:3128"
+	base, err := parseBase("openlibrary", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := networkPolicy{provider: "openlibrary", base: base, cover: true}
+	policy.applySettings(settings)
+	if policy.proxy == nil {
+		t.Fatal("proxy setting was not applied")
+	}
+	var dialed atomic.Bool
+	policy.dial = func(context.Context, string, string) (net.Conn, error) {
+		dialed.Store(true)
+		return nil, errors.New("proxy must not dial a private destination")
+	}
+	policy.lookup = func(context.Context, string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+	}
+	req, err := http.NewRequest(http.MethodGet, "https://covers.openlibrary.org/cover.jpg", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With a proxy the transport dials the proxy, so the real destination must
+	// be re-validated; a private DNS answer is rejected before any dial.
+	if err := policy.validateProxyTarget(req); err == nil {
+		t.Fatal("proxy accepted a private destination")
+	}
+	response, err := policy.client().Get("https://covers.openlibrary.org/cover.jpg")
+	if response != nil {
+		response.Body.Close()
+	}
+	if err == nil || dialed.Load() {
+		t.Fatalf("proxy reached a private destination: err=%v dialed=%v", err, dialed.Load())
+	}
+	// A public destination still clears the proxy target gate.
+	policy.lookup = func(context.Context, string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+	if err := policy.validateProxyTarget(req); err != nil {
+		t.Fatalf("proxy rejected a public destination: %v", err)
+	}
+}
+
+func TestInternalProxyConfigIsUsable(t *testing.T) {
+	settings := DefaultMetadataSettings()
+	settings.Proxy = "http://127.0.0.1:3128"
+	base, err := parseBase("openlibrary", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := networkPolicy{provider: "openlibrary", base: base, cover: true}
+	policy.applySettings(settings)
+	if policy.proxy == nil {
+		t.Fatal("proxy setting was not applied")
+	}
+	var dialed atomic.Bool
+	policy.lookup = func(_ context.Context, host string) ([]net.IPAddr, error) {
+		if host == "127.0.0.1" {
+			return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+		}
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+	policy.dial = func(_ context.Context, _, address string) (net.Conn, error) {
+		dialed.Store(true)
+		if address != "127.0.0.1:3128" {
+			t.Errorf("dialed unexpected proxy address: %s", address)
+		}
+		return nil, errors.New("fixture proxy dial")
+	}
+	response, err := policy.client().Get("https://covers.openlibrary.org/cover.jpg")
+	if response != nil {
+		response.Body.Close()
+	}
+	if err == nil || !dialed.Load() {
+		t.Fatalf("internal proxy was not dialed: err=%v dialed=%v", err, dialed.Load())
+	}
+	if errors.Is(err, errUnsafeURL) || errors.Is(err, errResolutionFailed) {
+		t.Fatalf("internal proxy was rejected: %v", err)
+	}
+}
+
+func TestProxyRejectsPrivateTargetsIncludingRedirects(t *testing.T) {
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.Redirect(w, r, "https://neodb.social/private.jpg", http.StatusFound)
+	}))
+	defer server.Close()
+	rawBase := server.URL
+	base, err := parseBase("neodb", &rawBase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := DefaultMetadataSettings()
+	settings.Proxy = server.URL
+	var dials atomic.Int64
+	policy := networkPolicy{
+		provider: "neodb", base: base, explicit: true, cover: true,
+		lookup: func(context.Context, string) ([]net.IPAddr, error) {
+			return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+		},
+		dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			dials.Add(1)
+			return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+		},
+	}
+	policy.applySettings(settings)
+	client := policy.client()
+
+	direct, err := client.Get("https://neodb.social/private.jpg")
+	if direct != nil {
+		direct.Body.Close()
+	}
+	if err == nil || !errors.Is(err, errUnsafeURL) || dials.Load() != 0 || requests.Load() != 0 {
+		t.Fatalf("private direct target reached proxy: err=%v dials=%d requests=%d", err, dials.Load(), requests.Load())
+	}
+
+	dials.Store(0)
+	requests.Store(0)
+	// The initial private NeoDB instance is allowed through the internal proxy;
+	// the redirect's public cover host resolves privately and must be rejected
+	// by RoundTrip before a second request is sent.
+	redirect, err := client.Get(base.String() + "/start")
+	if redirect != nil {
+		redirect.Body.Close()
+	}
+	if err == nil || !errors.Is(err, errUnsafeURL) {
+		t.Fatalf("private redirect target was not rejected: %v", err)
+	}
+	if requests.Load() != 1 || dials.Load() != 1 {
+		t.Fatalf("redirect made %d requests and %d proxy dials, want 1 and 1", requests.Load(), dials.Load())
+	}
+}
+
+func TestAppendedCoverHostsRejectArbitraryDomains(t *testing.T) {
+	settings := DefaultMetadataSettings()
+	settings.CoverHosts = map[string][]string{"openlibrary": {"cdn.example.com"}}
+	base, err := parseBase("openlibrary", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := networkPolicy{provider: "openlibrary", base: base, cover: true}
+	policy.applySettings(settings)
+	// Appended hosts work and never replace the built-in allowlist.
+	for _, raw := range []string{
+		"https://cdn.example.com/a.jpg",
+		"https://covers.openlibrary.org/a.jpg",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil || policy.validate(u) != nil {
+			t.Errorf("allowed cover URL rejected: %s (%v)", raw, err)
+		}
+	}
+	// Arbitrary domains, lookalikes, and plain http remain rejected.
+	for _, raw := range []string{
+		"https://evil.example/a.jpg",
+		"https://cdn.example.com.evil.test/a.jpg",
+		"http://cdn.example.com/a.jpg",
+	} {
+		u, err := url.Parse(raw)
+		if err == nil && policy.validate(u) == nil {
+			t.Errorf("arbitrary cover host accepted: %s", raw)
+		}
+	}
+}
+
 func TestAPIClientDoesNotForwardCredentialsAcrossOrigins(t *testing.T) {
 	var redirected atomic.Bool
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

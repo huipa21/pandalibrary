@@ -86,6 +86,18 @@
 				<Icon name="search" />
 			</button>
 		</div>
+		<div class="cover-upload" aria-busy={editor.uploading}>
+			<label for="metadata-cover-upload">{m['metadata.cover.upload']()}</label>
+			<input id="metadata-cover-upload" type="file" accept="image/jpeg,image/png,image/webp" disabled={editor.busy || editor.lookupPending}
+				onchange={(event) => {
+					const input = event.currentTarget;
+					const file = input.files?.[0];
+					input.value = '';
+					if (file) void editor.uploadCover(file);
+				}} />
+			<p class="hint">{m['metadata.cover.upload_hint']()}</p>
+			{#if editor.uploadError}<AppMessage kind="error" message={editor.uploadError} />{/if}
+		</div>
 		{#if editor.saveError}<AppMessage kind="error" message={editor.saveError} />{/if}
 		{#if editor.recoveryBlocked}
 			<button type="button" class="secondary-button" disabled={editor.saving || editor.recovering || editor.lookupPending}
@@ -264,6 +276,10 @@
 	.cover-column > button { justify-self: stretch; }
 	.cover-actions { display: flex; gap: 0.5rem; }
 	.cover-actions .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; min-height: 2.5rem; }
+	.cover-upload { display: grid; gap: 0.25rem; min-width: 0; }
+	.cover-upload label { font-size: 0.8125rem; font-weight: 600; color: #334155; }
+	.cover-upload input[type='file'] { width: 100%; min-width: 0; font-size: 0.75rem; padding: 0.375rem; }
+	.cover-upload .hint { font-size: 0.75rem; color: #64748b; }
 	.form-body { min-width: 0; }
 	.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.75rem 1rem; }
 	.span-1 { grid-column: span 1; }

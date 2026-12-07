@@ -83,9 +83,9 @@
 		{#if view === 'search'}
 			<button type="button" class="back-button" disabled={editor.busy}
 				onclick={() => openView('edit')}><Icon name="arrow-left" />{m['bv4.tabs.metadata']()}</button>
-			<MetadataSearchView {editor} coverSource={context.coverSource} onSave={saveSearch} />
+			<MetadataSearchView {editor} coverSource={editor.uploadedCoverUrl ?? context.coverSource} onSave={saveSearch} />
 		{:else}
-			<MetadataEditView {editor} coverSource={context.coverSource} onSearch={() => openView('search')} />
+			<MetadataEditView {editor} coverSource={editor.uploadedCoverUrl ?? context.coverSource} onSearch={() => openView('search')} />
 		{/if}
 	{/if}
 </section>

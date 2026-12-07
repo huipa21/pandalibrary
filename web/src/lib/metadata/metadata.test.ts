@@ -10,7 +10,9 @@ import {
 	InvalidMetadataResponseError,
 	lookupCandidates,
 	normalizeLookup,
-	saveMetadata
+	problemCode,
+	saveMetadata,
+	uploadBookCover
 } from './api.js';
 import {
 	candidateClears,
@@ -227,6 +229,48 @@ describe('metadata lookup and apply API', () => {
 		await expect(fetchCoverPreview(4, 'key-1', candidate(), undefined, fetcher)).rejects.toMatchObject({ status: 409 });
 	});
 
+	it('uploads a local cover as raw image bytes with source=upload', async () => {
+		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+			new Response('{"cover_sha256":"abc123","cover_source":"upload"}', {
+				status: 200, headers: { 'content-type': 'application/json' }
+			})
+		);
+		const file = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+		await expect(uploadBookCover(7, file, fetcher)).resolves.toEqual({ cover_sha256: 'abc123', cover_source: 'upload' });
+		const [url, init] = fetcher.mock.calls[0];
+		expect(url).toBe('/api/v1/books/7/cover?source=upload');
+		expect(init?.method).toBe('PUT');
+		expect(init?.body).toBe(file);
+		expect(new Headers(init?.headers).get('content-type')).toBe('image/png');
+		expect(init?.credentials).toBe('same-origin');
+		expect(init?.redirect).toBe('error');
+
+		const rejected = vi.fn<typeof fetch>();
+		await expect(uploadBookCover(7, new Blob(['x']), rejected)).rejects.toThrow('content type');
+		expect(rejected).not.toHaveBeenCalled();
+	});
+
+	it('reads the fine-grained problem code from failed cover requests', async () => {
+		const problem = { status: 502, title: 'Bad Gateway', code: 'cover_http_status' };
+		const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify(problem), {
+			status: 502, headers: { 'content-type': 'application/problem+json' }
+		}));
+		await expect(fetchCoverPreview(4, 'key-1', candidate(), undefined, fetcher))
+			.rejects.toMatchObject({ status: 502, problem: { code: 'cover_http_status' } });
+		await expect(uploadBookCover(4, new Blob(['x'], { type: 'image/png' }), fetcher))
+			.rejects.toMatchObject({ status: 502, problem: { code: 'cover_http_status' } });
+
+		let caught: unknown;
+		try {
+			await fetchCoverPreview(4, 'key-1', candidate(), undefined, fetcher);
+		} catch (cause) {
+			caught = cause;
+		}
+		expect(problemCode(caught)).toBe('cover_http_status');
+		expect(problemCode(new ApiError(502, '', '', { ...problem, code: 'not a code!' }))).toBe('');
+		expect(problemCode(new Error('network'))).toBe('');
+	});
+
 });
 
 describe('candidate mapping and selection', () => {
@@ -288,6 +332,17 @@ describe('candidate mapping and selection', () => {
 			['authors', 'cover', 'description', 'identifiers', 'language', 'page_count', 'published_date', 'publisher', 'series', 'tags', 'title'].sort()
 		);
 		expect(selections.subtitle).toBeUndefined();
+	});
+
+	it('the use-all hint is descriptive copy: selections still exclude empty fields', () => {
+		const english = en as unknown as Record<string, unknown>;
+		const chinese = zh as unknown as Record<string, unknown>;
+		expect(typeof english['metadata.use_all_hint']).toBe('string');
+		expect(typeof chinese['metadata.use_all_hint']).toBe('string');
+		const selections = selectCandidateValues({}, candidate({ subtitle: '' }));
+		expect(selections.subtitle).toBeUndefined();
+		expect(Object.keys(selections)).toContain('title');
+		expect(Object.keys(selections)).toContain('cover');
 	});
 
 	it('drops selections that are absent from a repeated lookup', () => {

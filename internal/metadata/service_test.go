@@ -59,6 +59,7 @@ func newServiceFixture(t *testing.T) serviceFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(service.waitPrefetch)
 	if _, err := database.Writer.ExecContext(ctx, `
 		INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
 		  (1, 'admin', 'test', 'admin', 1, 1), (2, 'reader', 'test', 'user', 1, 1);
@@ -109,7 +110,7 @@ func providerResult(result LookupResponse, name string) ProviderResult {
 }
 
 func installStub(s *Service, search func(string, context.Context, Query) ([]Candidate, error)) {
-	s.factory = func(name string, _ *string, _ string) (Provider, error) {
+	s.factory = func(name string, _ sqlc.MetadataProvider, _ MetadataSettings) (Provider, error) {
 		return stubProvider{name: name, search: func(ctx context.Context, q Query) ([]Candidate, error) {
 			return search(name, ctx, q)
 		}}, nil

@@ -6,6 +6,8 @@ import {
 	buildAdminUsersPath,
 	buildHiddenBooksPath,
 	buildImportsPath,
+	checkAllSources,
+	checkSource,
 	createUser,
 	clearDictionaryCache,
 	createDictionaryProvider,
@@ -15,6 +17,7 @@ import {
 	deleteLibrary,
 	deleteDictionaryProvider,
 	deleteProvider,
+	fetchMetadataSettings,
 	grantLibraryAccess,
 	listDictionaryProviders,
 	hideBook,
@@ -23,10 +26,12 @@ import {
 	listAdminUsers,
 	listMaintenanceJobs,
 	listProviders,
+	problemCode,
 	revokeLibraryAccess,
 	revokeUserCredentials,
 	resetUserPassword,
 	runMaintenanceJob,
+	saveMetadataSettings,
 	testDictionaryProvider,
 	unhideBook,
 	updateDictionaryProvider,
@@ -35,7 +40,7 @@ import {
 	updateProvider,
 	uploadBook
 } from './api.js';
-import type { ImportJob, Library } from './types.js';
+import type { CheckReport, ImportJob, Library, MetadataSettings, SourceCheck } from './types.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -253,6 +258,67 @@ describe('provider and maintenance requests', () => {
 		request.mockResolvedValueOnce({ run: { id: 'r1', status: 'accepted' } });
 		await expect(runMaintenanceJob('fts-check')).resolves.toEqual({ id: 'r1', status: 'accepted' });
 		expect(request).toHaveBeenLastCalledWith('/admin/maintenance/fts-check', { method: 'POST' });
+	});
+});
+
+describe('metadata settings and source checks', () => {
+	const settings: MetadataSettings = {
+		version: 1,
+		auto_complete: false,
+		prefetch_cover: true,
+		proxy: '',
+		cover_user_agent: '',
+		cover_referer: '',
+		cover_hosts: {}
+	};
+
+	it('reads and replaces settings with the object itself as the PUT body', async () => {
+		const request = vi.spyOn(api, 'request').mockResolvedValue({ settings });
+		await expect(fetchMetadataSettings()).resolves.toEqual(settings);
+		expect(request.mock.lastCall?.[0]).toBe('/admin/metadata/settings');
+
+		const changed = { ...settings, auto_complete: true };
+		await expect(saveMetadataSettings(changed)).resolves.toEqual(settings);
+		const options = request.mock.lastCall?.[1] as { method?: string; body?: unknown };
+		expect(options.method).toBe('PUT');
+		expect(options.body).toEqual(changed);
+	});
+
+	it('probes every source with an empty array and unwraps both envelopes', async () => {
+		const request = vi.spyOn(api, 'request');
+		const report: CheckReport = { providers: [], generated_at: 42, settings_hash: 'hash' };
+		request.mockResolvedValueOnce({ report });
+		await expect(checkAllSources([])).resolves.toEqual(report);
+		expect(request.mock.lastCall?.[0]).toBe('/admin/metadata/providers/check');
+		const options = request.mock.lastCall?.[1] as { method?: string; body?: unknown };
+		expect(options.method).toBe('POST');
+		expect(options.body).toEqual({ providers: [] });
+
+		const check: SourceCheck = {
+			provider: 'openlibrary',
+			network: { ok: true, code: 'ok', rtt_ms: 3 },
+			lookup: { ok: true, code: 'ok', rtt_ms: 4 },
+			cover: { ok: false, code: 'cover_url_missing', rtt_ms: 5 },
+			recommended: false,
+			recommended_priority: 10,
+			error_code: 'cover_url_missing'
+		};
+		request.mockResolvedValueOnce({ check });
+		await expect(checkSource('openlibrary')).resolves.toEqual(check);
+		expect(request).toHaveBeenLastCalledWith('/admin/metadata/providers/openlibrary/check', { method: 'POST' });
+	});
+
+	it('normalizes a missing report and exposes the problem code extension', async () => {
+		const request = vi.spyOn(api, 'request').mockResolvedValueOnce({});
+		await expect(checkAllSources(['openlibrary'])).resolves.toEqual({
+			providers: [],
+			generated_at: 0,
+			settings_hash: ''
+		});
+		expect(request.mock.lastCall?.[1]).toMatchObject({ body: { providers: ['openlibrary'] } });
+
+		expect(problemCode(new ApiError(502, 'Bad Gateway', '', { code: 'cover_timeout' }))).toBe('cover_timeout');
+		expect(problemCode(new Error('offline'))).toBe('unknown');
 	});
 });
 

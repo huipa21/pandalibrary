@@ -31,7 +31,18 @@ type Service struct {
 	now     func() time.Time
 	config  sync.RWMutex
 	limits  map[string]*tokenBucket
-	factory func(string, *string, string) (Provider, error)
+	// factory matches newAdapter(name, row, settings); it stays injectable so
+	// tests can supply a stub provider instead of reaching real providers.
+	factory func(string, sqlc.MetadataProvider, MetadataSettings) (Provider, error)
+
+	// Settings/check in-memory state (owned here). Prefixed names avoid
+	// collisions with provider-side symbols maintained by the sibling worker.
+	settingsMu         sync.Mutex
+	settingsGeneration uint64
+	settingsHashValue  string
+	metadataCheckCache map[metadataCheckCacheKey]SourceCheck
+	metadataCheckProbe metadataCheckProbe
+	prefetchWG         sync.WaitGroup
 }
 
 // NewService uses the existing catalog service for visibility and all book writes.
@@ -44,7 +55,17 @@ func NewService(writer, reader *sql.DB, books *catalog.Service) (*Service, error
 		limits[name] = &tokenBucket{tokens: 1, interval: time.Second}
 	}
 	return &Service{writer: writer, reader: reader, catalog: books, now: time.Now,
-		limits: limits, factory: newAdapter}, nil
+		limits: limits,
+		factory: func(name string, row sqlc.MetadataProvider, st MetadataSettings) (Provider, error) {
+			a, err := newAdapter(name, row, st)
+			if err != nil {
+				return nil, err
+			}
+			return a, nil
+		},
+		metadataCheckCache: map[metadataCheckCacheKey]SourceCheck{},
+		metadataCheckProbe: metadataDefaultProbe,
+	}, nil
 }
 
 type tokenBucket struct {
@@ -464,6 +485,7 @@ func (s *Service) LookupWith(ctx context.Context, viewer catalog.Viewer, bookID 
 		})
 	}
 	group.Wait()
+	s.prefetchCovers(context.WithoutCancel(ctx), response.Providers)
 	return response, nil
 }
 
@@ -505,8 +527,11 @@ func (s *Service) lookupProvider(ctx context.Context, row sqlc.MetadataProvider,
 	if hit {
 		return cached
 	}
-	base := settings(row).BaseURL
-	provider, err := s.factory(row.Provider, base, row.ApiToken.String)
+	current, err := s.Settings(ctx)
+	if err != nil {
+		return failedResult(row.Provider, "settings_read_failed")
+	}
+	provider, err := s.factory(row.Provider, row, current)
 	var candidates []Candidate
 	if err == nil {
 		// Reserve time for persisting a timeout result within the overall budget.

@@ -2,11 +2,14 @@ package metadata
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
+	"syscall"
 	"time"
 
 	"pandalibrary/internal/catalog"
@@ -24,13 +27,38 @@ func (s *Service) Apply(ctx context.Context, viewer catalog.Viewer, bookID int64
 	if err := s.catalog.CheckVisible(ctx, viewer, bookID); err != nil {
 		return catalog.Book{}, err
 	}
-	if !validSelectionKey(bookID, request.RequestKey) || len(request.Fields) == 0 || len(request.Fields) > maxApplyFields {
+	if !validSelectionKey(bookID, request.RequestKey) {
+		return catalog.Book{}, ErrInvalid
+	}
+	// The default (empty) mode and the explicit "fields" mode keep their
+	// original behaviour. "reference" expands one cached candidate into the
+	// merge fields that actually carry a value.
+	switch request.Mode {
+	case "", ApplyModeFields:
+		if len(request.Fields) == 0 || len(request.Fields) > maxApplyFields {
+			return catalog.Book{}, ErrInvalid
+		}
+	case ApplyModeReference:
+		if len(request.Fields) != 0 || request.Reference == nil {
+			return catalog.Book{}, ErrInvalid
+		}
+	default:
 		return catalog.Book{}, ErrInvalid
 	}
 	if err := waitForLock(ctx, s.config.TryRLock); err != nil {
 		return catalog.Book{}, err
 	}
 	defer s.config.RUnlock()
+	if request.Mode == ApplyModeReference {
+		candidate, _, err := s.selected(ctx, request.RequestKey, *request.Reference)
+		if err != nil {
+			return catalog.Book{}, err
+		}
+		request.Fields = referenceFields(candidate, *request.Reference)
+		if len(request.Fields) == 0 || len(request.Fields) > maxApplyFields {
+			return catalog.Book{}, ErrInvalid
+		}
+	}
 	var patch catalog.BookPatch
 	sources := map[string]catalog.MetadataSource{}
 	var cover *covers.Result
@@ -106,6 +134,37 @@ func (s *Service) Apply(ctx context.Context, viewer catalog.Viewer, bookID int64
 // maxApplyFields is the number of distinct merge fields Apply accepts.
 const maxApplyFields = 17
 
+// referenceFields expands a cached candidate into every merge field that has a
+// value, including "cover" only when the cover URL is non-empty. The returned
+// map can never exceed maxApplyFields entries (one per distinct field name).
+func referenceFields(candidate Candidate, selection Selection) map[string]Selection {
+	fields := map[string]Selection{}
+	filled := func(value *string) bool { return value != nil && strings.TrimSpace(*value) != "" }
+	add := func(field string, present bool) {
+		if present {
+			fields[field] = selection
+		}
+	}
+	add("title", strings.TrimSpace(candidate.Title) != "")
+	add("subtitle", filled(candidate.Subtitle))
+	add("description", filled(candidate.Description))
+	add("publisher", filled(candidate.Publisher))
+	add("published_date", filled(candidate.PublishedDate))
+	add("language", filled(candidate.Language))
+	add("page_count", candidate.PageCount != nil)
+	add("series", candidate.Series != nil)
+	add("authors", len(candidate.Authors) > 0)
+	add("tags", len(candidate.Tags) > 0)
+	add("genres", len(candidate.Genres) > 0)
+	add("moods", len(candidate.Moods) > 0)
+	add("age_rating", candidate.AgeRating != nil)
+	add("content_rating", filled(candidate.ContentRating))
+	add("ratings", candidate.Rating != nil || candidate.RatingCount != nil)
+	add("identifiers", len(candidate.Identifiers) > 0)
+	add("cover", filled(candidate.CoverURL))
+	return fields
+}
+
 func nonNil(values []string) *[]string {
 	if values == nil {
 		values = []string{}
@@ -153,43 +212,118 @@ func (s *Service) Cover(ctx context.Context, viewer catalog.Viewer, bookID int64
 	return s.downloadCover(ctx, candidate, row)
 }
 
+// downloadCover reads the prefetch cache, performs the staged download on a
+// miss, and stores either the normalized result or a failure marker. Only
+// successful entries are cache hits; failure markers never prevent Cover,
+// Apply, or a post-conflict retry from downloading again.
 func (s *Service) downloadCover(ctx context.Context, candidate Candidate, row sqlc.MetadataProvider) (covers.Result, error) {
-	if candidate.CoverURL == nil {
-		return covers.Result{}, ErrNotFound
+	key := coverCacheKey(candidate)
+	if cached, ok := coverCacheResult(key); ok {
+		return cached, nil
 	}
-	base, err := parseBase(row.Provider, settings(row).BaseURL)
+	result, code := s.fetchCover(ctx, candidate, row)
+	coverCachePut(key, result, code)
+	if code != "" {
+		return covers.Result{}, failure(code)
+	}
+	return result, nil
+}
+
+// fetchCover performs the staged cover download and returns a granular failure
+// code. The underlying network error is never wrapped or logged, so provider
+// details cannot leak into responses or logs.
+func (s *Service) fetchCover(ctx context.Context, candidate Candidate, row sqlc.MetadataProvider) (covers.Result, string) {
+	if candidate.CoverURL == nil || strings.TrimSpace(*candidate.CoverURL) == "" {
+		return covers.Result{}, "cover_url_missing"
+	}
+	var base *string
+	if row.BaseUrl.Valid {
+		base = &row.BaseUrl.String
+	}
+	parsedBase, err := parseBase(row.Provider, base)
 	if err != nil {
-		return covers.Result{}, ErrInvalid
+		return covers.Result{}, "cover_url_unsafe"
 	}
-	policy := networkPolicy{provider: row.Provider, base: base, explicit: row.BaseUrl.Valid, cover: true}
+	st, err := s.Settings(ctx)
+	if err != nil {
+		return covers.Result{}, "cover_upstream_error"
+	}
+	policy := networkPolicy{provider: row.Provider, base: parsedBase, explicit: row.BaseUrl.Valid, cover: true}
+	policy.applySettings(st)
 	target, err := url.Parse(*candidate.CoverURL)
 	if err != nil || policy.validate(target) != nil {
-		return covers.Result{}, ErrInvalid
+		return covers.Result{}, "cover_url_unsafe"
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
-		return covers.Result{}, ErrInvalid
+		return covers.Result{}, "cover_url_unsafe"
 	}
-	req.Header.Set("User-Agent", userAgent)
+	// applySettings trims the configured UA/Referer; reject control characters
+	// so an administrator-supplied value cannot inject extra headers.
+	userAgentValue := userAgent
+	if policy.coverUserAgent != "" && !strings.ContainsAny(policy.coverUserAgent, "\r\n") {
+		userAgentValue = policy.coverUserAgent
+	}
+	req.Header.Set("User-Agent", userAgentValue)
 	req.Header.Set("Accept", "image/jpeg, image/png, image/webp, image/gif")
+	if policy.coverReferer != "" && !strings.ContainsAny(policy.coverReferer, "\r\n") {
+		req.Header.Set("Referer", policy.coverReferer)
+	}
 	response, err := policy.client().Do(req)
 	if err != nil {
-		return covers.Result{}, failure("cover_download_failed")
+		return covers.Result{}, coverFailureCode(err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return covers.Result{}, failure("cover_download_failed")
+		return covers.Result{}, "cover_http_status"
 	}
 	if response.ContentLength > covers.MaxInputBytes {
-		return covers.Result{}, catalog.ErrTooLarge
+		return covers.Result{}, "cover_too_large"
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, covers.MaxInputBytes+1))
 	if err != nil {
-		return covers.Result{}, failure("cover_download_failed")
+		return covers.Result{}, "cover_upstream_error"
+	}
+	if len(data) > covers.MaxInputBytes {
+		return covers.Result{}, "cover_too_large"
 	}
 	normalized, err := covers.Normalize(data)
 	if err != nil {
-		return covers.Result{}, fmt.Errorf("normalize provider cover: %w", err)
+		if errors.Is(err, covers.ErrImageTooLarge) {
+			return covers.Result{}, "cover_too_large"
+		}
+		return covers.Result{}, "cover_decode_failed"
 	}
-	return normalized, nil
+	return normalized, ""
+}
+
+// coverFailureCode classifies a transport failure into one of the granular
+// cover codes. Ordering matters: unsafe URLs and DNS failures are checked
+// before generic network timeouts/connection errors.
+func coverFailureCode(err error) string {
+	switch {
+	case errors.Is(err, errUnsafeURL):
+		return "cover_url_unsafe"
+	case errors.Is(err, errResolutionFailed):
+		return "cover_dns_failed"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		return "cover_timeout"
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return "cover_dns_failed"
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "cover_timeout"
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return "cover_connect_failed"
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) {
+		return "cover_connect_failed"
+	}
+	return "cover_upstream_error"
 }

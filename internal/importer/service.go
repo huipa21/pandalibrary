@@ -32,6 +32,14 @@ var ErrStopped = errors.New("importer is stopping")
 
 var errDropChanged = errors.New("drop source changed; refusing to remove it")
 
+// MetadataCompleter fills missing book metadata after a successful import. It is
+// deliberately minimal so the importer does not depend on the metadata package;
+// the concrete implementation is wired in by the application layer. Calls must
+// be safe after commit and must never mutate import state.
+type MetadataCompleter interface {
+	AutoComplete(ctx context.Context, bookID int64) error
+}
+
 type Options struct {
 	SnapshotGate       *sync.RWMutex
 	Writer             *sql.DB
@@ -44,6 +52,7 @@ type Options struct {
 	MetadataOnlyImport bool
 	DropPoll           time.Duration
 	Logger             *slog.Logger
+	Completer          MetadataCompleter
 }
 
 type Service struct {

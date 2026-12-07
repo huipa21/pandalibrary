@@ -4,9 +4,10 @@
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { translate } from '#lib/paging/translate.js';
+	import { checkSource, problemCode } from './api.js';
 	import { buildProviderPatch, providerCapabilities, providerDraft, providerFieldErrorKey } from './form.js';
 	import { providerName } from './provider-name.js';
-	import type { ProviderPatch, ProviderSettings } from './types.js';
+	import type { ProviderPatch, ProviderSettings, SourceCheck, StageResult } from './types.js';
 	import { focusRing, inputClass, primaryButton, secondaryButton } from './ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
@@ -29,10 +30,13 @@
 	let tokenFocused = $state(false);
 	let dialogElement = $state<HTMLDialogElement | null>(null);
 	let busy = $state(false);
+	let saving = $state(false);
 	let error = $state('');
 	let fieldError = $state<{ field: string; message: string } | null>(null);
+	let checkResult = $state<SourceCheck | null>(null);
 
 	const name = $derived(providerName(settings.provider));
+	const checking = $derived(busy && !saving);
 	const capabilities = $derived(providerCapabilities(settings.provider));
 	const tokenDisabled = $derived(capabilities.token === 'none');
 	const showMaskedToken = $derived(
@@ -114,12 +118,14 @@
 
 	async function run(action: () => Promise<string | null> | undefined) {
 		busy = true;
+		saving = true;
 		try {
 			const message = await action();
 			if (message) error = message;
 			else onclose();
 		} finally {
 			busy = false;
+			saving = false;
 		}
 	}
 
@@ -133,6 +139,29 @@
 			return;
 		}
 		await run(() => onupdate?.(result.patch));
+	}
+
+	function checkStages(check: SourceCheck): { label: string; result: StageResult }[] {
+		return [
+			{ label: translate('admin.providers.stage.network'), result: check.network },
+			{ label: translate('admin.providers.stage.lookup'), result: check.lookup },
+			{ label: translate('admin.providers.stage.cover'), result: check.cover }
+		];
+	}
+
+	async function runCheck() {
+		if (busy) return;
+		busy = true;
+		error = '';
+		fieldError = null;
+		checkResult = null;
+		try {
+			checkResult = await checkSource(settings.provider);
+		} catch (cause) {
+			error = translate('admin.providers.error.check_source', { code: problemCode(cause) });
+		} finally {
+			busy = false;
+		}
 	}
 
 	function close() {
@@ -278,15 +307,39 @@
 				</div>
 			{/if}
 
+			{#if checkResult}
+				{@const check = checkResult}
+				<div class="grid gap-1.5 rounded-md bg-slate-50 p-3 text-sm" aria-live="polite">
+					{#each checkStages(check) as stage (stage.label)}
+						<div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+							<span class="w-16 shrink-0 font-medium">{stage.label}</span>
+							<span class={stage.result.ok ? 'text-emerald-700' : 'text-red-700'}>
+								{stage.result.ok ? translate('admin.providers.state.ok') : translate('admin.providers.state.failed')}
+							</span>
+							<code class="text-slate-600">{stage.result.code || '—'}</code>
+							<span class="tabular-nums text-slate-500">{stage.result.rtt_ms} ms</span>
+						</div>
+					{/each}
+					{#if check.recommended}
+						<p class="text-slate-600">
+							{translate('admin.providers.recommend')} · {translate('admin.providers.priority')}: {check.recommended_priority}
+						</p>
+					{/if}
+				</div>
+			{/if}
+
 			{#if error}<AppMessage kind="error" message={error} />{/if}
 			{#if fieldErrorFor('form')}<AppMessage kind="error" inline message={fieldErrorFor('form')} />{/if}
 
 			<div class="flex flex-wrap items-center gap-2">
+				<button type="button" class={secondaryButton} disabled={busy} onclick={() => void runCheck()}>
+					{checking ? translate('admin.providers.check_running') : translate('admin.providers.check')}
+				</button>
 				<button type="button" class={`${secondaryButton} ml-auto`} disabled={busy} onclick={close}>
 					{m['admin.cancel']()}
 				</button>
 				<button type="submit" class={primaryButton} disabled={busy}>
-					{busy ? m['admin.providers.saving']() : m['admin.providers.save']()}
+					{saving ? m['admin.providers.saving']() : m['admin.providers.save']()}
 				</button>
 			</div>
 		</form>

@@ -119,7 +119,7 @@ library through the assignment API.
 | **Users** | Search accounts by category; select numbered rows for single-account editing or bulk enable, disable, revoke and delete actions. Server CLI help is at the bottom |
 | **Hidden books** | Hide specific books from one reader. Hidden books disappear from that reader's lists, search and downloads |
 | **Uploads** | Upload books and view processing history, including failures and their reasons |
-| **Metadata providers** | Add, remove and configure online sources: every builtin source can be chosen with **Add provider**, edited from its list entry (enable, priority, address, token) and removed again. Open Library and Google Books are on by default; Crossref, OpenBD and Douban are available but off by default; NeoDB and Hardcover need a token |
+| **Metadata providers** | Configure the nine built-in online sources, which are defined in server code; the page only offers enabled-state, priority and credential settings, with no controls to add or remove sources. Amazon, Open Library, Goodreads and Google Books are enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and Hardcover need an API token and start disabled. Select a source to enable or disable it, change its priority or API token, and set its base URL (NeoDB only). See [Metadata providers](#metadata-providers) |
 | **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization and search index checks |
 | **Backup** | Create and download encrypted full database-and-media `.tar.gz.age` backups with a passphrase; stage a server-saved or uploaded backup for restoration on restart |
@@ -177,6 +177,42 @@ For API clients, `POST /api/v1/books/{id}/metadata/apply` accepts
 include `library_id` or a field already selected in `fields`. Selected values
 come from the server's cached candidates. Requests without provider selections
 should use `PATCH /api/v1/books/{id}` instead.
+
+## Metadata providers
+
+The nine built-in metadata sources are defined in server code. The page only
+offers enabled-state, priority and credential settings and has no controls to
+add or remove sources. Amazon, Open Library, Goodreads and Google Books are
+enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and
+Hardcover need an API token and start disabled. Select a source to change its
+enabled state, priority, API token, and — for NeoDB only — its base URL.
+
+The **Auto-Complete** switch at the top of the page is off by default and is
+available to administrators only. When it is on, each newly imported book fills
+only its empty fields from the first enabled source that returns a usable
+result, sending the book's ISBN or title to those sources. Existing books are
+never revisited, and fields that already have a value are left untouched.
+
+**Check All Sources** and the **Check** action on a single source run a live
+probe rather than reusing a cached result. Each probe runs three stages: a
+network connection check, a real lookup with a fixed ISBN, and a cover
+download. The report shows the latency of each stage and a specific failure
+code when a stage fails, such as `cover_url_missing`, `cover_url_unsafe`,
+`cover_dns_failed`, `cover_connect_failed`, `cover_http_status`,
+`cover_too_large`, `cover_decode_failed`, `cover_timeout` or
+`cover_upstream_error`. A probe may recommend changes, but nothing is applied
+until an administrator confirms it; a check never enables a source or reorders
+priorities on its own.
+
+Covers are previewed through the server, never downloaded directly from a
+provider in the browser, and are prefetched when a metadata search returns its
+results. If a cover cannot be fetched, an administrator can upload a local
+cover instead, and the UI shows the specific failure code so the reason is
+visible. Cover download behaviour can be tuned in the metadata settings: an
+outbound proxy, a cover User-Agent, a cover Referer and additional allowed
+cover hosts. These settings do not weaken the SSRF protections: cover and
+lookup targets must still resolve to public IP addresses and match the host
+allowlist.
 
 ## Dictionaries
 

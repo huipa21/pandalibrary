@@ -99,3 +99,9 @@ export type Selections = Partial<Record<MergeField, CandidateRef>>;
 export interface ApplyResponse {
 	readonly book: Book;
 }
+
+/** Result of PUT /books/{id}/cover?source=upload. */
+export interface CoverUploadResult {
+	cover_sha256: string;
+	cover_source: string;
+}

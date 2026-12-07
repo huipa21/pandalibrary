@@ -135,6 +135,11 @@ variables.
 | `PANDA_AUTO_MIGRATE` | `true` | Apply pending migrations during startup |
 | `PANDA_MIGRATE_BACKUP` | `true` | Create a database backup before a migration |
 
+Metadata provider options, including the **Auto-Complete** switch, are not
+environment variables. Set them on the `/admin/providers` page instead, where
+they are stored in the database. See
+[Metadata providers](docs/user/administration.md#metadata-providers).
+
 Place the service behind a reverse proxy that terminates TLS and forwards the original
 host/protocol safely. Set `PANDA_BASE_URL` to the externally visible HTTPS origin and set
 `PANDA_TRUSTED_PROXIES` only to proxy CIDRs that sanitize forwarded headers. Leave

@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-var errUnsafeURL = errors.New("metadata destination is not allowed")
+var (
+	errUnsafeURL        = errors.New("metadata destination is not allowed")
+	errResolutionFailed = errors.New("metadata destination resolution failed")
+)
 
 var providerOrigins = map[string]string{
 	"openlibrary": "https://openlibrary.org",
@@ -47,12 +50,39 @@ var coverHosts = map[string][]string{
 }
 
 type networkPolicy struct {
-	provider string
-	base     *url.URL
-	explicit bool
-	cover    bool
-	lookup   func(context.Context, string) ([]net.IPAddr, error)
-	dial     func(context.Context, string, string) (net.Conn, error)
+	provider        string
+	base            *url.URL
+	explicit        bool
+	cover           bool
+	proxy           *url.URL
+	coverUserAgent  string
+	coverReferer    string
+	extraCoverHosts []string
+	lookup          func(context.Context, string) ([]net.IPAddr, error)
+	dial            func(context.Context, string, string) (net.Conn, error)
+}
+
+// applySettings layers administrator-tunable options onto the policy. The
+// built-in origin/host gates stay untouched; extra cover hosts are appended to
+// the allowlist and never replace it.
+func (p *networkPolicy) applySettings(settings MetadataSettings) {
+	p.proxy = nil
+	if raw := strings.TrimSpace(settings.Proxy); raw != "" {
+		if parsed, err := url.Parse(raw); err == nil && parsed.Host != "" &&
+			(parsed.Scheme == "http" || parsed.Scheme == "https" || parsed.Scheme == "socks5") {
+			p.proxy = parsed
+		}
+	}
+	p.coverUserAgent = strings.TrimSpace(settings.CoverUserAgent)
+	p.coverReferer = strings.TrimSpace(settings.CoverReferer)
+	p.extraCoverHosts = nil
+	for _, hosts := range settings.CoverHosts {
+		for _, host := range hosts {
+			if host = strings.TrimSpace(host); host != "" {
+				p.extraCoverHosts = append(p.extraCoverHosts, host)
+			}
+		}
+	}
 }
 
 type privateOriginKey struct{}
@@ -64,8 +94,50 @@ type policyTransport struct {
 
 func (t *policyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	private := req.URL != nil && t.policy.privateInstance(req.URL)
+	if t.policy.proxy != nil {
+		// With a proxy the transport dials the proxy, not the destination, so
+		// the DialContext IP checks only cover the proxy. Re-validate the real
+		// target here so a proxy can never bypass the private-address gate.
+		if err := t.policy.validateProxyTarget(req); err != nil {
+			return nil, err
+		}
+	}
 	ctx := context.WithValue(req.Context(), privateOriginKey{}, private)
 	return t.transport.RoundTrip(req.WithContext(ctx))
+}
+
+// validateProxyTarget resolves the request's own host and requires every
+// answer to be a public IP. It keeps validate/publicIP as the single gate even
+// when the connection is tunnelled through a proxy.
+func (p networkPolicy) validateProxyTarget(req *http.Request) error {
+	u := req.URL
+	if u == nil {
+		return errUnsafeURL
+	}
+	if err := p.validate(u); err != nil {
+		return err
+	}
+	if p.privateInstance(u) {
+		return nil
+	}
+	host := u.Hostname()
+	if host == "" {
+		return errUnsafeURL
+	}
+	lookup := p.lookup
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupIPAddr
+	}
+	ips, err := lookup(req.Context(), host)
+	if err != nil || len(ips) == 0 {
+		return errUnsafeURL
+	}
+	for _, addr := range ips {
+		if !publicIP(addr.IP) {
+			return errUnsafeURL
+		}
+	}
+	return nil
 }
 
 func parseBase(provider string, base *string) (*url.URL, error) {
@@ -140,6 +212,12 @@ func (p networkPolicy) validate(u *url.URL) error {
 			return nil
 		}
 	}
+	// Administrator-configured hosts are appended, never substituted.
+	for _, host := range p.extraCoverHosts {
+		if strings.EqualFold(u.Hostname(), host) {
+			return nil
+		}
+	}
 	return errUnsafeURL
 }
 
@@ -174,7 +252,7 @@ func (p networkPolicy) client() *http.Client {
 		dial = (&net.Dialer{Timeout: 4 * time.Second}).DialContext
 	}
 	transport := &http.Transport{
-		Proxy: nil, TLSHandshakeTimeout: 4 * time.Second,
+		Proxy: p.proxyFunc(), TLSHandshakeTimeout: 4 * time.Second,
 		ResponseHeaderTimeout: 5 * time.Second, DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
@@ -183,17 +261,23 @@ func (p networkPolicy) client() *http.Client {
 			}
 			ips, err := lookup(ctx, host)
 			if err != nil || len(ips) == 0 {
-				return nil, errors.New("metadata destination resolution failed")
+				return nil, errResolutionFailed
 			}
-			// DialContext receives only host and port; retain the request's scheme
-			// so the private-instance exception cannot cross origins on redirects.
-			privateOrigin, _ := ctx.Value(privateOriginKey{}).(bool)
-			private := privateOrigin && p.provider == "neodb" && p.explicit &&
-				strings.EqualFold(host, p.base.Hostname()) &&
-				port == effectivePort(p.base)
-			for _, ip := range ips {
-				if !private && !publicIP(ip.IP) {
-					return nil, errUnsafeURL
+			// With a proxy, DialContext sees the proxy host rather than the
+			// request target; validateProxyTarget re-checks the target on every
+			// RoundTrip, including redirects. Skip publicIP checks for the proxy
+			// itself so an internal/loopback proxy remains usable.
+			if p.proxy == nil {
+				// DialContext receives only host and port; retain the request's scheme
+				// so the private-instance exception cannot cross origins on redirects.
+				privateOrigin, _ := ctx.Value(privateOriginKey{}).(bool)
+				private := privateOrigin && p.provider == "neodb" && p.explicit &&
+					strings.EqualFold(host, p.base.Hostname()) &&
+					port == effectivePort(p.base)
+				for _, ip := range ips {
+					if !private && !publicIP(ip.IP) {
+						return nil, errUnsafeURL
+					}
 				}
 			}
 			// Dial validated addresses, not the hostname, to prevent DNS rebinding.
@@ -229,6 +313,15 @@ func (p networkPolicy) client() *http.Client {
 			return p.validate(req.URL)
 		},
 	}
+}
+
+// proxyFunc returns nil when no proxy is configured, preserving the exact
+// default transport behaviour.
+func (p networkPolicy) proxyFunc() func(*http.Request) (*url.URL, error) {
+	if p.proxy == nil {
+		return nil
+	}
+	return http.ProxyURL(p.proxy)
 }
 
 func effectivePort(u *url.URL) string {

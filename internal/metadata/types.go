@@ -134,6 +134,8 @@ type ApplyRequest struct {
 	RequestKey string               `json:"request_key"`
 	Fields     map[string]Selection `json:"fields"`
 	Patch      catalog.BookPatch    `json:"patch,omitempty"`
+	Mode       ApplyMode            `json:"mode,omitempty"`
+	Reference  *Selection           `json:"reference,omitempty"`
 }
 
 // LookupResponse binds subsequent selections to this book's cached lookup.
@@ -147,4 +149,67 @@ type LookupResponse struct {
 type CoverRequest struct {
 	RequestKey string `json:"request_key"`
 	Selection
+}
+
+// MetadataSettings holds administrator-tunable lookup and cover behaviour.
+type MetadataSettings struct {
+	Version        int                 `json:"version"`
+	AutoComplete   bool                `json:"auto_complete"`
+	PrefetchCover  bool                `json:"prefetch_cover"`
+	Proxy          string              `json:"proxy"`
+	CoverUserAgent string              `json:"cover_user_agent"`
+	CoverReferer   string              `json:"cover_referer"`
+	CoverHosts     map[string][]string `json:"cover_hosts"`
+}
+
+// MetadataSettingsKey identifies the metadata settings row in the settings store.
+const MetadataSettingsKey = "metadata.settings.v1"
+
+// DefaultMetadataSettings returns the initial, safe configuration.
+func DefaultMetadataSettings() MetadataSettings {
+	return MetadataSettings{
+		Version:        1,
+		AutoComplete:   false,
+		PrefetchCover:  true,
+		Proxy:          "",
+		CoverUserAgent: "",
+		CoverReferer:   "",
+		CoverHosts:     map[string][]string{},
+	}
+}
+
+// ApplyMode selects how an ApplyRequest expands into per-field selections.
+type ApplyMode string
+
+const (
+	ApplyModeFields    ApplyMode = "fields"
+	ApplyModeReference ApplyMode = "reference"
+)
+
+// probeISBN is a stable, well-known ISBN used for provider reachability checks.
+const probeISBN = "9787536692930"
+
+// StageResult is the outcome of one provider check stage.
+type StageResult struct {
+	OK    bool   `json:"ok"`
+	Code  string `json:"code"`
+	RTTMs int64  `json:"rtt_ms"`
+}
+
+// SourceCheck is the reachability report for a single provider.
+type SourceCheck struct {
+	Provider            string      `json:"provider"`
+	Network             StageResult `json:"network"`
+	Lookup              StageResult `json:"lookup"`
+	Cover               StageResult `json:"cover"`
+	Recommended         bool        `json:"recommended"`
+	RecommendedPriority int64       `json:"recommended_priority"`
+	ErrorCode           string      `json:"error_code"`
+}
+
+// CheckReport is the aggregate result of a provider reachability check.
+type CheckReport struct {
+	Providers    []SourceCheck `json:"providers"`
+	GeneratedAt  int64         `json:"generated_at"`
+	SettingsHash string        `json:"settings_hash"`
 }

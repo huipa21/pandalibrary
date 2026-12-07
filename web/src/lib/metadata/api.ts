@@ -5,11 +5,27 @@ import type {
 	ApplyResponse,
 	Candidate,
 	CandidateRef,
+	CoverUploadResult,
 	LookupQuery,
 	LookupResponse,
 	ProviderResult,
 	Selections
 } from './types.js';
+
+/**
+ * RFC 9457 problem with the backend's machine-readable `code` extension
+ * (cover_url_missing, cover_url_unsafe, cover_http_status, cover_timeout, …).
+ */
+export interface MetadataProblemDetails extends ProblemDetails {
+	readonly code?: string;
+}
+
+/** Extracts a sanitized problem code so the UI can show the real failure reason. */
+export function problemCode(cause: unknown): string {
+	if (!(cause instanceof ApiError)) return '';
+	const code = (cause.problem as MetadataProblemDetails | undefined)?.code;
+	return typeof code === 'string' && /^[a-z0-9_-]{1,64}$/i.test(code) ? code : '';
+}
 
 export class InvalidMetadataResponseError extends Error {
 	constructor() {
@@ -141,7 +157,10 @@ async function problemFrom(response: Response): Promise<ApiError> {
 	if (response.headers.get('content-type')?.toLowerCase().startsWith('application/problem+json')) {
 		try {
 			const parsed: unknown = JSON.parse(body);
-			if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) problem = parsed as ProblemDetails;
+			if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+				// Keep the `code` extension member intact for problemCode().
+				problem = parsed as MetadataProblemDetails;
+			}
 		} catch {
 			problem = undefined;
 		}
@@ -171,4 +190,36 @@ export async function fetchCoverPreview(
 	if (type !== 'image/jpeg') throw new InvalidMetadataResponseError();
 	const blob = await response.blob();
 	return blob.type === 'image/jpeg' ? blob : new Blob([blob], { type: 'image/jpeg' });
+}
+
+/** Content types accepted by PUT /books/{id}/cover (raw bytes, never multipart). */
+export const COVER_UPLOAD_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
+
+/**
+ * Replaces the book cover with a local image. The server reads the raw request
+ * body and validates the content type and 20 MB size limit itself; no File
+ * metadata, form fields or JSON envelope are sent. This change is applied
+ * immediately and does not belong to the metadata draft.
+ */
+export async function uploadBookCover(
+	bookId: number,
+	file: Blob | File,
+	fetcher: typeof fetch = fetch
+): Promise<CoverUploadResult> {
+	const contentType = file.type.toLowerCase();
+	if (!COVER_UPLOAD_TYPES.includes(contentType)) {
+		throw new Error('The cover content type is unsupported.');
+	}
+	const response = await fetcher(`/api/v1/books/${bookId}/cover?source=upload`, {
+		method: 'PUT',
+		headers: { 'content-type': contentType, accept: 'application/json' },
+		body: file,
+		credentials: 'same-origin',
+		cache: 'no-store',
+		redirect: 'error'
+	});
+	if (!response.ok) throw await problemFrom(response);
+	const result = (await response.json()) as CoverUploadResult;
+	if (typeof result?.cover_source !== 'string') throw new InvalidMetadataResponseError();
+	return result;
 }

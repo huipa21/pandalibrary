@@ -228,6 +228,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		Writer:       databases.Writer, Reader: databases.Reader, Blobs: blobs, Catalog: catalogService,
 		DataDir: cfg.DataDir, DropDir: cfg.DropDir, MaxBytes: cfg.MaxUploadBytes,
 		MetadataOnlyImport: cfg.MetadataOnlyImport, DropPoll: cfg.DropPoll, Logger: logger,
+		Completer: metadataService,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure importer: %w", err)

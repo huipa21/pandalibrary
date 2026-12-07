@@ -90,6 +90,19 @@
 	{#if editor.searchError}<AppMessage kind="error" message={editor.searchError} />{/if}
 </form>
 
+<div class="cover-upload" aria-busy={editor.uploading}>
+	<label for="metadata-search-cover-upload">{m['metadata.cover.upload']()}</label>
+	<input id="metadata-search-cover-upload" type="file" accept="image/jpeg,image/png,image/webp" {disabled}
+		onchange={(event) => {
+			const input = event.currentTarget;
+			const file = input.files?.[0];
+			input.value = '';
+			if (file) void editor.uploadCover(file);
+		}} />
+	<p class="hint">{m['metadata.cover.upload_hint']()}</p>
+	{#if editor.uploadError}<AppMessage kind="error" message={editor.uploadError} />{/if}
+</div>
+
 <div aria-live="polite" role="status" class="space-y-2 text-sm">
 	{#if editor.lookupPending}<p>{m['metadata.lookup.loading']()}</p>
 	{:else if editor.lookup && !editor.candidateTotal}<p>{m['metadata.lookup.empty']()}</p>
@@ -139,6 +152,7 @@
 					</div>
 				{/each}
 				<button type="button" class="secondary-button" disabled={disabled || !candidate} onclick={() => editor.useAll()}>{m['metadata.candidate.use_available']()}</button>
+				<p class="use-all-hint">{m['metadata.use_all_hint']()}</p>
 			</div>
 		{/if}
 		{#if candidate}
@@ -203,6 +217,11 @@
 <style>
 	.search-card, .compare-form { min-width: 0; border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 1rem; }
 	.search-card { display: grid; gap: 0.75rem; }
+	.cover-upload { display: grid; gap: 0.25rem; min-width: 0; border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 0.75rem 1rem; }
+	.cover-upload label { font-size: 0.8125rem; font-weight: 600; color: #334155; }
+	.cover-upload input[type='file'] { width: 100%; min-width: 0; font-size: 0.75rem; }
+	.cover-upload .hint { font-size: 0.75rem; color: #64748b; }
+	.use-all-hint { font-size: 0.8rem; color: #64748b; }
 	.query-grid { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; gap: 0.75rem; align-items: end; }
 	.providers { min-width: 0; }
 	.providers legend, label { display: block; margin-bottom: 0.25rem; font-size: 0.8125rem; font-weight: 600; color: #334155; }

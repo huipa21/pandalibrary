@@ -47,6 +47,28 @@ func (s *Service) process(ctx context.Context, row sqlc.ImportJob) {
 	if err != nil {
 		s.options.Logger.Error("clean up import job", "job_id", row.ID, "error", err)
 	}
+	// Metadata completion is best-effort and runs only after the import
+	// transaction committed and the job reached "imported". It must never
+	// change import state or stop the worker.
+	s.completeMetadata(ctx, finished)
+}
+
+// completeMetadata degrades every completer failure to a warning. The underlying
+// error is deliberately not logged: provider URLs, hosts or credentials may leak.
+func (s *Service) completeMetadata(ctx context.Context, finished sqlc.ImportJob) {
+	completer := s.options.Completer
+	if completer == nil || finished.Status != "imported" || !finished.BookID.Valid || finished.BookID.Int64 <= 0 || ctx.Err() != nil {
+		return
+	}
+	// A panicking implementation must not take down the worker goroutine.
+	defer func() {
+		if recover() != nil && ctx.Err() == nil {
+			s.options.Logger.Warn("metadata autocomplete panicked", "job_id", finished.ID, "book_id", finished.BookID.Int64)
+		}
+	}()
+	if err := completer.AutoComplete(ctx, finished.BookID.Int64); err != nil && ctx.Err() == nil {
+		s.options.Logger.Warn("metadata autocomplete failed", "job_id", finished.ID, "book_id", finished.BookID.Int64)
+	}
 }
 
 func (s *Service) importBook(ctx context.Context, row sqlc.ImportJob, input manifest) error {

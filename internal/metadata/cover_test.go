@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/png"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/covers"
@@ -20,9 +22,20 @@ import (
 
 func coverFixture(t *testing.T, handler http.HandlerFunc) (serviceFixture, LookupResponse, Selection) {
 	t.Helper()
+	// PrefetchCover is on by default, so Lookup starts a background prefetch.
+	// Disable it for the fixture and drive prefetchBatch synchronously below,
+	// so cache-hit assertions never depend on goroutine timing.
+	resetCoverCache()
+	t.Cleanup(resetCoverCache)
 	f := newServiceFixture(t)
+	disabled := DefaultMetadataSettings()
+	disabled.PrefetchCover = false
+	if _, err := f.service.UpdateSettings(context.Background(), administrator, disabled); err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
+	t.Cleanup(f.service.waitPrefetch)
 	_, err := f.service.UpdateProvider(context.Background(), administrator, "neodb", providerPatch(t,
 		`{"enabled":true,"api_token":"fixture-token","base_url":"`+server.URL+`"}`))
 	if err != nil {
@@ -39,6 +52,8 @@ func coverFixture(t *testing.T, handler http.HandlerFunc) (serviceFixture, Looku
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.service.waitPrefetch()
+	f.service.prefetchBatch(context.Background(), result.Providers, DefaultMetadataSettings())
 	return f, result, Selection{Provider: "neodb", Reference: "record123"}
 }
 
@@ -142,12 +157,12 @@ func TestCoverDownloadLimitsAndImageValidation(t *testing.T) {
 		name string
 		body []byte
 		size int
-		want error
+		want string
 	}{
-		{"invalid-image", []byte("<html>not an image</html>"), 0, covers.ErrInvalidImage},
-		{"pixel-limit", bomb, 0, covers.ErrImageTooLarge},
-		{"content-length-limit", []byte("x"), covers.MaxInputBytes + 1, catalog.ErrTooLarge},
-		{"stream-limit", []byte(strings.Repeat("x", covers.MaxInputBytes+1)), 0, covers.ErrImageTooLarge},
+		{"invalid-image", []byte("<html>not an image</html>"), 0, "cover_decode_failed"},
+		{"pixel-limit", bomb, 0, "cover_too_large"},
+		{"content-length-limit", []byte("x"), covers.MaxInputBytes + 1, "cover_too_large"},
+		{"stream-limit", []byte(strings.Repeat("x", covers.MaxInputBytes+1)), 0, "cover_too_large"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, lookup, selection := coverFixture(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -159,10 +174,65 @@ func TestCoverDownloadLimitsAndImageValidation(t *testing.T) {
 				_, _ = w.Write(test.body)
 			})
 			_, err := f.service.Cover(context.Background(), administrator, 101, CoverRequest{RequestKey: lookup.RequestKey, Selection: selection})
-			if !errors.Is(err, test.want) {
-				t.Fatalf("cover error = %v, want %v", err, test.want)
+			if got := ErrorCode(err); got != test.want {
+				t.Fatalf("cover error code = %q, want %q (err=%v)", got, test.want, err)
 			}
 		})
+	}
+}
+
+func TestErrorCodeClassification(t *testing.T) {
+	for _, test := range []struct {
+		err  error
+		want string
+	}{
+		{nil, ""},
+		{failure("cover_dns_failed"), "cover_dns_failed"},
+		{fmt.Errorf("cover stage: %w", failure("cover_timeout")), "cover_timeout"},
+		{context.DeadlineExceeded, "timeout"},
+		{errors.New("opaque failure"), "metadata_failed"},
+	} {
+		if got := ErrorCode(test.err); got != test.want {
+			t.Fatalf("ErrorCode(%v) = %q, want %q", test.err, got, test.want)
+		}
+	}
+}
+
+func TestApplyReferenceModeExpandsPopulatedFields(t *testing.T) {
+	data := pngImage(t)
+	f, lookup, selection := coverFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(data)
+	})
+	ctx := context.Background()
+	// An unknown mode, a reference request carrying fields, and a reference
+	// request without a selection are all invalid.
+	for _, request := range []ApplyRequest{
+		{RequestKey: lookup.RequestKey, Mode: ApplyMode("unknown"), Fields: map[string]Selection{"title": selection}},
+		{RequestKey: lookup.RequestKey, Mode: ApplyModeReference, Fields: map[string]Selection{"title": selection}, Reference: &selection},
+		{RequestKey: lookup.RequestKey, Mode: ApplyModeReference},
+	} {
+		if _, err := f.service.Apply(ctx, administrator, 101, request); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid reference request accepted: %+v (%v)", request, err)
+		}
+	}
+	book, err := f.service.Apply(ctx, administrator, 101, ApplyRequest{
+		RequestKey: lookup.RequestKey, Mode: ApplyModeReference, Reference: &selection,
+	})
+	if err != nil {
+		t.Fatalf("reference apply: %v", err)
+	}
+	seen := map[string]string{}
+	for _, source := range book.FieldSources {
+		seen[source.Field] = source.Source
+	}
+	for _, field := range []string{"title", "description", "authors", "identifiers", "cover"} {
+		if seen[field] != "neodb" {
+			t.Fatalf("reference provenance for %q = %q, book sources = %+v", field, seen[field], book.FieldSources)
+		}
+	}
+	if seen["genres"] != "" {
+		t.Fatalf("empty genre was expanded: %+v", book.FieldSources)
 	}
 }
 
@@ -180,7 +250,132 @@ func TestCoverCannotEscapeExplicitNeoDBOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.downloadCover(context.Background(), candidate, row); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("arbitrary cover URL accepted: %v", err)
+	if _, err := f.service.downloadCover(context.Background(), candidate, row); ErrorCode(err) != "cover_url_unsafe" {
+		t.Fatalf("arbitrary cover URL accepted: %v (code=%s)", err, ErrorCode(err))
 	}
+}
+
+func TestCoverCacheKeyIncludesCoverURL(t *testing.T) {
+	resetCoverCache()
+	t.Cleanup(resetCoverCache)
+	first := stubCandidate("openlibrary")
+	first.CoverURL = text("https://covers.openlibrary.org/first.png")
+	second := stubCandidate("openlibrary")
+	second.CoverURL = text("https://covers.openlibrary.org/second.png")
+	firstKey, secondKey := coverCacheKey(first), coverCacheKey(second)
+	if firstKey == secondKey {
+		t.Fatal("cover URL is not part of the cache key")
+	}
+	coverCachePut(firstKey, covers.Result{FullSHA256: "first"}, "")
+	if _, ok := coverCacheResult(secondKey); ok {
+		t.Fatal("different cover URL hit another candidate's cached image")
+	}
+	if got, ok := coverCacheResult(firstKey); !ok || got.FullSHA256 != "first" {
+		t.Fatalf("same cover URL cache result = %+v, %v", got, ok)
+	}
+}
+
+func TestCoverCacheFailureMarkersAllowRetry(t *testing.T) {
+	data := pngImage(t)
+	f, lookup, selection := coverFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(data)
+	})
+	ctx := context.Background()
+	candidate, _, err := f.service.selected(ctx, lookup.RequestKey, selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := coverCacheKey(candidate)
+	request := CoverRequest{RequestKey: lookup.RequestKey, Selection: selection}
+
+	coverCachePut(key, covers.Result{}, "cover_upstream_error")
+	f.service.prefetchBatch(ctx, lookup.Providers, DefaultMetadataSettings())
+	if _, ok := coverCacheResult(key); !ok {
+		t.Fatal("failure marker blocked prefetch retry")
+	}
+
+	coverCachePut(key, covers.Result{}, "cover_upstream_error")
+	normalized, err := f.service.Cover(ctx, administrator, 101, request)
+	if err != nil || normalized.Width != 10 || normalized.Height != 20 {
+		t.Fatalf("Cover retry after failure marker = %+v, %v", normalized, err)
+	}
+
+	coverCachePut(key, covers.Result{}, "cover_upstream_error")
+	book, err := f.service.Apply(ctx, administrator, 101, ApplyRequest{
+		RequestKey: lookup.RequestKey, Fields: map[string]Selection{"cover": selection},
+	})
+	if err != nil || book.CoverURL == nil {
+		t.Fatalf("Apply retry after failure marker = %+v, %v", book, err)
+	}
+}
+
+func TestLookupDoesNotWaitForCoverPrefetch(t *testing.T) {
+	resetCoverCache()
+	t.Cleanup(resetCoverCache)
+	f := newServiceFixture(t)
+	data := pngImage(t)
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{}, 1)
+	unblock := func() {
+		select {
+		case release <- struct{}{}:
+		default:
+		}
+	}
+	defer unblock()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(f.service.waitPrefetch)
+	if _, err := f.service.UpdateProvider(context.Background(), administrator, "neodb", providerPatch(t,
+		`{"enabled":true,"api_token":"fixture-token","base_url":"`+server.URL+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	installStub(f.service, func(name string, _ context.Context, _ Query) ([]Candidate, error) {
+		candidate := stubCandidate(name)
+		if name == "neodb" {
+			candidate.CoverURL = text(server.URL + "/cover.png")
+		}
+		return []Candidate{candidate}, nil
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.service.Lookup(context.Background(), administrator, 101)
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+		unblock()
+		f.service.waitPrefetch()
+		return
+	case <-time.After(time.Second):
+		t.Fatal("background prefetch did not start")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Lookup blocked on background cover prefetch")
+	}
+	unblock()
+	f.service.waitPrefetch()
 }

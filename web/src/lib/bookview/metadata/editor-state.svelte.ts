@@ -3,7 +3,7 @@ import { ApiError } from '#lib/api/client.js';
 import { getBook } from '#lib/catalog/api.js';
 import type { Book } from '#lib/catalog/types.js';
 import * as m from '#lib/paraglide/messages.js';
-import { fetchCoverPreview, lookupCandidates, saveMetadata } from '#lib/metadata/api.js';
+import { fetchCoverPreview, lookupCandidates, problemCode, saveMetadata, uploadBookCover } from '#lib/metadata/api.js';
 import {
 	buildManualPatch, copyCandidateField, createDraft, InvalidMetadataDraftError,
 	metadataDirty, restoreField, type MetadataDraft
@@ -12,6 +12,7 @@ import { candidateOffers, findCandidate, sameCandidate, selectCandidateValues, s
 import { ObjectUrlSlot } from '#lib/metadata/object-url.js';
 import { InvalidTagsError, normalizeTags, trimSpace } from '#lib/metadata/tags.js';
 import { pushToast } from '#lib/ui/toast.svelte.js';
+import { validateCoverFile } from '../image-crop.js';
 import {
 	MERGE_FIELDS, type Candidate, type CandidateRef, type LookupQuery, type LookupResponse,
 	type MergeField, type Selections
@@ -79,6 +80,11 @@ export class MetadataEditorState {
 	chosenCoverUrl = $state<string | null>(null);
 	chosenCoverPending = $state(false);
 	chosenCoverError = $state('');
+	/** Local cover upload state; the server applies it immediately, outside the draft. */
+	uploading = $state(false);
+	uploadError = $state('');
+	/** Cache-busted cover URL from the last successful upload, shown instead of the stale context URL. */
+	uploadedCoverUrl = $state<string | null>(null);
 	/** The Search view form, prefilled from the book. */
 	search = $state({ isbn: '', title: '', author: '' });
 	/** Enabled providers known to the client, in priority order. */
@@ -97,7 +103,7 @@ export class MetadataEditorState {
 	readonly dirty = $derived(
 		TERM_FIELDS.some((field) => trimSpace(this.pending[field]) !== '') || metadataDirty(this.book, this.draft, this.selections)
 	);
-	readonly busy = $derived(this.saving || this.recovering || this.recoveryBlocked);
+	readonly busy = $derived(this.saving || this.recovering || this.recoveryBlocked || this.uploading);
 	readonly providerChoices = $derived(
 		this.providers.length ? this.providers : (this.lookup?.providers.map((provider) => provider.provider) ?? [])
 	);
@@ -166,6 +172,7 @@ export class MetadataEditorState {
 		this.book = book;
 		this.draft = createDraft(book);
 		this.search = defaultQuery(book);
+		this.uploadedCoverUrl = book.cover_url;
 	}
 
 	clearCovers() {
@@ -308,9 +315,13 @@ export class MetadataEditorState {
 			this.#previewController = controller;
 			this.previewPending = true;
 		}
-		const fail = () => {
-			if (chosen) this.chosenCoverError = m['metadata.cover.preview_failure']();
-			else this.previewError = m['metadata.cover.preview_failure']();
+		const fail = (cause: unknown) => {
+			// The problem JSON carries a fine-grained code (cover_url_missing, cover_timeout, …).
+			// Show it instead of a generic failure while keeping the Retry affordance.
+			const code = problemCode(cause);
+			const message = code ? m['metadata.cover.failure_code']({ code }) : m['metadata.cover.preview_failure']();
+			if (chosen) this.chosenCoverError = message;
+			else this.previewError = message;
 		};
 		try {
 			const blob = await fetchCoverPreview(this.book.id, requestKey, ref, controller.signal);
@@ -321,12 +332,12 @@ export class MetadataEditorState {
 		} catch (cause) {
 			if (request !== this.#version || controller.signal.aborted || this.lookup?.request_key !== requestKey) return;
 			if (cause instanceof ApiError && cause.status === 409) {
-				if (this.saving || this.recovering) fail();
+				if (this.saving || this.recovering) fail(cause);
 				else await this.recoverFromConflict();
 				return;
 			}
 			if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403) && this.#handleAccessError(cause)) return;
-			fail();
+			fail(cause);
 		} finally {
 			if (chosen && this.#chosenCoverController === controller) {
 				this.#chosenCoverController = null;
@@ -335,6 +346,48 @@ export class MetadataEditorState {
 				this.#previewController = null;
 				this.previewPending = false;
 			}
+		}
+	}
+
+	/**
+	 * Uploads a local cover. The endpoint applies it immediately (it is not part
+	 * of the draft), so the current cover URL is refreshed and any pending
+	 * provider cover selection is dropped. Keeps the 409/abort/retry preview
+	 * flow above untouched.
+	 */
+	async uploadCover(file: File) {
+		if (this.busy || this.lookupPending) return;
+		const request = this.#version;
+		this.uploading = true;
+		this.uploadError = '';
+		try {
+			await validateCoverFile(file);
+			if (request !== this.#version) return;
+			const result = await uploadBookCover(this.book.id, file);
+			if (request !== this.#version) return;
+			this.selections = selectField(this.selections, 'cover', null);
+			this.uploadedCoverUrl = `/api/v1/books/${this.book.id}/cover?v=${encodeURIComponent(result.cover_sha256)}`;
+			this.#clearMessages();
+			pushToast({ kind: 'success', message: m['metadata.cover.uploaded']() });
+			// Best effort: keep the shared book context in sync. A refresh failure
+			// must not hide an upload that the server already applied.
+			try {
+				const updated = await getBook(this.book.id);
+				if (request !== this.#version) return;
+				this.book = updated;
+				this.uploadedCoverUrl = updated.cover_url ?? this.uploadedCoverUrl;
+				this.#onBook(updated);
+			} catch {
+				// The cache-busted URL above already displays the new cover.
+			}
+		} catch (cause) {
+			if (request !== this.#version) return;
+			if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403) && this.#handleAccessError(cause)) return;
+			const code = problemCode(cause);
+			const message = m['metadata.cover.upload_failed']();
+			this.uploadError = code ? `${message} ${m['metadata.cover.failure_code']({ code })}` : message;
+		} finally {
+			this.uploading = false;
 		}
 	}
 
@@ -431,6 +484,7 @@ export class MetadataEditorState {
 			this.draft = createDraft(updated);
 			this.pending = { tags: '', genres: '', moods: '' };
 			this.selections = {};
+			this.uploadedCoverUrl = updated.cover_url;
 			pushToast({ kind: 'success', message: m['metadata.save.success']() });
 			this.#onBook(updated);
 			return true;

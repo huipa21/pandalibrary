@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"pandalibrary/internal/db/sqlc"
+
 	nethtml "golang.org/x/net/html"
 )
 
@@ -33,7 +35,34 @@ type providerError struct {
 
 func (e *providerError) Error() string { return "metadata provider: " + e.code }
 
+// Code exposes the stable machine-readable failure code carried by
+// failure(code) errors. It lets ErrorCode classify stage results without
+// changing lookupFailure's existing provider_error/timeout mapping.
+func (e *providerError) Code() string { return e.code }
+
 func failure(code string) error { return &providerError{code: code} }
+
+// codedError is implemented by errors carrying a granular failure code.
+type codedError interface {
+	Code() string
+}
+
+// ErrorCode extracts the fine-grained code produced by failure(code). Context
+// cancellation keeps the "timeout" code used by provider lookups; every other
+// error is opaque and reported as "metadata_failed". A nil error has no code.
+func ErrorCode(err error) string {
+	if err == nil {
+		return ""
+	}
+	var coded codedError
+	if errors.As(err, &coded) && coded.Code() != "" {
+		return coded.Code()
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return "timeout"
+	}
+	return "metadata_failed"
+}
 
 type adapter struct {
 	name   string
@@ -42,13 +71,20 @@ type adapter struct {
 	client *http.Client
 }
 
-func newAdapter(name string, base *string, token string) (Provider, error) {
+// newAdapter builds a provider adapter from its stored configuration row and
+// layers the administrator-tunable network settings onto the origin policy.
+func newAdapter(name string, row sqlc.MetadataProvider, settings MetadataSettings) (*adapter, error) {
+	var base *string
+	if row.BaseUrl.Valid {
+		base = &row.BaseUrl.String
+	}
 	u, err := parseBase(name, base)
 	if err != nil {
 		return nil, err
 	}
 	policy := networkPolicy{provider: name, base: u, explicit: base != nil}
-	return &adapter{name: name, base: u, token: token, client: policy.client()}, nil
+	policy.applySettings(settings)
+	return &adapter{name: name, base: u, token: row.ApiToken.String, client: policy.client()}, nil
 }
 
 func (p *adapter) Name() string { return p.name }

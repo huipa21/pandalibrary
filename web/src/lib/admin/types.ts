@@ -104,6 +104,42 @@ export interface ProviderPatch {
 	api_token?: string | null;
 }
 
+/** Administrator-tunable metadata lookup and cover behaviour. */
+export interface MetadataSettings {
+	readonly version: number;
+	readonly auto_complete: boolean;
+	readonly prefetch_cover: boolean;
+	readonly proxy: string;
+	readonly cover_user_agent: string;
+	readonly cover_referer: string;
+	readonly cover_hosts: Record<string, string[]>;
+}
+
+/** Outcome of one provider reachability stage: network, lookup, or cover. */
+export interface StageResult {
+	readonly ok: boolean;
+	readonly code: string;
+	readonly rtt_ms: number;
+}
+
+/** Reachability report for a single metadata provider. */
+export interface SourceCheck {
+	readonly provider: string;
+	readonly network: StageResult;
+	readonly lookup: StageResult;
+	readonly cover: StageResult;
+	readonly recommended: boolean;
+	readonly recommended_priority: number;
+	readonly error_code: string;
+}
+
+/** Aggregate result of a batched provider reachability check. */
+export interface CheckReport {
+	readonly providers: SourceCheck[];
+	readonly generated_at: number;
+	readonly settings_hash: string;
+}
+
 export type DictionaryProviderKind = 'mw-collegiate' | 'mw-thesaurus' | 'custom';
 
 /** A code-supported dictionary provider that an administrator can add. */

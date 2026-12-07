@@ -56,6 +56,10 @@ func TestMetadataAdminRoutesRedactionVisibilityAndSelections(t *testing.T) {
 		{http.MethodPost, "/api/v1/admin/metadata/providers"},
 		{http.MethodPatch, "/api/v1/admin/metadata/providers/neodb"},
 		{http.MethodDelete, "/api/v1/admin/metadata/providers/neodb"},
+		{http.MethodGet, "/api/v1/admin/metadata/settings"},
+		{http.MethodPut, "/api/v1/admin/metadata/settings"},
+		{http.MethodPost, "/api/v1/admin/metadata/providers/check"},
+		{http.MethodPost, "/api/v1/admin/metadata/providers/neodb/check"},
 		{http.MethodPost, base + "candidates"},
 		{http.MethodPost, base + "apply"},
 		{http.MethodPost, base + "cover"},
@@ -181,9 +185,19 @@ func TestMetadataAdminRoutesRedactionVisibilityAndSelections(t *testing.T) {
 	requireProblem(t, authRequest(t, router, http.MethodPost, base+"cover", map[string]string{
 		"request_key": lookupDTO.RequestKey, "provider": "openlibrary", "reference": candidate.Reference, "url": "https://evil.example",
 	}, fixture.admin), http.StatusBadRequest)
-	requireProblem(t, authRequest(t, router, http.MethodPost, base+"cover", metadata.CoverRequest{
+	missingCover := authRequest(t, router, http.MethodPost, base+"cover", metadata.CoverRequest{
 		RequestKey: lookupDTO.RequestKey, Selection: metadata.Selection{Provider: "openlibrary", Reference: candidate.Reference},
-	}, fixture.admin), http.StatusNotFound)
+	}, fixture.admin)
+	requireProblem(t, missingCover, http.StatusNotFound)
+	requireMetadataProblemCode(t, missingCover)
+	var missingCoverProblem map[string]any
+	if json.Unmarshal(missingCover.Body.Bytes(), &missingCoverProblem) != nil ||
+		missingCoverProblem["code"] != "cover_url_missing" || missingCoverProblem["detail"] != nil {
+		t.Fatalf("missing cover problem = %s", missingCover.Body.String())
+	}
+	if strings.Contains(logs.String(), "metadata request failed") {
+		t.Fatalf("missing cover logged a gateway failure: %s", logs.String())
+	}
 	request["request_key"] = "book:101:" + strings.Repeat("a", 64)
 	requireProblem(t, authRequest(t, router, http.MethodPost, base+"apply", request, fixture.admin), http.StatusConflict)
 	unchanged, err := books.GetBook(ctx, catalog.Viewer{UserID: 1, IsAdmin: true}, 101)
@@ -211,12 +225,19 @@ func TestMetadataAdminRoutesRedactionVisibilityAndSelections(t *testing.T) {
 	} {
 		requireProblem(t, authRequest(t, router, http.MethodPost, base+"candidates", body, fixture.admin), http.StatusBadRequest)
 	}
-	for _, path := range []string{base + "candidates", base + "apply", base + "cover", "/api/v1/admin/metadata/providers/neodb"} {
-		method := http.MethodPost
-		if strings.Contains(path, "/providers/") {
-			method = http.MethodPatch
-		}
-		req := httptest.NewRequest(method, path, nil)
+	for _, test := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, base + "candidates"},
+		{http.MethodPost, base + "apply"},
+		{http.MethodPost, base + "cover"},
+		{http.MethodPatch, "/api/v1/admin/metadata/providers/neodb"},
+		{http.MethodPut, "/api/v1/admin/metadata/settings"},
+		{http.MethodPost, "/api/v1/admin/metadata/providers/check"},
+		{http.MethodPost, "/api/v1/admin/metadata/providers/neodb/check"},
+	} {
+		req := httptest.NewRequest(test.method, test.path, nil)
 		req.AddCookie(fixture.admin)
 		req.Header.Set("Origin", "https://evil.example")
 		req.Header.Set("Sec-Fetch-Site", "cross-site")
@@ -226,5 +247,192 @@ func TestMetadataAdminRoutesRedactionVisibilityAndSelections(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), secret) {
 		t.Fatal("metadata logs contain provider credentials")
+	}
+}
+
+func TestMetadataSettingsAndProviderCheckRoutes(t *testing.T) {
+	fixture := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	store, err := blobstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	books, err := catalog.NewService(fixture.db.Writer, fixture.db.Reader, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := metadata.NewService(fixture.db.Writer, fixture.db.Reader, books)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authentication, err := auth.NewService(ctx, fixture.db.Writer, fixture.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	protection, err := CookieProtection(&url.URL{Scheme: "https", Host: "books.example"}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := chi.NewRouter()
+	MetadataMount(service, authentication, logger)(router, protection)
+
+	const settingsPath = "/api/v1/admin/metadata/settings"
+	get := authRequest(t, router, http.MethodGet, settingsPath, nil, fixture.admin)
+	var settingsDTO struct {
+		Settings metadata.MetadataSettings `json:"settings"`
+	}
+	if get.Code != http.StatusOK || json.Unmarshal(get.Body.Bytes(), &settingsDTO) != nil ||
+		settingsDTO.Settings.Version != 1 || !settingsDTO.Settings.PrefetchCover ||
+		settingsDTO.Settings.AutoComplete || settingsDTO.Settings.CoverHosts == nil {
+		t.Fatalf("default settings = %d %s", get.Code, get.Body.String())
+	}
+
+	// PUT accepts the settings object itself, not a wrapper envelope.
+	update := map[string]any{
+		"version":          1,
+		"auto_complete":    true,
+		"prefetch_cover":   false,
+		"proxy":            "",
+		"cover_user_agent": "PandaLibrary-test-agent",
+		"cover_referer":    "https://books.example/",
+		"cover_hosts":      map[string][]string{"openlibrary": {"covers.openlibrary.org"}},
+	}
+	put := authRequest(t, router, http.MethodPut, settingsPath, update, fixture.admin)
+	if put.Code != http.StatusOK || json.Unmarshal(put.Body.Bytes(), &settingsDTO) != nil ||
+		!settingsDTO.Settings.AutoComplete || settingsDTO.Settings.PrefetchCover ||
+		settingsDTO.Settings.CoverUserAgent != "PandaLibrary-test-agent" ||
+		settingsDTO.Settings.CoverReferer != "https://books.example/" {
+		t.Fatalf("update settings = %d %s", put.Code, put.Body.String())
+	}
+	get = authRequest(t, router, http.MethodGet, settingsPath, nil, fixture.admin)
+	if get.Code != http.StatusOK || json.Unmarshal(get.Body.Bytes(), &settingsDTO) != nil ||
+		!settingsDTO.Settings.AutoComplete || settingsDTO.Settings.PrefetchCover {
+		t.Fatalf("persisted settings = %d %s", get.Code, get.Body.String())
+	}
+
+	// A rejected settings write is a problem response carrying the code member.
+	invalid := authRequest(t, router, http.MethodPut, settingsPath, map[string]any{
+		"version": 1, "proxy": "https://user:secret@proxy.example", "cover_hosts": map[string][]string{},
+	}, fixture.admin)
+	requireProblem(t, invalid, http.StatusBadRequest)
+	requireMetadataProblemCode(t, invalid)
+
+	// An unknown provider name is rejected during input validation, before any
+	// probe is scheduled, so the aggregate check stays off the public network:
+	// it returns a problem carrying the code member and never emits a report or
+	// candidates.
+	logs.Reset()
+	all := authRequest(t, router, http.MethodPost, "/api/v1/admin/metadata/providers/check",
+		map[string]any{"providers": []string{"unknown-provider"}}, fixture.admin)
+	requireProblem(t, all, http.StatusBadRequest)
+	requireMetadataProblemCode(t, all)
+	if strings.Contains(all.Body.String(), "report") || strings.Contains(all.Body.String(), "candidates") ||
+		strings.Contains(logs.String(), "metadata request failed") {
+		t.Fatalf("check-all returned probe results or hit the gateway: %s | logs=%s", all.Body.String(), logs.String())
+	}
+
+	// Point neodb at a closed loopback port so the single-provider probe fails
+	// immediately instead of contacting the public internet.
+	if _, err := fixture.db.Writer.ExecContext(ctx,
+		`UPDATE metadata_providers SET base_url = ? WHERE provider = ?`,
+		"http://127.0.0.1:1", "neodb"); err != nil {
+		t.Fatal(err)
+	}
+	single := authRequest(t, router, http.MethodPost, "/api/v1/admin/metadata/providers/neodb/check", nil, fixture.admin)
+	var checkDTO struct {
+		Check metadata.SourceCheck `json:"check"`
+	}
+	if single.Code != http.StatusOK || json.Unmarshal(single.Body.Bytes(), &checkDTO) != nil ||
+		checkDTO.Check.Provider != "neodb" {
+		t.Fatalf("single provider check = %d %s", single.Code, single.Body.String())
+	}
+
+	// Unknown single-provider checks also surface the fine-grained code.
+	unknown := authRequest(t, router, http.MethodPost,
+		"/api/v1/admin/metadata/providers/unknown-provider/check", nil, fixture.admin)
+	requireProblem(t, unknown, http.StatusBadRequest)
+	requireMetadataProblemCode(t, unknown)
+}
+
+// requireMetadataProblemCode verifies the RFC 9457 "code" extension member is
+// present without echoing the underlying metadata error.
+func requireMetadataProblemCode(t *testing.T, response *httptest.ResponseRecorder) {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("problem response is not JSON: %s", response.Body.String())
+	}
+	if _, ok := body["code"]; !ok {
+		t.Fatalf("problem response lacks code: %s", response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), metadata.ErrInvalid.Error()) {
+		t.Fatalf("problem response leaks the raw metadata error: %s", response.Body.String())
+	}
+}
+
+// codedMetadataFailure mirrors the failure(code) errors produced by the
+// metadata service: they expose a stable code but wrap no sentinel error, so
+// writeError can only classify them through metadata.ErrorCode.
+type codedMetadataFailure string
+
+func (c codedMetadataFailure) Error() string { return "metadata provider: " + string(c) }
+func (c codedMetadataFailure) Code() string  { return string(c) }
+
+// TestMetadataWriteErrorCoverCodes guards the status mapping of the granular
+// cover codes. After A1 unified cover errors under failure(code), writeError
+// must still return 400/413/404 instead of letting every code fall through to
+// the 502 gateway branch, and every branch must carry the code extension.
+func TestMetadataWriteErrorCoverCodes(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	h := &metadataHTTP{common: &catalogHTTP{logger: logger}}
+	for _, test := range []struct {
+		code   string
+		status int
+		detail string
+	}{
+		{"cover_url_unsafe", http.StatusBadRequest, "The metadata request or provider cover is invalid."},
+		{"cover_decode_failed", http.StatusBadRequest, "The metadata request or provider cover is invalid."},
+		{"cover_too_large", http.StatusRequestEntityTooLarge, ""},
+		{"cover_url_missing", http.StatusNotFound, ""},
+		{"cover_upstream_error", http.StatusBadGateway, "The metadata operation failed."},
+	} {
+		t.Run(test.code, func(t *testing.T) {
+			logs.Reset()
+			response := httptest.NewRecorder()
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/books/101/metadata/cover", nil)
+			h.writeError(response, request, codedMetadataFailure(test.code))
+			requireProblem(t, response, test.status)
+			requireMetadataProblemCode(t, response)
+			var body map[string]any
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatalf("problem response is not JSON: %s", response.Body.String())
+			}
+			if body["code"] != test.code {
+				t.Fatalf("code = %v, want %q: %s", body["code"], test.code, response.Body.String())
+			}
+			detail, hasDetail := body["detail"]
+			if test.detail == "" {
+				if hasDetail {
+					t.Fatalf("unexpected detail: %s", response.Body.String())
+				}
+			} else if detail != test.detail {
+				t.Fatalf("detail = %v, want %q: %s", detail, test.detail, response.Body.String())
+			}
+			if response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("cache control = %q", response.Header().Get("Cache-Control"))
+			}
+			// The underlying error is never logged or returned, and only a
+			// genuine gateway failure logs the 502 branch message.
+			raw := codedMetadataFailure(test.code).Error()
+			if strings.Contains(logs.String(), raw) || strings.Contains(response.Body.String(), raw) {
+				t.Fatalf("raw metadata error leaked: logs=%q body=%s", logs.String(), response.Body.String())
+			}
+			if test.status != http.StatusBadGateway && strings.Contains(logs.String(), "metadata request failed") {
+				t.Fatalf("cover failure fell through to the gateway branch: %s", logs.String())
+			}
+		})
 	}
 }
