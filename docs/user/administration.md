@@ -24,17 +24,16 @@ There are four ways to add books:
 
 - **Upload to a library:** upload books on **Admin → Uploads**.
 - **Header upload:** the **Upload** button in the header opens the upload dialog.
-  Choose a library (required), optionally select a collection, and choose
-  **Public** (the default) or **Private**. When you press **Upload**, the dialog
-  checks each file's name, format, size and SHA-256, then flags duplicates
-  already in the destination library or Bookheap, duplicates within the
-  selection, and files that cannot be sent. Flagged files stay in the list with
-  a reason and are not uploaded. Every accepted book is staged in the Bookheap
-  and automatically queued for import into the selected library and collection.
-  Completed uploads have a green checkmark and a results summary. If library
-  assignment fails after upload, retry it without uploading the file again,
-  or assign it from the Bookheap. Retries keep the original library, collection and
-  visibility choices.
+  Pick the files and press **Upload**; the dialog only sends files into the
+  Bookheap. It checks each file's name, format, size and SHA-256, then flags
+  duplicates already in the Bookheap, duplicates within the selection, and files
+  that cannot be sent. Flagged files stay in the list with a reason and are not
+  uploaded. Every accepted file waits in the Bookheap until you assign it to a
+  library from the Bookheap dialog, where you also choose the collections and
+  whether the imported books are **Public** (the default) or **Private**. The
+  assign dialog preselects the library you used last, or the only library when
+  there is just one. Completed uploads have a green checkmark and a results
+  summary.
 - **Bookheap folder:** copy files into the Bookheap folder (subfolders are
   fine), then select **Scan** in the Bookheap dialog.
 - **Drop folder:** files copied into the drop folder are imported automatically
@@ -45,12 +44,12 @@ There are four ways to add books:
 Book details are read from the files and can be filled in from online metadata
 providers.
 
-When uploading, choose **Public** (the default) or **Private**. Public books are
+Uploads into the Bookheap are **Public** by default. When you assign them to a
+library, choose **Public** (the default) or **Private**. Public books are
 visible to all signed-in users, even without access to the destination library;
 they are never available anonymously. Private books are visible only to their
-owner, normally the account that uploaded them. The choice follows a Bookheap
-upload when it is later assigned to a library. Retrying an upload keeps its
-original choice.
+owner, normally the account that uploaded them. The choice applies to the
+imported books, and the assign dialog remembers the library you used last.
 Existing books and books discovered in folders retain library-based access
 unless an administrator changes their visibility.
 Per-reader hidden-book restrictions still apply to public books.

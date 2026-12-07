@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -45,10 +44,6 @@ func (h *bookheapHTTP) upload(w http.ResponseWriter, r *http.Request, viewer cat
 		return
 	}
 	var pending *bookheap.Pending
-	visibility := "public"
-	seenVisibility := false
-	libraryID := int64(0)
-	seenLibrary := false
 	defer func() {
 		if err := pending.Discard(); err != nil {
 			h.catalog.logger.Error("discard bookheap upload", "request_id", RequestID(r), "error", err)
@@ -67,37 +62,6 @@ func (h *bookheapHTTP) upload(w http.ResponseWriter, r *http.Request, viewer cat
 		if err != nil || disposition != "form-data" {
 			h.multipartError(w, r, catalog.ErrInvalid)
 			return
-		}
-		if params["name"] == "library_id" {
-			value, err := io.ReadAll(io.LimitReader(part, 20))
-			if err != nil || seenLibrary || params["filename"] != "" {
-				h.multipartError(w, r, catalog.ErrInvalid)
-				return
-			}
-			id, err := strconv.ParseInt(string(value), 10, 64)
-			if err != nil || id < 1 {
-				h.multipartError(w, r, catalog.ErrInvalid)
-				return
-			}
-			libraryID, seenLibrary = id, true
-			if err := part.Close(); err != nil {
-				h.multipartError(w, r, err)
-				return
-			}
-			continue
-		}
-		if params["name"] == "visibility" {
-			value, err := io.ReadAll(io.LimitReader(part, 16))
-			if err != nil || seenVisibility || params["filename"] != "" || (string(value) != "public" && string(value) != "private") {
-				h.multipartError(w, r, catalog.ErrInvalid)
-				return
-			}
-			visibility, seenVisibility = string(value), true
-			if err := part.Close(); err != nil {
-				h.multipartError(w, r, err)
-				return
-			}
-			continue
 		}
 		if params["name"] != "file" || pending != nil {
 			h.multipartError(w, r, catalog.ErrInvalid)
@@ -124,14 +88,6 @@ func (h *bookheapHTTP) upload(w http.ResponseWriter, r *http.Request, viewer cat
 	}
 	if _, err := io.Copy(io.Discard, r.Body); err != nil {
 		h.multipartError(w, r, err)
-		return
-	}
-	if err := pending.SetVisibility(visibility); err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	if err := pending.SetLibrary(libraryID); err != nil {
-		h.writeError(w, r, err)
 		return
 	}
 	item, err := h.service.Commit(r.Context(), viewer, pending)

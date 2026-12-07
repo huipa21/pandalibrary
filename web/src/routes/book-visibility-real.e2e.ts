@@ -106,11 +106,11 @@ test('upload visibility persists and confirmed owner toggles control authenticat
 		expect((await reader.request.get(`/api/v1/books/${book.id}`)).status()).toBe(404);
 
 		const heapResponse = await checked(await page.request.post('/api/v1/admin/bookheap/files', {
-			multipart: { visibility: 'private', file: file(`Staged private ${suffix}`) }
+			multipart: { file: file(`Staged private ${suffix}`) }
 		}), 201);
 		const { item } = await heapResponse.json() as { item: { id: number } };
 		const assignment = await checked(await page.request.post('/api/v1/admin/bookheap/assign', {
-			data: { ids: [item.id], library_id: library.id, shelf_ids: [] }
+			data: { ids: [item.id], library_id: library.id, shelf_ids: [], visibility: 'private' }
 		}), 202);
 		const { results } = await assignment.json() as { results: Array<{ import_job_id: number }> };
 		const staged = await imported(page.request, results[0].import_job_id);

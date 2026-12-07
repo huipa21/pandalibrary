@@ -143,11 +143,8 @@ func TestUploadHTTPVisibilityPersistence(t *testing.T) {
 		})
 		t.Run("heap-"+visibility, func(t *testing.T) {
 			f, _ := bookheapFixture(t, 1<<20)
-			parts := []uploadPart{{name: "file", filename: "Visibility.epub", data: heapEPUB(t, visibility)}}
-			if visibility != "" {
-				parts = append(parts, uploadPart{name: "visibility", data: visibility})
-			}
-			response := f.heapUpload(t, parts...)
+			// Bookheap uploads always stage as public; sharing is chosen when assigning.
+			response := f.heapUpload(t, uploadPart{name: "file", filename: "Visibility.epub", data: heapEPUB(t, visibility)})
 			defer response.Body.Close()
 			if response.StatusCode != 201 {
 				t.Fatalf("heap upload=%d", response.StatusCode)
@@ -157,11 +154,7 @@ func TestUploadHTTPVisibilityPersistence(t *testing.T) {
 			if err := f.db.Reader.QueryRow(`SELECT added_by,visibility FROM bookheap_items`).Scan(&owner, &got); err != nil {
 				t.Fatal(err)
 			}
-			want := visibility
-			if want == "" {
-				want = "public"
-			}
-			if owner != 1 || got != want {
+			if owner != 1 || got != "public" {
 				t.Fatalf("owner=%d visibility=%s", owner, got)
 			}
 		})
@@ -174,7 +167,7 @@ func TestUploadHTTPVisibilityPersistence(t *testing.T) {
 			if endpoint == "heap" {
 				f, _ = bookheapFixture(t, 1<<20)
 				target = "/api/v1/admin/bookheap/files"
-				parts = parts[1:]
+				parts = []uploadPart{{name: "file", filename: "bad.epub", data: heapEPUB(t, "bad")}, {name: "visibility", data: "library"}}
 			}
 			body, kind := multipartBody(t, parts...)
 			response := f.request(http.MethodPost, target, bytes.NewReader(body), f.admin, map[string]string{"Content-Type": kind})

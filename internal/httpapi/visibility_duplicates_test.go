@@ -16,7 +16,7 @@ func TestPrivateLibraryCopyCanBeStagedWithoutExposingBookID(t *testing.T) {
 		UPDATE book_files SET sha256=? WHERE id=201`, hash); err != nil {
 		t.Fatal(err)
 	}
-	response := f.heapUpload(t, uploadPart{name: "file", filename: "Duplicate.epub", data: data}, uploadPart{name: "visibility", data: "public"})
+	response := f.heapUpload(t, uploadPart{name: "file", filename: "Duplicate.epub", data: data})
 	defer response.Body.Close()
 	if response.StatusCode != 201 {
 		t.Fatalf("staging=%d", response.StatusCode)

@@ -26,14 +26,12 @@ const maxNameCandidates = 1000
 // Pending is an upload streamed into a dot-prefixed temp file in the heap root.
 // Call Commit to store it, or Discard to remove it; Discard is always safe.
 type Pending struct {
-	service    *Service
-	temp       string
-	name       string
-	size       int64
-	sha256     string
-	userID     int64
-	visibility string
-	libraryID  int64
+	service *Service
+	temp    string
+	name    string
+	size    int64
+	sha256  string
+	userID  int64
 }
 
 // Receive validates the file name and streams reader into a temp file while
@@ -57,7 +55,7 @@ func (s *Service) Receive(ctx context.Context, viewer catalog.Viewer, name strin
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, err
 	}
-	pending := &Pending{service: s, temp: ".upload-" + hex.EncodeToString(random[:]) + ".part", name: name, userID: viewer.UserID, visibility: "public"}
+	pending := &Pending{service: s, temp: ".upload-" + hex.EncodeToString(random[:]) + ".part", name: name, userID: viewer.UserID}
 	file, err := root.OpenFile(pending.temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
 	if err != nil {
 		return nil, fmt.Errorf("create upload temp file: %w", err)
@@ -105,25 +103,6 @@ func (p *Pending) Discard() (returnErr error) {
 	return nil
 }
 
-// SetLibrary names the destination library so a duplicate already in that library is
-// rejected before the file is stored. Zero leaves the destination unknown.
-func (p *Pending) SetLibrary(libraryID int64) error {
-	if libraryID < 0 {
-		return fmt.Errorf("%w: library_id must not be negative", catalog.ErrInvalid)
-	}
-	p.libraryID = libraryID
-	return nil
-}
-
-// SetVisibility selects sharing before the upload is committed.
-func (p *Pending) SetVisibility(visibility string) error {
-	if visibility != "public" && visibility != "private" {
-		return fmt.Errorf("%w: visibility must be public or private", catalog.ErrInvalid)
-	}
-	p.visibility = visibility
-	return nil
-}
-
 // Upload receives and commits one file.
 func (s *Service) Upload(ctx context.Context, viewer catalog.Viewer, name string, reader io.Reader) (Item, error) {
 	pending, err := s.Receive(ctx, viewer, name, reader)
@@ -148,9 +127,6 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 		return Item{}, ErrStopped
 	}
 	if err := duplicateOf(ctx, sqlc.New(s.reader), pending.sha256, math.MaxInt64); err != nil {
-		return Item{}, err
-	}
-	if err := duplicateInLibrary(ctx, sqlc.New(s.reader), pending.sha256, pending.libraryID); err != nil {
 		return Item{}, err
 	}
 	root, err := os.OpenRoot(s.dir)
@@ -179,9 +155,6 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 		if err := duplicateOf(ctx, queries, pending.sha256, math.MaxInt64); err != nil {
 			return err
 		}
-		if err := duplicateInLibrary(ctx, queries, pending.sha256, pending.libraryID); err != nil {
-			return err
-		}
 		var err error
 		final, err = s.placeUpload(ctx, root, queries, pending.temp, "."+result.format, sanitizeStem(pending.name))
 		if err != nil {
@@ -194,7 +167,8 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 		now := s.now().UnixMilli()
 		params := insertParams(result, final, info.Size(), info.ModTime().UnixNano(), pending.sha256, "upload", StatusReady, now)
 		params.AddedBy = nullID(pending.userID)
-		params.Visibility = pending.visibility
+		// Uploads are public by default; the assign dialog can change sharing when they enter a library.
+		params.Visibility = "public"
 		row, err = queries.BookheapInsert(ctx, params)
 		if err != nil {
 			return fmt.Errorf("insert bookheap item: %w", err)
@@ -252,22 +226,6 @@ func duplicateOf(ctx context.Context, queries *sqlc.Queries, sha string, beforeI
 	itemID, err := queries.BookheapDuplicateItem(ctx, sqlc.BookheapDuplicateItemParams{Sha256: text(sha), BeforeID: beforeID})
 	if err == nil {
 		return &DuplicateError{ItemID: itemID}
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	return nil
-}
-
-// duplicateInLibrary reports a book with the same content already in the destination library.
-// Only authoritative when the caller knows the destination; assignment still checks as well.
-func duplicateInLibrary(ctx context.Context, queries *sqlc.Queries, sha string, libraryID int64) error {
-	if libraryID < 1 {
-		return nil
-	}
-	bookID, err := queries.ImportDuplicate(ctx, sqlc.ImportDuplicateParams{Sha256: sha, LibraryID: libraryID})
-	if err == nil {
-		return &DuplicateError{BookID: bookID}
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err

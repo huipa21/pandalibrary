@@ -154,23 +154,6 @@ func TestBookheapHTTPUploadListCoverDelete(t *testing.T) {
 	if library.StatusCode != http.StatusUnsupportedMediaType || problem["duplicate_of_book_id"] != nil {
 		t.Fatalf("catalog bytes without a destination must still be validated: %d %v", library.StatusCode, problem)
 	}
-	known := f.heapUpload(t,
-		uploadPart{name: "file", filename: "known.epub", data: string(f.data)},
-		uploadPart{name: "library_id", data: "10"},
-	)
-	problem = decodeBody[map[string]any](t, known)
-	if known.StatusCode != http.StatusConflict || problem["duplicate_of_book_id"] != float64(101) {
-		t.Fatalf("library duplicate: %d %v", known.StatusCode, problem)
-	}
-	for _, data := range []string{"", "0", "-1", "x"} {
-		invalid := f.heapUpload(t,
-			uploadPart{name: "file", filename: "invalid.epub", data: heapEPUB(t, "invalid")},
-			uploadPart{name: "library_id", data: data},
-		)
-		if invalid.StatusCode != http.StatusBadRequest {
-			t.Fatalf("library_id %q: %d %v", data, invalid.StatusCode, decodeBody[map[string]any](t, invalid))
-		}
-	}
 	for _, test := range []struct {
 		name  string
 		parts []uploadPart
@@ -181,6 +164,8 @@ func TestBookheapHTTPUploadListCoverDelete(t *testing.T) {
 		{"bad-name", []uploadPart{{name: "file", filename: "../x.epub", data: heapEPUB(t, "n")}}, 400},
 		{"no-file", nil, 400},
 		{"two-files", []uploadPart{{name: "file", filename: "b.epub", data: heapEPUB(t, "b")}, {name: "file", filename: "c.epub", data: heapEPUB(t, "c")}}, 400},
+		{"library-part", []uploadPart{{name: "library_id", data: "10"}, {name: "file", filename: "d.epub", data: heapEPUB(t, "d")}}, 400},
+		{"visibility-part", []uploadPart{{name: "file", filename: "d.epub", data: heapEPUB(t, "d")}, {name: "visibility", data: "private"}}, 400},
 		{"extra-part", []uploadPart{{name: "file", filename: "d.epub", data: heapEPUB(t, "d")}, {name: "shelf_id", data: "10"}}, 400},
 	} {
 		t.Run(test.name, func(t *testing.T) {

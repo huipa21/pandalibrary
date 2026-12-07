@@ -255,16 +255,10 @@ func TestUploadRejections(t *testing.T) {
 	if _, err := f.db.Writer.Exec(`INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at) VALUES (8, '` + sum(libraryOnly) + `', 'epub', 10, 'c.epub', 1)`); err != nil {
 		t.Fatal(err)
 	}
-	pending, err := f.service.Receive(ctx, admin, "lib-again.epub", bytes.NewReader(libraryOnly))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := pending.SetLibrary(1); err != nil {
-		t.Fatal(err)
-	}
-	var libraryDuplicate *DuplicateError
-	if _, err := f.service.Commit(ctx, admin, pending); !errors.As(err, &libraryDuplicate) || libraryDuplicate.BookID != 8 {
-		t.Fatalf("library duplicate: %v", err)
+	// Uploads no longer know a destination, so content already in a library still waits in the
+	// heap; assignment checks the destination library again.
+	if item, err := f.service.Upload(ctx, admin, "lib-again.epub", bytes.NewReader(libraryOnly)); err != nil || item.Status != StatusReady || item.DuplicateOfBookID != nil {
+		t.Fatalf("library duplicate must wait for assignment: %+v, %v", item, err)
 	}
 	if _, err := f.service.Upload(ctx, admin, "big.epub", bytes.NewReader(make([]byte, 1<<20+1))); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("too large: %v", err)
@@ -283,7 +277,7 @@ func TestUploadRejections(t *testing.T) {
 	if _, err := f.service.Upload(ctx, catalog.Viewer{UserID: 2}, "x.epub", bytes.NewReader(data)); !errors.Is(err, catalog.ErrForbidden) {
 		t.Fatalf("non-admin: %v", err)
 	}
-	if names := f.visibleFiles(t); len(names) != 2 || names[0] != "first.epub" || names[1] != "lib.epub" {
+	if names := f.visibleFiles(t); len(names) != 3 || names[0] != "first.epub" || names[1] != "lib-again.epub" || names[2] != "lib.epub" {
 		t.Fatalf("heap files: %v", names)
 	}
 }
