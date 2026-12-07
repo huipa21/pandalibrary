@@ -52,6 +52,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{library ? `${library.name} · ` : ''}{m['organize.libraries']()} · {m['common.app_name']()}</title>
+</svelte:head>
+
 <section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby={library ? 'library-heading' : undefined}>
 	{#if error}
 		<AppMessage kind="error" inline message={error} action={{ label: m['catalog.retry'](), onclick: () => loadLibrary(page.params.id ?? '') }} />
@@ -59,9 +63,6 @@
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if library}
 		<h1 id="library-heading" class="sr-only">{library.name}</h1>
-		<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-			<h2 class="text-xl font-semibold break-words">{library.name}</h2>
-		</header>
 		<BookBrowser scope={{ library_id: library.id }} showHeading={false} selectionEnabled showCoverSize />
 	{/if}
 </section>

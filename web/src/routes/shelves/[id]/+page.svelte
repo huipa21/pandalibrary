@@ -193,9 +193,6 @@
 	{:else}
 		<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="shelf-heading">
 			<h1 id="shelf-heading" class="sr-only">{shelf.name}</h1>
-			<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-				<h2 class="text-xl font-semibold break-words">{shelf.name}</h2>
-			</header>
 			{#if actionError}<AppMessage kind="error" message={actionError} />{/if}
 			<BookBrowser scope={browseScope} showHeading={false} {fetchBooks} {bookErrorMessage} />
 		</section>

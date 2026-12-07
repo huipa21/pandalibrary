@@ -303,7 +303,7 @@
 			{#if filterable}
 				<div class="flex flex-wrap gap-3" role="group" aria-label={m['catalog.books.filter_group']()}>
 					<label class="grid gap-1 text-sm font-medium" for="filter-author">
-						<span>{m['catalog.books.author_filter']()}</span>
+						<span class="sr-only">{m['catalog.books.author_filter']()}</span>
 						<select
 							id="filter-author"
 							class="{filterControlClass} min-w-40"
@@ -318,7 +318,7 @@
 						</select>
 					</label>
 					<label class="grid gap-1 text-sm font-medium" for="filter-series">
-						<span>{m['catalog.books.series_filter']()}</span>
+						<span class="sr-only">{m['catalog.books.series_filter']()}</span>
 						<select
 							id="filter-series"
 							class="{filterControlClass} min-w-40"
@@ -333,7 +333,7 @@
 						</select>
 					</label>
 					<label class="grid gap-1 text-sm font-medium" for="filter-tag">
-						<span>{m['catalog.books.tag_filter']()}</span>
+						<span class="sr-only">{m['catalog.books.tag_filter']()}</span>
 						<select
 							id="filter-tag"
 							class="{filterControlClass} min-w-40"
@@ -350,7 +350,7 @@
 				</div>
 			{/if}
 			<label class="grid gap-1 text-sm font-medium" for="sort-books">
-				<span>{m['catalog.books.sort']()}</span>
+				<span class="sr-only">{m['catalog.books.sort']()}</span>
 				<select
 					id="sort-books"
 					class={filterControlClass}
