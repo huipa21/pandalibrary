@@ -12,6 +12,7 @@
 	import ConfirmationDialog from '#lib/shell/ConfirmationDialog.svelte';
 	import { readerChrome } from '#lib/shell/reader-chrome.js';
 	import { initializeBookDisplay } from '#lib/catalog/book-display.svelte.js';
+	import { initializeViewMode } from '#lib/catalog/view-mode.svelte.js';
 	import { prefetchDashboardSettings } from '#lib/dashboard/storage.js';
 	import { forgetDisplayOverrides, loadUserDisplayOverrides } from '#lib/display/user.js';
 	import { loadDisplaySettings, refreshDisplayContext } from '#lib/display/preferences.svelte.js';
@@ -88,6 +89,7 @@
 
 	onMount(() => {
 		const disposeBookDisplay = initializeBookDisplay();
+		const disposeViewMode = initializeViewMode();
 		void loadDisplaySettings();
 		refreshDisplayContext();
 		const accountChanged = () => {
@@ -110,6 +112,7 @@
 		return () => {
 			window.removeEventListener('pandalibrary-account-invalid', accountChanged);
 			disposeBookDisplay();
+			disposeViewMode();
 		};
 	});
 

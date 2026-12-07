@@ -16,7 +16,9 @@
 	import EntityManagementCover from '#lib/EntityManagementCover.svelte';
 	import { entityIcon } from '#lib/navigation-icons.js';
 	import LibraryCreateDialog from '#lib/libraries/LibraryCreateDialog.svelte';
-	import { bookDisplay } from '#lib/catalog/book-display.svelte.js';
+	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
+	import { viewMode, setViewMode } from '#lib/catalog/view-mode.svelte.js';
+	import ViewToggle from '#lib/catalog/ViewToggle.svelte';
 
 	let libraries = $state<Library[]>([]);
 	let nextCursor = $state<string | null>(null);
@@ -109,6 +111,7 @@
 	<h1 id="libraries-heading" class="sr-only">{m['ux1.library.manage']()}</h1>
 	<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
 		<h2 class="text-xl font-semibold">{m['ux1.library.manage']()}</h2>
+		<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
 	</header>
 	{#if error}
 		<AppMessage kind="error" inline message={error} action={{ label: m['catalog.retry'](), onclick: loadLibraries }} />
@@ -117,11 +120,16 @@
 	{:else if libraries.length === 0}
 		<p class="rounded-md border border-slate-200 bg-slate-50 p-4 text-slate-600">{m['catalog.home.empty']()}</p>
 	{:else}
-		<ul class="book-grid book-grid-configurable" style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}>
+		<ul class={viewMode.mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={bookGridStyle()}>
 			{#each libraries as library (library.id)}
-				<li class="min-w-0 space-y-3">
-					<EntityManagementCover href={`/libraries/${library.id}`} name={library.name} icon={entityIcon(library.icon, `library:${library.id}`)} />
-					<div class="min-w-0">
+				<li class={viewMode.mode === 'grid' ? 'min-w-0 space-y-3' : 'flex items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4'}>
+					<EntityManagementCover
+						href={`/libraries/${library.id}`}
+						name={library.name}
+						icon={entityIcon(library.icon, `library:${library.id}`)}
+						mode={viewMode.mode}
+					/>
+					<div class={viewMode.mode === 'grid' ? 'min-w-0' : 'min-w-0 flex-1'}>
 						<h2 class="font-semibold break-words">{library.name}</h2>
 						<p class="text-sm text-slate-600">{m['catalog.library.book_count']({ count: library.visible_book_count })}</p>
 						<p class="break-words text-sm text-slate-500">{library.slug}</p>

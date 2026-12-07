@@ -341,6 +341,8 @@ test('items selected across pages are assigned to a library and shelf and leave 
 	for (const title of assignedTitles) await expect(page.getByTitle(title, { exact: true }).first()).toBeVisible();
 	await page.goto('/books');
 	for (const title of assignedTitles) await expect(page.getByTitle(title, { exact: true }).first()).toBeVisible();
+	// `/search` now defaults to the shared catalog grid; seed list mode to keep the titled result link.
+	await page.addInitScript(() => localStorage.setItem('pandalibrary.view', 'list'));
 	await page.goto('/search?q=BH5%20Alpha');
 	await expect(page.getByRole('link', { name: 'BH5 Alpha', exact: true }).first()).toBeVisible();
 	await page.goto('/admin/imports');

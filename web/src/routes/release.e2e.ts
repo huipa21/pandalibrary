@@ -68,6 +68,8 @@ test('real server setup, admin library creation, and login', async ({ page }) =>
 	if (!imported?.book_id) throw new Error('Release Fixture import did not produce a book.');
 	const bookID = imported.book_id;
 
+	// `/search` now defaults to the shared catalog grid; seed list mode to keep the titled result link.
+	await page.addInitScript(() => localStorage.setItem('pandalibrary.view', 'list'));
 	await page.goto('/search?q=Fixture%20Book');
 	await expect(page.getByRole('link', { name: 'Fixture Book', exact: true })).toBeVisible();
 	const fileID = await page.evaluate(async (bookID) => {

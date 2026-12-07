@@ -80,6 +80,11 @@ export function applyBookDisplayPreset(id: BookDisplayPresetId): void {
 	if (preset) updateBookDisplay({ size: preset.size, spacing: preset.spacing });
 }
 
+/** Inline CSS variables sizing and spacing covers inside a `book-grid` container. */
+export function bookGridStyle(): string {
+	return `--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`;
+}
+
 /** Returns the next preset in the cycle, including custom sizes set from Appearance. */
 export function nextBookDisplayPresetId(currentSize: number): BookDisplayPresetId {
 	const exact = BOOK_DISPLAY_PRESETS.findIndex((preset) => preset.size === currentSize);

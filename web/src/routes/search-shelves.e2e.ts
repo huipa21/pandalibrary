@@ -85,6 +85,9 @@ const shelf = (id: number, name: string, kind: 'private' | 'shared', count = 1) 
 
 test('searches only from the header, with a clear icon, opaque cursors, empty, and stale-cursor states', async ({ page }) => {
 	await authenticate(page);
+	// `/search` follows the global catalog view mode, which defaults to grid. Start in list mode
+	// so the row-only assertions below stay meaningful.
+	await page.addInitScript(() => localStorage.setItem('pandalibrary.view', 'list'));
 	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route('**/api/v1/books?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	const queries: URLSearchParams[] = [];

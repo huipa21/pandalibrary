@@ -16,7 +16,8 @@
 	import ClearFiltersButton from './ClearFiltersButton.svelte';
 	import ViewToggle from './ViewToggle.svelte';
 	import BookDisplayPresets from './BookDisplayPresets.svelte';
-	import { bookDisplay } from './book-display.svelte.js';
+	import { bookGridStyle } from './book-display.svelte.js';
+	import { setViewMode, viewMode } from './view-mode.svelte.js';
 	import { rememberBrowseContext } from '#lib/bookview/browse-context.js';
 	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
@@ -49,7 +50,6 @@
 		showCoverSize?: boolean;
 	} = $props();
 	const filtersKey = 'pandalibrary.books.filters';
-	const viewKey = 'pandalibrary.books.view';
 	const settingKeys = ['author_id', 'series_id', 'tag_id', 'sort'] as const;
 	let settingsReady = $state(false);
 	let books = $state<Book[]>([]);
@@ -64,7 +64,6 @@
 	let authors = $state<CatalogEntity[]>([]);
 	let series = $state<CatalogEntity[]>([]);
 	let tags = $state<CatalogEntity[]>([]);
-	let mode = $state<'grid' | 'list'>('grid');
 	let reloadVersion = $state(0);
 	let requestVersion = 0;
 	let canManageBooks = $state(false);
@@ -111,8 +110,6 @@
 	async function restoreSettings() {
 		try {
 			if (rememberSettings) {
-				const savedMode = localStorage.getItem(viewKey);
-				if (savedMode === 'grid' || savedMode === 'list') mode = savedMode;
 				const savedFilters = localStorage.getItem(filtersKey);
 				if (savedFilters && !settingKeys.some((key) => page.url.searchParams.has(key))) {
 					const params = new URLSearchParams(page.url.searchParams.toString());
@@ -140,8 +137,8 @@
 			if (value) params.set(key, value);
 		}
 		try {
+			// View mode is global now; only the filter selection is /books-scoped.
 			localStorage.setItem(filtersKey, params.toString());
-			localStorage.setItem(viewKey, mode);
 		} catch {
 		}
 	});
@@ -367,7 +364,7 @@
 					{/if}
 				</select>
 			</label>
-			<ViewToggle view={mode} onchange={(next) => (mode = next)} />
+			<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
 			{#if showCoverSize}<BookDisplayPresets />{/if}
 			{#if filterable}
 				<ClearFiltersButton
@@ -416,12 +413,12 @@
 	{:else if books.length === 0}
 		<p class="rounded-md border border-slate-200 bg-slate-50 p-4 text-slate-600">{m['catalog.books.empty']()}</p>
 	{:else}
-		<ul class={mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}>
+		<ul class={viewMode.mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={bookGridStyle()}>
 			{#each books as book (book.id)}
 				{#snippet actions()}{@render bookActions?.(book)}{/snippet}
 				<BookCard
 					{book}
-					{mode}
+					mode={viewMode.mode}
 					actions={bookActions ? actions : undefined}
 					selectable={canManageBooks && selecting}
 					selected={selectedIDs.includes(book.id)}

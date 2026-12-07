@@ -12,7 +12,9 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import EntityManagementCover from '#lib/EntityManagementCover.svelte';
 	import { entityIcon } from '#lib/navigation-icons.js';
-	import { bookDisplay } from '#lib/catalog/book-display.svelte.js';
+	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
+	import { viewMode, setViewMode } from '#lib/catalog/view-mode.svelte.js';
+	import ViewToggle from '#lib/catalog/ViewToggle.svelte';
 
 	const pager = new CursorPager<Shelf>();
 	let created = $state<Shelf | null>(null);
@@ -40,6 +42,7 @@
 	<h1 id="shelves-heading" class="sr-only">{m['ux1.shelves.more']()}</h1>
 	<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
 		<h2 class="text-xl font-semibold">{m['ux1.shelves.more']()}</h2>
+		<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
 	</header>
 
 	{#if created}
@@ -63,23 +66,24 @@
 				<p>{m['ux1.shelves.create_help']()}</p>
 			</div>
 		{:else}
-			<ul class="book-grid book-grid-configurable" style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}>
+			<ul class={viewMode.mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={bookGridStyle()}>
 				{#each pager.items as shelf (shelf.id)}
-					<li class="min-w-0 space-y-3">
+					<li class={viewMode.mode === 'grid' ? 'min-w-0 space-y-3' : 'flex items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4'}>
 						<EntityManagementCover
 							href={`/shelves/${shelf.id}?manage=1`}
 							name={shelf.name}
 							icon={entityIcon(shelf.icon, `collection:${shelf.id}`)}
+							mode={viewMode.mode}
 						/>
-						<div class="min-w-0">
+						<div class={viewMode.mode === 'grid' ? 'min-w-0' : 'min-w-0 flex-1'}>
 							<h2 class="font-semibold break-words">
 								{shelf.name}
 							</h2>
 							<p class="text-sm text-slate-600">{m['catalog.library.book_count']({ count: shelf.visible_book_count })}</p>
+							{#if shelf.description}
+								<p class="mt-3 line-clamp-3 text-sm whitespace-pre-wrap text-slate-600">{shelf.description}</p>
+							{/if}
 						</div>
-						{#if shelf.description}
-							<p class="line-clamp-3 text-sm whitespace-pre-wrap text-slate-600">{shelf.description}</p>
-						{/if}
 					</li>
 				{/each}
 			</ul>

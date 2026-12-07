@@ -734,6 +734,8 @@ test('uses the first readable fallback and reports failures without navigation',
 test('search results use generated covers without cover actions or book state', async ({ page }) => {
 	const state = mockState();
 	await mockApi(page, state);
+	// The coverless search layout is the list row; grid tiles are catalog tiles with book state.
+	await page.addInitScript(() => localStorage.setItem('pandalibrary.view', 'list'));
 	await page.goto('/search?q=book');
 	const result = card(page, 'Search Book');
 	await expect(result.locator('[data-generated-cover]')).toContainText('Search Book');

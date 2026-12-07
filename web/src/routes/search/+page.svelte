@@ -9,6 +9,8 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { normalizeSearchInput, queryTooLong, SEARCH_QUERY_PARAM, searchBooks, searchErrorKey } from '#lib/search/api.js';
+	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
+	import { viewMode } from '#lib/catalog/view-mode.svelte.js';
 	import SearchResultCard from '#lib/search/SearchResultCard.svelte';
 	import type { SearchResult } from '#lib/search/types.js';
 
@@ -61,9 +63,12 @@
 			{:else if pager.empty}
 				<p class="rounded-lg bg-slate-50 px-4 py-3 text-slate-600" role="status">{m['search.empty']({ query })}</p>
 			{:else}
-				<ol class="space-y-3">
+				<ol
+					class={viewMode.mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'}
+					style={bookGridStyle()}
+				>
 					{#each pager.items as result (result.id)}
-						<SearchResultCard {result} />
+						<SearchResultCard {result} mode={viewMode.mode} />
 					{/each}
 				</ol>
 				{#if pager.moreError}
