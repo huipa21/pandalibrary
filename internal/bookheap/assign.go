@@ -72,10 +72,12 @@ type errAssignSkipped struct{ code string }
 func (e errAssignSkipped) Error() string { return e.code }
 
 // Assign queues 1..500 unique ready or failed items as bookheap import jobs into
-// libraryID, optionally adding each imported book to the given manual shelves. Library
-// duplicates may be retried into a different library. Library and shelves are
-// validated for the whole request before anything is queued.
-func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64, libraryID int64, shelfIDs []int64) ([]AssignResult, error) {
+// libraryID, optionally adding each imported book to the given manual shelves. An
+// optional visibility ("public" or "private") overrides each item's sharing for the
+// import; an empty visibility keeps the item's stored visibility. Library
+// duplicates may be retried into a different library. Library, shelves and
+// visibility are validated for the whole request before anything is queued.
+func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64, libraryID int64, shelfIDs []int64, visibility string) ([]AssignResult, error) {
 	if err := checkAdmin(viewer); err != nil {
 		return nil, err
 	}
@@ -96,6 +98,9 @@ func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64
 	}
 	if libraryID < 1 {
 		return nil, fmt.Errorf("%w: library_id must be a positive integer", catalog.ErrInvalid)
+	}
+	if visibility != "" && visibility != "public" && visibility != "private" {
+		return nil, fmt.Errorf("%w: visibility must be public or private", catalog.ErrInvalid)
 	}
 	if s.isStopped() {
 		return nil, ErrStopped
@@ -121,7 +126,7 @@ func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		jobID, code, err := s.assignItem(ctx, viewer, itemID, libraryID, shelfIDs, string(shelvesJSON))
+		jobID, code, err := s.assignItem(ctx, viewer, itemID, libraryID, shelfIDs, visibility, string(shelvesJSON))
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -152,7 +157,7 @@ func uniquePositive(values []int64) bool {
 }
 
 // assignItem verifies, stages and queues one item. It returns a job ID or a per-item code.
-func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID, libraryID int64, shelfIDs []int64, shelvesJSON string) (int64, string, error) {
+func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID, libraryID int64, shelfIDs []int64, visibility, shelvesJSON string) (int64, string, error) {
 	row, err := sqlc.New(s.reader).BookheapGet(ctx, itemID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, AssignNotFound, nil
@@ -180,6 +185,7 @@ func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID,
 		func(tx *sql.Tx, job importer.Job) error {
 			updated, err := sqlc.New(tx).BookheapAssignQueue(ctx, sqlc.BookheapAssignQueueParams{
 				TargetLibraryID: nullID(libraryID), TargetShelfIds: shelvesJSON, ImportJobID: nullID(job.ID),
+				Visibility: text(visibility),
 				UpdatedAt: s.now().UnixMilli(), ID: row.ID, SizeBytes: row.SizeBytes, MtimeNs: row.MtimeNs,
 			})
 			if err != nil {

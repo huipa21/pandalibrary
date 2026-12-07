@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { tick } from 'svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
@@ -9,12 +8,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
-	import type { Library } from '#lib/admin/types.js';
-	import type { Shelf } from '#lib/shelves/types.js';
-	import { inputClass } from '#lib/admin/ui.js';
 	import { heapErrorKey } from './results.js';
-	import { loadAssignTargets, shelfLabel } from './targets.js';
-	import { rememberLastUploadLibraryId, resolveUploadLibraryId } from './upload-library.js';
 	import {
 		UPLOAD_ACCEPT,
 		filesFromDataTransfer,
@@ -40,23 +34,11 @@
 	let keepButton = $state<HTMLButtonElement | null>(null);
 	let uploadButton = $state<HTMLButtonElement | null>(null);
 	let confirming = $state(false);
-	let libraries = $state<Library[]>([]);
-	let shelves = $state<Shelf[]>([]);
-	let librariesError = $state('');
-	let librariesLoading = $state(true);
-	let targetsReady = $state(false);
-	let libraryValidation = $state(false);
-	let librarySelect = $state<HTMLSelectElement | null>(null);
-	let librariesController: AbortController | null = null;
 
 	const counts = $derived(queue.counts);
 	const finished = $derived(counts.uploaded + counts.duplicates + counts.failed);
 	const hasResults = $derived(!queue.running && finished > 0);
-	/** The Upload button stays focusable (aria-disabled) so focus is not lost when a run starts. */
-	const validLibrary = $derived(
-		targetsReady && Number.isSafeInteger(queue.libraryId) && libraries.some((library) => library.id > 0 && library.id === queue.libraryId)
-	);
-	const canUpload = $derived(!queue.running && counts.pending > 0 && validLibrary);
+	const canUpload = $derived(!queue.running && counts.pending > 0);
 	/** Keep the action visible while a run is active, and before the first upload. */
 	const showUpload = $derived(counts.pending > 0 || counts.uploading > 0 || (!queue.running && finished === 0));
 	const size = $derived(formatBytes(queue.totalBytes, getLocale()));
@@ -85,47 +67,6 @@
 	$effect(() => {
 		if (!queue.running) confirming = false;
 	});
-
-	$effect(() => {
-		if (!open) return;
-		void loadLibraries();
-		return () => librariesController?.abort();
-	});
-
-	async function loadLibraries() {
-		librariesController?.abort();
-		const controller = new AbortController();
-		librariesController = controller;
-		librariesLoading = true;
-		targetsReady = false;
-		librariesError = '';
-		libraryValidation = false;
-		libraries = [];
-		shelves = [];
-		try {
-			const result = await loadAssignTargets(controller.signal);
-			if (controller.signal.aborted) return;
-			libraries = result.libraries;
-			shelves = result.shelves;
-			const previousLibraryId = queue.libraryId;
-			const resolvedLibraryId = resolveUploadLibraryId(libraries, queue.libraryId);
-			if (resolvedLibraryId !== previousLibraryId) {
-				queue.libraryId = resolvedLibraryId;
-				queue.resetForLibrary();
-			}
-			rememberLastUploadLibraryId(queue.libraryId);
-			queue.shelfIds = queue.shelfIds.filter((id) => shelves.some((shelf) => shelf.id === id)).slice(0, 1);
-			targetsReady = true;
-		} catch (cause) {
-			if (!controller.signal.aborted) {
-				queue.libraryId = null;
-				queue.shelfIds = [];
-				librariesError = translate(heapErrorKey(cause, 'load_targets'));
-			}
-		} finally {
-			if (!controller.signal.aborted) librariesLoading = false;
-		}
-	}
 
 	function finishClose() {
 		queue.dropDone();
@@ -160,25 +101,15 @@
 	}
 
 	async function retryFailed() {
-		if (!validateTargets() || queue.running) return;
+		if (queue.running) return;
 		const run = queue.retryFailed();
 		await tick();
 		uploadButton?.focus();
 		await run;
 	}
 
-	function validateTargets() {
-		if (!validLibrary) {
-			libraryValidation = true;
-			librarySelect?.focus();
-			return false;
-		}
-		queue.shelfIds = queue.shelfIds.filter((id) => shelves.some((shelf) => shelf.id === id)).slice(0, 1);
-		return true;
-	}
-
 	function startUpload() {
-		if (queue.running || counts.pending === 0 || !validateTargets()) return;
+		if (queue.running || counts.pending === 0) return;
 		void queue.start();
 	}
 
@@ -232,18 +163,12 @@
 			case 'pending':
 				return m['bh3.status_pending']();
 			case 'uploading':
-				if (row.item) return m['bh3.status_assigning']();
 				return m['bh3.status_uploading']({ percent: uploadPercent(row) });
 			case 'done':
 				return '';
 			case 'error':
-				if (row.item) return m['bh3.assignment_failed']();
 				return translate(`bh3.error_${row.error ?? 'unknown'}`);
 		}
-	}
-
-	function visibilityLabel(row: UploadRow): string {
-		return row.visibility === 'private' ? m['bh.visibility.private']() : m['bh.visibility.public']();
 	}
 </script>
 
@@ -275,91 +200,6 @@
 		</div>
 
 		<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-			<div class="space-y-2">
-				<div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-					<div class="flex min-w-0 items-center gap-2">
-						<Icon name="library" class="size-5 shrink-0 text-slate-500" />
-						<label for="bh3-library" class="sr-only">{m['bh3.library']()}</label>
-						<select
-							bind:this={librarySelect}
-							id="bh3-library"
-							class={`min-w-0 flex-1 ${inputClass}`}
-							value={queue.libraryId === null ? '' : String(queue.libraryId)}
-							required
-							disabled={queue.running || !targetsReady}
-							aria-busy={librariesLoading}
-							aria-invalid={libraryValidation && !validLibrary ? 'true' : undefined}
-							aria-describedby="bh3-library-help bh3-library-guidance"
-							onchange={(event) => {
-								const libraryId = event.currentTarget.value ? Number(event.currentTarget.value) : null;
-								if (libraryId !== queue.libraryId) {
-									queue.libraryId = libraryId;
-									queue.resetForLibrary();
-								}
-								rememberLastUploadLibraryId(queue.libraryId);
-								libraryValidation = false;
-							}}
-						>
-							<option value="">{m['bh3.library_none']()}</option>
-							{#each libraries as library (library.id)}
-								<option value={String(library.id)}>{library.name}</option>
-							{/each}
-						</select>
-					</div>
-					<div class="flex min-w-0 items-center gap-2">
-						<Icon name="folder" class="size-5 shrink-0 text-slate-500" />
-						<label for="bh3-shelf" class="sr-only">{m['bh3.shelf']()}</label>
-						<select
-							id="bh3-shelf"
-							class={`min-w-0 flex-1 ${inputClass}`}
-							value={queue.shelfIds[0] === undefined ? '' : String(queue.shelfIds[0])}
-							disabled={queue.running || !targetsReady}
-							onchange={(event) => {
-								queue.shelfIds = event.currentTarget.value ? [Number(event.currentTarget.value)] : [];
-							}}
-						>
-							<option value="">{m['bh3.shelf_none']()}</option>
-							{#each shelves as shelf (shelf.id)}
-								<option value={String(shelf.id)}>{shelfLabel(shelf)}</option>
-							{/each}
-						</select>
-					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={queue.visibility === 'public'}
-						aria-label={m['bh.visibility.label']()}
-						aria-describedby="bh-upload-visibility-help"
-						title={queue.visibility === 'public' ? m['bh.visibility.public']() : m['bh.visibility.private']()}
-						class="grid size-11 shrink-0 place-items-center rounded-md border border-slate-300 bg-white text-sm font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
-						disabled={queue.running}
-						onclick={() => (queue.visibility = queue.visibility === 'public' ? 'private' : 'public')}
-					>
-						<Icon name={queue.visibility === 'public' ? 'eye' : 'eye-off'} class="size-5 shrink-0" />
-					</button>
-				</div>
-				<p id="bh3-library-help" class="sr-only">{m['bh3.library_help']()}</p>
-				<p id="bh-upload-visibility-help" class="sr-only">{m['bh.visibility.help']()}</p>
-				<div id="bh3-library-guidance">
-					{#if librariesLoading}
-						<p use:showLoadingAfterDelay class="text-sm text-slate-600" role="status">{m['bh4.assign.loading']()}</p>
-					{:else if targetsReady && libraries.length === 0}
-						<p class="text-sm text-slate-600">
-							{m['bh4.assign.no_libraries']()}
-							<a class="underline" href="/libraries?create=1">{m['bh4.assign.manage_libraries']()}</a>
-						</p>
-					{:else if targetsReady && !validLibrary}
-						<p class="text-sm text-red-800">{m['bh4.assign.library_required']()}</p>
-					{/if}
-				</div>
-				{#if targetsReady && shelves.length === 0}
-					<p class="text-sm text-slate-600">{m['bh4.assign.no_shelves']()}</p>
-				{/if}
-				{#if librariesError}
-					<AppMessage kind="error" inline message={librariesError}
-						action={{ label: m['admin.retry'](), onclick: () => void loadLibraries() }} />
-				{/if}
-			</div>
 			<UploadDropzone
 				label={m['bh3.drop_zone']()}
 				activeLabel={m['bh3.drop_active']()}
@@ -443,12 +283,6 @@
 								{/if}
 								<p class="min-w-0 flex-1 truncate text-sm font-medium leading-5" title={row.file.name}>{row.file.name}</p>
 								<span class="shrink-0 text-xs tabular-nums text-slate-600">{formatBytes(row.file.size, getLocale())}</span>
-								{#if row.visibility}
-									<span class="shrink-0 text-slate-500" title={visibilityLabel(row)} data-testid="bh3-row-visibility">
-										<Icon name={row.visibility === 'public' ? 'eye' : 'eye-off'} class="size-4" />
-										<span class="sr-only">{visibilityLabel(row)}</span>
-									</span>
-								{/if}
 								{#if row.status === 'pending' || row.status === 'uploading'}
 									<span class={['shrink-0 text-xs', row.status === 'uploading' ? 'text-slate-600' : 'text-slate-500']} data-testid="bh3-row-status">
 										{statusText(row)}
@@ -518,7 +352,6 @@
 							<button
 								type="button"
 								class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
-								aria-disabled={!validLibrary}
 								onclick={() => void retryFailed()}
 							>{m['bh3.retry_failed']()}</button>
 						{/if}

@@ -5,6 +5,7 @@
 UPDATE bookheap_items SET status = 'queued', error = NULL, duplicate_of_book_id = NULL,
     duplicate_of_item_id = NULL, target_library_id = sqlc.arg(target_library_id),
     target_shelf_ids = sqlc.arg(target_shelf_ids), import_job_id = sqlc.arg(import_job_id),
+    visibility = COALESCE(sqlc.narg(visibility), visibility),
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND (status IN ('ready', 'failed')
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL

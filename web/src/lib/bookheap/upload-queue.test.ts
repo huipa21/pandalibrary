@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/client.js';
-import type { HeapItem, UploadVisibility } from './types.js';
-import type { assignHeapItems } from './api.js';
+import type { HeapItem } from './types.js';
 import {
 	MAX_UPLOAD_BYTES,
 	UploadQueue,
@@ -36,7 +35,6 @@ function problem(status: number, extra: Record<string, unknown> = {}): ApiError 
 
 interface Call {
 	file: File;
-	visibility: UploadVisibility;
 	signal: AbortSignal;
 	onprogress: (loaded: number, total: number | null) => void;
 	resolve: (item: HeapItem) => void;
@@ -46,9 +44,9 @@ interface Call {
 /** Uploader whose requests stay in flight until the test settles them. */
 function controlledUploader() {
 	const calls: Call[] = [];
-	const upload: Uploader = (file, { visibility, signal, onprogress }) =>
+	const upload: Uploader = (file, { signal, onprogress }) =>
 		new Promise<HeapItem>((resolve, reject) => {
-			calls.push({ file, visibility, signal, onprogress, resolve, reject });
+			calls.push({ file, signal, onprogress, resolve, reject });
 			signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
 		});
 	return { calls, upload };
@@ -57,12 +55,7 @@ function controlledUploader() {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function createQueue(options: UploadQueueOptions = {}): UploadQueue {
-	const assign = vi.fn<typeof assignHeapItems>().mockImplementation(async ({ ids }) =>
-		ids.map((id) => ({ id, ok: true, error: null, import_job_id: 100 + id }))
-	);
-	const queue = new UploadQueue({ assign, ...options });
-	queue.libraryId = 1;
-	return queue;
+	return new UploadQueue(options);
 }
 
 describe('UploadQueue adding files', () => {
@@ -126,173 +119,30 @@ describe('UploadQueue adding files', () => {
 });
 
 describe('UploadQueue uploading', () => {
-	it.each([null, 0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('requires a valid library before starting with %s', (libraryId) => {
-		const upload = vi.fn<Uploader>();
-		const assign = vi.fn<typeof assignHeapItems>();
-		const queue = new UploadQueue({ upload, assign, notify: vi.fn() });
-		expect(queue.libraryId).toBeNull();
-		expect(queue.shelfIds).toEqual([]);
-		expect(queue.visibility).toBe('public');
-		queue.libraryId = libraryId;
-		queue.add([file('a.epub')]);
-		expect(() => queue.start()).toThrow('A valid library is required before uploading');
-		expect(upload).not.toHaveBeenCalled();
-		expect(assign).not.toHaveBeenCalled();
-		expect(queue.running).toBe(false);
-		expect(queue.rows[0]).toMatchObject({ status: 'pending', libraryId: null, shelfIds: [], visibility: null });
-	});
-
-	it('requires a valid library before resetting failed rows for retry', async () => {
-		const upload = vi.fn<Uploader>().mockRejectedValue(new TypeError('offline'));
-		const queue = createQueue({ upload, notify: vi.fn() });
-		queue.add([file('a.epub')]);
-		await queue.start();
-		queue.libraryId = null;
-		expect(() => queue.retryFailed()).toThrow('A valid library is required before uploading');
-		expect(queue.rows[0]).toMatchObject({ status: 'error', error: 'network', libraryId: 1 });
-		expect(upload).toHaveBeenCalledTimes(1);
-		expect(queue.running).toBe(false);
-	});
-
-	it('uploads publicly by default and assigns to the required library without optional shelves', async () => {
+	it('uploads without a destination or visibility so files stay in the Bookheap', async () => {
 		const upload = vi.fn<Uploader>().mockResolvedValue(item(1, 'A'));
-		const assign = vi.fn<typeof assignHeapItems>().mockResolvedValue([{ id: 1, ok: true, error: null, import_job_id: 101 }]);
-		const queue = createQueue({ upload, assign, notify: vi.fn() });
-		queue.add([file('a.epub')]);
-		await queue.start();
-		expect(upload.mock.calls[0][1]).toMatchObject({ libraryId: 1, visibility: 'public' });
-		expect(assign).toHaveBeenCalledWith({ ids: [1], library_id: 1, shelf_ids: [] });
-		expect(queue.rows[0]).toMatchObject({ status: 'done', libraryId: 1, shelfIds: [], visibility: 'public' });
-	});
-
-	it('freezes visibility for a run and late-added files', async () => {
-		const { calls, upload } = controlledUploader();
-		const assign = vi.fn<typeof assignHeapItems>().mockImplementation(async ({ ids }) =>
-			ids.map((id) => ({ id, ok: true, error: null, import_job_id: 100 + id }))
-		);
-		const queue = createQueue({ upload, assign, notify: vi.fn(), concurrency: 1 });
-		expect(queue.visibility).toBe('public');
-		queue.visibility = 'private';
-		queue.add([file('a.epub'), file('b.epub')]);
-		const run = queue.start();
-		queue.visibility = 'public';
-		queue.add([file('late.epub')]);
-		for (let index = 0; index < 3; index += 1) {
-			expect(calls[index].visibility).toBe('private');
-			calls[index].resolve(item(index + 1, calls[index].file.name));
-			await flush();
-		}
-		await run;
-		expect(queue.rows.map((row) => row.visibility)).toEqual(['private', 'private', 'private']);
-		expect(assign).toHaveBeenCalledTimes(3);
-	});
-
-	it('keeps failed upload destination and visibility when retrying alongside new files', async () => {
-		const upload = vi.fn<Uploader>().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(item(1, 'A'));
-		const assign = vi.fn<typeof assignHeapItems>().mockImplementation(async ({ ids }) =>
-			ids.map((id) => ({ id, ok: true, error: null, import_job_id: 100 + id }))
-		);
-		const queue = createQueue({ upload, assign, notify: vi.fn(), concurrency: 1 });
-		queue.libraryId = 2;
-		queue.shelfIds = [10];
-		queue.visibility = 'private';
-		queue.add([file('a.epub')]);
-		await queue.start();
-		queue.dropDone();
-		queue.libraryId = 3;
-		queue.shelfIds = [20];
-		queue.visibility = 'public';
-		queue.add([file('b.epub')]);
-		await queue.retryFailed();
-		expect(upload.mock.calls.map(([, options]) => options.visibility)).toEqual(['private', 'private', 'public']);
-		expect(queue.rows.map((row) => row.visibility)).toEqual(['private', 'public']);
-		expect(queue.rows.map((row) => [row.libraryId, row.shelfIds])).toEqual([[2, [10]], [3, [20]]]);
-		expect(assign.mock.calls.map(([input]) => input)).toEqual([
-			{ ids: [1], library_id: 2, shelf_ids: [10] },
-			{ ids: [1], library_id: 3, shelf_ids: [20] }
-		]);
-	});
-
-	it('retains destination and visibility of aborted attempts while unstarted rows use the new run', async () => {
-		const { calls, upload } = controlledUploader();
-		const queue = createQueue({ upload, notify: vi.fn(), concurrency: 1 });
-		queue.libraryId = 2;
-		queue.shelfIds = [10];
-		queue.visibility = 'private';
-		queue.add([file('a.epub'), file('b.epub')]);
-		const run = queue.start();
-		await queue.abort();
-		await run;
-		queue.visibility = 'public';
-		queue.libraryId = 3;
-		queue.shelfIds = [20];
-		const resumed = queue.start();
-		expect(calls.map((call) => call.visibility)).toEqual(['private', 'private']);
-		calls[1].resolve(item(1, 'A'));
-		await flush();
-		calls[2].resolve(item(2, 'B'));
-		await resumed;
-		expect(calls.map((call) => call.visibility)).toEqual(['private', 'private', 'public']);
-		expect(queue.rows.map((row) => [row.libraryId, row.shelfIds])).toEqual([[2, [10]], [3, [20]]]);
-	});
-
-	it('copies library and shelves for the run, including pending and late-added files', async () => {
-		const { calls, upload } = controlledUploader();
-		const assign = vi.fn<typeof assignHeapItems>().mockImplementation(async ({ ids }) =>
-			ids.map((id) => ({ id, ok: true, error: null, import_job_id: 100 + id }))
-		);
-		const queue = createQueue({ upload, assign, notify: vi.fn(), concurrency: 1 });
-		queue.libraryId = 2;
-		queue.shelfIds = [10, 11];
-		queue.add([file('a.epub'), file('b.epub')]);
-		const run = queue.start();
-		queue.libraryId = 3;
-		queue.shelfIds.push(12);
-		queue.shelfIds = [20];
-		queue.add([file('late.epub')]);
-		calls[0].resolve(item(1, 'A'));
-		await flush();
-		calls[1].resolve(item(2, 'B'));
-		await flush();
-		calls[2].resolve(item(3, 'Late'));
-		await run;
-		expect(assign.mock.calls.map(([input]) => input)).toEqual([
-			{ ids: [1], library_id: 2, shelf_ids: [10, 11] },
-			{ ids: [2], library_id: 2, shelf_ids: [10, 11] },
-			{ ids: [3], library_id: 2, shelf_ids: [10, 11] }
-		]);
-		expect(queue.rows.map((row) => row.status)).toEqual(['done', 'done', 'done']);
-		queue.rows[0].shelfIds.push(99);
-		expect(queue.rows[1].shelfIds).toEqual([10, 11]);
-	});
-
-	it.each(['http', 'rejected', 'missing'] as const)('retries %s assignment failures without uploading the file again', async (failure) => {
-		const upload = vi.fn<Uploader>().mockResolvedValue(item(1, 'A'));
-		const assign = vi.fn<typeof assignHeapItems>();
-		if (failure === 'http') assign.mockRejectedValueOnce(problem(503));
-		else assign.mockResolvedValueOnce(failure === 'missing' ? [] : [{ id: 1, ok: false, error: 'failed', import_job_id: null }]);
-		assign.mockResolvedValueOnce([{ id: 1, ok: true, error: null, import_job_id: 101 }]);
 		const notify = vi.fn();
-		const queue = createQueue({ upload, assign, notify });
-		queue.libraryId = 2;
-		queue.shelfIds = [10];
-		queue.visibility = 'private';
+		const queue = createQueue({ upload, notify });
 		queue.add([file('a.epub')]);
 		await queue.start();
-		expect(queue.rows[0]).toMatchObject({ status: 'error', item: { id: 1 }, libraryId: 2, shelfIds: [10] });
-		expect(queue.counts).toMatchObject({ failed: 1, retryable: 1, duplicates: 0 });
-		expect(notify).toHaveBeenCalledTimes(1);
-		queue.libraryId = 3;
-		queue.shelfIds.push(11);
-		queue.shelfIds = [20];
-		queue.visibility = 'public';
-		await queue.retryFailed();
 		expect(upload).toHaveBeenCalledTimes(1);
-		expect(upload.mock.calls[0][1].visibility).toBe('private');
-		expect(queue.rows[0].visibility).toBe('private');
-		expect(assign).toHaveBeenLastCalledWith({ ids: [1], library_id: 2, shelf_ids: [10] });
-		expect(queue.counts).toMatchObject({ uploaded: 1, failed: 0 });
-		expect(notify).toHaveBeenCalledTimes(2);
+		expect(Object.keys(upload.mock.calls[0][1]).sort()).toEqual(['onprogress', 'signal']);
+		expect(queue.rows[0]).toMatchObject({ status: 'done', error: null, duplicateOf: null });
+		expect(notify).toHaveBeenCalledTimes(1);
+	});
+
+	it('re-queues retryable failures without any destination requirement', async () => {
+		const upload = vi.fn<Uploader>().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(item(1, 'A'));
+		const notify = vi.fn();
+		const queue = createQueue({ upload, notify });
+		queue.add([file('a.epub')]);
+		await queue.start();
+		expect(queue.rows[0]).toMatchObject({ status: 'error', error: 'network' });
+		await queue.retryFailed();
+		expect(upload).toHaveBeenCalledTimes(2);
+		expect(queue.rows[0]).toMatchObject({ status: 'done' });
+		// The failed run changed nothing, so only the retry dispatches a change event.
+		expect(notify).toHaveBeenCalledTimes(1);
 	});
 
 	it('uploads at most two files at a time and moves rows through every status', async () => {
@@ -314,7 +164,7 @@ describe('UploadQueue uploading', () => {
 
 		calls[0].resolve(item(1, 'Alpha'));
 		await flush();
-		expect(queue.rows[0]).toMatchObject({ status: 'done', item: { title: 'Alpha' } });
+		expect(queue.rows[0]).toMatchObject({ status: 'done' });
 		expect(uploadPercent(queue.rows[0])).toBe(100);
 		expect(calls).toHaveLength(3);
 
@@ -470,23 +320,5 @@ describe('upload helpers', () => {
 		expect(formatBytes(512, 'en')).toBe('512 B');
 		expect(formatBytes(13_002_342, 'en')).toBe('12.4 MB');
 		expect(formatBytes(MAX_UPLOAD_BYTES, 'en')).toBe('1 GB');
-	});
-});
-
-describe('UploadQueue server-side rejections', () => {
-	it('re-queues rejected rows after the destination library changes', async () => {
-		const upload = vi.fn<Uploader>().mockRejectedValueOnce(problem(409, { duplicate_of_book_id: 42 })).mockResolvedValueOnce(item(1, 'A'));
-		const queue = createQueue({ upload });
-		queue.add([file('a.epub')]);
-		await queue.start();
-		expect(queue.rows[0]).toMatchObject({ status: 'error', error: 'duplicate_book', duplicateOf: 42 });
-
-		queue.libraryId = 2;
-		expect(queue.resetForLibrary()).toBe(true);
-		expect(queue.rows[0]).toMatchObject({ status: 'pending', error: null, duplicateOf: null });
-
-		await queue.start();
-		expect(upload).toHaveBeenCalledTimes(2);
-		expect(queue.rows[0].status).toBe('done');
 	});
 });

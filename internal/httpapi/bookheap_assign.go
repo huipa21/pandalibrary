@@ -26,14 +26,19 @@ func BookheapAssignMount(service *bookheap.Service, authentication *auth.Service
 
 func (h *bookheapHTTP) assign(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
 	var body struct {
-		IDs       []int64 `json:"ids"`
-		LibraryID int64   `json:"library_id"`
-		ShelfIDs  []int64 `json:"shelf_ids"`
+		IDs        []int64 `json:"ids"`
+		LibraryID  int64   `json:"library_id"`
+		ShelfIDs   []int64 `json:"shelf_ids"`
+		Visibility string  `json:"visibility"`
 	}
 	if !h.catalog.decodeJSON(w, r, &body) {
 		return
 	}
-	results, err := h.service.Assign(r.Context(), viewer, body.IDs, body.LibraryID, body.ShelfIDs)
+	if body.Visibility != "" && body.Visibility != "public" && body.Visibility != "private" {
+		WriteProblemWith(w, h.catalog.logger, http.StatusBadRequest, "visibility must be public or private", nil)
+		return
+	}
+	results, err := h.service.Assign(r.Context(), viewer, body.IDs, body.LibraryID, body.ShelfIDs, body.Visibility)
 	var shelf *bookheap.ShelfError
 	if errors.As(err, &shelf) {
 		w.Header().Set("Cache-Control", "no-store")

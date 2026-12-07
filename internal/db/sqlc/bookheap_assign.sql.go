@@ -171,17 +171,19 @@ const bookheapAssignQueue = `-- name: BookheapAssignQueue :execrows
 UPDATE bookheap_items SET status = 'queued', error = NULL, duplicate_of_book_id = NULL,
     duplicate_of_item_id = NULL, target_library_id = ?1,
     target_shelf_ids = ?2, import_job_id = ?3,
-    updated_at = ?4
-WHERE id = ?5 AND (status IN ('ready', 'failed')
+    visibility = COALESCE(?4, visibility),
+    updated_at = ?5
+WHERE id = ?6 AND (status IN ('ready', 'failed')
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL
         AND (target_library_id IS NULL OR target_library_id != ?1)))
-  AND size_bytes = ?6 AND mtime_ns = ?7
+  AND size_bytes = ?7 AND mtime_ns = ?8
 `
 
 type BookheapAssignQueueParams struct {
 	TargetLibraryID sql.NullInt64
 	TargetShelfIds  string
 	ImportJobID     sql.NullInt64
+	Visibility      sql.NullString
 	UpdatedAt       int64
 	ID              int64
 	SizeBytes       int64
@@ -195,6 +197,7 @@ func (q *Queries) BookheapAssignQueue(ctx context.Context, arg BookheapAssignQue
 		arg.TargetLibraryID,
 		arg.TargetShelfIds,
 		arg.ImportJobID,
+		arg.Visibility,
 		arg.UpdatedAt,
 		arg.ID,
 		arg.SizeBytes,

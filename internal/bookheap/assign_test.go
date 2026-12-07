@@ -211,7 +211,7 @@ func TestAssignImportsBooksOntoShelves(t *testing.T) {
 	names := []string{"one.epub", "sub/two.epub", "three.epub"}
 	ids := f.items(t, names...)
 
-	results, err := f.service.Assign(ctx, admin, ids, 1, []int64{shared, private})
+	results, err := f.service.Assign(ctx, admin, ids, 1, []int64{shared, private}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestAssignDuplicateFailureAndRetry(t *testing.T) {
 	}
 	f.start(t)
 	all := []int64{ids[0], ids[1], broken}
-	results, err := f.service.Assign(ctx, admin, all, 1, []int64{shelf})
+	results, err := f.service.Assign(ctx, admin, all, 1, []int64{shelf}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestAssignDuplicateFailureAndRetry(t *testing.T) {
 		t.Fatalf("shelf members = %d", members)
 	}
 
-	results, err = f.service.Assign(ctx, admin, []int64{broken, ids[0]}, 1, nil)
+	results, err = f.service.Assign(ctx, admin, []int64{broken, ids[0]}, 1, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,13 +336,13 @@ func TestAssignLibraryDuplicateToDifferentLibrary(t *testing.T) {
 	}
 	ids := []int64{itemID}
 	f.start(t)
-	result, err := f.service.Assign(ctx, admin, ids, 1, nil)
+	result, err := f.service.Assign(ctx, admin, ids, 1, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertAllOK(t, result, ids)
 	f.waitStatus(t, ids[0], StatusDuplicate)
-	result, err = f.service.Assign(ctx, admin, ids, 2, nil)
+	result, err = f.service.Assign(ctx, admin, ids, 2, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +370,7 @@ func TestQueuedAssignmentDoesNotBlockAnotherLibraryUpload(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids = append(ids, item.ID)
-		result, err := f.service.Assign(ctx, admin, []int64{item.ID}, libraryID, nil)
+		result, err := f.service.Assign(ctx, admin, []int64{item.ID}, libraryID, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -417,7 +417,7 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 		{"missing shelf", admin, ids, 1, []int64{shared, 9999}, catalog.ErrNotFound, 9999},
 		{"other user's private shelf", admin, ids, 1, []int64{other}, catalog.ErrForbidden, other},
 	} {
-		_, err := f.service.Assign(ctx, test.viewer, test.ids, test.library, test.shelves)
+		_, err := f.service.Assign(ctx, test.viewer, test.ids, test.library, test.shelves, "")
 		var shelfErr *ShelfError
 		if !errors.Is(err, test.want) || test.shelf != 0 && (!errors.As(err, &shelfErr) || shelfErr.ShelfID != test.shelf) {
 			t.Errorf("%s: err = %v", test.name, err)
@@ -427,7 +427,7 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 	for index := range tooManyShelves {
 		tooManyShelves[index] = int64(index + 1)
 	}
-	if _, err := f.service.Assign(ctx, admin, ids, 1, tooManyShelves); !errors.Is(err, catalog.ErrInvalid) {
+	if _, err := f.service.Assign(ctx, admin, ids, 1, tooManyShelves, ""); !errors.Is(err, catalog.ErrInvalid) {
 		t.Fatalf("too many shelves: %v", err)
 	}
 	if jobs := f.count(t, `SELECT count(*) FROM import_jobs`); jobs != 0 {
@@ -440,7 +440,7 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if results, err := f.service.Assign(ctx, admin, ids, 1, []int64{*favorites.ShelfID, shared, automatic}); err != nil || !results[0].OK {
+	if results, err := f.service.Assign(ctx, admin, ids, 1, []int64{*favorites.ShelfID, shared, automatic}, ""); err != nil || !results[0].OK {
 		t.Fatalf("favorites/shared/rule collection assignment = %+v, %v", results, err)
 	}
 }
@@ -460,7 +460,7 @@ func TestAssignPerItemCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := []int64{ids[0], ids[1], invalid, 9999, ids[2]}
-	results, err := f.service.Assign(ctx, admin, request, 1, nil)
+	results, err := f.service.Assign(ctx, admin, request, 1, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +478,7 @@ func TestAssignPerItemCodes(t *testing.T) {
 	if changed.Status != StatusReady || changed.Error == nil || *changed.Error != changedMessage {
 		t.Fatalf("changed item = %+v", changed)
 	}
-	if again, err := f.service.Assign(ctx, admin, []int64{ids[2]}, 1, nil); err != nil || again[0].OK || *again[0].Error != AssignNotAssignable {
+	if again, err := f.service.Assign(ctx, admin, []int64{ids[2]}, 1, nil, ""); err != nil || again[0].OK || *again[0].Error != AssignNotAssignable {
 		t.Fatalf("busy item = %+v, %v", again, err)
 	}
 	if deleted, err := f.service.Delete(ctx, admin, []int64{ids[2]}); err != nil || *deleted[0].Error != DeleteBusy {
@@ -513,7 +513,7 @@ func TestAssignConcurrentQueuesOnce(t *testing.T) {
 		go func() {
 			defer wait.Done()
 			var err error
-			results[index], err = f.service.Assign(context.Background(), admin, ids, 1, nil)
+			results[index], err = f.service.Assign(context.Background(), admin, ids, 1, nil, "")
 			if err != nil {
 				t.Error(err)
 			}
@@ -554,7 +554,7 @@ func TestAssignWhileImporterRuns(t *testing.T) {
 	ids := f.items(t, names...)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	results, err := f.service.Assign(ctx, admin, ids, 1, []int64{shelf})
+	results, err := f.service.Assign(ctx, admin, ids, 1, []int64{shelf}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +570,7 @@ func TestAssignRecoversAfterRestart(t *testing.T) {
 	shelf := first.shelf(t, admin, catalog.ShelfInput{Kind: "shared", Name: "Shared"})
 	names := []string{"pending.epub", "finished.epub", "lost.epub"}
 	ids := first.items(t, names...)
-	results, err := first.service.Assign(context.Background(), admin, ids, 1, []int64{shelf})
+	results, err := first.service.Assign(context.Background(), admin, ids, 1, []int64{shelf}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -620,7 +620,7 @@ func TestAssignRecoversAfterRestart(t *testing.T) {
 	if members := second.count(t, `SELECT count(*) FROM shelf_books WHERE shelf_id = ?`, shelf); members != 1 {
 		t.Fatalf("shelf members = %d", members)
 	}
-	results, err = second.service.Assign(context.Background(), admin, ids[1:], 1, nil)
+	results, err = second.service.Assign(context.Background(), admin, ids[1:], 1, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -638,7 +638,7 @@ func TestAssignFinishedImportRemovesFileOnRestart(t *testing.T) {
 	databases, blobs, root := openAssignDB(t)
 	first := newAssignServices(t, databases, blobs, root)
 	ids := first.items(t, "book.epub")
-	results, err := first.service.Assign(context.Background(), admin, ids, 1, nil)
+	results, err := first.service.Assign(context.Background(), admin, ids, 1, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -123,6 +123,7 @@ func TestBookheapAssignHTTP(t *testing.T) {
 		{"missing library", `{"ids":[1],"library_id":99}`, f.admin, nil, 404, 0},
 		{"missing shelf", `{"ids":[1],"library_id":10,"shelf_ids":[` + sharedID + `,9999]}`, f.admin, nil, 404, 9999},
 		{"other private shelf", `{"ids":[1],"library_id":10,"shelf_ids":[` + theirsID + `]}`, f.admin, nil, 400, float64(theirs.ID)},
+		{"bad visibility", `{"ids":[1],"library_id":10,"visibility":"library"}`, f.admin, nil, 400, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			response := f.assign(test.body, test.cookie, test.headers)
@@ -179,5 +180,41 @@ func TestBookheapAssignHTTP(t *testing.T) {
 	var imported int
 	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM import_jobs WHERE source = 'bookheap' AND status = 'imported' AND library_id = 10`).Scan(&imported); err != nil || imported != 2 {
 		t.Fatalf("imported = %d, %v", imported, err)
+	}
+}
+
+func TestBookheapAssignVisibilityHTTP(t *testing.T) {
+	f := newBookheapAssignHTTPFixture(t)
+	ctx := context.Background()
+	response := f.heapUpload(t, uploadPart{name: "file", filename: "Shared.epub", data: heapEPUB(t, "Shared")})
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("upload %d", response.StatusCode)
+	}
+	itemID := int64(decodeBody[map[string]map[string]any](t, response)["item"]["id"].(float64))
+	results := decodeBody[map[string][]map[string]any](t, f.assign(`{"ids":[`+strconv.FormatInt(itemID, 10)+`],"library_id":10,"visibility":"private"}`, f.admin, nil))["results"]
+	if len(results) != 1 || results[0]["ok"] != true || results[0]["import_job_id"] == nil {
+		t.Fatalf("results %v", results)
+	}
+	var visibility string
+	if err := f.db.Reader.QueryRow(`SELECT visibility FROM bookheap_items WHERE id = ?`, itemID).Scan(&visibility); err != nil || visibility != "private" {
+		t.Fatalf("item visibility %q, %v", visibility, err)
+	}
+	if err := f.importer.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	var owner int64
+	for {
+		err := f.db.Reader.QueryRow(`SELECT owner_id FROM books WHERE visibility = 'private'`).Scan(&owner)
+		if err == nil && owner == 1 {
+			break
+		}
+		if err != nil && err.Error() != "sql: no rows in result set" {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("import did not produce a private book: owner=%d err=%v", owner, err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

@@ -182,6 +182,14 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	await expect(assign).toBeHidden();
 	await expect(heapDialog.getByTestId('bh4-total')).toContainText('Files: 1');
 	await expect(page.getByTestId('bh4-nav-count')).toHaveAttribute('title', 'Total Bookheap Items: 2');
+
+	// Reopening the dialog remembers the last assigned library and the public default.
+	await heapDialog.getByRole('checkbox', { name: 'Select Ready 1', exact: true }).check();
+	await heapDialog.getByRole('button', { name: 'Assign…' }).click();
+	await expect(assign.getByLabel('Library', { exact: true })).toHaveValue('2');
+	await expect(assign.getByRole('radio', { name: 'Public', exact: true })).toBeChecked();
+	await assign.getByRole('button', { name: 'Cancel' }).click();
+	await expect(assign).toBeHidden();
 	// The active item is no longer in the filtered page, but the counters must keep following it.
 	imported = true;
 	heap.finishImports();
@@ -278,9 +286,10 @@ for (const view of ['grid', 'list'] as const) {
 		await expect(page.getByTestId('toast').filter({ hasText: 'Queued for import: 51' })).toBeVisible();
 		await expect(heapDialog.getByTestId('bh4-bulk-bar')).toBeHidden();
 		expect(heap.assignBodies).toHaveLength(1);
-		const body = heap.assignBodies[0] as { ids: number[]; library_id: number; shelf_ids: number[] };
+		const body = heap.assignBodies[0] as { ids: number[]; library_id: number; shelf_ids: number[]; visibility: string };
 		expect(body.library_id).toBe(2);
 		expect(body.shelf_ids).toEqual([21]);
+		expect(body.visibility).toBe('public');
 		expect(body.ids).toHaveLength(51);
 
 		await expect(rows).toHaveCount(4, { timeout: 15_000 });

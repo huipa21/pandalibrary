@@ -21,9 +21,6 @@ export interface UploadRequest {
 }
 
 export interface UploadHeapFileOptions {
-	/** Destination library, so the server can reject a duplicate already in it. */
-	readonly libraryId?: number | null;
-	readonly visibility?: UploadVisibility;
 	readonly signal?: AbortSignal;
 	/** Called with bytes sent so far and the total request size when known. */
 	readonly onprogress?: (loaded: number, total: number | null) => void;
@@ -63,15 +60,15 @@ function abortError(): DOMException {
 }
 
 /**
- * Uploads one file into the Bookheap (`POST /api/v1/admin/bookheap/files`, multipart fields
- * `file`, optional `library_id` and `visibility`, defaulting to public). Visibility persists
- * through later assignment; the server rejects unsupported content and duplicates itself.
- * XMLHttpRequest is used instead of fetch so upload progress is observable. Rejects with
- * `ApiError` for HTTP errors, a `TypeError` for network failures and an `AbortError` when aborted.
+ * Uploads one file into the Bookheap (`POST /api/v1/admin/bookheap/files`, multipart field
+ * `file`). Uploads never set a destination or visibility; the file stays in the Bookheap
+ * until it is assigned from the Bookheap page. XMLHttpRequest is used instead of fetch so
+ * upload progress is observable. Rejects with `ApiError` for HTTP errors, a `TypeError` for
+ * network failures and an `AbortError` when aborted.
  */
 export function uploadHeapFile(
 	file: File,
-	{ libraryId = null, visibility = 'public', signal, onprogress, createRequest = () => new XMLHttpRequest() as unknown as UploadRequest }: UploadHeapFileOptions = {}
+	{ signal, onprogress, createRequest = () => new XMLHttpRequest() as unknown as UploadRequest }: UploadHeapFileOptions = {}
 ): Promise<HeapItem> {
 	return new Promise<HeapItem>((resolve, reject) => {
 		if (signal?.aborted) {
@@ -109,10 +106,6 @@ export function uploadHeapFile(
 
 		const form = new FormData();
 		form.append('file', file, file.name);
-		if (typeof libraryId === 'number' && Number.isSafeInteger(libraryId) && libraryId > 0) {
-			form.append('library_id', String(libraryId));
-		}
-		form.append('visibility', visibility);
 		request.send(form);
 	});
 }
@@ -175,6 +168,8 @@ export interface HeapAssignInput {
 	readonly ids: readonly number[];
 	readonly library_id: number;
 	readonly shelf_ids: readonly number[];
+	/** Sharing for the imported books; defaults to keeping the item's stored visibility. */
+	readonly visibility?: UploadVisibility;
 }
 
 export function buildHeapItemsPath({ status, q, limit = HEAP_PAGE_SIZE, cursor }: Omit<HeapListOptions, 'signal'> = {}): string {
@@ -214,11 +209,11 @@ export async function deleteHeapItems(ids: readonly number[]): Promise<HeapItemR
 	).results;
 }
 
-export async function assignHeapItems({ ids, library_id, shelf_ids }: HeapAssignInput): Promise<HeapAssignResult[]> {
+export async function assignHeapItems({ ids, library_id, shelf_ids, visibility }: HeapAssignInput): Promise<HeapAssignResult[]> {
 	return (
 		await api.request<{ results: HeapAssignResult[] }>(`${BOOKHEAP_API}/assign`, {
 			method: 'POST',
-			body: { ids: [...ids], library_id, shelf_ids: [...shelf_ids] }
+			body: { ids: [...ids], library_id, shelf_ids: [...shelf_ids], ...(visibility ? { visibility } : {}) }
 		})
 	).results;
 }

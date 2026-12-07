@@ -164,17 +164,13 @@ test.afterAll(async ({ browser }) => {
 	}
 });
 
-test('header Upload assigns books to the required library and optional shelf with public visibility', async ({ page }) => {
-	test.setTimeout(90_000);
+test('header Upload leaves books in the Bookheap; assigning sets library, shelf and visibility', async ({ page }) => {
+	test.setTimeout(120_000);
 	await signInRealAdmin(page);
 	const trigger = page.getByRole('banner').getByRole('button', { name: 'Upload', exact: true });
 	await trigger.click();
 	const dialog = page.getByRole('dialog', { name: 'Upload Books' });
 	await expect(dialog).toBeVisible();
-	await expect(dialog.locator('#bh3-library')).toHaveAttribute('required', '');
-	await dialog.locator('#bh3-library').selectOption(String(state.libraryID));
-	await dialog.locator('#bh3-shelf').selectOption(String(state.shelfID));
-	await expect(dialog.getByRole('switch', { name: 'Book Visibility' })).toHaveAttribute('aria-checked', 'true');
 
 	const file = (name: string) => join(state.uploadDir, `${name}.epub`);
 	const chooser = page.waitForEvent('filechooser');
@@ -189,18 +185,39 @@ test('header Upload assigns books to the required library and optional shelf wit
 	await expect(list.getByRole('listitem')).toHaveCount(3);
 
 	await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
-	await expect(dialog.getByTestId('bh3-result')).toHaveText('2 uploaded, 1 duplicate, 0 failed', { timeout: 30_000 });
+	await expect(dialog.getByTestId('bh3-result')).toHaveText('3 uploaded, 0 duplicate, 0 failed', { timeout: 30_000 });
 	const first = list.getByRole('listitem').filter({ hasText: 'BH5 Upload One.epub' });
 	await expect(first.getByTestId('bh3-row-status')).toHaveCount(0);
-	await expect(first.getByTestId('bh3-row-visibility')).toBeVisible();
-	const duplicate = list.getByRole('listitem').filter({ hasText: 'BH5 Existing copy.epub' });
-	await expect(duplicate.getByRole('link', { name: 'Already in your library' }))
-		.toHaveAttribute('href', `/books/${state.existingBookID}`);
+
+	// Uploads only stage files: the heap now holds them alongside the seeded items.
+	const items = await listHeap(page);
+	expect(items.map((item) => item.title).sort()).toEqual(
+		['BH5 Alpha', 'BH5 Beta', 'BH5 Existing copy', 'BH5 Upload One', 'BH5 Upload Two']
+	);
+
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	const heapDialog = await openBookheap(page);
+	const rows = heapDialog.getByTestId('bh4-row');
+	await expect(rows).toHaveCount(5);
+	await heapDialog.getByRole('checkbox', { name: 'Select BH5 Upload One', exact: true }).check();
+	await heapDialog.getByRole('checkbox', { name: 'Select BH5 Upload Two', exact: true }).check();
+
+	await heapDialog.getByTestId('bh4-bulk-bar').getByRole('button', { name: 'Assign…' }).click();
+	const assign = page.getByRole('dialog', { name: 'Assign to a Library' });
+	await expect(assign.getByTestId('bh4-assign-count')).toHaveText('Files to assign: 2');
+	await expect(assign.getByRole('radio', { name: 'Public', exact: true })).toBeChecked();
+	await expect(assign.getByRole('radio', { name: 'Private', exact: true })).not.toBeChecked();
+	await assign.getByLabel('Library').selectOption({ label: 'BH5 Library' });
+	await assign.getByLabel(/BH5 Shelf/).check();
+	await assign.getByRole('button', { name: 'Assign (2)' }).click();
+	await expect(assign).toBeHidden();
+	await expect(page.getByTestId('toast').filter({ hasText: 'Queued for import: 2' })).toBeVisible();
 
 	for (const title of ['BH5 Upload One', 'BH5 Upload Two']) {
 		let bookID = 0;
 		await expect.poll(async () => {
-			const job = (await imports(page)).find((item) => item.original_name === `${title}.epub`);
+			const job = (await imports(page)).find((item) => item.original_name === `${title}.epub` && item.library_id === state.libraryID);
 			bookID = job?.book_id ?? 0;
 			return job?.status;
 		}, { timeout: 30_000 }).toBe('imported');
@@ -214,15 +231,10 @@ test('header Upload assigns books to the required library and optional shelf wit
 		const memberships = await shelves.json() as { shelves: { id: number }[] };
 		expect(memberships.shelves.some((shelf) => shelf.id === state.shelfID)).toBe(true);
 	}
-	expect(existsSync(join(heapDir, 'BH5 Existing copy.epub'))).toBe(false);
-	expect(existsSync(join(heapDir, 'BH5 Extra.epub'))).toBe(false);
-	const items = await listHeap(page);
-	expect(items.map((item) => item.title).sort()).toEqual(['BH5 Alpha', 'BH5 Beta']);
-
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(dialog).toBeHidden();
-	const heapDialog = await openBookheap(page);
-	await expect(heapDialog.getByTestId('bh4-row')).toHaveCount(2);
+	await expect(rows).toHaveCount(3, { timeout: 30_000 });
+	expect(existsSync(join(heapDir, 'BH5 Upload One.epub'))).toBe(false);
+	expect(existsSync(join(heapDir, 'BH5 Upload Two.epub'))).toBe(false);
+	expect(existsSync(join(heapDir, 'BH5 Existing copy.epub'))).toBe(true);
 });
 
 test('Scan indexes files copied into the heap folder and reports counts', async ({ page }) => {
@@ -288,11 +300,11 @@ test('items selected across pages are assigned to a library and shelf and leave 
 	await expect(summary).toContainText(`Added: ${batchSize}`);
 
 	const rows = heapDialog.getByTestId('bh4-row');
-	await expect(heapDialog.getByTestId('bh4-total')).toContainText(`Files: ${batchSize + 3}`);
+	await expect(heapDialog.getByTestId('bh4-total')).toContainText(`Files: ${batchSize + 4}`);
 	await expect(rows).toHaveCount(50);
 	await heapDialog.getByRole('checkbox', { name: `Select ${batchTitle(1)}`, exact: true }).check();
 	await heapDialog.getByRole('button', { name: 'Load more files' }).click();
-	await expect(rows).toHaveCount(batchSize + 3);
+	await expect(rows).toHaveCount(batchSize + 4);
 	for (const title of ['BH5 Scanned', 'BH5 Alpha', 'BH5 Beta']) {
 		await heapDialog.getByRole('checkbox', { name: `Select ${title}`, exact: true }).check();
 	}
@@ -312,7 +324,7 @@ test('items selected across pages are assigned to a library and shelf and leave 
 	for (const title of assignedTitles) {
 		await expect(rows.filter({ hasText: title })).toHaveCount(0, { timeout: 60_000 });
 	}
-	await expect(heapDialog.getByTestId('bh4-total')).toContainText(`Files: ${batchSize}`);
+	await expect(heapDialog.getByTestId('bh4-total')).toContainText(`Files: ${batchSize + 1}`);
 
 	const jobs = (await imports(page)).filter((job) => job.source === 'bookheap' && job.library_id === state.libraryID &&
 		assignedTitles.some((title) => job.original_name === `${title}.epub`));

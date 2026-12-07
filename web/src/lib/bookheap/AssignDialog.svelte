@@ -13,7 +13,8 @@
 	import { heapErrorKey, summarizeResults, type BulkOutcome } from './results.js';
 	import { partitionAssignable } from './selection.svelte.js';
 	import { loadAssignTargets, shelfLabel } from './targets.js';
-	import type { HeapItem } from './types.js';
+	import type { HeapItem, UploadVisibility } from './types.js';
+	import { rememberLastAssignLibraryId, resolveAssignLibraryId } from './assign-library.js';
 
 	interface Props {
 		open: boolean;
@@ -32,6 +33,7 @@
 	let shelves = $state<Shelf[]>([]);
 	let libraryId = $state('');
 	let shelfIds = $state<number[]>([]);
+	let visibility = $state<UploadVisibility>('public');
 	let submitting = $state(false);
 	let error = $state('');
 	let libraryError = $state('');
@@ -46,6 +48,7 @@
 		if (!open) return;
 		libraryId = '';
 		shelfIds = [];
+		visibility = 'public';
 		error = '';
 		libraryError = '';
 		outcome = null;
@@ -65,7 +68,8 @@
 			if (current.signal.aborted) return;
 			libraries = targets.libraries;
 			shelves = targets.shelves;
-			if (libraries.length === 1) libraryId = String(libraries[0].id);
+			const resolved = resolveAssignLibraryId(libraries, null);
+			if (resolved !== null) libraryId = String(resolved);
 			targetsStatus = 'ready';
 		} catch (cause) {
 			if (current.signal.aborted) return;
@@ -92,10 +96,12 @@
 		const ids = partition.assignable.map((item) => item.id);
 		if (ids.length === 0) return;
 		const sentShelves = [...shelfIds];
+		const sentVisibility = visibility;
 		submitting = true;
 		error = '';
 		try {
-			const results = await assignHeapItems({ ids, library_id: library, shelf_ids: sentShelves });
+			const results = await assignHeapItems({ ids, library_id: library, shelf_ids: sentShelves, visibility: sentVisibility });
+			rememberLastAssignLibraryId(library);
 			const summary = summarizeResults('assign', ids, results, (id) => titles.get(id) ?? `#${id}`);
 			onassigned(summary, sentShelves);
 			if (summary.failures.length === 0) onclose();
@@ -168,6 +174,33 @@
 					</p>
 				{/if}
 			</div>
+
+			<fieldset class="space-y-2" disabled={submitting}>
+				<legend class="text-sm font-medium">{m['bh.visibility.label']()}</legend>
+				<p class="text-xs text-slate-600">{m['bh.visibility.access_help']()}</p>
+				<div class="flex flex-wrap gap-x-6 gap-y-2">
+					<label class="flex items-center gap-2 text-sm">
+						<input
+							type="radio"
+							name="bh4-assign-visibility"
+							value="public"
+							checked={visibility === 'public'}
+							onchange={() => (visibility = 'public')}
+						/>
+						<span>{m['bh.visibility.public_short']()}</span>
+					</label>
+					<label class="flex items-center gap-2 text-sm">
+						<input
+							type="radio"
+							name="bh4-assign-visibility"
+							value="private"
+							checked={visibility === 'private'}
+							onchange={() => (visibility = 'private')}
+						/>
+						<span>{m['bh.visibility.private_short']()}</span>
+					</label>
+				</div>
+			</fieldset>
 
 			<fieldset class="space-y-2" disabled={submitting || targetsStatus !== 'ready'}>
 				<legend class="text-sm font-medium">{m['bh4.assign.shelves']()}</legend>

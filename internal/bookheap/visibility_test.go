@@ -26,7 +26,7 @@ func TestAssignmentPreservesUploaderVisibility(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := f.service.Assign(ctx, catalog.Viewer{UserID: 2, IsAdmin: true}, []int64{item.ID}, 1, nil)
+		result, err := f.service.Assign(ctx, catalog.Viewer{UserID: 2, IsAdmin: true}, []int64{item.ID}, 1, nil, "")
 		if err != nil || !result[0].OK {
 			t.Fatalf("assign=%+v err=%v", result, err)
 		}

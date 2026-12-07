@@ -1,7 +1,7 @@
 import { ApiError } from '#lib/api/client.js';
-import { assignHeapItems, uploadHeapFile } from './api.js';
+import { uploadHeapFile } from './api.js';
 import { notifyBookheapChanged } from './events.js';
-import type { HeapItem, UploadVisibility } from './types.js';
+import type { HeapItem } from './types.js';
 import { MAX_UPLOAD_BYTES } from './upload-checks.js';
 
 export { MAX_UPLOAD_BYTES, SUPPORTED_EXTENSIONS, UPLOAD_ACCEPT, hasSupportedExtension } from './upload-checks.js';
@@ -31,15 +31,9 @@ export interface UploadRow {
 	/** Bytes sent and request size reported by the last progress event. */
 	loaded: number;
 	total: number;
-	item: HeapItem | null;
 	error: UploadErrorKind | null;
 	/** Book or Bookheap item id for duplicate errors. */
 	duplicateOf: number | null;
-	/** Destination captured on the first attempt and retained for all retries. */
-	libraryId: number | null;
-	shelfIds: number[];
-	/** Captured on the first attempt and retained for retries, including aborted uploads. */
-	visibility: UploadVisibility | null;
 }
 
 export interface UploadNotice {
@@ -59,8 +53,6 @@ export interface AddResult {
 export type Uploader = (
 	file: File,
 	options: {
-		libraryId: number | null;
-		visibility: UploadVisibility;
 		signal: AbortSignal;
 		onprogress: (loaded: number, total: number | null) => void;
 	}
@@ -68,7 +60,6 @@ export type Uploader = (
 
 export interface UploadQueueOptions {
 	readonly upload?: Uploader;
-	readonly assign?: typeof assignHeapItems;
 	readonly notify?: () => void;
 	readonly concurrency?: number;
 	readonly maxBytes?: number;
@@ -176,9 +167,6 @@ interface Run {
 	readonly finish: () => void;
 	halted: boolean;
 	changed: boolean;
-	readonly libraryId: number;
-	readonly shelfIds: number[];
-	readonly visibility: UploadVisibility;
 }
 
 /**
@@ -191,12 +179,8 @@ export class UploadQueue {
 	notice = $state<UploadNotice | null>(null);
 	/** Set when a 401/403 halted the last run; pending rows are kept. */
 	stopped = $state<'unauthorized' | 'forbidden' | null>(null);
-	libraryId = $state<number | null>(null);
-	shelfIds = $state<number[]>([]);
-	visibility = $state<UploadVisibility>('public');
 
 	readonly #upload: Uploader;
-	readonly #assign: typeof assignHeapItems;
 	readonly #notify: () => void;
 	readonly #concurrency: number;
 	readonly #maxBytes: number;
@@ -204,9 +188,8 @@ export class UploadQueue {
 	#active = 0;
 	#run: Run | null = null;
 
-	constructor({ upload = uploadHeapFile, assign = assignHeapItems, notify = notifyBookheapChanged, concurrency = UPLOAD_CONCURRENCY, maxBytes = MAX_UPLOAD_BYTES }: UploadQueueOptions = {}) {
+	constructor({ upload = uploadHeapFile, notify = notifyBookheapChanged, concurrency = UPLOAD_CONCURRENCY, maxBytes = MAX_UPLOAD_BYTES }: UploadQueueOptions = {}) {
 		this.#upload = upload;
-		this.#assign = assign;
 		this.#notify = () => notify();
 		this.#concurrency = Math.max(1, concurrency);
 		this.#maxBytes = maxBytes;
@@ -254,12 +237,8 @@ export class UploadQueue {
 				status: 'pending',
 				loaded: 0,
 				total: file.size,
-				item: null,
 				error: null,
-				duplicateOf: null,
-				libraryId: null,
-				shelfIds: [],
-				visibility: null
+				duplicateOf: null
 			});
 			added += 1;
 		}
@@ -295,14 +274,13 @@ export class UploadQueue {
 
 	/** Uploads every pending row; resolves when the run ends. Files added meanwhile join the run. */
 	start(): Promise<void> {
-		const libraryId = this.#requireLibraryId();
 		const current = this.#run;
 		if (current) {
 			this.#advance(current);
 			return current.done;
 		}
 		const { promise: done, resolve: finish } = Promise.withResolvers<void>();
-		const run: Run = { controller: new AbortController(), done, finish, halted: false, changed: false, libraryId, shelfIds: [...this.shelfIds], visibility: this.visibility };
+		const run: Run = { controller: new AbortController(), done, finish, halted: false, changed: false };
 		this.#run = run;
 		this.running = true;
 		this.stopped = null;
@@ -312,24 +290,10 @@ export class UploadQueue {
 
 	/** Re-queues retryable failures and starts uploading them. */
 	retryFailed(): Promise<void> {
-		this.#requireLibraryId();
 		for (const row of this.rows) {
 			if (row.status === 'error' && isRetryableError(row.error)) this.#reset(row);
 		}
 		return this.start();
-	}
-
-	/** Re-queues pending and rejected rows after the destination library changes. */
-	resetForLibrary(): boolean {
-		if (this.#run) return false;
-		let changed = false;
-		for (const row of this.rows) {
-			if (row.status !== 'pending' && !(row.status === 'error' && isDuplicateError(row.error))) continue;
-			this.#reset(row);
-			if (row.item === null) row.libraryId = null;
-			changed = true;
-		}
-		return changed;
 	}
 
 	/** Aborts in-flight uploads and leaves unstarted rows pending; resolves when the run has ended. */
@@ -339,12 +303,6 @@ export class UploadQueue {
 		run.halted = true;
 		run.controller.abort();
 		return run.done;
-	}
-
-	#requireLibraryId(): number {
-		const libraryId = positiveId(this.libraryId);
-		if (libraryId === null) throw new Error('A valid library is required before uploading');
-		return libraryId;
 	}
 
 	#reset(row: UploadRow): void {
@@ -381,29 +339,13 @@ export class UploadQueue {
 		row.loaded = 0;
 		row.error = null;
 		try {
-			if (row.libraryId === null) {
-				row.libraryId = run.libraryId;
-				row.shelfIds = [...run.shelfIds];
-			}
-			row.visibility ??= run.visibility;
-			if (!row.item) {
-				row.item = await this.#upload(row.file, {
-					libraryId: row.libraryId,
-					visibility: row.visibility,
-					signal: run.controller.signal,
-					onprogress: (loaded, total) => {
-						row.total = total ?? row.file.size;
-						row.loaded = Math.min(loaded, row.total);
-					}
-				});
-				run.changed = true;
-			}
-			const id = row.item.id;
-			const results = await this.#assign({ ids: [id], library_id: row.libraryId, shelf_ids: [...row.shelfIds] });
-			if (!results.some((result) => result.id === id && result.ok)) {
-				throw new Error('Bookheap assignment was not accepted');
-			}
-			// Assignment-only retries must also refresh Bookheap consumers.
+			await this.#upload(row.file, {
+				signal: run.controller.signal,
+				onprogress: (loaded, total) => {
+					row.total = total ?? row.file.size;
+					row.loaded = Math.min(loaded, row.total);
+				}
+			});
 			run.changed = true;
 			row.status = 'done';
 			row.loaded = row.total;
@@ -413,7 +355,7 @@ export class UploadQueue {
 			} else {
 				const failure = classifyUploadError(error);
 				row.status = 'error';
-				row.error = row.item && !failure.stop ? 'unknown' : failure.kind;
+				row.error = failure.kind;
 				row.duplicateOf = failure.duplicateOf;
 				if (failure.stop) {
 					run.halted = true;
