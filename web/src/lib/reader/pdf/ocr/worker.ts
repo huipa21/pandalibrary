@@ -1,5 +1,4 @@
-import { PSM } from 'tesseract.js';
-import type { Bbox, Page, Worker } from 'tesseract.js';
+import type { Bbox, Page, PSM, Worker } from 'tesseract.js';
 import base from 'virtual:ocr-assets';
 import { languageKey, type OcrLanguage } from './languages.js';
 import type { OcrPage } from './types.js';
@@ -8,6 +7,7 @@ import type { OcrStatus } from './status.js';
 interface Slot {
 	key: string;
 	worker: Worker;
+	pageSegMode: PSM;
 	busy: boolean;
 	progress: (message: { status: string; progress: number }) => void;
 	timer?: ReturnType<typeof setTimeout>;
@@ -54,7 +54,7 @@ export class OcrWorkers {
 		let slot = [...this.slots].find((entry) => entry.key === key && !entry.busy);
 		if (!slot) {
 			onStatus({ state: 'loading', page });
-			const { createWorker, OEM } = await import('tesseract.js');
+			const { createWorker, OEM, PSM } = await import('tesseract.js');
 			signal.throwIfAborted();
 			const { promise: failure, reject: failed } = Promise.withResolvers<never>();
 			const creating = createWorker(key, OEM.LSTM_ONLY, {
@@ -83,7 +83,7 @@ export class OcrWorkers {
 				await worker.terminate();
 				throw new DOMException('OCR cancelled.', 'AbortError');
 			}
-			slot = { key, worker, busy: true, progress };
+			slot = { key, worker, pageSegMode: PSM.SPARSE_TEXT, busy: true, progress };
 			this.slots.add(slot);
 		}
 		const current = slot;
@@ -105,7 +105,7 @@ export class OcrWorkers {
 					user_defined_dpi: '400',
 					// Scans mix body text, tables, and cover art; default PSM 3 drops
 					// table cells and sparse text. Sparse mode recovers both.
-					tessedit_pageseg_mode: PSM.SPARSE_TEXT
+					tessedit_pageseg_mode: current.pageSegMode
 				});
 				signal.throwIfAborted();
 				return current.worker.recognize(image, {}, { blocks: true, text: true });
