@@ -233,8 +233,7 @@ func (r *Runner) backup(ctx context.Context, current, latest int64) (string, err
 		r.options.Now().UTC().Format("20060102T150405.000000000Z"),
 	)
 	path := filepath.Join(r.options.BackupDir, name)
-	escapedPath := strings.ReplaceAll(filepath.ToSlash(path), "'", "''")
-	if _, err := r.writer.ExecContext(ctx, "VACUUM INTO '"+escapedPath+"'"); err != nil {
+	if _, err := r.writer.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
 		return "", fmt.Errorf("create pre-migration backup %q: %w", path, err)
 	}
 	return path, nil

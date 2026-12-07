@@ -18,6 +18,9 @@
 - **Close buttons:** every modal dialog has exactly one header X (`DialogCloseButton`, top-right); never a text Close in the header, never a `×` character.
 - **Statistics colors:** single-metric fills use `--chart-*` tokens only; categorical series use the green ramp in `web/src/lib/stats/chart-colors.ts`; raw hex/rgb()/hsl()/named colors are forbidden in chart fills and chrome.
 
+## Backend Conventions
+- **Backend Conventions — Read first:** `docs/dev/backend-conventions.md` is the canonical rulebook for SQL in Go. Read it before writing or reviewing SQL in `internal/`.
+
 ## Frontend & Web Standards
 - **Modern Web Guidance:** For HTML/CSS or client-side JS changes that affect behavior, layout, accessibility, or browser APIs, locate the relevant component first (`list_symbols` / targeted read), then consult the `modern-web-guidance` skill (`search` → `retrieve`) before implementing custom JavaScript. Skip pure copy/rename-only edits. Adapt vanilla guidance to Svelte 5/SvelteKit SSR, Tailwind, and Paraglide; do not replace existing project conventions.
 - **Broad audits only:** For a broad, open-ended frontend modernization or legacy scan, run `pnpx modern-web-guidance@latest legacy-scan web --json`, verify each finding against its `keepWhen`/`dropWhen` rubric, then edit. `legacy-scan` covers only a subset (~20%); do not use it for feature-specific work.

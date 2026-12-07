@@ -263,7 +263,7 @@ func (s *Service) Create(ctx context.Context, passphrase string) (_ Info, return
 	}
 	defer func() { returnErr = errors.Join(returnErr, os.RemoveAll(work)) }()
 	snapshot := filepath.Join(work, "pandalibrary.db")
-	if _, err := s.Writer.ExecContext(ctx, "VACUUM INTO '"+strings.ReplaceAll(snapshot, "'", "''")+"'"); err != nil {
+	if _, err := s.Writer.ExecContext(ctx, "VACUUM INTO ?", snapshot); err != nil {
 		return Info{}, fmt.Errorf("snapshot database: %w", err)
 	}
 	file, err := os.OpenFile(filepath.Join(work, "archive.age"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)

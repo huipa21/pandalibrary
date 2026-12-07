@@ -90,25 +90,41 @@ func TestSearchAnnotationPresentationAndDestinations(t *testing.T) {
 	ctx := context.Background()
 	const underlineID = "018f0f7e-7b00-7000-8000-000000000001"
 	const commentID = "018f0f7e-7b00-7000-8000-000000000002"
-	for _, statement := range []string{
-		`UPDATE books SET cover_sha256 = '` + strings.Repeat("b", 64) + `' WHERE id = 101`,
-		`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)
-			VALUES (202, 101, '` + strings.Repeat("c", 64) + `', 'pdf', 1, 'book.pdf', 1)`,
-		`INSERT INTO highlights
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{
+			query: `UPDATE books SET cover_sha256 = ? WHERE id = 101`,
+			args:  []any{strings.Repeat("b", 64)},
+		},
+		{
+			query: `INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)
+			VALUES (202, 101, ?, 'pdf', 1, 'book.pdf', 1)`,
+			args: []any{strings.Repeat("c", 64)},
+		},
+		{
+			query: `INSERT INTO highlights
 			(id, user_id, book_id, book_file_id, locator, position, text, style, body_md, created_at, updated_at, rev)
-			VALUES ('` + underlineID + `', 2, 101, 201, '{"type":"cfi","value":"epubcfi(/6/2)"}',
+			VALUES (?, 2, 101, 201, '{"type":"cfi","value":"epubcfi(/6/2)"}',
 				0.2, 'shared passage', 'underline', '', 100, 100, 1),
-			('` + commentID + `', 2, 101, 201, '{"type":"cfi","value":"epubcfi(/6/4)"}',
+			(?, 2, 101, 201, '{"type":"cfi","value":"epubcfi(/6/4)"}',
 				0.4, 'shared passage anchor', 'highlight', 'shared comment', 200, 200, 2)`,
-		`INSERT INTO page_annotations
+			args: []any{underlineID, commentID},
+		},
+		{
+			query: `INSERT INTO page_annotations
 			(id, user_id, book_id, book_file_id, kind, locator, position, data, created_at, updated_at, rev)
 			VALUES ('018f0f7e-7b00-7000-8000-000000000003', 2, 101, 202, 'text',
 				'{"type":"pdf","page":5,"rect":{"x":0,"y":0,"width":1,"height":1}}',
 				0.8, '{"text":"shared insert"}', 300, 300, 1)`,
-		`INSERT INTO highlights_fts (rowid, text, body, user_id, book_id)
+		},
+		{
+			query: `INSERT INTO highlights_fts (rowid, text, body, user_id, book_id)
 			SELECT seq, text, body_md, user_id, book_id FROM highlights`,
+		},
 	} {
-		if _, err := f.db.Writer.ExecContext(ctx, statement); err != nil {
+		if _, err := f.db.Writer.ExecContext(ctx, statement.query, statement.args...); err != nil {
 			t.Fatal(err)
 		}
 	}

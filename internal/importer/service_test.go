@@ -425,10 +425,21 @@ func TestRollbackAndCorruptInput(t *testing.T) {
 			t.Fatalf("job: %+v", row)
 		}
 	}
-	for _, table := range []string{"books", "authors", "series", "tags", "book_files", "book_field_sources", "books_fts"} {
+	for _, tc := range []struct {
+		table      string
+		countQuery string
+	}{
+		{"books", "SELECT count(*) FROM books"},
+		{"authors", "SELECT count(*) FROM authors"},
+		{"series", "SELECT count(*) FROM series"},
+		{"tags", "SELECT count(*) FROM tags"},
+		{"book_files", "SELECT count(*) FROM book_files"},
+		{"book_field_sources", "SELECT count(*) FROM book_field_sources"},
+		{"books_fts", "SELECT count(*) FROM books_fts"},
+	} {
 		var count int
-		if err := f.db.Reader.QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil || count != 0 {
-			t.Fatalf("%s count %d %v", table, count, err)
+		if err := f.db.Reader.QueryRow(tc.countQuery).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("%s count %d %v", tc.table, count, err)
 		}
 	}
 }

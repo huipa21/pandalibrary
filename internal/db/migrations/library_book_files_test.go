@@ -2,7 +2,6 @@ package migrations
 
 import (
 	"context"
-	"fmt"
 	"testing"
 )
 
@@ -29,10 +28,18 @@ func TestLibraryFilesMigrationPreservesReaderReferences(t *testing.T) {
 	}
 	checkReferences := func() {
 		t.Helper()
-		for _, table := range []string{"reading_progress", "highlights", "bookmarks", "page_annotations"} {
+		for _, target := range []struct {
+			table       string
+			fileIDQuery string
+		}{
+			{table: "reading_progress", fileIDQuery: `SELECT book_file_id FROM reading_progress`},
+			{table: "highlights", fileIDQuery: `SELECT book_file_id FROM highlights`},
+			{table: "bookmarks", fileIDQuery: `SELECT book_file_id FROM bookmarks`},
+			{table: "page_annotations", fileIDQuery: `SELECT book_file_id FROM page_annotations`},
+		} {
 			var fileID int64
-			if err := databases.Reader.QueryRowContext(ctx, fmt.Sprintf("SELECT book_file_id FROM %s", table)).Scan(&fileID); err != nil || fileID != 7 {
-				t.Fatalf("%s file reference = %d, %v", table, fileID, err)
+			if err := databases.Reader.QueryRowContext(ctx, target.fileIDQuery).Scan(&fileID); err != nil || fileID != 7 {
+				t.Fatalf("%s file reference = %d, %v", target.table, fileID, err)
 			}
 		}
 	}

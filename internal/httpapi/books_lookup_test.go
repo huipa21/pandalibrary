@@ -28,30 +28,36 @@ func newBooksLookupFixture(t *testing.T) (http.Handler, *http.Cookie) {
 	t.Helper()
 	ctx := context.Background()
 	databases := openHTTPTestDatabase(t)
-	seed := []string{
-		`INSERT INTO users (id, username, display_name, password_hash, role, locale, created_at, updated_at) VALUES
-			(1, 'reader', 'Reader', 'test', 'user', 'en', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
-			(10, 'Main', 'main', 1, 1), (20, 'Secret', 'secret', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 1, 1)`,
-		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
-			(1, 'Élodie Writer', 'Élodie Writer', 1), (2, 'Secret Author', 'Secret Author', 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, 'The Café Odyssey', 'café odyssey', 1, 1),
-			(102, 20, 'Café Secret', 'café secret', 1, 1),
-			(103, 10, 'Plain Book', 'plain book', 1, 1)`,
-		`INSERT INTO book_authors (book_id, author_id, role, position) VALUES
-			(101, 1, 'author', 0), (102, 2, 'author', 0)`,
-		`INSERT INTO book_identifiers (book_id, scheme, value) VALUES
-			(103, 'isbn13', '9780306406157')`,
-		`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at) VALUES
-			(201, 101, '` + visibleHash + `', 'epub', 123, 'cafe.epub', 1),
-			(202, 102, '` + secretHash + `', 'pdf', 456, 'secret.pdf', 1)`,
-	}
-	for _, statement := range seed {
-		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
+	exec := func(statement string, args ...any) {
+		if _, err := databases.Writer.ExecContext(ctx, statement, args...); err != nil {
 			t.Fatalf("seed lookup fixture: %v", err)
 		}
+	}
+	seed := []struct {
+		query string
+		args  []any
+	}{
+		{query: `INSERT INTO users (id, username, display_name, password_hash, role, locale, created_at, updated_at) VALUES
+			(1, 'reader', 'Reader', 'test', 'user', 'en', 1, 1)`},
+		{query: `INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
+			(10, 'Main', 'main', 1, 1), (20, 'Secret', 'secret', 1, 1)`},
+		{query: `INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 1, 1)`},
+		{query: `INSERT INTO authors (id, name, sort_name, created_at) VALUES
+			(1, 'Élodie Writer', 'Élodie Writer', 1), (2, 'Secret Author', 'Secret Author', 1)`},
+		{query: `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
+			(101, 10, 'The Café Odyssey', 'café odyssey', 1, 1),
+			(102, 20, 'Café Secret', 'café secret', 1, 1),
+			(103, 10, 'Plain Book', 'plain book', 1, 1)`},
+		{query: `INSERT INTO book_authors (book_id, author_id, role, position) VALUES
+			(101, 1, 'author', 0), (102, 2, 'author', 0)`},
+		{query: `INSERT INTO book_identifiers (book_id, scheme, value) VALUES
+			(103, 'isbn13', '9780306406157')`},
+		{query: `INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at) VALUES
+			(201, 101, ?, 'epub', 123, 'cafe.epub', 1),
+			(202, 102, ?, 'pdf', 456, 'secret.pdf', 1)`, args: []any{visibleHash, secretHash}},
+	}
+	for _, statement := range seed {
+		exec(statement.query, statement.args...)
 	}
 	token := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	tokenHash := sha256.Sum256([]byte(token))

@@ -265,13 +265,20 @@ func TestAssignDuplicateFailureAndRetry(t *testing.T) {
 		t.Fatalf("broken item = %+v", item)
 	}
 	dup, _ := f.item(t, ids[0])
-	for _, statement := range []string{
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (77, 1, 'Existing', 'existing', 1, 1)`,
-		`INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at) VALUES (77, '` + *dup.SHA256 + `', 'epub', 1, 'x.epub', 1)`,
+	exec := func(statement string, args ...any) error {
+		_, err := f.db.Writer.Exec(statement, args...)
+		return err
+	}
+	for _, call := range []struct {
+		statement string
+		args      []any
+	}{
+		{statement: `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (77, 1, 'Existing', 'existing', 1, 1)`},
+		{statement: `INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at) VALUES (77, ?, 'epub', 1, 'x.epub', 1)`, args: []any{*dup.SHA256}},
 		// A good item that failed earlier can be retried.
-		`UPDATE bookheap_items SET status = 'failed', error = 'earlier failure' WHERE id = ` + strconv.FormatInt(ids[1], 10),
+		{statement: `UPDATE bookheap_items SET status = 'failed', error = 'earlier failure' WHERE id = ?`, args: []any{ids[1]}},
 	} {
-		if _, err := f.db.Writer.Exec(statement); err != nil {
+		if err := exec(call.statement, call.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -580,24 +587,31 @@ func TestAssignRecoversAfterRestart(t *testing.T) {
 	if err := first.importer.Stop(stopCtx); err != nil {
 		t.Fatal(err)
 	}
-	jobs := make([]string, len(results))
+	jobs := make([]int64, len(results))
 	for index, result := range results {
-		jobs[index] = strconv.FormatInt(*result.ImportJobID, 10)
+		jobs[index] = *result.ImportJobID
 	}
-	for _, statement := range []string{
+	exec := func(statement string, args ...any) error {
+		_, err := databases.Writer.Exec(statement, args...)
+		return err
+	}
+	for _, call := range []struct {
+		statement string
+		args      []any
+	}{
 		// The worker had claimed this job when the process stopped.
-		`UPDATE bookheap_items SET status = 'importing' WHERE import_job_id = ` + jobs[0],
-		`UPDATE import_jobs SET status = 'processing' WHERE id = ` + jobs[0],
+		{statement: `UPDATE bookheap_items SET status = 'importing' WHERE import_job_id = ?`, args: []any{jobs[0]}},
+		{statement: `UPDATE import_jobs SET status = 'processing' WHERE id = ?`, args: []any{jobs[0]}},
 		// This job failed, but the process stopped before the heap item was updated.
-		`UPDATE import_jobs SET status = 'failed', error = 'boom', finished_at = 1 WHERE id = ` + jobs[1],
+		{statement: `UPDATE import_jobs SET status = 'failed', error = 'boom', finished_at = 1 WHERE id = ?`, args: []any{jobs[1]}},
 		// This job's row and manifest disappeared.
-		`DELETE FROM import_jobs WHERE id = ` + jobs[2],
+		{statement: `DELETE FROM import_jobs WHERE id = ?`, args: []any{jobs[2]}},
 	} {
-		if _, err := databases.Writer.Exec(statement); err != nil {
+		if err := exec(call.statement, call.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Remove(filepath.Join(root, "tmp", "imports", jobs[2]+".json")); err != nil {
+	if err := os.Remove(filepath.Join(root, "tmp", "imports", strconv.FormatInt(jobs[2], 10)+".json")); err != nil {
 		t.Fatal(err)
 	}
 

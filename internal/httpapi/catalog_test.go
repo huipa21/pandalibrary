@@ -98,32 +98,37 @@ func newCatalogHTTPFixture(t *testing.T) catalogHTTPFixture {
 	if err := store.PublishCover(normalized.FullSHA256, normalized.FullJPEG, normalized.ThumbnailJPEG); err != nil {
 		t.Fatal(err)
 	}
-	statements := []string{
-		`INSERT INTO users (id, username, display_name, password_hash, role, locale, created_at, updated_at) VALUES
-			(1, 'admin', 'Admin', 'test', 'admin', 'en', 1, 1),
-			(2, 'reader', 'Reader', 'test', 'user', 'en', 1, 1),
-			(3, 'other', 'Other', 'test', 'user', 'en', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
-			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1), (30, 'Empty', 'empty', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
-		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
-			(1, 'Shared Author', 'Shared Author', 1), (2, 'Secret Author', 'Secret Author', 1)`,
-		`INSERT INTO series (id, name, created_at) VALUES (1, 'Visible Series', 1), (2, 'Secret Series', 1)`,
-		`INSERT INTO tags (id, name, created_at) VALUES (1, 'Visible Tag', 1), (2, 'Secret Tag', 1)`,
-		fmt.Sprintf(`INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, cover_sha256, created_at, updated_at)
-			VALUES (101, 10, 'Visible', 'visible', 1, 1, '%s', 100, 100),
-			(102, 10, 'Hidden', 'hidden', 1, 2, '%s', 100, 100),
-			(103, 20, 'Secret', 'secret', 2, 1, '%s', 100, 100)`,
-			normalized.FullSHA256, normalized.FullSHA256, normalized.FullSHA256),
-		`INSERT INTO book_authors (book_id, author_id, role, position) VALUES
-			(101, 1, 'author', 0), (102, 1, 'author', 0), (103, 2, 'author', 0)`,
-		`INSERT INTO book_tags (book_id, tag_id) VALUES (101, 1), (102, 1), (103, 2)`,
-		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1), (1, 103, 1, 1)`,
-	}
-	for _, statement := range statements {
-		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
+	exec := func(statement string, args ...any) {
+		if _, err := databases.Writer.ExecContext(ctx, statement, args...); err != nil {
 			t.Fatalf("seed catalog: %v", err)
 		}
+	}
+	statements := []struct {
+		query string
+		args  []any
+	}{
+		{query: `INSERT INTO users (id, username, display_name, password_hash, role, locale, created_at, updated_at) VALUES
+			(1, 'admin', 'Admin', 'test', 'admin', 'en', 1, 1),
+			(2, 'reader', 'Reader', 'test', 'user', 'en', 1, 1),
+			(3, 'other', 'Other', 'test', 'user', 'en', 1, 1)`},
+		{query: `INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
+			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1), (30, 'Empty', 'empty', 1, 1)`},
+		{query: `INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`},
+		{query: `INSERT INTO authors (id, name, sort_name, created_at) VALUES
+			(1, 'Shared Author', 'Shared Author', 1), (2, 'Secret Author', 'Secret Author', 1)`},
+		{query: `INSERT INTO series (id, name, created_at) VALUES (1, 'Visible Series', 1), (2, 'Secret Series', 1)`},
+		{query: `INSERT INTO tags (id, name, created_at) VALUES (1, 'Visible Tag', 1), (2, 'Secret Tag', 1)`},
+		{query: `INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, cover_sha256, created_at, updated_at)
+			VALUES (101, 10, 'Visible', 'visible', 1, 1, ?, 100, 100),
+			(102, 10, 'Hidden', 'hidden', 1, 2, ?, 100, 100),
+			(103, 20, 'Secret', 'secret', 2, 1, ?, 100, 100)`, args: []any{normalized.FullSHA256, normalized.FullSHA256, normalized.FullSHA256}},
+		{query: `INSERT INTO book_authors (book_id, author_id, role, position) VALUES
+			(101, 1, 'author', 0), (102, 1, 'author', 0), (103, 2, 'author', 0)`},
+		{query: `INSERT INTO book_tags (book_id, tag_id) VALUES (101, 1), (102, 1), (103, 2)`},
+		{query: `INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1), (1, 103, 1, 1)`},
+	}
+	for _, statement := range statements {
+		exec(statement.query, statement.args...)
 	}
 	if _, err := databases.Writer.ExecContext(ctx, `
 		INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)

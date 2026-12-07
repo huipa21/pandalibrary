@@ -142,9 +142,15 @@ func TestRawRoundTripUnknownAndUserIsolation(t *testing.T) {
 			t.Fatalf("user %d sees another user's record: %+v, %v", user, got, err)
 		}
 	}
-	for _, table := range []string{"reading_progress", "reading_sessions"} {
-		if count := f.count(t, "SELECT count(*) FROM "+table); count != 0 {
-			t.Fatalf("unknown digest wrote %s: %d", table, count)
+	for _, tc := range []struct {
+		table      string
+		countQuery string
+	}{
+		{"reading_progress", "SELECT count(*) FROM reading_progress"},
+		{"reading_sessions", "SELECT count(*) FROM reading_sessions"},
+	} {
+		if count := f.count(t, tc.countQuery); count != 0 {
+			t.Fatalf("unknown digest wrote %s: %d", tc.table, count)
 		}
 	}
 }
@@ -384,9 +390,16 @@ func TestInvalidInputAndAtomicRollback(t *testing.T) {
 	if _, err := f.service.Put(context.Background(), reading.Viewer{UserID: 2}, input("epub", "/body/a", "a")); err == nil {
 		t.Fatal("expected session write error")
 	}
-	for _, table := range []string{"kosync_progress", "reading_progress", "reading_sessions"} {
-		if n := f.count(t, "SELECT count(*) FROM "+table); n != 0 {
-			t.Fatalf("partial transaction left %d %s rows", n, table)
+	for _, tc := range []struct {
+		table      string
+		countQuery string
+	}{
+		{"kosync_progress", "SELECT count(*) FROM kosync_progress"},
+		{"reading_progress", "SELECT count(*) FROM reading_progress"},
+		{"reading_sessions", "SELECT count(*) FROM reading_sessions"},
+	} {
+		if n := f.count(t, tc.countQuery); n != 0 {
+			t.Fatalf("partial transaction left %d %s rows", n, tc.table)
 		}
 	}
 	if n := f.count(t, "SELECT value FROM sync_counter"); n != 0 {

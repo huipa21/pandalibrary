@@ -237,11 +237,14 @@ func TestUploadRejections(t *testing.T) {
 		t.Fatalf("item duplicate: %v", err)
 	}
 	library := testEPUB(t, "library")
-	for _, statement := range []string{
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (7, 1, 'B', 'b', 1, 1)`,
-		`INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at) VALUES (7, '` + sum(library) + `', 'epub', 10, 'b.epub', 1)`,
+	for _, statement := range []struct {
+		sql  string
+		args []any
+	}{
+		{sql: `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (7, 1, 'B', 'b', 1, 1)`},
+		{sql: `INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at) VALUES (7, ?, 'epub', 10, 'b.epub', 1)`, args: []any{sum(library)}},
 	} {
-		if _, err := f.db.Writer.Exec(statement); err != nil {
+		if _, err := f.db.Writer.Exec(statement.sql, statement.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -252,7 +255,7 @@ func TestUploadRejections(t *testing.T) {
 	if _, err := f.db.Writer.Exec(`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (8, 1, 'C', 'c', 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Writer.Exec(`INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at) VALUES (8, '` + sum(libraryOnly) + `', 'epub', 10, 'c.epub', 1)`); err != nil {
+	if _, err := f.db.Writer.Exec(`INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at) VALUES (8, ?, 'epub', 10, 'c.epub', 1)`, sum(libraryOnly)); err != nil {
 		t.Fatal(err)
 	}
 	// Uploads no longer know a destination, so content already in a library still waits in the

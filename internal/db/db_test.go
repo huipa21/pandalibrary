@@ -136,8 +136,25 @@ func assertPragma(t *testing.T, database interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, name string, want int) {
 	t.Helper()
+	var query string
+	switch name {
+	case "query_only":
+		query = "PRAGMA query_only"
+	case "foreign_keys":
+		query = "PRAGMA foreign_keys"
+	case "busy_timeout":
+		query = "PRAGMA busy_timeout"
+	case "temp_store":
+		query = "PRAGMA temp_store"
+	case "cache_size":
+		query = "PRAGMA cache_size"
+	case "synchronous":
+		query = "PRAGMA synchronous"
+	default:
+		t.Fatalf("unsupported pragma %s", name)
+	}
 	var got int
-	if err := database.QueryRowContext(context.Background(), "PRAGMA "+name).Scan(&got); err != nil {
+	if err := database.QueryRowContext(context.Background(), query).Scan(&got); err != nil {
 		t.Fatalf("read pragma %s: %v", name, err)
 	}
 	if got != want {

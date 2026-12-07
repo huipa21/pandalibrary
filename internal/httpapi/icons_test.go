@@ -12,12 +12,21 @@ import (
 func TestLibraryAndShelfHTTPIconPersistence(t *testing.T) {
 	fixture := newShelfHTTPFixture(t)
 	for _, test := range []struct {
-		name, table, envelope, createPath, listPath, updateBase, body string
+		name, envelope, createPath, listPath, updateBase, body string
+		iconQuery                                              string
 	}{
-		{"library", "libraries", "library", "/api/v1/admin/libraries", "/api/v1/libraries",
-			"/api/v1/admin/libraries", `{"name":"Icon library","slug":"icon-library"}`},
-		{"shelf", "shelves", "shelf", "/api/v1/shelves", "/api/v1/shelves",
-			"/api/v1/shelves", `{"kind":"shared","name":"Icon shelf"}`},
+		{
+			name: "library", envelope: "library",
+			createPath: "/api/v1/admin/libraries", listPath: "/api/v1/libraries",
+			updateBase: "/api/v1/admin/libraries", body: `{"name":"Icon library","slug":"icon-library"}`,
+			iconQuery: `SELECT icon FROM libraries WHERE id = ?`,
+		},
+		{
+			name: "shelf", envelope: "shelf",
+			createPath: "/api/v1/shelves", listPath: "/api/v1/shelves",
+			updateBase: "/api/v1/shelves", body: `{"kind":"shared","name":"Icon shelf"}`,
+			iconQuery: `SELECT icon FROM shelves WHERE id = ?`,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			type entity struct {
@@ -50,7 +59,7 @@ func TestLibraryAndShelfHTTPIconPersistence(t *testing.T) {
 			checkStored := func(want string) {
 				t.Helper()
 				var icon string
-				if err := fixture.db.Reader.QueryRow("SELECT icon FROM "+test.table+" WHERE id = ?", created.ID).Scan(&icon); err != nil || icon != want {
+				if err := fixture.db.Reader.QueryRow(test.iconQuery, created.ID).Scan(&icon); err != nil || icon != want {
 					t.Fatalf("persisted icon = %q, %v; want %q", icon, err, want)
 				}
 				readEntity(fixture.request(http.MethodGet, getPath, nil, fixture.admin, nil), http.StatusOK, want)

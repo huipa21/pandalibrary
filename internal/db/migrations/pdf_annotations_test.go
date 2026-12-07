@@ -17,17 +17,23 @@ func TestPDFAnnotationsMigrationUpgradeFromCopy(t *testing.T) {
 	if err := v7.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range []string{
-		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES (1, 'reader', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (1, 'Main', 'main', 1, 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (1, 1, 'Book', 'book', 1, 1)`,
-		`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)
-		 VALUES (1, 1, '` + strings.Repeat("a", 64) + `', 'pdf', 1, 'book.pdf', 1)`,
-		`INSERT INTO highlights (id, user_id, book_id, book_file_id, locator, position, text, color, created_at, updated_at, rev)
-		 VALUES ('018f0f7e-7b00-7000-8000-000000000001', 1, 1, 1, '{"type":"pdf","page":1}', 0.5, 'old', 'yellow', 10, 1234, 7)`,
-		`UPDATE sync_counter SET value = 20 WHERE id = 1`,
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{query: `INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES (1, 'reader', 'x', 'user', 1, 1)`},
+		{query: `INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (1, 'Main', 'main', 1, 1)`},
+		{query: `INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (1, 1, 'Book', 'book', 1, 1)`},
+		{
+			query: `INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)
+		 VALUES (1, 1, ?, 'pdf', 1, 'book.pdf', 1)`,
+			args: []any{strings.Repeat("a", 64)},
+		},
+		{query: `INSERT INTO highlights (id, user_id, book_id, book_file_id, locator, position, text, color, created_at, updated_at, rev)
+		 VALUES ('018f0f7e-7b00-7000-8000-000000000001', 1, 1, 1, '{"type":"pdf","page":1}', 0.5, 'old', 'yellow', 10, 1234, 7)`},
+		{query: `UPDATE sync_counter SET value = 20 WHERE id = 1`},
 	} {
-		if _, err := original.Writer.ExecContext(ctx, statement); err != nil {
+		if _, err := original.Writer.ExecContext(ctx, statement.query, statement.args...); err != nil {
 			t.Fatal(err)
 		}
 	}

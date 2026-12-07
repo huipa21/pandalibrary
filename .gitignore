@@ -16,6 +16,7 @@
 !/docs/dev/
 /docs/dev/*
 !/docs/dev/ui-conventions.md
+!/docs/dev/backend-conventions.md
 
 # Local agent session state
 /.pi/

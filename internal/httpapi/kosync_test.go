@@ -317,13 +317,19 @@ func TestKOSyncFieldLimitsAndVisibility(t *testing.T) {
 			"device": "Kobo", "device_id": "", "timestamp": record.Timestamp,
 		})
 	}
-	for _, table := range []string{"reading_progress", "reading_sessions"} {
+	for _, tc := range []struct {
+		table      string
+		countQuery string
+	}{
+		{"reading_progress", "SELECT count(*) FROM reading_progress"},
+		{"reading_sessions", "SELECT count(*) FROM reading_sessions"},
+	} {
 		var count int
-		if err := f.database.Reader.QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil {
+		if err := f.database.Reader.QueryRow(tc.countQuery).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		if count != 0 {
-			t.Fatalf("inaccessible/unknown writes created %d %s rows", count, table)
+			t.Fatalf("inaccessible/unknown writes created %d %s rows", count, tc.table)
 		}
 	}
 }

@@ -2,7 +2,6 @@ package migrations
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -26,32 +25,49 @@ func TestNavigationIconsMigration(t *testing.T) {
 	if err := latest.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"libraries", "shelves"} {
+	iconTables := []struct {
+		table           string
+		iconQuery       string
+		updateIconQuery string
+		nameQuery       string
+	}{
+		{
+			table:           "libraries",
+			iconQuery:       `SELECT icon FROM libraries WHERE id = 1`,
+			updateIconQuery: `UPDATE libraries SET icon = ? WHERE id = 1`,
+			nameQuery:       `SELECT name FROM libraries WHERE id = 1`,
+		},
+		{
+			table:           "shelves",
+			iconQuery:       `SELECT icon FROM shelves WHERE id = 1`,
+			updateIconQuery: `UPDATE shelves SET icon = ? WHERE id = 1`,
+			nameQuery:       `SELECT name FROM shelves WHERE id = 1`,
+		},
+	}
+	for _, target := range iconTables {
 		var icon string
-		query := fmt.Sprintf("SELECT icon FROM %s WHERE id = 1", table)
-		if err := databases.Reader.QueryRowContext(ctx, query).Scan(&icon); err != nil || icon != "" {
-			t.Fatalf("%s existing icon = %q, %v", table, icon, err)
+		if err := databases.Reader.QueryRowContext(ctx, target.iconQuery).Scan(&icon); err != nil || icon != "" {
+			t.Fatalf("%s existing icon = %q, %v", target.table, icon, err)
 		}
-		update := fmt.Sprintf("UPDATE %s SET icon = ? WHERE id = 1", table)
 		for _, invalid := range []any{nil, strings.Repeat("a", 65)} {
-			if _, err := databases.Writer.ExecContext(ctx, update, invalid); err == nil {
-				t.Fatalf("%s accepted invalid icon %v", table, invalid)
+			if _, err := databases.Writer.ExecContext(ctx, target.updateIconQuery, invalid); err == nil {
+				t.Fatalf("%s accepted invalid icon %v", target.table, invalid)
 			}
 		}
-		if _, err := databases.Writer.ExecContext(ctx, update, "book-open"); err != nil {
+		if _, err := databases.Writer.ExecContext(ctx, target.updateIconQuery, "book-open"); err != nil {
 			t.Fatal(err)
 		}
-		if err := databases.Reader.QueryRowContext(ctx, query).Scan(&icon); err != nil || icon != "book-open" {
-			t.Fatalf("%s updated icon = %q, %v", table, icon, err)
+		if err := databases.Reader.QueryRowContext(ctx, target.iconQuery).Scan(&icon); err != nil || icon != "book-open" {
+			t.Fatalf("%s updated icon = %q, %v", target.table, icon, err)
 		}
 	}
 	if err := latest.DownTo(ctx, 13); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"libraries", "shelves"} {
+	for _, target := range iconTables {
 		var name string
-		if err := databases.Reader.QueryRowContext(ctx, fmt.Sprintf("SELECT name FROM %s WHERE id = 1", table)).Scan(&name); err != nil || !strings.HasPrefix(name, "Existing ") {
-			t.Fatalf("%s name after downgrade = %q, %v", table, name, err)
+		if err := databases.Reader.QueryRowContext(ctx, target.nameQuery).Scan(&name); err != nil || !strings.HasPrefix(name, "Existing ") {
+			t.Fatalf("%s name after downgrade = %q, %v", target.table, name, err)
 		}
 	}
 	if err := latest.Up(ctx); err != nil {

@@ -370,19 +370,22 @@ func TestAdminDeletePreservesSharedCatalog(t *testing.T) {
 	service, databases, actor := adminTestService(t)
 	ctx := t.Context()
 	target := adminCreate(t, service, actor, "reader", "user")
-	for _, statement := range []string{
-		`INSERT INTO libraries (id,name,slug,created_at,updated_at) VALUES (1,'Library','library',1,1)`,
-		fmt.Sprintf(`INSERT INTO books (id,library_id,title,sort_title,added_by,created_at,updated_at) VALUES (1,1,'Book','book',%d,1,1)`, target.ID),
-		fmt.Sprintf(`INSERT INTO library_access (library_id,user_id,granted_at) VALUES (1,%d,1)`, target.ID),
-		fmt.Sprintf(`INSERT INTO shelves (id,kind,owner_id,name,created_by,created_at,updated_at) VALUES (1,'private',%d,'Private',%d,1,1)`, target.ID, target.ID),
-		fmt.Sprintf(`INSERT INTO shelves (id,kind,name,created_by,created_at,updated_at) VALUES (2,'shared','Shared',%d,1,1)`, target.ID),
-		fmt.Sprintf(`INSERT INTO shelf_books (shelf_id,book_id,added_by,added_at) VALUES (2,1,%d,1)`, target.ID),
-		fmt.Sprintf(`INSERT INTO user_settings (user_id,key,value,updated_at,rev) VALUES (%d,'test','{}',1,1)`, target.ID),
-	} {
-		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
+	statements := []struct {
+		query string
+		args  []any
+	}{
+		{query: `INSERT INTO libraries (id,name,slug,created_at,updated_at) VALUES (1,'Library','library',1,1)`},
+		{query: `INSERT INTO books (id,library_id,title,sort_title,added_by,created_at,updated_at) VALUES (1,1,'Book','book',?,1,1)`, args: []any{target.ID}},
+		{query: `INSERT INTO library_access (library_id,user_id,granted_at) VALUES (1,?,1)`, args: []any{target.ID}},
+		{query: `INSERT INTO shelves (id,kind,owner_id,name,created_by,created_at,updated_at) VALUES (1,'private',?,'Private',?,1,1)`, args: []any{target.ID, target.ID}},
+		{query: `INSERT INTO shelves (id,kind,name,created_by,created_at,updated_at) VALUES (2,'shared','Shared',?,1,1)`, args: []any{target.ID}},
+		{query: `INSERT INTO shelf_books (shelf_id,book_id,added_by,added_at) VALUES (2,1,?,1)`, args: []any{target.ID}},
+		{query: `INSERT INTO user_settings (user_id,key,value,updated_at,rev) VALUES (?,'test','{}',1,1)`, args: []any{target.ID}},
+	}
+	for _, statement := range statements {
+		if _, err := databases.Writer.ExecContext(ctx, statement.query, statement.args...); err != nil {
 			t.Fatal(err)
 		}
-
 	}
 	session, err := service.Login(ctx, target.Username, "correct horse battery", "", "")
 	if err != nil {
@@ -394,10 +397,18 @@ func TestAdminDeletePreservesSharedCatalog(t *testing.T) {
 	if err := service.AdminDeleteUser(ctx, actor.Token, target.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"sessions", "app_passwords", "library_access", "user_settings"} {
+	for _, tc := range []struct {
+		table string
+		query string
+	}{
+		{"sessions", `SELECT count(*) FROM sessions WHERE user_id = ?`},
+		{"app_passwords", `SELECT count(*) FROM app_passwords WHERE user_id = ?`},
+		{"library_access", `SELECT count(*) FROM library_access WHERE user_id = ?`},
+		{"user_settings", `SELECT count(*) FROM user_settings WHERE user_id = ?`},
+	} {
 		var count int
-		if err := databases.Reader.QueryRowContext(ctx, "SELECT count(*) FROM "+table+" WHERE user_id = ?", target.ID).Scan(&count); err != nil || count != 0 {
-			t.Fatalf("%s private data survived: %d, %v", table, count, err)
+		if err := databases.Reader.QueryRowContext(ctx, tc.query, target.ID).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("%s private data survived: %d, %v", tc.table, count, err)
 		}
 	}
 	for _, query := range []string{
