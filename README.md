@@ -21,9 +21,13 @@ Reading-status badges on covers in Dashboard, Favorites, Library, and Collection
 are display-only; change reading status from the book's **Details** tab.
 
 **Wordbooks** use book-sized covers with entry and source-book count badges,
-category search, sorting and list/grid display controls. Adjust cover size and
-spacing in display settings. The **+** dialog creates a private wordbook with a
-name, optional language and description, and a generated cover color or a custom image.
+category search, sorting and list/grid display controls. Cover size and spacing
+follow server-wide defaults for phone, tablet, small-screen desktop and
+large-screen desktop layouts; administrators change them in **Admin →
+Appearance**. Devices pick the matching default by screen width, and readers can
+override it or return to **Auto** with the cover button on a library page. The
+**+** dialog creates a private wordbook with a name, optional language and
+description, and a generated cover color or a custom image.
 The cover preview sits beside preset color swatches, with a random color selected
 for each new wordbook. Drop an image onto the upload frame or browse for one.
 Position and zoom the crop before saving; custom covers are cropped to 2:3 and

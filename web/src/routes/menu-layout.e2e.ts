@@ -8,6 +8,13 @@ const customShelf = {
 	created_by: 1, visible_book_count: 0, created_at: timestamp, updated_at: timestamp,
 	mode: 'manual', system_key: null
 };
+const coverDefaults = {
+	version: 1,
+	phone: { size: 120, spacing: 8 },
+	tablet: { size: 160, spacing: 12 },
+	small_screen: { size: 208, spacing: 20 },
+	large_screen: { size: 240, spacing: 24 }
+};
 
 interface MockState {
 	locale: 'en' | 'zh';
@@ -25,6 +32,7 @@ async function mockApi(page: Page, state: MockState) {
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
+		if (path === '/book-cover' || path === '/admin/book-cover') return route.fulfill({ json: coverDefaults });
 
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: viewer } });
@@ -99,6 +107,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/stats', heading: 'Reading Stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
 		{ path: '/admin/general', heading: 'General', description: 'Site-wide defaults for visitors. Signed-in users can override these in their own settings.' },
+		{ path: '/admin/appearance', heading: 'Appearance' },
 	];
 	for (const destination of destinations) {
 		await page.goto(destination.path);
@@ -113,7 +122,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		if (destination.path === '/shelves') {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' })
 				.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
-		} else if (destination.path === '/admin/general') {
+		} else if (['/admin/general', '/admin/appearance'].includes(destination.path)) {
 			await expect(page.getByRole('navigation', { name: 'Administration sections' })
 				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
 		} else if (['/', '/notes', '/shelves/11'].includes(destination.path)) {

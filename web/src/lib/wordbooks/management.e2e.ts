@@ -342,6 +342,7 @@ test('new notebooks use a modal and persist their name, description and cover pr
 
 test('wordbook covers use book proportions, numeric badges and persistent display sizing', async ({ page }) => {
 	await mockAPI(page);
+	await page.setViewportSize({ width: 1024, height: 768 });
 	await page.goto('/wordbooks');
 	const collection = page.locator('[data-wordbooks]');
 	const defaultBook = collection.locator('a[href="/wordbooks?id=1"]');
@@ -359,17 +360,17 @@ test('wordbook covers use book proportions, numeric badges and persistent displa
 	let bounds = await cover.boundingBox();
 	expect(bounds?.width).toBeCloseTo(208, 0);
 	expect(bounds!.height / bounds!.width).toBeCloseTo(1.5, 2);
-	// Cover width and spacing are shared device preferences, edited on /settings/appearance.
-	await page.goto('/settings/appearance');
-	await page.locator('#appearance-cover-size').fill('180');
-	await page.locator('#appearance-spacing').fill('32');
+	// Cover width and spacing are shared device overrides managed in localStorage.
+	await page.addInitScript(() => {
+		localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 180, spacing: 32 }));
+	});
+	await page.goto('/libraries');
 	await page.goto('/wordbooks');
 	await expect(collection).toHaveCSS('gap', '32px');
 	bounds = await cover.boundingBox();
 	expect(bounds?.width).toBeCloseTo(180, 0);
-	await page.goto('/settings/appearance');
-	await expect(page.locator('#appearance-cover-size')).toHaveValue('180');
-	await expect(page.locator('#appearance-spacing')).toHaveValue('32');
+	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}')))
+		.toEqual({ size: 180, spacing: 32 });
 });
 
 test('wordbook modal traps focus, cancels without saving, restores focus and shows save failures in place', async ({ page }) => {

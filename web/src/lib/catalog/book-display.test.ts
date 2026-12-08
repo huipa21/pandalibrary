@@ -1,30 +1,166 @@
-import { describe, expect, it } from 'vitest';
-import { BOOK_DISPLAY_PRESETS, bookDisplay, nextBookDisplayPresetId } from './book-display.svelte.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Store = typeof import('./book-display.svelte.js');
+type CoverDefaultsStore = typeof import('./book-cover-defaults.svelte.js');
+
+const STORAGE_KEY = 'pandalibrary.book-display';
+const COVER_DEFAULTS_CACHE_KEY = 'pandalibrary.book-cover.defaults.v1';
+const DEFAULTS = {
+	version: 1,
+	phone: { size: 120, spacing: 8 },
+	tablet: { size: 160, spacing: 12 },
+	small_screen: { size: 208, spacing: 20 },
+	large_screen: { size: 240, spacing: 24 }
+};
+
+let store: Store;
+let coverStore: CoverDefaultsStore;
+let values: Map<string, string>;
+let width: number;
+let emit: (type: string, event: Partial<StorageEvent>) => void;
+
+async function setup(initial: Record<string, string> = {}, initialWidth = 800): Promise<void> {
+	vi.resetModules();
+	values = new Map(Object.entries(initial));
+	width = initialWidth;
+	const listeners = new Map<string, ((event: StorageEvent) => void)[]>();
+	const storage = {
+		getItem: (key: string) => values.get(key) ?? null,
+		setItem: (key: string, value: string) => { values.set(key, value); },
+		removeItem: (key: string) => { values.delete(key); }
+	} as unknown as Storage;
+	vi.stubGlobal('localStorage', storage);
+	vi.stubGlobal('window', {
+		get innerWidth() { return width; },
+		localStorage: storage,
+		addEventListener: (type: string, listener: (event: StorageEvent) => void) => {
+			listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+		},
+		removeEventListener: (type: string, listener: (event: StorageEvent) => void) => {
+			const current = listeners.get(type) ?? [];
+			const index = current.indexOf(listener);
+			if (index >= 0) current.splice(index, 1);
+		}
+	});
+	vi.stubGlobal('fetch', vi.fn(async () => ({
+		ok: true,
+		status: 200,
+		json: async () => structuredClone(DEFAULTS)
+	})));
+	emit = (type, event) => {
+		for (const listener of [...(listeners.get(type) ?? [])]) listener(event as StorageEvent);
+	};
+	coverStore = await import('./book-cover-defaults.svelte.js');
+	store = await import('./book-display.svelte.js');
+}
+
+beforeEach(async () => {
+	await setup();
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
 
 describe('book display presets', () => {
 	it('offers four increasing cover sizes with matching spacing', () => {
-		expect(BOOK_DISPLAY_PRESETS.map(({ id, size, spacing }) => ({ id, size, spacing }))).toEqual([
+		expect(store.BOOK_DISPLAY_PRESETS.map(({ id, size, spacing }) => ({ id, size, spacing }))).toEqual([
 			{ id: 'small', size: 120, spacing: 8 },
 			{ id: 'medium', size: 160, spacing: 12 },
 			{ id: 'big', size: 208, spacing: 20 },
 			{ id: 'large', size: 240, spacing: 24 }
 		]);
+		expect(store.BOOK_DISPLAY_CYCLE).toEqual(['small', 'medium', 'big', 'large', 'auto']);
 	});
 
 	it('starts from the default big preset', () => {
-		expect(bookDisplay).toMatchObject({ size: 208, spacing: 20 });
+		expect(store.bookDisplay).toMatchObject({ size: 208, spacing: 20 });
 	});
+});
 
-	it('cycles through every preset and wraps around', () => {
-		expect(nextBookDisplayPresetId(120)).toBe('medium');
-		expect(nextBookDisplayPresetId(160)).toBe('big');
-		expect(nextBookDisplayPresetId(208)).toBe('large');
-		expect(nextBookDisplayPresetId(240)).toBe('small');
+describe('screen classes', () => {
+	it('maps viewport widths to the four screen classes at the documented boundaries', () => {
+		expect(store.screenClassForWidth(639)).toBe('phone');
+		expect(store.screenClassForWidth(640)).toBe('tablet');
+		expect(store.screenClassForWidth(1023)).toBe('tablet');
+		expect(store.screenClassForWidth(1024)).toBe('small_screen');
+		expect(store.screenClassForWidth(1279)).toBe('small_screen');
+		expect(store.screenClassForWidth(1280)).toBe('large_screen');
+	});
+});
+
+describe('cover-size choices', () => {
+	it('cycles all five choices and wraps auto back to small', () => {
+		expect(store.nextBookDisplayChoice('small')).toBe('medium');
+		expect(store.nextBookDisplayChoice('medium')).toBe('big');
+		expect(store.nextBookDisplayChoice('big')).toBe('large');
+		expect(store.nextBookDisplayChoice('large')).toBe('auto');
+		expect(store.nextBookDisplayChoice('auto')).toBe('small');
 	});
 
 	it('moves custom appearance sizes to the next larger preset', () => {
-		expect(nextBookDisplayPresetId(200)).toBe('big');
-		expect(nextBookDisplayPresetId(100)).toBe('small');
-		expect(nextBookDisplayPresetId(260)).toBe('small');
+		expect(store.nextBookDisplayChoice(120)).toBe('medium');
+		expect(store.nextBookDisplayChoice(200)).toBe('big');
+		expect(store.nextBookDisplayChoice(100)).toBe('small');
+		expect(store.nextBookDisplayChoice(260)).toBe('small');
+	});
+
+	it('uses auto defaults until an override is saved, then clears back to auto', async () => {
+		const dispose = store.initializeBookDisplay();
+		await coverStore.loadCoverDefaults();
+		expect(store.bookDisplay).toMatchObject({ size: 160, spacing: 12 });
+		expect(store.currentBookDisplayChoice()).toBe('auto');
+
+		store.updateBookDisplay({ size: 180, spacing: 18 });
+		expect(store.bookDisplay).toMatchObject({ size: 180, spacing: 18 });
+		expect(values.get(STORAGE_KEY)).toBe('{"size":180,"spacing":18}');
+		expect(store.currentBookDisplayChoice()).toBe('custom');
+
+		store.applyBookDisplayPreset('large');
+		expect(store.bookDisplay).toMatchObject({ size: 240, spacing: 24 });
+		expect(store.currentBookDisplayChoice()).toBe('large');
+
+		store.resetBookDisplay();
+		expect(store.bookDisplay).toMatchObject({ size: 160, spacing: 12 });
+		expect(values.has(STORAGE_KEY)).toBe(false);
+		expect(store.currentBookDisplayChoice()).toBe('auto');
+		dispose();
+	});
+
+	it('ignores malformed saved overrides', async () => {
+		await setup({ [STORAGE_KEY]: '{not json' });
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const dispose = store.initializeBookDisplay();
+		expect(error).toHaveBeenCalled();
+		expect(store.bookDisplay).toMatchObject({ size: 160, spacing: 12 });
+		expect(store.currentBookDisplayChoice()).toBe('auto');
+
+		emit('storage', { key: STORAGE_KEY, newValue: '{"size":90,"spacing":8}' });
+		expect(store.bookDisplay).toMatchObject({ size: 160, spacing: 12 });
+		expect(store.currentBookDisplayChoice()).toBe('auto');
+		dispose();
+	});
+
+	it('tracks resize and cross-tab storage changes', async () => {
+		await setup({}, 639);
+		const dispose = store.initializeBookDisplay();
+		await coverStore.loadCoverDefaults();
+		expect(store.bookDisplay).toMatchObject({ size: 120, spacing: 8 });
+
+		width = 1300;
+		emit('resize', {});
+		expect(store.bookDisplay).toMatchObject({ size: 240, spacing: 24 });
+
+		emit('storage', { key: STORAGE_KEY, newValue: '{"size":140,"spacing":10}' });
+		expect(store.bookDisplay).toMatchObject({ size: 140, spacing: 10 });
+		emit('storage', { key: STORAGE_KEY, newValue: null });
+		expect(store.bookDisplay).toMatchObject({ size: 240, spacing: 24 });
+
+		const changed = structuredClone(DEFAULTS);
+		changed.large_screen = { size: 280, spacing: 48 };
+		emit('storage', { key: COVER_DEFAULTS_CACHE_KEY, newValue: JSON.stringify(changed) });
+		expect(store.bookDisplay).toMatchObject({ size: 280, spacing: 48 });
+		dispose();
 	});
 });

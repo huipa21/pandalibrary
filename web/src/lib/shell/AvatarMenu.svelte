@@ -8,7 +8,7 @@
 		pathname: string;
 		viewer: { username: string; display_name: string; role?: string };
 		onlogout: () => void;
-		onsettings?: (tab?: 'profile' | 'datetime' | 'appearance' | 'storage' | 'conflicts' | 'app-passwords') => void;
+		onsettings?: (tab?: 'profile' | 'datetime' | 'storage' | 'conflicts' | 'app-passwords') => void;
 	}
 
 	let { pathname, viewer, onlogout, onsettings }: Props = $props();

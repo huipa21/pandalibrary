@@ -33,6 +33,13 @@ async function mockManagement(page: Page, role = 'admin') {
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
 		} });
+		if (path === '/book-cover') return route.fulfill({ json: {
+			version: 1,
+			phone: { size: 120, spacing: 8 },
+			tablet: { size: 160, spacing: 12 },
+			small_screen: { size: 208, spacing: 20 },
+			large_screen: { size: 240, spacing: 24 }
+		} });
 
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: { id: 1, username: role, display_name: role, role, locale: 'en' } } });

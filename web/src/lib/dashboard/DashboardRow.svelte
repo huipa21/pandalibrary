@@ -9,7 +9,7 @@
 	import { BOOK_STATE_CHANGED_EVENT } from '#lib/bookview/events.js';
 	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
 	import BookCard from '#lib/catalog/BookCard.svelte';
-	import { bookDisplay } from '#lib/catalog/book-display.svelte.js';
+	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
 	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import type { Book } from '#lib/catalog/types.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
@@ -193,7 +193,7 @@
 			<div class="min-w-0 overflow-x-auto pb-2" role="region" aria-label={m['ux5.cover_row']({ section: label })}>
 				<ul
 					class="book-cover-row min-w-0 pt-1 pb-3"
-					style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}
+					style={bookGridStyle()}
 					onclickcapture={rememberRow}
 					onkeydowncapture={rememberRow}
 				>

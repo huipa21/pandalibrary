@@ -1,10 +1,10 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import {
-		applyBookDisplayPreset,
-		BOOK_DISPLAY_PRESETS,
+		applyBookDisplayChoice,
 		bookDisplay,
-		nextBookDisplayPresetId,
+		currentBookDisplayChoice,
+		nextBookDisplayChoice,
 		type BookDisplayPresetId
 	} from './book-display.svelte.js';
 
@@ -17,19 +17,18 @@
 		}
 	}
 
-	const activePreset = $derived(
-		BOOK_DISPLAY_PRESETS.find(
-			(preset) => preset.size === bookDisplay.size && preset.spacing === bookDisplay.spacing
-		)
-	);
+	const activeChoice = $derived(currentBookDisplayChoice());
 	const currentLabel = $derived(
-		activePreset
-			? presetLabel(activePreset.id)
-			: `${bookDisplay.size} × ${bookDisplay.spacing}px`
+		activeChoice === 'auto'
+			? `${m['organize.cover_size_auto']()} · ${bookDisplay.size}px`
+			: activeChoice === 'custom'
+				? `${bookDisplay.size} × ${bookDisplay.spacing}px`
+				: presetLabel(activeChoice)
 	);
 
-	function cyclePreset() {
-		applyBookDisplayPreset(nextBookDisplayPresetId(bookDisplay.size));
+	function cycleChoice() {
+		const current = activeChoice === 'custom' ? bookDisplay.size : activeChoice;
+		applyBookDisplayChoice(nextBookDisplayChoice(current));
 	}
 </script>
 
@@ -39,8 +38,8 @@
 	aria-label={m['organize.cover_size']()}
 	title={`${m['organize.cover_size']()} · ${currentLabel}`}
 	data-book-display-presets
-	data-cover-preset={activePreset?.id ?? 'custom'}
-	onclick={cyclePreset}
+	data-cover-preset={activeChoice}
+	onclick={cycleChoice}
 >
 	<span
 		aria-hidden="true"

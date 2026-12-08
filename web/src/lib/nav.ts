@@ -54,6 +54,7 @@ export function otherNavigationFor(role: string | null | undefined): readonly Na
 /** Administrator-only destinations, shown in the sidebar while browsing the admin area. */
 export const adminNavigation: readonly NavigationItem[] = [
 	{ id: 'admin-general', href: '/admin/general', label: m['admin.tabs.general'], icon: 'settings' },
+	{ id: 'admin-appearance', href: '/admin/appearance', label: m['admin.tabs.appearance'], icon: 'sliders' },
 	{ id: 'admin-users', href: '/admin/users', label: m['admin.tabs.users'], icon: 'users' },
 	{ id: 'admin-hidden-books', href: '/admin/hidden-books', label: m['admin.tabs.hidden_books'], icon: 'eye-off' },
 	{ id: 'admin-imports', href: '/admin/imports', label: m['admin.tabs.imports'], icon: 'upload' },

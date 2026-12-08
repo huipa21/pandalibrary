@@ -618,9 +618,13 @@ test('theme choice persists and avatar menu supports keyboard navigation', async
 	await expect(account).toBeFocused();
 });
 
-test('appearance controls the shared book grid size and spacing', async ({ page }) => {
+test('device book display overrides control the shared book grid size and spacing', async ({ page }) => {
 	await authenticate(page);
 	await mockCatalog(page);
+	await page.route('**/api/v1/libraries/1', (route) => route.fulfill({ json: {
+		library: { id: 1, name: 'Fiction', slug: 'fiction', visible_book_count: 1,
+			created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z' }
+	} }));
 	const timestamp = '2026-11-03T00:00:00Z';
 	await page.route('**/api/v1/wordbooks', (route) => route.fulfill({ json: { wordbooks: [{
 		id: 1, name: 'My words', description: '', cover_color: '', cover_image: '', entry_count: 0,
@@ -628,35 +632,34 @@ test('appearance controls the shared book grid size and spacing', async ({ page 
 	}] } }));
 	await page.route('**/api/v1/wordbooks/1/entries', (route) => route.fulfill({ json: { entries: [] } }));
 	await page.addInitScript(() => {
-		if (localStorage.getItem('pandalibrary.book-display') === null) {
-			localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 160, spacing: 12 }));
-		}
+		localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 160, spacing: 12 }));
 	});
-	await page.goto('/books');
-	const grid = page.locator('.book-grid-configurable');
-	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*160px/);
-	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*12px/);
-
-	await page.getByRole('button', { name: 'Account Menu' }).click();
-	await page.getByRole('menuitem', { name: 'Settings' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Settings' });
-	await dialog.getByRole('tab', { name: 'Appearance' }).click();
-	await expect(page).toHaveURL('/settings/appearance');
-	await expect(page.locator('#appearance-cover-size')).toHaveValue('160');
-	await expect(page.locator('#appearance-spacing')).toHaveValue('12');
-	await page.locator('#appearance-cover-size').evaluate((input: HTMLInputElement) => {
-		input.value = '240';
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-	});
-	await expect(page.locator('#appearance-cover-size')).toHaveValue('240');
-	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}').size)).toBe(240);
 
 	for (const path of ['/libraries', '/shelves', '/wordbooks']) {
 		await page.goto(path);
 		const grid = path === '/wordbooks' ? page.locator('[data-wordbooks]') : page.locator('.book-grid-configurable');
-		await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*240px/);
+		await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*160px/);
 		await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*12px/);
 	}
+
+	await page.goto('/library/1');
+	const main = page.getByRole('main');
+	const grid = main.locator('.book-grid-configurable');
+	const control = main.getByRole('button', { name: 'Cover Size', exact: true });
+	await expect(control).toHaveCount(1);
+	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*160px/);
+
+	await control.click();
+	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*208px/);
+	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*20px/);
+	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}')))
+		.toEqual({ size: 208, spacing: 20 });
+
+	await control.click();
+	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*240px/);
+	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*24px/);
+	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}')))
+		.toEqual({ size: 240, spacing: 24 });
 });
 
 test('header brand uses the favicon and weight feedback without shifting', async ({ page }) => {

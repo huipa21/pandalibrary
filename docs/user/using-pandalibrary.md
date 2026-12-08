@@ -70,9 +70,12 @@ longer a sidebar menu item. You can:
 Libraries and collections, including Favorites and Uncollected, use the same
 left-aligned filters, sort and view controls. Use the sidebar to switch between them.
 
-Use the settings gear in a library or collection's content toolbar to adjust
-cover size and spacing. Both use the same controls. Settings are saved on this
-device separately for each library and collection.
+The server sets default cover size and spacing for phone, tablet, small-screen
+desktop and large-screen desktop layouts. Administrators change them in
+**Admin → Appearance**. Devices choose the matching default automatically by
+screen width; use the cover button on a library page to override it on that
+device or switch back to **Auto**. Cover size and spacing are no longer saved
+separately for each library or collection.
 
 Books without a cover automatically get a generated default cover showing the
 title and authors, whatever the book's format. There is nothing to run: once a
@@ -320,8 +323,10 @@ own notes.
 
 Wordbooks appear as book-sized covers or a list, with the title centered on the
 cover. The top-right badge shows the entry count; the bottom-right badge shows
-the number of distinct source books beside a book icon. Display settings let you
-adjust cover size and spacing, just as when browsing books.
+the number of distinct source books beside a book icon. Cover size and spacing
+follow the server's defaults for the current screen type, just as when browsing
+books; use the cover button on a library page to override them on this device or
+return to **Auto**.
 Use the header category selector to search **Wordbook** names and descriptions,
 or find wordbooks containing matching **Word & phrase** or **Sentence & passage**
 entries. Sort wordbooks by **Most Recent** (last changed first), **Old - New**

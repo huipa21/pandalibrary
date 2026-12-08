@@ -7,7 +7,6 @@
 	import ProfileSettings from './ProfileSettings.svelte';
 	import type { ProfileUser } from './types.js';
 	import DatetimeSettings from './DatetimeSettings.svelte';
-	import AppearanceSettings from './AppearanceSettings.svelte';
 	import StorageSettings from '#lib/sync/StorageSettings.svelte';
 	import ConflictsSettings from '#lib/sync/ConflictsSettings.svelte';
 	import AppPasswordsSettings from './AppPasswordsSettings.svelte';
@@ -36,7 +35,6 @@
 		return [
 			{ id: 'profile', label: m['settings.tabs.profile']() },
 			{ id: 'datetime', label: m['settings.tabs.datetime']() },
-			{ id: 'appearance', label: m['settings.tabs.appearance']() },
 			{ id: 'storage', label: m['settings.tabs.storage']() },
 			{ id: 'conflicts', label: m['settings.tabs.conflicts']() },
 			{ id: 'app-passwords', label: m['settings.tabs.app_passwords']() }
@@ -104,8 +102,6 @@
 			<ProfileSettings {viewer} onupdated={onviewer} />
 		{:else if tab === 'datetime'}
 			<DatetimeSettings account={viewer.id} mode={languageMode} {onlocale} {onsystem} />
-		{:else if tab === 'appearance'}
-			<AppearanceSettings />
 		{:else if tab === 'storage'}
 			<StorageSettings />
 		{:else if tab === 'conflicts'}

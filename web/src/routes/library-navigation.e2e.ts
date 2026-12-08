@@ -14,13 +14,6 @@ const displayBook = {
 	files: [], field_sources: [], created_at: timestamp, updated_at: timestamp
 };
 
-async function setRange(slider: Locator, value: number) {
-	await slider.evaluate((element, next) => {
-		(element as HTMLInputElement).value = String(next);
-		element.dispatchEvent(new Event('input', { bubbles: true }));
-	}, value);
-}
-
 async function expectPanelInViewport(page: Page, panel: Locator) {
 	const width = await page.evaluate(() => document.documentElement.clientWidth);
 	await expect.poll(async () => (await panel.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(0);
@@ -42,6 +35,13 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 			version: 1, time_zone: 'auto',
 			date_format: { kind: 'preset', id: 'medium' },
 			time_format: { kind: 'preset', id: 'short' }
+		} });
+		if (path === '/book-cover') return route.fulfill({ json: {
+			version: 1,
+			phone: { size: 120, spacing: 8 },
+			tablet: { size: 160, spacing: 12 },
+			small_screen: { size: 208, spacing: 20 },
+			large_screen: { size: 240, spacing: 24 }
 		} });
 
 		const scope = Number(url.searchParams.get('library_id'));
@@ -353,9 +353,9 @@ test('shared display controls change cover width and spacing and persist across 
 	const { unexpected } = await mockLibraries(page);
 	await page.route('**/api/v1/books?*', (route) => route.fulfill({ json: { items: [displayBook], next_cursor: null } }));
 	await page.route('**/api/v1/shelves/11/books?*', (route) => route.fulfill({ json: { items: [displayBook], next_cursor: null } }));
-	await page.goto('/settings/appearance');
-	await setRange(page.locator('#appearance-cover-size'), 200);
-	await setRange(page.locator('#appearance-spacing'), 30);
+	await page.addInitScript(() => {
+		localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 200, spacing: 30 }));
+	});
 	await page.goto('/library/1');
 	const main = page.getByRole('main');
 	const grid = main.locator('.book-grid-configurable');
@@ -403,6 +403,9 @@ test('library cover-size control cycles presets, persists, and stays out of othe
 test('library and collection controls are left-aligned without repeated headings', async ({ page }) => {
 	test.setTimeout(90_000);
 	const { unexpected } = await mockLibraries(page);
+	await page.addInitScript(() => {
+		localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 160, spacing: 12 }));
+	});
 	await page.route((url) =>
 		url.pathname === '/api/v1/books' ||
 		/^\/api\/v1\/shelves\/(?:11|12|system\/unshelved)\/books$/.test(url.pathname),
@@ -434,8 +437,9 @@ test('library and collection controls are left-aligned without repeated headings
 				const saved = sessionStorage.getItem('pandalibrary.browse-context');
 				return saved ? JSON.parse(saved).label : null;
 			})).toBe(destination.title);
-			// The cover-size preset only exists on library pages; collections share /settings/appearance.
+			// 预设按钮只在 library 页，设备覆盖由按钮/localStorage 管理。
 			const settings = main.getByRole('button', { name: 'Cover Size', exact: true });
+			await expect(settings).toHaveCount(destination.type === 'library' ? 1 : 0);
 			const viewSwitch = main.getByRole('button', { name: 'Switch to list view', exact: true });
 			const controls = [
 				main.getByRole('combobox', { name: 'Author', exact: true }),
@@ -443,7 +447,7 @@ test('library and collection controls are left-aligned without repeated headings
 				main.getByRole('combobox', { name: 'Tag', exact: true }),
 				main.getByRole('combobox', { name: 'Sort', exact: true }),
 				viewSwitch,
-				...(await settings.count() ? [settings] : []),
+				...(destination.type === 'library' ? [settings] : []),
 				main.getByRole('button', { name: 'Clear filters', exact: true })
 			];
 			const gridBox = await grid.boundingBox();
@@ -469,10 +473,10 @@ test('library and collection controls are left-aligned without repeated headings
 			await viewSwitch.click();
 			await expect(main.getByRole('button', { name: 'Switch to grid view', exact: true })).toBeVisible();
 			await main.getByRole('button', { name: 'Switch to grid view', exact: true }).click();
-			if (await settings.count()) {
+			if (destination.type === 'library') {
 				const before = await grid.evaluate((element) => getComputedStyle(element).getPropertyValue('--book-cover-size').trim());
 				await settings.click();
-				await expect(settings).toHaveAttribute('data-cover-preset', /^(?:small|medium|big|large)$/);
+				await expect(settings).toHaveAttribute('data-cover-preset', /^(?:small|medium|big|large|auto)$/);
 				await expect.poll(() => grid.evaluate((element) => getComputedStyle(element).getPropertyValue('--book-cover-size').trim())).not.toBe(before);
 				await expect(grid.locator(':scope > li')).toHaveCount(1);
 			}

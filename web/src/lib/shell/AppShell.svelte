@@ -20,7 +20,7 @@
 		viewer: { username: string; display_name: string; role: string } | null;
 		onlogout: () => void;
 		onlocale: (locale: Locale) => void | Promise<void>;
-		onsettings?: (tab?: 'profile' | 'datetime' | 'appearance' | 'storage' | 'conflicts' | 'app-passwords') => void;
+		onsettings?: (tab?: 'profile' | 'datetime' | 'storage' | 'conflicts' | 'app-passwords') => void;
 		children: Snippet;
 		/** Sidebar SHELVES slot; see `Sidebar.svelte`. */
 		shelves?: Snippet;

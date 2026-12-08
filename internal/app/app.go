@@ -208,6 +208,10 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure display settings: %w", err)
 	}
+	coverService, err := display.NewCoverService(databases.Writer, databases.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("configure book cover defaults: %w", err)
+	}
 	dictionaryCache, err = dictionary.OpenCache(ctx, dictionary.CachePath(cfg.DataDir))
 	if err != nil {
 		logger.WarnContext(ctx, "dictionary cache is unavailable; lookups will not be cached", "error", err)
@@ -260,6 +264,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.AuthMount(authentication, logger),
 			httpapi.AdminUsersMount(authentication, logger),
 			httpapi.DisplayMount(displayService, authentication, logger),
+			httpapi.BookCoverMount(coverService, authentication, logger),
 			httpapi.CatalogMount(catalogService, authentication, logger),
 			httpapi.MetadataMount(metadataService, authentication, logger),
 			httpapi.ReadingMount(readingService, authentication, logger),

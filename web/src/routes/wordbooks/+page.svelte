@@ -15,7 +15,7 @@
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { Flag } from '@lucide/svelte';
-	import { bookDisplay } from '#lib/catalog/book-display.svelte.js';
+	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
 	import {
 		downloadWordbook, filterEntries, filterWordbooks, involvedBookCount, readPreferences,
 		readWordbookPreferences, sortEntries, writePreferences, writeWordbookPreferences,
@@ -256,7 +256,7 @@
 		{/if}
 	{:else if selectedId === null}
 		{#if loading}<p use:showLoadingAfterDelay role="status">{m['wordbooks.loading']()}</p>{/if}
-		<ul data-wordbooks data-view={view} class={view === 'cards' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={`--book-cover-size: ${bookDisplay.size}px; --book-cover-spacing: ${bookDisplay.spacing}px`}>
+		<ul data-wordbooks data-view={view} class={view === 'cards' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={bookGridStyle()}>
 			{#each visibleBooks as book (book.id)}
 				<li class="min-w-0">
 					<a href="/wordbooks?id={book.id}" aria-label={book.name} class={view === 'cards' ? 'book-tile-lift group block min-w-0 focus-visible:outline-2' : 'group flex min-w-0 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 hover:border-slate-400 focus-visible:outline-2'}>

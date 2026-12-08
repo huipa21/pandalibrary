@@ -268,18 +268,20 @@ test('creates a collection with optional automatic rules instead of exclusive me
 	await expect(dialog).not.toBeVisible();
 });
 
-test('cover display preferences come from the shared appearance settings', async ({ page }) => {
+test('cover display preferences come from the shared device override', async ({ page }) => {
 	await mockCollection(page);
-	await page.goto('/settings/appearance');
-	const size = page.locator('#appearance-cover-size');
-	await size.focus();
-	await page.keyboard.press('End');
-	await expect(size).toHaveValue('280');
-	await expect(page.locator('label[for="appearance-cover-size"] output')).toHaveText('280px');
-	await page.reload();
-	await expect(page.locator('#appearance-cover-size')).toHaveValue('280');
-	// Collections no longer carry their own cover controls; the shared preference applies to all.
+	await page.route('**/api/v1/shelves/system/unshelved/books**', (route) =>
+		route.fulfill({ json: { items: [anotherBook], next_cursor: null } })
+	);
+	await page.addInitScript(() => {
+		localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 280, spacing: 48 }));
+	});
 	await page.goto('/shelves/system/unshelved');
-	await expect(page.getByRole('main').getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
+	const main = page.getByRole('main');
+	const grid = main.locator('.book-grid-configurable');
+	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*280px/);
+	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*48px/);
+	// Collections no longer carry their own cover controls; the device override applies to all.
+	await expect(main.getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 });
 
