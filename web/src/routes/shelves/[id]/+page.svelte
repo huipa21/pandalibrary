@@ -194,7 +194,14 @@
 		<section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="shelf-heading">
 			<h1 id="shelf-heading" class="sr-only">{shelf.name}</h1>
 			{#if actionError}<AppMessage kind="error" message={actionError} />{/if}
-			<BookBrowser scope={browseScope} showHeading={false} {fetchBooks} {bookErrorMessage} />
+			<BookBrowser
+				scope={browseScope}
+				showHeading={false}
+				{fetchBooks}
+				{bookErrorMessage}
+				selectionEnabled={Boolean(shelf && shelf.id && manageable)}
+				bulkShelf={manageable && shelf.id ? { id: shelf.id, canManage: true } : undefined}
+			/>
 		</section>
 	{/if}
 {/if}

@@ -1,5 +1,6 @@
 import { api, type JsonValue } from '#lib/api/client.js';
 import { buildBookQueryPath, buildPagePath, MAX_PAGE_SIZE, type PageOptions } from '#lib/catalog/api.js';
+import type { BulkBookOutcome } from '#lib/catalog/api.js';
 import type { Book, BookFilters, BookSort, Page } from '#lib/catalog/types.js';
 import type { SessionViewer, Shelf, ShelfInput, ShelfPatch, SystemShelf } from './types.js';
 import { parseLibraryID } from '#lib/libraries/context.js';
@@ -112,13 +113,42 @@ export async function listSystemShelfBooks(key: string, options: BookRequestOpti
 }
 
 /** Appends a visible book (or leaves an existing member in place) unless a position is given. */
-export async function addBookToShelf(shelfID: number, bookID: number, position?: number): Promise<void> {
+export async function addBookToShelf(shelfID: number, bookID: number, position?: number, signal?: AbortSignal): Promise<void> {
 	const body: { [key: string]: JsonValue } = position === undefined ? {} : { position };
-	await api.request<{ saved: boolean }>(`/shelves/${shelfID}/books/${bookID}`, { method: 'PUT', body });
+	await api.request<{ saved: boolean }>(
+		`/shelves/${shelfID}/books/${bookID}`,
+		{ method: 'PUT', body, ...(signal === undefined ? {} : { signal }) }
+	);
 }
 
-export async function removeBookFromShelf(shelfID: number, bookID: number): Promise<void> {
-	await api.request<{ removed: boolean }>(`/shelves/${shelfID}/books/${bookID}`, { method: 'DELETE' });
+export async function removeBookFromShelf(shelfID: number, bookID: number, signal?: AbortSignal): Promise<void> {
+	await api.request<{ removed: boolean }>(
+		`/shelves/${shelfID}/books/${bookID}`,
+		{ method: 'DELETE', ...(signal === undefined ? {} : { signal }) }
+	);
+}
+
+function uniqueShelfBookIDs(bookIDs: readonly number[]): number[] {
+	return [...new Set(bookIDs.filter((id) => Number.isSafeInteger(id) && id > 0))];
+}
+
+export async function removeBooksFromShelf(bookIDs: readonly number[], shelfID: number, signal?: AbortSignal): Promise<BulkBookOutcome> {
+	const ids = uniqueShelfBookIDs(bookIDs);
+	if (signal?.aborted) return { succeeded: [], failed: ids };
+	return api.request<BulkBookOutcome>(
+		`/shelves/${shelfID}/books/remove`,
+		{ method: 'POST', body: { book_ids: ids }, ...(signal === undefined ? {} : { signal }) }
+	);
+}
+
+export async function moveBooksToShelf(bookIDs: readonly number[], fromShelfID: number, toShelfID: number, signal?: AbortSignal): Promise<BulkBookOutcome> {
+	const ids = uniqueShelfBookIDs(bookIDs);
+	if (fromShelfID === toShelfID) return { succeeded: [], failed: ids };
+	if (signal?.aborted) return { succeeded: [], failed: ids };
+	return api.request<BulkBookOutcome>(
+		`/shelves/${toShelfID}/books/move`,
+		{ method: 'POST', body: { book_ids: ids, from_shelf_id: fromShelfID }, ...(signal === undefined ? {} : { signal }) }
+	);
 }
 
 export async function getSessionViewer(): Promise<SessionViewer> {

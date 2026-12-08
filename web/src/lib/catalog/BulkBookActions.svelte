@@ -4,29 +4,41 @@
 	import { onDestroy } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import { shelfLabel } from '#lib/bookheap/targets.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
-	import { controlButtonClass, controlIconClass, filterControlClass } from './filter-styles.js';
+	import { controlButtonClass, controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
 	import { deleteBooks, listAllLibraries, moveBooks, type BulkBookOutcome } from './api.js';
-	import type { Book, Library } from './types.js';
+	import { loadCollectionTargets } from '#lib/shelves/addable.js';
+	import { moveBooksToShelf, removeBooksFromShelf } from '#lib/shelves/api.js';
+	import { shelfErrorKey } from '#lib/shelves/form.js';
+	import { translate } from '#lib/paging/translate.js';
+	import type { Book, BulkAction } from './types.js';
 	import { notifyBooksChanged } from './events.js';
 
-	type Action = 'move' | 'delete';
+	type Dialog = 'move' | 'remove' | 'delete';
+	type Target = { id: number; name: string };
 
 	let {
 		selected,
-		currentLibraryId,
+		excludeLibraryId,
+		shelfID,
+		onexit,
 		disabled = false,
 		onfinished
 	}: {
 		selected: readonly Book[];
-		currentLibraryId?: number;
+		excludeLibraryId?: number;
+		shelfID?: number;
+		onexit: () => void;
 		disabled?: boolean;
-		onfinished: (action: Action, outcome: BulkBookOutcome) => void;
+		onfinished: (action: BulkAction, outcome: BulkBookOutcome) => void;
 	} = $props();
 
-	let dialog = $state<Action | null>(null);
-	let libraries = $state<Library[]>([]);
+	const mode = $derived(shelfID === undefined ? 'library' : 'collection');
+	const moveDialogId = $derived(mode === 'library' ? 'catalog-bulk-move' : 'collection-bulk-move');
+	let dialog = $state<Dialog | null>(null);
+	let targets = $state<Target[]>([]);
 	let destination = $state('');
 	let loading = $state(false);
 	let busy = $state(false);
@@ -37,21 +49,33 @@
 
 	onDestroy(() => controller?.abort());
 
-	async function loadLibraries() {
+	function beginRequest(): AbortController {
 		controller?.abort();
 		const request = new AbortController();
 		controller = request;
+		return request;
+	}
+
+	async function loadTargets() {
+		const request = beginRequest();
 		loading = true;
-		libraries = [];
+		targets = [];
 		error = '';
 		try {
-			const items = await listAllLibraries(request.signal);
+			const items: Target[] = mode === 'library'
+				? (await listAllLibraries(request.signal))
+					.filter((library) => library.id !== excludeLibraryId)
+					.map(({ id, name }) => ({ id, name }))
+			: (await loadCollectionTargets(shelfID!, request.signal))
+				.map((shelf) => ({ id: shelf.id, name: shelfLabel(shelf) }));
 			if (request.signal.aborted) return;
-			libraries = items.filter((library) => library.id !== currentLibraryId);
+			targets = items;
 		} catch (cause) {
 			if (request.signal.aborted) return;
-			console.error('Could not load destination libraries', cause);
-			error = m['catalog.selection.move_load_failure']();
+			console.error('Could not load bulk action targets', cause);
+			error = mode === 'library'
+				? m['catalog.selection.move_load_failure']()
+				: m['shelves.bulk.move_load_failure']();
 		} finally {
 			if (!request.signal.aborted) loading = false;
 		}
@@ -62,12 +86,18 @@
 		dialog = 'move';
 		destination = '';
 		error = '';
-		void loadLibraries();
+		void loadTargets();
 	}
 
 	function openDelete() {
 		if (disabled || count === 0) return;
 		dialog = 'delete';
+		error = '';
+	}
+
+	function openRemove() {
+		if (disabled || count === 0) return;
+		dialog = 'remove';
 		error = '';
 	}
 
@@ -77,10 +107,16 @@
 		controller?.abort();
 	}
 
-	function finish(action: Action, outcome: BulkBookOutcome) {
+	function finish(action: BulkAction, outcome: BulkBookOutcome) {
 		if (outcome.succeeded.length > 0) {
-			notifyBooksChanged();
-			if (action === 'move') window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
+			if (mode === 'collection') {
+				window.dispatchEvent(new Event('pandalibrary-shelves-changed'));
+			} else {
+				notifyBooksChanged();
+				if (action === 'move-library') {
+					window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
+				}
+			}
 		}
 		dialog = null;
 		onfinished(action, outcome);
@@ -89,16 +125,25 @@
 	async function submitMove(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy || loading || !destination || count === 0) return;
-		const libraryId = Number(destination);
-		const library = libraries.find((item) => item.id === libraryId);
-		if (!library) {
-			error = m['catalog.selection.move_choose']();
+		const targetID = Number(destination);
+		const target = targets.find((item) => item.id === targetID);
+		if (!target) {
+			error = mode === 'library'
+				? m['catalog.selection.move_choose']()
+				: m['shelves.bulk.move_choose']();
 			return;
 		}
+		const request = beginRequest();
 		busy = true;
 		error = '';
 		try {
-			finish('move', await moveBooks(ids, libraryId));
+			const outcome = mode === 'library'
+				? await moveBooks(ids, targetID, request.signal)
+				: await moveBooksToShelf(ids, shelfID!, targetID, request.signal);
+			finish(mode === 'library' ? 'move-library' : 'move-collection', outcome);
+		} catch (cause) {
+			if (request.signal.aborted) return;
+			error = translate(shelfErrorKey(cause, 'bulk'));
 		} finally {
 			busy = false;
 		}
@@ -106,69 +151,120 @@
 
 	async function submitDelete() {
 		if (busy || count === 0) return;
+		const request = beginRequest();
 		busy = true;
 		error = '';
 		try {
-			finish('delete', await deleteBooks(ids));
+			finish('delete-library', await deleteBooks(ids, request.signal));
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function submitRemove() {
+		if (busy || count === 0) return;
+		const request = beginRequest();
+		busy = true;
+		error = '';
+		try {
+			finish('remove-collection', await removeBooksFromShelf(ids, shelfID!, request.signal));
+		} catch (cause) {
+			if (request.signal.aborted) return;
+			error = translate(shelfErrorKey(cause, 'bulk'));
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-<div class="flex flex-wrap items-center gap-2" role="group" aria-label={m['catalog.selection.actions']()}>
-	<span class="text-sm text-slate-600" aria-live="polite">{m['catalog.books.selected']({ count })}</span>
-	<button type="button" class={controlButtonClass} {disabled} onclick={openMove}>
+<div class="flex flex-wrap items-center gap-2" role="group" aria-label={mode === 'library' ? m['catalog.selection.actions']() : m['shelves.bulk.actions']()} data-testid="selection-bulk-bar">
+	<span class="text-sm text-slate-600" aria-live="polite" data-testid="selection-count">{m['catalog.books.selected']({ count })}</span>
+	<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
 		<Icon name="move" class={controlIconClass} />
-		<span>{m['catalog.selection.move']()}</span>
+		<span>{mode === 'library' ? m['catalog.selection.move']() : m['shelves.bulk.move']()}</span>
 	</button>
-	<button type="button" class={`${controlButtonClass} text-red-800`} {disabled} onclick={openDelete}>
-		<Icon name="trash" class={controlIconClass} />
-		<span>{m['catalog.selection.delete']()}</span>
+	{#if mode === 'library'}
+		<button type="button" class={`${controlButtonClass} text-red-800`} {disabled} onclick={openDelete} data-testid="selection-delete">
+			<Icon name="trash" class={controlIconClass} />
+			<span>{m['catalog.selection.delete']()}</span>
+		</button>
+	{:else}
+		<button type="button" class={controlButtonClass} {disabled} onclick={openRemove} data-testid="selection-remove">
+			<span>{m['shelves.bulk.remove']()}</span>
+		</button>
+	{/if}
+	<button
+		type="button"
+		class={iconControlClass}
+		aria-label={m['catalog.books.exit_multi_select']()}
+		title={m['catalog.books.exit_multi_select']()}
+		onclick={onexit}
+		data-testid="selection-exit"
+	>
+		<Icon name="x" class={controlIconClass} />
 	</button>
 </div>
 
-<HeapDialog open={dialog === 'move'} id="catalog-bulk-move" title={m['catalog.selection.move_title']()} busy={busy} initialFocus="#catalog-bulk-move-destination" onclose={close}>
+<HeapDialog open={dialog === 'move'} id={moveDialogId} title={mode === 'library' ? m['catalog.selection.move_title']() : m['shelves.bulk.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-destination`} onclose={close}>
 	<form onsubmit={submitMove} novalidate>
-		<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.move_description']({ count })}</p>
+		<p class="mt-3 text-sm text-slate-600">
+			{mode === 'library'
+				? m['catalog.selection.move_description']({ count })
+				: m['shelves.bulk.move_description']({ count })}
+		</p>
 		{#if loading}
 			<p use:showLoadingAfterDelay role="status" class="mt-3 text-sm text-slate-600">{m['catalog.loading']()}</p>
-		{:else if !error && libraries.length === 0}
-			<p role="status" class="mt-3 text-sm text-slate-600">{m['catalog.selection.move_empty']()}</p>
+		{:else if !error && targets.length === 0}
+			<p role="status" class="mt-3 text-sm text-slate-600">
+				{mode === 'library' ? m['catalog.selection.move_empty']() : m['shelves.bulk.move_empty']()}
+			</p>
 		{/if}
 		<label class="mt-4 grid gap-2 text-sm font-medium">
-			<span>{m['catalog.selection.destination']()}</span>
-			<select id="catalog-bulk-move-destination" class={filterControlClass} bind:value={destination} disabled={loading || busy}>
-				<option value="">{m['catalog.selection.move_choose']()}</option>
-				{#each libraries as library (library.id)}
-					<option value={String(library.id)}>{library.name}</option>
+			<span>{mode === 'library' ? m['catalog.selection.destination']() : m['shelves.bulk.destination']()}</span>
+			<select id={`${moveDialogId}-destination`} class={filterControlClass} bind:value={destination} disabled={loading || busy}>
+				<option value="">{mode === 'library' ? m['catalog.selection.move_choose']() : m['shelves.bulk.move_choose']()}</option>
+				{#each targets as target (target.id)}
+					<option value={String(target.id)}>{target.name}</option>
 				{/each}
 			</select>
 		</label>
 		{#if error}
 			<AppMessage kind="error" class="mt-3">
 				<p class="min-w-0 flex-1">{error}</p>
-				{#if libraries.length === 0}
-					<button type="button" class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" disabled={loading || busy} onclick={loadLibraries}>{m['catalog.retry']()}</button>
+				{#if targets.length === 0}
+					<button type="button" class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" disabled={loading || busy} onclick={loadTargets}>{m['catalog.retry']()}</button>
 				{/if}
 			</AppMessage>
 		{/if}
 		<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
 			<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
 			<button type="submit" class={primaryButton} disabled={busy || loading || !destination}>
-				{m['catalog.selection.move']()}
+				{mode === 'library' ? m['catalog.selection.move']() : m['shelves.bulk.move']()}
 			</button>
 		</div>
 	</form>
 </HeapDialog>
 
-<HeapDialog open={dialog === 'delete'} id="catalog-bulk-delete" title={m['catalog.selection.delete_title']()} busy={busy} initialFocus="#catalog-bulk-delete-cancel" onclose={close}>
-	<p class="mt-3 text-sm text-slate-700">{m['catalog.selection.delete_confirm']({ count })}</p>
-	{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
-	<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-		<button id="catalog-bulk-delete-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
-		<button type="button" class={dangerButton} disabled={busy} onclick={submitDelete}>
-			{m['catalog.selection.delete']()}
-		</button>
-	</div>
-</HeapDialog>
+{#if mode === 'library'}
+	<HeapDialog open={dialog === 'delete'} id="catalog-bulk-delete" title={m['catalog.selection.delete_title']()} busy={busy} initialFocus="#catalog-bulk-delete-cancel" onclose={close}>
+		<p class="mt-3 text-sm text-slate-700">{m['catalog.selection.delete_confirm']({ count })}</p>
+		{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
+		<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
+			<button id="catalog-bulk-delete-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+			<button type="button" class={dangerButton} disabled={busy} onclick={submitDelete}>
+				{m['catalog.selection.delete']()}
+			</button>
+		</div>
+	</HeapDialog>
+{:else}
+	<HeapDialog open={dialog === 'remove'} id="collection-bulk-remove" title={m['shelves.bulk.remove_title']()} busy={busy} initialFocus="#collection-bulk-remove-cancel" onclose={close}>
+		<p class="mt-3 text-sm text-slate-700">{m['shelves.bulk.remove_confirm']({ count })}</p>
+		{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
+		<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
+			<button id="collection-bulk-remove-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+			<button type="button" class={primaryButton} disabled={busy} onclick={submitRemove}>
+				{m['shelves.bulk.remove']()}
+			</button>
+		</div>
+	</HeapDialog>
+{/if}

@@ -3,7 +3,7 @@ import zh from '../../../messages/zh.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
-import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBookShelves, listAllLibraries, MAX_PAGE_SIZE, moveBooks } from './api';
+import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBookShelves, listAllLibraries, MAX_PAGE_SIZE, moveBook, moveBooks } from './api';
 import { allowsCatalogFilters, bookFiltersFromSearch, hasNextPage, selectedSort, setCatalogFilter } from './query';
 
 afterEach(() => vi.restoreAllMocks());
@@ -72,6 +72,55 @@ describe('bulk book actions', () => {
 			.mockResolvedValueOnce({ deleted: true })
 			.mockRejectedValueOnce(new Error('book is unavailable'));
 		await expect(deleteBooks([4, 5])).resolves.toEqual({ succeeded: [4], failed: [5] });
+	});
+
+	it('passes an AbortSignal through single and bulk book requests', async () => {
+		const book = (id: number, libraryId: number) => ({
+			id, library_id: libraryId, title: `Book ${id}`, sort_title: `Book ${id}`
+		});
+		const controller = new AbortController();
+		const request = vi.spyOn(api, 'request')
+			.mockResolvedValueOnce({ book: book(31, 4) })
+			.mockResolvedValueOnce({ deleted: true })
+			.mockResolvedValueOnce({ book: book(33, 4) })
+			.mockResolvedValueOnce({ deleted: true });
+
+		await moveBook(31, 4, controller.signal);
+		await deleteBook(32, controller.signal);
+		await moveBooks([33], 4, controller.signal);
+		await deleteBooks([34], controller.signal);
+
+		expect(request.mock.calls).toEqual([
+			['/books/31', { method: 'PATCH', body: { library_id: 4 }, signal: controller.signal }],
+			['/books/32', { method: 'DELETE', signal: controller.signal }],
+			['/books/33', { method: 'PATCH', body: { library_id: 4 }, signal: controller.signal }],
+			['/books/34', { method: 'DELETE', signal: controller.signal }]
+		]);
+	});
+
+	it('keeps unprocessed IDs in failed when a bulk request is aborted', async () => {
+		const book = (id: number, libraryId: number) => ({
+			id, library_id: libraryId, title: `Book ${id}`, sort_title: `Book ${id}`
+		});
+		const moveController = new AbortController();
+		const request = vi.spyOn(api, 'request').mockImplementationOnce(async () => {
+			moveController.abort();
+			return { book: book(41, 8) };
+		});
+		await expect(moveBooks([41, 42, 43], 8, moveController.signal)).resolves.toEqual({
+			succeeded: [41], failed: [42, 43]
+		});
+		expect(request).toHaveBeenCalledTimes(1);
+
+		const deleteController = new AbortController();
+		request.mockReset().mockImplementationOnce(async () => {
+			deleteController.abort();
+			return { deleted: true };
+		});
+		await expect(deleteBooks([51, 52], deleteController.signal)).resolves.toEqual({
+			succeeded: [51], failed: [52]
+		});
+		expect(request).toHaveBeenCalledTimes(1);
 	});
 });
 

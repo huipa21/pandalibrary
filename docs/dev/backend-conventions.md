@@ -28,3 +28,24 @@ VACUUM INTO destinations use the bound form VACUUM INTO ? (internal/backup/backu
 Tests: fixture SQL must bind runtime values with ? and arguments. Identifiers SQLite cannot bind (table names, PRAGMA names) must come from code-literal table cases or a switch with t.Fatalf on miss — never fmt.Sprintf or concatenation. FTS MATCH text is a bound argument; keep its FTS syntax (e.g. quotes) inside the argument.
 
 Verification: `go test ./internal/...`
+
+## Batch Shelf-Book Endpoints
+
+Rationale: these routes are command-style operations on a shelf, not resource creation or replacement. The action stays in the URI while the JSON body carries parameters. `POST` is used because its body semantics are well defined and handled consistently by proxies, clients, and routers; `DELETE` with a body is forbidden because RFC 9110 defines no such semantics and intermediaries may ignore or strip it. Query parameters are not a substitute for batch IDs: they inflate logs and are subject to proxy/URI length limits. `:batch-remove` / `:batch-move` would also encode actions, but the chosen `books/remove` / `books/move` form matches the repository's existing `POST /admin/bookheap/assign` resource-action style and avoids route-template ambiguity from `:` prefixes. The tradeoff is that `POST` is not an idempotent HTTP method; retry safety and per-book outcomes Must come from the service contract below, never from assumptions about the method.
+
+- Every batch route Must live in the secured group in `internal/httpapi/shelves.go`: `POST /api/v1/shelves/{id}/books/remove` with body `{ book_ids }`, and `POST /api/v1/shelves/{id}/books/move` with body `{ book_ids, from_shelf_id }`; `{id}` is the destination shelf.
+- Every batch route Must mount `withViewer` and `cookieProtection`; Forbidden: `DELETE` with a request body (RFC 9110 defines no such semantics).
+- Every handler Must decode with `decodeJSON` — `DisallowUnknownFields`, 2 MiB limit, trailing content rejected — and Must reject malformed JSON and query parameters itself; parameter validation (empty, duplicate, non-positive, or >500 `book_ids`, and `from_shelf_id < 1`) belongs in the service, which returns `invalid()` → 400. Handlers Must not duplicate that validation.
+
+- Service contract in `internal/catalog/shelves_bulk.go`: `ShelfBookBulkResult{ Succeeded, Failed []int64 }`; `BulkRemoveShelfBooks` and `BulkMoveShelfBooks` Must return `(ShelfBookBulkResult, error)`.
+- Every handler Must write success directly with `writeJSON(w, http.StatusOK, result)`; the frontend `BulkBookOutcome` Must stay 1:1 with `ShelfBookBulkResult`.
+
+- `succeeded` Must mean the manual membership change took effect: remove clears the manual row even when a rule keeps the book visible; move adds to the destination and clears manual membership from the source shelf.
+- Removing a visible non-member Must be an idempotent success; an invisible book Must enter only `failed` and Must not abort the batch.
+- An invisible shelf Must yield 404; missing management right Must yield 403; malformed parameters Must yield 400; a DB error Must yield 500 and roll back the whole batch.
+
+- Every call Must use one `db.WithTx` (`internal/db/db.go:178`); for each shelf, `shelfForViewer`, `checkShelfManager`, and `orderedShelfMembers` Must run exactly once.
+- Batch DELETE/INSERT Must use dynamic `IN`/multi-row `VALUES` with only `?` placeholders derived from `len`; every value — including `shelf_id`, `book_id`, `position`, `added_by`, `added_at` — Must be bound as `?` under Query Parameterization.
+- For each shelf, `saveShelfOrder` and `touchShelf` Must each run exactly once; visibility checks Must reuse `visibleBook` (`internal/catalog/read.go:244`) — Never write a simplified visibility query.
+
+- `internal/catalog/shelves_bulk_test.go` and `internal/httpapi/shelves_test.go` Must cover authorization, visibility, deduplication/limit, rule-matched retention, transaction rollback, and error redaction; fixture SQL Must bind runtime values with `?` as above.

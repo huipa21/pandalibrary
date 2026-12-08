@@ -55,7 +55,8 @@ export type ShelfAction =
 	| 'save'
 	| 'delete'
 	| 'add_book'
-	| 'remove_book';
+	| 'remove_book'
+	| 'bulk';
 
 /** Maps a failed shelf request to a message key without revealing whether a hidden resource exists. */
 export function shelfErrorKey(error: unknown, action: ShelfAction): string {
@@ -77,6 +78,7 @@ export function shelfErrorKey(error: unknown, action: ShelfAction): string {
 			if (action === 'more_shelves') return 'shelves.error.list_stale';
 			if (action === 'more_books' || action === 'load_books') return 'shelves.error.stale';
 			if (action === 'save') return 'shelves.error.invalid';
+			if (action === 'bulk') return 'shelves.error.invalid';
 			return 'shelves.error.api';
 		default:
 			return 'shelves.error.api';

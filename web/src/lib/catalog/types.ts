@@ -109,6 +109,7 @@ export interface CatalogEntity {
 
 export type EntityKind = 'authors' | 'series' | 'tags';
 export type BookSort = 'title' | 'added' | 'series';
+export type BulkAction = 'move-library' | 'delete-library' | 'move-collection' | 'remove-collection';
 
 export interface BookFilters {
 	readonly library_id?: number;

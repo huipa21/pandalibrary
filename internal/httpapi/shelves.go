@@ -32,6 +32,8 @@ func ShelfMount(service *catalog.Service, authentication *auth.Service, logger *
 			secured.Get("/api/v1/shelves/{id}/books", handler.withViewer(handler.listShelfBooks))
 			secured.With(cookieProtection).Put("/api/v1/shelves/{id}/books/{bookID}", handler.withViewer(handler.putShelfBook))
 			secured.With(cookieProtection).Delete("/api/v1/shelves/{id}/books/{bookID}", handler.withViewer(handler.removeShelfBook))
+			secured.With(cookieProtection).Post("/api/v1/shelves/{id}/books/remove", handler.withViewer(handler.bulkRemoveShelfBooks))
+			secured.With(cookieProtection).Post("/api/v1/shelves/{id}/books/move", handler.withViewer(handler.bulkMoveShelfBooks))
 			secured.Get("/api/v1/books/{id}/shelves", handler.withViewer(handler.listBookShelves))
 		})
 	}
@@ -315,4 +317,49 @@ func (h *catalogHTTP) removeShelfBook(w http.ResponseWriter, r *http.Request, vi
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]bool{"removed": true})
+}
+
+func (h *catalogHTTP) bulkRemoveShelfBooks(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	if _, ok := h.query(w, r); !ok {
+		return
+	}
+	shelfID, ok := h.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var request struct {
+		BookIDs []int64 `json:"book_ids"`
+	}
+	if !h.decodeJSON(w, r, &request) {
+		return
+	}
+	result, err := h.service.BulkRemoveShelfBooks(r.Context(), viewer, shelfID, request.BookIDs)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, result)
+}
+
+func (h *catalogHTTP) bulkMoveShelfBooks(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	if _, ok := h.query(w, r); !ok {
+		return
+	}
+	shelfID, ok := h.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var request struct {
+		BookIDs     []int64 `json:"book_ids"`
+		FromShelfID int64   `json:"from_shelf_id"`
+	}
+	if !h.decodeJSON(w, r, &request) {
+		return
+	}
+	result, err := h.service.BulkMoveShelfBooks(r.Context(), viewer, request.FromShelfID, shelfID, request.BookIDs)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, result)
 }

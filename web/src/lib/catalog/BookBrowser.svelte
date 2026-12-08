@@ -2,7 +2,7 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
@@ -10,7 +10,7 @@
 	import { listAllEntities, listBooks, type BulkBookOutcome } from './api.js';
 	import { controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
 	import { allowsCatalogFilters, bookFiltersFromSearch, bookPageOptions, hasNextPage, selectedSort, setCatalogFilter } from './query.js';
-	import type { Book, BookFilters, BookSort, CatalogEntity, EntityKind } from './types.js';
+	import type { Book, BookFilters, BookSort, BulkAction, CatalogEntity, EntityKind } from './types.js';
 	import BookCard from './BookCard.svelte';
 	import BulkBookActions from './BulkBookActions.svelte';
 	import ClearFiltersButton from './ClearFiltersButton.svelte';
@@ -35,6 +35,7 @@
 		bookActions,
 		refreshKey = 0,
 		selectionEnabled = false,
+		bulkShelf,
 		showCoverSize = false
 	}: {
 		scope: BookFilters;
@@ -46,6 +47,8 @@
 		refreshKey?: number;
 		/** Offers multi-select and bulk move/delete controls when the viewer is an administrator. */
 		selectionEnabled?: boolean;
+		/** Collection context: id is used for bulk move/remove; canManage reflects the viewer's collection permission. */
+		bulkShelf?: { id: number; canManage: boolean };
 		/** Shows the one-button cover-size cycle control. */
 		showCoverSize?: boolean;
 	} = $props();
@@ -66,11 +69,14 @@
 	let tags = $state<CatalogEntity[]>([]);
 	let reloadVersion = $state(0);
 	let requestVersion = 0;
-	let canManageBooks = $state(false);
+	let adminCanManage = $state(false);
+	let selectionToggle = $state<HTMLButtonElement | null>(null);
 	let selecting = $state(false);
 	let selectedIDs = $state<number[]>([]);
 	let bulkError = $state('');
+	const canManageBooks = $derived(selectionEnabled && (bulkShelf ? bulkShelf.canManage : adminCanManage));
 	const selectedBooks = $derived(books.filter((book) => selectedIDs.includes(book.id)));
+	const showBulkBar = $derived(selecting && selectedBooks.length > 0);
 	const selectedAuthor = $derived(page.url.searchParams.get('author_id') ?? '');
 	const selectedSeries = $derived(page.url.searchParams.get('series_id') ?? '');
 	const selectedTag = $derived(page.url.searchParams.get('tag_id') ?? '');
@@ -88,7 +94,7 @@
 
 	onMount(() => {
 		if (filterable) void loadFilterOptions();
-		if (selectionEnabled) void loadSelectionAccess();
+		if (selectionEnabled && !bulkShelf) void loadSelectionAccess();
 		void restoreSettings();
 		const changed = () => { reloadVersion += 1; };
 		window.addEventListener(BOOKS_CHANGED_EVENT, changed);
@@ -101,11 +107,18 @@
 
 	async function loadSelectionAccess() {
 		try {
-			canManageBooks = isAdministrator(await getSessionViewer());
+			adminCanManage = isAdministrator(await getSessionViewer());
 		} catch (cause) {
 			console.error('Could not determine whether bulk book actions are available', cause);
 		}
 	}
+
+	$effect(() => {
+		if (!canManageBooks) {
+			selecting = false;
+			selectedIDs = [];
+		}
+	});
 
 	async function restoreSettings() {
 		try {
@@ -278,28 +291,68 @@
 		clearBulkError();
 	}
 
-	function finishBulk(action: 'move' | 'delete', outcome: BulkBookOutcome) {
+	async function exitSelection() {
+		selecting = false;
+		selectedIDs = [];
+		clearBulkError();
+		await tick();
+		selectionToggle?.focus();
+	}
+
+	async function finishBulk(action: BulkAction, outcome: BulkBookOutcome) {
 		const succeeded = new Set(outcome.succeeded);
 		selectedIDs = selectedIDs.filter((id) => !succeeded.has(id));
-		if (outcome.failed.length > 0) {
-			bulkError = action === 'move'
-				? m['catalog.selection.move_partial']({ moved: outcome.succeeded.length, failed: outcome.failed.length })
-				: m['catalog.selection.delete_partial']({ deleted: outcome.succeeded.length, failed: outcome.failed.length });
-			return;
+		const succeededCount = outcome.succeeded.length;
+		const failed = outcome.failed.length;
+
+		if (action === 'move-library' || action === 'delete-library') {
+			if (failed > 0) {
+				bulkError = action === 'move-library'
+					? m['catalog.selection.move_partial']({ moved: succeededCount, failed })
+					: m['catalog.selection.delete_partial']({ deleted: succeededCount, failed });
+			} else {
+				clearBulkError();
+				pushToast({
+					kind: 'success',
+					message: action === 'move-library'
+						? m['catalog.selection.move_success']({ count: succeededCount })
+						: m['catalog.selection.delete_success']({ count: succeededCount })
+				});
+			}
+		} else {
+			if (failed === 0) {
+				if (succeededCount > 0) reloadVersion += 1;
+			} else if (succeededCount > 0) {
+				books = books.filter((book) => !succeeded.has(book.id));
+			}
+			if (failed > 0) {
+				bulkError = action === 'move-collection'
+					? m['shelves.bulk.move_partial']({ moved: succeededCount, failed })
+					: m['shelves.bulk.remove_partial']({ removed: succeededCount, failed });
+			} else {
+				clearBulkError();
+				pushToast({
+					kind: 'success',
+					message: action === 'move-collection'
+						? m['shelves.bulk.move_success']({ count: succeededCount })
+						: m['shelves.bulk.remove_success']({ count: succeededCount })
+				});
+			}
 		}
-		pushToast({
-			kind: 'success',
-			message: action === 'move'
-				? m['catalog.selection.move_success']({ count: outcome.succeeded.length })
-				: m['catalog.selection.delete_success']({ count: outcome.succeeded.length })
-		});
+
+		if (selectedIDs.length === 0) {
+			await tick();
+			await tick();
+			selectionToggle?.focus();
+		}
 	}
 </script>
 
 <section class="space-y-5" aria-labelledby="book-results-heading">
 	<div class="flex flex-wrap items-end gap-4" class:justify-between={showHeading}>
 		<h2 id="book-results-heading" class={showHeading ? 'text-xl font-semibold' : 'sr-only'}>{m['catalog.books.title']()}</h2>
-		<div class="flex flex-wrap items-end gap-3">
+		<div class="relative min-w-0">
+			<div class="flex flex-wrap items-end gap-3" inert={showBulkBar} class:invisible={showBulkBar}>
 			{#if filterable}
 				<div class="flex flex-wrap gap-3" role="group" aria-label={m['catalog.books.filter_group']()}>
 					<label class="grid gap-1 text-sm font-medium" for="filter-author">
@@ -375,6 +428,7 @@
 			{/if}
 			{#if canManageBooks}
 				<button
+					bind:this={selectionToggle}
 					type="button"
 					class={iconControlClass}
 					aria-label={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
@@ -384,14 +438,19 @@
 				>
 					<Icon name="check" class={controlIconClass} />
 				</button>
-				{#if selecting && selectedBooks.length > 0}
+			{/if}
+			</div>
+			{#if showBulkBar}
+				<div class="absolute inset-0 z-10 flex items-center bg-[var(--shell-surface)]" data-testid="selection-toolbar-overlay">
 					<BulkBookActions
 						selected={selectedBooks}
-						currentLibraryId={scope.library_id}
+						excludeLibraryId={bulkShelf ? undefined : scope.library_id}
+						shelfID={bulkShelf?.id}
 						disabled={loading || loadingMore}
+						onexit={exitSelection}
 						onfinished={finishBulk}
 					/>
-				{/if}
+				</div>
 			{/if}
 		</div>
 	</div>

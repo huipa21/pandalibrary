@@ -92,10 +92,11 @@ export async function getBook(id: number): Promise<Book> {
 	return response.book;
 }
 
-export async function moveBook(bookId: number, libraryId: number): Promise<Book> {
+export async function moveBook(bookId: number, libraryId: number, signal?: AbortSignal): Promise<Book> {
 	const response = await api.request<{ book: Book }>(`/books/${bookId}`, {
 		method: 'PATCH',
-		body: { library_id: libraryId }
+		body: { library_id: libraryId },
+		...(signal === undefined ? {} : { signal })
 	});
 	if (!response?.book || response.book.id !== bookId || response.book.library_id !== libraryId) {
 		throw new Error('The server returned an invalid moved book.');
@@ -103,8 +104,11 @@ export async function moveBook(bookId: number, libraryId: number): Promise<Book>
 	return response.book;
 }
 
-export async function deleteBook(bookId: number): Promise<void> {
-	const response = await api.request<{ deleted: boolean }>(`/books/${bookId}`, { method: 'DELETE' });
+export async function deleteBook(bookId: number, signal?: AbortSignal): Promise<void> {
+	const response = await api.request<{ deleted: boolean }>(`/books/${bookId}`, {
+		method: 'DELETE',
+		...(signal === undefined ? {} : { signal })
+	});
 	if (response?.deleted !== true) throw new Error('The server did not confirm the book deletion.');
 }
 
@@ -117,12 +121,21 @@ function uniqueBookIDs(bookIds: readonly number[]): number[] {
 	return [...new Set(bookIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
 }
 
-export async function moveBooks(bookIds: readonly number[], libraryId: number): Promise<BulkBookOutcome> {
+export async function moveBooks(
+	bookIds: readonly number[],
+	libraryId: number,
+	signal?: AbortSignal
+): Promise<BulkBookOutcome> {
 	const succeeded: number[] = [];
 	const failed: number[] = [];
-	for (const id of uniqueBookIDs(bookIds)) {
+	const ids = uniqueBookIDs(bookIds);
+	for (const [index, id] of ids.entries()) {
+		if (signal?.aborted) {
+			failed.push(...ids.slice(index));
+			break;
+		}
 		try {
-			await moveBook(id, libraryId);
+			await moveBook(id, libraryId, signal);
 			succeeded.push(id);
 		} catch {
 			failed.push(id);
@@ -131,12 +144,17 @@ export async function moveBooks(bookIds: readonly number[], libraryId: number): 
 	return { succeeded, failed };
 }
 
-export async function deleteBooks(bookIds: readonly number[]): Promise<BulkBookOutcome> {
+export async function deleteBooks(bookIds: readonly number[], signal?: AbortSignal): Promise<BulkBookOutcome> {
 	const succeeded: number[] = [];
 	const failed: number[] = [];
-	for (const id of uniqueBookIDs(bookIds)) {
+	const ids = uniqueBookIDs(bookIds);
+	for (const [index, id] of ids.entries()) {
+		if (signal?.aborted) {
+			failed.push(...ids.slice(index));
+			break;
+		}
 		try {
-			await deleteBook(id);
+			await deleteBook(id, signal);
 			succeeded.push(id);
 		} catch {
 			failed.push(id);

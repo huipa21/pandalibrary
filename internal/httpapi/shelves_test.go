@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -77,6 +78,39 @@ func shelfHTTPPath(id int64) string {
 
 func shelfHTTPBookPath(shelfID, bookID int64) string {
 	return fmt.Sprintf("%s/books/%d", shelfHTTPPath(shelfID), bookID)
+}
+
+func shelfHTTPBulkPath(shelfID int64, action string) string {
+	return fmt.Sprintf("%s/books/%s", shelfHTTPPath(shelfID), action)
+}
+
+func assertShelfBulkResult(t *testing.T, response *httptest.ResponseRecorder, succeeded, failed []int64) {
+	t.Helper()
+	var result catalog.ShelfBookBulkResult
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatalf("bulk response %s: %v", response.Body.String(), err)
+	}
+	if !reflect.DeepEqual(result.Succeeded, succeeded) || !reflect.DeepEqual(result.Failed, failed) {
+		t.Fatalf("bulk result = %+v, want succeeded %v and failed %v", result, succeeded, failed)
+	}
+	if !strings.Contains(response.Body.String(), `"succeeded"`) || !strings.Contains(response.Body.String(), `"failed"`) {
+		t.Fatalf("bulk response missing fields: %s", response.Body.String())
+	}
+}
+
+func listShelfHTTPBooks(t *testing.T, fixture catalogHTTPFixture, shelfID int64, cookie *http.Cookie) []int64 {
+	t.Helper()
+	response := fixture.request(http.MethodGet, shelfHTTPPath(shelfID)+"/books", nil, cookie, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	var page catalog.Page[catalog.Book]
+	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, book := range page.Items {
+		ids = append(ids, book.ID)
+	}
+	return ids
 }
 
 func TestShelfHTTPCRUDAndPermissions(t *testing.T) {
@@ -531,4 +565,132 @@ func TestShelfHTTPBookShelves(t *testing.T) {
 		requireProblem(t, fixture.request(http.MethodGet, target, nil, fixture.reader, nil), http.StatusBadRequest)
 	}
 	expectShelfStatus(t, fixture.request(http.MethodGet, "/api/v1/books/101/shelves", nil, nil, nil), http.StatusUnauthorized)
+}
+
+func TestShelfHTTPBulkRemoveAndMove(t *testing.T) {
+	fixture := newShelfHTTPFixture(t)
+	ctx := context.Background()
+
+	removal := createHTTPShelf(t, fixture, fixture.admin, "private", "Bulk removal")
+	for _, id := range []int64{101, 102} {
+		expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(removal.ID, id), nil, fixture.admin, nil), http.StatusOK)
+	}
+	response := fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101,102]}`), fixture.admin, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	assertShelfBulkResult(t, response, []int64{101, 102}, []int64{})
+	if ids := listShelfHTTPBooks(t, fixture, removal.ID, fixture.admin); len(ids) != 0 {
+		t.Fatalf("books after bulk remove = %v, want none", ids)
+	}
+
+	source := createHTTPShelf(t, fixture, fixture.admin, "private", "Bulk source")
+	target := createHTTPShelf(t, fixture, fixture.admin, "private", "Bulk target")
+	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(source.ID, 101), nil, fixture.admin, nil), http.StatusOK)
+	moveBody := fmt.Sprintf(`{"book_ids":[101],"from_shelf_id":%d}`, source.ID)
+	response = fixture.request(http.MethodPost, shelfHTTPBulkPath(target.ID, "move"), strings.NewReader(moveBody), fixture.admin, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	assertShelfBulkResult(t, response, []int64{101}, []int64{})
+	if ids := listShelfHTTPBooks(t, fixture, source.ID, fixture.admin); len(ids) != 0 {
+		t.Fatalf("source books after bulk move = %v, want none", ids)
+	}
+	if ids := listShelfHTTPBooks(t, fixture, target.ID, fixture.admin); !reflect.DeepEqual(ids, []int64{101}) {
+		t.Fatalf("target books after bulk move = %v, want [101]", ids)
+	}
+
+	partialSource := createHTTPShelf(t, fixture, fixture.reader, "private", "Partial source")
+	partialTarget := createHTTPShelf(t, fixture, fixture.reader, "private", "Partial target")
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES
+		(?, ?, ?, ?, ?), (?, ?, ?, ?, ?)`,
+		partialSource.ID, int64(101), int64(0), int64(2), int64(1),
+		partialSource.ID, int64(102), int64(1), int64(2), int64(1)); err != nil {
+		t.Fatal(err)
+	}
+	response = fixture.request(http.MethodPost, shelfHTTPBulkPath(partialSource.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101,102]}`), fixture.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	assertShelfBulkResult(t, response, []int64{101}, []int64{102})
+	var hiddenMembers int
+	if err := fixture.db.Reader.QueryRowContext(ctx,
+		`SELECT count(*) FROM shelf_books WHERE shelf_id = ? AND book_id = ?`, partialSource.ID, int64(102)).Scan(&hiddenMembers); err != nil || hiddenMembers != 1 {
+		t.Fatalf("invisible book was removed from source: %d, %v", hiddenMembers, err)
+	}
+	partialMove := fmt.Sprintf(`{"book_ids":[102],"from_shelf_id":%d}`, partialSource.ID)
+	response = fixture.request(http.MethodPost, shelfHTTPBulkPath(partialTarget.ID, "move"),
+		strings.NewReader(partialMove), fixture.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	assertShelfBulkResult(t, response, []int64{}, []int64{102})
+	if ids := listShelfHTTPBooks(t, fixture, partialTarget.ID, fixture.reader); len(ids) != 0 {
+		t.Fatalf("invisible book moved to target: %v", ids)
+	}
+
+	tooManyIDs := make([]string, 0, 501)
+	for index := range 501 {
+		tooManyIDs = append(tooManyIDs, strconv.Itoa(1000+index))
+	}
+	for name, body := range map[string]string{
+		"empty":            `{"book_ids":[]}`,
+		"duplicate":        `{"book_ids":[101,101]}`,
+		"zero":             `{"book_ids":[0]}`,
+		"negative":         `{"book_ids":[-1]}`,
+		"too many":         `{"book_ids":[` + strings.Join(tooManyIDs, ",") + `]}`,
+		"invalid JSON":     `{"book_ids":`,
+		"unknown field":    `{"book_ids":[101],"extra":1}`,
+		"trailing content": `{"book_ids":[101]} {}`,
+	} {
+		t.Run("remove "+name, func(t *testing.T) {
+			expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove"),
+				strings.NewReader(body), fixture.admin, nil), http.StatusBadRequest)
+		})
+	}
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove")+"?extra=1",
+		strings.NewReader(`{"book_ids":[101]}`), fixture.admin, nil), http.StatusBadRequest)
+	expectShelfStatus(t, fixture.request(http.MethodPost, "/api/v1/shelves/not-a-number/books/remove",
+		strings.NewReader(`{"book_ids":[101]}`), fixture.admin, nil), http.StatusBadRequest)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(target.ID, "move"),
+		strings.NewReader(`{"book_ids":[101]}`), fixture.admin, nil), http.StatusBadRequest)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(target.ID, "move"),
+		strings.NewReader(fmt.Sprintf(`{"book_ids":[101],"from_shelf_id":%d}`, target.ID)), fixture.admin, nil), http.StatusBadRequest)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(target.ID, "move")+"?extra=1",
+		strings.NewReader(moveBody), fixture.admin, nil), http.StatusBadRequest)
+
+	shared := createHTTPShelf(t, fixture, fixture.admin, "shared", "Bulk shared")
+	foreign := createHTTPShelf(t, fixture, fixture.other, "private", "Bulk foreign")
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101]}`), nil, nil), http.StatusUnauthorized)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(shared.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101]}`), fixture.reader, nil), http.StatusForbidden)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(foreign.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101]}`), fixture.reader, nil), http.StatusNotFound)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101]}`), fixture.admin,
+		map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(target.ID, "move"),
+		strings.NewReader(moveBody), nil, nil), http.StatusUnauthorized)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(target.ID, "move"),
+		strings.NewReader(moveBody), fixture.admin,
+		map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
+
+	tooLarge := `{"book_ids":[` + strings.Repeat(" ", maxCatalogJSONBytes) + `101]}`
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove"),
+		strings.NewReader(tooLarge), fixture.admin, nil), http.StatusRequestEntityTooLarge)
+
+	atomic := createHTTPShelf(t, fixture, fixture.admin, "private", "Bulk atomic")
+	for _, id := range []int64{101, 102} {
+		expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(atomic.ID, id), nil, fixture.admin, nil), http.StatusOK)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		CREATE TRIGGER test_fail_http_bulk_shelf BEFORE UPDATE OF position ON shelf_books
+		BEGIN SELECT RAISE(ABORT, 'sensitive bulk failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	response = fixture.request(http.MethodPost, shelfHTTPBulkPath(atomic.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101]}`), fixture.admin, nil)
+	expectShelfStatus(t, response, http.StatusInternalServerError)
+	if strings.Contains(response.Body.String(), "sensitive") {
+		t.Fatalf("internal database error exposed: %s", response.Body.String())
+	}
+	if ids := listShelfHTTPBooks(t, fixture, atomic.ID, fixture.admin); !reflect.DeepEqual(ids, []int64{101, 102}) {
+		t.Fatalf("failed bulk remove was not rolled back: %v", ids)
+	}
 }

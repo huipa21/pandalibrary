@@ -14,7 +14,9 @@ import {
 	listAllShelves,
 	listShelfBooks,
 	listSystemShelfBooks,
+	moveBooksToShelf,
 	removeBookFromShelf,
+	removeBooksFromShelf,
 	updateShelf
 } from './api.js';
 import { fieldErrorKey, isAdministrator, offersShelfManagement, shelfErrorKey, validateShelfDraft } from './form.js';
@@ -115,6 +117,97 @@ describe('shelf API helpers', () => {
 			['/shelves/7/books/21', { method: 'PUT', body: { position: 0 } }],
 			['/shelves/7/books/21', { method: 'DELETE' }]
 		]);
+	});
+
+	it('deduplicates and filters book IDs before a single bulk removal request', async () => {
+		const outcome = { succeeded: [21, 22], failed: [] };
+		const request = vi.spyOn(api, 'request').mockResolvedValue(outcome);
+		expect(await removeBooksFromShelf(
+			[21, 21, 0, -3, 1.5, Number.MAX_SAFE_INTEGER + 1, 22],
+			7
+		)).toBe(outcome);
+		expect(request.mock.calls).toEqual([
+			['/shelves/7/books/remove', { method: 'POST', body: { book_ids: [21, 22] } }]
+		]);
+	});
+
+	it('passes the cancellation signal through the bulk removal request and returns partial failures', async () => {
+		const outcome = { succeeded: [21], failed: [22] };
+		const request = vi.spyOn(api, 'request').mockResolvedValue(outcome);
+		const signal = new AbortController().signal;
+		expect(await removeBooksFromShelf([21, 22], 7, signal)).toBe(outcome);
+		expect(request.mock.calls).toEqual([
+			['/shelves/7/books/remove', { method: 'POST', body: { book_ids: [21, 22] }, signal }]
+		]);
+	});
+
+	it('moves books with a single POST to the target shelf', async () => {
+		const outcome = { succeeded: [21, 22], failed: [] };
+		const request = vi.spyOn(api, 'request').mockResolvedValue(outcome);
+		expect(await moveBooksToShelf([21, 22], 7, 9)).toBe(outcome);
+		expect(request.mock.calls).toEqual([
+			['/shelves/9/books/move', { method: 'POST', body: { book_ids: [21, 22], from_shelf_id: 7 } }]
+		]);
+	});
+
+	it('returns partial move failures reported by the bulk endpoint', async () => {
+		const outcome = { succeeded: [21], failed: [22] };
+		const request = vi.spyOn(api, 'request').mockResolvedValue(outcome);
+		const signal = new AbortController().signal;
+		expect(await moveBooksToShelf([21, 22], 7, 9, signal)).toBe(outcome);
+		expect(request.mock.calls).toEqual([
+			['/shelves/9/books/move', { method: 'POST', body: { book_ids: [21, 22], from_shelf_id: 7 }, signal }]
+		]);
+	});
+
+	it('makes no requests when moving a book to its own collection', async () => {
+		const request = vi.spyOn(api, 'request').mockResolvedValue({});
+		expect(await moveBooksToShelf([21, 21, 0, 22], 7, 7)).toEqual({
+			succeeded: [],
+			failed: [21, 22]
+		});
+		expect(request).not.toHaveBeenCalled();
+	});
+
+	it('reports the unprocessed books as failed when the signal is already aborted', async () => {
+		const controller = new AbortController();
+		controller.abort();
+		const request = vi.spyOn(api, 'request').mockResolvedValue({});
+		expect(await removeBooksFromShelf([21, 22], 7, controller.signal)).toEqual({ succeeded: [], failed: [21, 22] });
+		expect(await moveBooksToShelf([21, 22], 7, 9, controller.signal)).toEqual({ succeeded: [], failed: [21, 22] });
+		expect(request).not.toHaveBeenCalled();
+	});
+
+	it('does not issue follow-up requests when cancellation happens during a bulk response', async () => {
+		const removeController = new AbortController();
+		const removeOutcome = { succeeded: [21], failed: [22] };
+		const request = vi.spyOn(api, 'request').mockImplementationOnce(async () => {
+			removeController.abort();
+			return removeOutcome;
+		});
+		expect(await removeBooksFromShelf([21, 22], 7, removeController.signal)).toBe(removeOutcome);
+		expect(request).toHaveBeenCalledTimes(1);
+
+		request.mockReset();
+		const moveController = new AbortController();
+		const moveOutcome = { succeeded: [21], failed: [22] };
+		request.mockImplementationOnce(async () => {
+			moveController.abort();
+			return moveOutcome;
+		});
+		expect(await moveBooksToShelf([21, 22], 7, 9, moveController.signal)).toBe(moveOutcome);
+		expect(request).toHaveBeenCalledTimes(1);
+	});
+
+	it('propagates problem+json API errors from bulk membership requests', async () => {
+		const request = vi.spyOn(api, 'request');
+		for (const status of [403, 404, 400]) {
+			const failure = problem(status);
+			request.mockRejectedValue(failure);
+			await expect(removeBooksFromShelf([21], 7)).rejects.toBe(failure);
+			await expect(moveBooksToShelf([21], 7, 9)).rejects.toBe(failure);
+		}
+		expect(request).toHaveBeenCalledTimes(6);
 	});
 
 	it('follows every shelf-list cursor and stops on a repeated cursor', async () => {
