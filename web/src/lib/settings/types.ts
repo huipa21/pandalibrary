@@ -7,4 +7,5 @@ export interface ProfileUser {
 	email: string;
 	role: string;
 	locale: Locale;
+	must_change_password: boolean;
 }

@@ -2,7 +2,7 @@ import { confirmInApp } from '#lib/shell/confirmation.e2e-helper.js';
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { pdfFixture, epubFixture } from '../lib/reader/fixtures.js';
-import { realAdmin, signInRealAdmin } from '../lib/real-auth.js';
+import { activateUser, createActivatedUser, realAdmin, signInRealAdmin } from '../lib/real-auth.js';
 import { bookmarkPdfSelection, jumpToPdfPage, openBookmarksPanel, openedPdf, pdfPageBox, pdfPageText, renamePdfBookmark } from '../lib/real-pdf.js';
 
 // This spec needs the real service worker: the app's offline path is the subject.
@@ -80,6 +80,8 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 	const created = await creation;
 	expect(created.status()).toBe(201);
 	const { user: { id } } = await created.json() as { user: { id: number } };
+	// The form sets a temporary password, so the fixture clears the reset the app forces.
+	await activateUser(page.request, { username: 'ux-reader', password: 'ux-reader-password' });
 	const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'ux-reader', exact: true }) });
 	await expect(row).toBeVisible();
 	await row.getByRole('checkbox').check();
@@ -111,6 +113,8 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 		await reset.getByLabel('Confirm New Password').fill('ux-replacement-password');
 		await reset.getByRole('button', { name: 'Save Changes' }).click();
 		await expect(page.getByText('Password reset. Sessions and device credentials were revoked.')).toBeVisible();
+		// An administrator reset re-arms the forced reset, so the fixture clears it before signing in.
+		await activateUser(page.request, { username: 'ux-reader', password: 'ux-replacement-password' });
 		await login(reader, 'ux-reader', 'ux-replacement-password');
 		await confirmInApp(page, () => page.getByRole('toolbar').getByRole('button', { name: 'Revoke credentials', exact: true }).click());
 		await expect(page.getByText('Completed for 1 account(s).', { exact: true })).toBeVisible();
@@ -134,17 +138,15 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 		await page.getByRole('toolbar').getByRole('button', { name: 'Disable', exact: true }).click();
 		await expect(page.getByRole('alert')).toContainText('administrator');
 		// Self reset and revoke use a separate admin so other real-server tests keep their session.
-		const response = await page.request.post('/api/v1/admin/users', { data: {
+		const self = await createActivatedUser(page.request, {
 			username: 'ux-self', password: 'ux-self-password', role: 'admin', locale: 'zh'
-		} });
-		expect(response.status()).toBe(201);
+		});
 		await readerContext.clearCookies();
 		await login(reader, 'ux-self', 'ux-self-password');
 		await reader.goto('/admin/users');
 		await expect(reader.getByRole('heading', { name: '用户', level: 1, exact: true })).toBeVisible();
 		await reader.screenshot({ path: info.outputPath('admin-users-zh.png'), fullPage: true });
 		// Switch this account to English through the API, then test both self invalidations.
-		const self = await response.json() as { user: { id: number } };
 		expect((await page.request.patch(`/api/v1/admin/users/${self.user.id}`, { data: { locale: 'en' } })).ok()).toBe(true);
 		await reader.reload();
 		const selfRow = reader.getByRole('row').filter({ has: reader.getByRole('cell', { name: 'ux-self', exact: true }) });
@@ -154,6 +156,8 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 		await reader.getByLabel('Confirm New Password').fill('ux-self-new-password');
 		await reader.getByRole('button', { name: 'Save Changes' }).click();
 		await expect(reader).toHaveURL('/login');
+		// The self reset re-arms the forced reset, so the fixture clears it before signing in.
+		await activateUser(page.request, { username: 'ux-self', password: 'ux-self-new-password' });
 		await login(reader, 'ux-self', 'ux-self-new-password');
 		await reader.goto('/admin/users');
 		await confirmInApp(reader, () => selfRow.getByRole('checkbox').check());

@@ -40,13 +40,14 @@ const (
 
 // User is the safe identity exposed to HTTP handlers and later domain packages.
 type User struct {
-	ID          int64  `json:"id"`
-	Username    string `json:"username"`
-	DisplayName string `json:"display_name"`
-	Email       string `json:"email"`
-	Role        string `json:"role"`
-	Locale      string `json:"locale"`
-	Disabled    bool   `json:"-"`
+	ID                 int64  `json:"id"`
+	Username           string `json:"username"`
+	DisplayName        string `json:"display_name"`
+	Email              string `json:"email"`
+	Role               string `json:"role"`
+	Locale             string `json:"locale"`
+	Disabled           bool   `json:"-"`
+	MustChangePassword bool   `json:"must_change_password"`
 }
 
 // ProfilePatch contains optional profile fields. Nil fields are left unchanged.
@@ -58,12 +59,13 @@ type ProfilePatch struct {
 
 // CreateUserInput contains validated fields for a new account.
 type CreateUserInput struct {
-	Username    string
-	DisplayName string
-	Email       string
-	Password    string
-	Role        string
-	Locale      string
+	Username           string
+	DisplayName        string
+	Email              string
+	Password           string
+	Role               string
+	Locale             string
+	MustChangePassword bool
 }
 
 // Session contains the raw cookie token only until the HTTP layer writes it.
@@ -187,6 +189,8 @@ func (s *Service) CreateInitialAdmin(ctx context.Context, token string, input Cr
 		created, err = queries.AuthCreateUser(ctx, sqlc.AuthCreateUserParams{
 			Username: input.Username, DisplayName: input.DisplayName, Email: input.Email, PasswordHash: passwordHash,
 			Role: "admin", Locale: input.Locale, CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(),
+			// First-run setup is the owner's own password, so no forced reset.
+			MustChangePassword: 0,
 		})
 		if err != nil {
 			return fmt.Errorf("create initial administrator: %w", err)
@@ -208,6 +212,8 @@ func (s *Service) CreateUser(ctx context.Context, input CreateUserInput) (User, 
 	if err != nil {
 		return User{}, err
 	}
+	// A CLI operator chooses the password, so the owner must replace it.
+	input.MustChangePassword = true
 	passwordHash, err := s.passwords.hash(ctx, input.Password)
 	if err != nil {
 		return User{}, err
@@ -383,7 +389,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 	}
 	return User{
 		ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Email: row.Email,
-		Role: row.Role, Locale: row.Locale,
+		Role: row.Role, Locale: row.Locale, MustChangePassword: row.MustChangePassword != 0,
 	}, nil
 }
 
@@ -417,6 +423,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, currentPassw
 	if !valid {
 		return ErrInvalidCredentials
 	}
+	if currentPassword == newPassword {
+		return fmt.Errorf("%w: the new password must differ from the current password", ErrInvalidUser)
+	}
 	if err := validatePassword(newPassword); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidUser, err)
 	}
@@ -424,10 +433,17 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, currentPassw
 	if err != nil {
 		return err
 	}
-	if err := sqlc.New(s.writer).AuthUpdatePassword(ctx, sqlc.AuthUpdatePasswordParams{
-		PasswordHash: hash, UpdatedAt: s.now().UnixMilli(), ID: userID,
-	}); err != nil {
+	// Compare-and-swap on the verified hash: a concurrent administrator reset that
+	// replaced the password must win instead of being overwritten here.
+	changed, err := sqlc.New(s.writer).AuthChangeOwnPassword(ctx, sqlc.AuthChangeOwnPasswordParams{
+		NewPasswordHash: hash, UpdatedAt: s.now().UnixMilli(), ID: userID,
+		CurrentPasswordHash: user.PasswordHash,
+	})
+	if err != nil {
 		return fmt.Errorf("update password: %w", err)
+	}
+	if changed == 0 {
+		return ErrInvalidCredentials
 	}
 	return nil
 }
@@ -561,7 +577,7 @@ func (s *Service) VerifyAppPassword(ctx context.Context, username, kind, supplie
 	row, err := sqlc.New(s.reader).AuthGetAppPasswordByHash(ctx, sqlc.AuthGetAppPasswordByHashParams{
 		SecretHash: hash, Kind: kind,
 	})
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (!strings.EqualFold(row.Username, username) || row.Disabled != 0)) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (!strings.EqualFold(row.Username, username) || row.Disabled != 0 || row.MustChangePassword != 0)) {
 		return User{}, ErrInvalidCredentials
 	}
 	if err != nil {
@@ -624,7 +640,15 @@ func safeUser(user sqlc.User) User {
 	return User{
 		ID: user.ID, Username: user.Username, DisplayName: user.DisplayName, Email: user.Email,
 		Role: user.Role, Locale: user.Locale, Disabled: user.Disabled != 0,
+		MustChangePassword: user.MustChangePassword != 0,
 	}
+}
+
+func boolToInt64(value bool) int64 {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 func hashToken(token string) []byte {

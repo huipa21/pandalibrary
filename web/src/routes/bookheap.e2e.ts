@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, rm, rmdir, utimes, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cbzFixture, epubFixture, pdfFixture } from '../lib/reader/fixtures.js';
-import { signInRealAdmin } from '../lib/real-auth.js';
+import { createActivatedUser, signInRealAdmin } from '../lib/real-auth.js';
 
 test.skip(!process.env.PANDA_E2E_BINARY, 'Requires the compiled server and isolated first-run setup');
 test.describe.configure({ mode: 'serial' });
@@ -371,11 +371,9 @@ test('bulk Delete removes an invalid item and its file', async ({ page }) => {
 
 test('readers see neither Upload nor Bookheap and the heap API refuses them', async ({ page, browser }) => {
 	await signInRealAdmin(page);
-	const created = await page.request.post('/api/v1/admin/users', { data: {
+	const { user } = await createActivatedUser(page.request, {
 		username: 'bh5-reader', password: 'bh5-reader-password', role: 'user', locale: 'en'
-	} });
-	expect(created.status()).toBe(201);
-	const { user } = await created.json() as { user: { id: number } };
+	});
 	const context = await browser.newContext();
 	try {
 		const reader = await context.newPage();

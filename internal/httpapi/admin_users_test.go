@@ -24,13 +24,30 @@ func adminHTTPTest(t *testing.T) (http.Handler, *auth.Service, *http.Cookie, *ht
 		t.Fatal(err)
 	}
 	var cookies []*http.Cookie
-	for _, role := range []string{"admin", "user"} {
-		if _, err := service.CreateUser(t.Context(), auth.CreateUserInput{
-			Username: role, Role: role, Password: "correct horse battery",
-		}); err != nil {
-			t.Fatal(err)
-		}
-		session, err := service.Login(t.Context(), role, "correct horse battery", "", "")
+	// The initial administrator comes from first-run setup, so it has no pending password reset.
+	if _, err := service.CreateInitialAdmin(t.Context(), service.InitialSetupToken(), auth.CreateUserInput{
+		Username: "admin", Password: "correct horse battery",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := service.CreateUser(t.Context(), auth.CreateUserInput{
+		Username: "user", Role: "user", Password: "temporary password",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// CreateUser marks the account as pending a forced reset, so the flag must be cleared
+	// through the real self-service path here. A pending reader would be rejected by the
+	// session gate, and the authorization assertions below would keep passing with
+	// RequireRole removed.
+	if err := service.ChangePassword(t.Context(), reader.ID, "temporary password", "reader chosen password"); err != nil {
+		t.Fatal(err)
+	}
+	for _, account := range []struct{ username, password string }{
+		{"admin", "correct horse battery"},
+		{"user", "reader chosen password"},
+	} {
+		session, err := service.Login(t.Context(), account.username, account.password, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,6 +94,16 @@ func TestAdminUsersHTTPAuthorizationAndOrigin(t *testing.T) {
 				if response.Code != actor.want || !strings.Contains(response.Header().Get("Content-Type"), "application/problem+json") {
 					t.Fatalf("authorization = %d %s, want %d", response.Code, response.Body, actor.want)
 				}
+				if actor.want == http.StatusForbidden {
+					// A genuine role denial, not the pending-password-change gate.
+					var body map[string]any
+					if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+						t.Fatal(err)
+					}
+					if code, present := body["code"]; present {
+						t.Fatalf("role denial carried a problem code: %v", code)
+					}
+				}
 			}
 			basic := httptest.NewRequest(endpoint.method, endpoint.path, strings.NewReader(endpoint.body))
 			basic.SetBasicAuth("admin", app.Secret)
@@ -103,6 +130,19 @@ func TestAdminUsersHTTPAuthorizationAndOrigin(t *testing.T) {
 			}
 		})
 	}
+	// RequireRole must reject the reader before the handler validates anything: an invalid
+	// limit would otherwise come back as a 400 validation problem instead of a 403.
+	readerDenied := authRequest(t, router, http.MethodGet, "/api/v1/admin/users?limit=999", nil, reader)
+	if readerDenied.Code != http.StatusForbidden {
+		t.Fatalf("reader reached the account handler: %d %s", readerDenied.Code, readerDenied.Body)
+	}
+	var deniedBody map[string]any
+	if err := json.Unmarshal(readerDenied.Body.Bytes(), &deniedBody); err != nil {
+		t.Fatal(err)
+	}
+	if code, present := deniedBody["code"]; present {
+		t.Fatalf("role denial carried a problem code: %v", code)
+	}
 }
 
 func TestAdminUsersHTTPCRUDAndSafeDTO(t *testing.T) {
@@ -121,20 +161,37 @@ func TestAdminUsersHTTPCRUDAndSafeDTO(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := fmt.Sprintf("/api/v1/admin/users/%d", result.User.ID)
-	if result.User.ID < 1 || result.User.Disabled || result.User.Locale != "zh" {
+	if result.User.ID < 1 || result.User.Disabled || result.User.Locale != "zh" || !result.User.MustChangePassword {
 		t.Fatalf("created: %+v", result.User)
 	}
-	for _, endpoint := range []string{path, "/api/v1/admin/users?limit=1"} {
-		response := authRequest(t, router, "GET", endpoint, nil, admin)
-		if response.Code != 200 {
-			t.Fatalf("get/list: %d %s", response.Code, response.Body)
-		}
-		for _, secret := range []string{"password", "token", "session", "hash", "correct horse"} {
-			if strings.Contains(response.Body.String(), secret) {
-				t.Fatalf("unsafe account response: %s", response.Body)
-			}
-		}
+	detail := authRequest(t, router, "GET", path, nil, admin)
+	if detail.Code != 200 {
+		t.Fatalf("get: %d %s", detail.Code, detail.Body)
 	}
+	var detailBody struct {
+		User map[string]any `json:"user"`
+	}
+	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil {
+		t.Fatal(err)
+	}
+	requireAdminUserDTOKeys(t, detailBody.User)
+	if detailBody.User["must_change_password"] != true {
+		t.Fatalf("admin-created user must change password: %s", detail.Body)
+	}
+	listBody := authRequest(t, router, "GET", "/api/v1/admin/users?limit=1", nil, admin)
+	if listBody.Code != 200 {
+		t.Fatalf("list: %d %s", listBody.Code, listBody.Body)
+	}
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(listBody.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) != 1 {
+		t.Fatalf("list items: %s", listBody.Body)
+	}
+	requireAdminUserDTOKeys(t, list.Items[0])
 	var page auth.AdminUsersPage
 	first := authRequest(t, router, "GET", "/api/v1/admin/users?limit=1", nil, admin)
 	if err := json.Unmarshal(first.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.NextCursor == nil {
@@ -182,6 +239,47 @@ func TestAdminUsersHTTPCRUDAndSafeDTO(t *testing.T) {
 			t.Fatalf("missing user: %s %s: %d %s", endpoint.method, endpoint.path, missing.Code, missing.Body)
 		}
 	}
+}
+
+// adminUserDTOKeys is the complete, secret-free AdminUser key set; any other key leaks account internals.
+var adminUserDTOKeys = map[string]bool{
+	"id": true, "username": true, "display_name": true, "email": true, "role": true,
+	"locale": true, "disabled": true, "must_change_password": true,
+	"created_at": true, "updated_at": true,
+}
+
+func requireAdminUserDTOKeys(t *testing.T, user map[string]any) {
+	t.Helper()
+	if len(user) == 0 {
+		t.Fatal("account response carried no user object")
+	}
+	for key := range adminUserDTOKeys {
+		if _, present := user[key]; !present {
+			t.Fatalf("account DTO is missing key %q: %v", key, user)
+		}
+	}
+	for key, value := range user {
+		if !adminUserDTOKeys[key] {
+			t.Fatalf("unsafe account key %q: %v", key, user)
+		}
+		if text, ok := value.(string); ok && (strings.HasPrefix(text, "$2a$") || strings.HasPrefix(text, "$2b$") ||
+			strings.HasPrefix(text, "$2y$") || isHexDigest(text)) {
+			t.Fatalf("unsafe account value for %q: %v", key, user)
+		}
+	}
+}
+
+// isHexDigest reports whether value looks like a 32- or 64-character lowercase hex hash.
+func isHexDigest(value string) bool {
+	if len(value) != 32 && len(value) != 64 {
+		return false
+	}
+	for _, char := range value {
+		if !strings.ContainsRune("0123456789abcdef", char) {
+			return false
+		}
+	}
+	return true
 }
 
 func TestAdminUsersHTTPStrictInputs(t *testing.T) {

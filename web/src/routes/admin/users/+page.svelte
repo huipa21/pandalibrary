@@ -340,7 +340,7 @@
 								<td class="py-2 pr-4">{user.display_name || '—'}</td>
 								<td class="py-2 pr-4">{user.role === 'admin' ? m['admin.users.role_admin']() : m['admin.users.role_user']()}</td>
 								<td class="py-2 pr-4">{user.email || '—'}</td>
-								<td class="py-2 pr-4">{user.disabled ? m['admin.users.status_disabled']() : m['admin.users.status_enabled']()}</td>
+								<td class="py-2 pr-4">{user.disabled ? m['admin.users.status_disabled']() : user.must_change_password ? m['admin.users.status_pending']() : m['admin.users.status_enabled']()}</td>
 								<td class="py-2 pr-4">{formatTimestamp(user.created_at)}</td>
 								<td class="py-2 pr-4">{formatTimestamp(user.updated_at)}</td>
 							</tr>

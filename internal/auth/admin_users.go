@@ -18,15 +18,16 @@ var (
 
 // AdminUser is the complete, secret-free account-management DTO.
 type AdminUser struct {
-	ID          int64     `json:"id"`
-	Username    string    `json:"username"`
-	DisplayName string    `json:"display_name"`
-	Email       string    `json:"email"`
-	Role        string    `json:"role"`
-	Locale      string    `json:"locale"`
-	Disabled    bool      `json:"disabled"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                 int64     `json:"id"`
+	Username           string    `json:"username"`
+	DisplayName        string    `json:"display_name"`
+	Email              string    `json:"email"`
+	Role               string    `json:"role"`
+	Locale             string    `json:"locale"`
+	Disabled           bool      `json:"disabled"`
+	MustChangePassword bool      `json:"must_change_password"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 // AdminUserPatch preserves omitted fields. Null fields are rejected by the HTTP decoder.
@@ -43,7 +44,8 @@ func adminUser(user sqlc.User) AdminUser {
 	return AdminUser{
 		ID: user.ID, Username: user.Username, DisplayName: user.DisplayName, Email: user.Email,
 		Role: user.Role, Locale: user.Locale, Disabled: user.Disabled != 0,
-		CreatedAt: time.UnixMilli(user.CreatedAt).UTC(), UpdatedAt: time.UnixMilli(user.UpdatedAt).UTC(),
+		MustChangePassword: user.MustChangePassword != 0,
+		CreatedAt:          time.UnixMilli(user.CreatedAt).UTC(), UpdatedAt: time.UnixMilli(user.UpdatedAt).UTC(),
 	}
 }
 
@@ -111,6 +113,9 @@ func (s *Service) AdminCreateUser(ctx context.Context, token string, input Creat
 	if err != nil {
 		return AdminUser{}, err
 	}
+	// The administrator chooses the password, so the owner must replace it. There is
+	// no API field for the flag: it is always set, never accepted from the client.
+	input.MustChangePassword = true
 	hash, err := s.passwords.hash(ctx, input.Password)
 	if err != nil {
 		return AdminUser{}, err
@@ -264,8 +269,8 @@ func revokeCredentials(ctx context.Context, queries *sqlc.Queries, id int64) err
 }
 
 func (s *Service) resetPassword(ctx context.Context, queries *sqlc.Queries, id int64, hash string) error {
-	if err := queries.AuthUpdatePassword(ctx, sqlc.AuthUpdatePasswordParams{
-		PasswordHash: hash, UpdatedAt: s.now().UnixMilli(), ID: id,
+	if err := queries.AuthSetPasswordState(ctx, sqlc.AuthSetPasswordStateParams{
+		PasswordHash: hash, MustChangePassword: 1, UpdatedAt: s.now().UnixMilli(), ID: id,
 	}); err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}
@@ -283,6 +288,7 @@ func (s *Service) createUser(ctx context.Context, queries *sqlc.Queries, input C
 	user, err := queries.AuthCreateUser(ctx, sqlc.AuthCreateUserParams{
 		Username: input.Username, DisplayName: input.DisplayName, Email: input.Email, PasswordHash: hash,
 		Role: input.Role, Locale: input.Locale, CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(),
+		MustChangePassword: boolToInt64(input.MustChangePassword),
 	})
 	if err != nil {
 		return sqlc.User{}, userWriteError(err)

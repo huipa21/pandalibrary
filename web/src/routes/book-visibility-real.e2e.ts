@@ -5,7 +5,7 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Book } from '../lib/catalog/types.js';
 import { epubFixture, pdfFixture } from '../lib/reader/fixtures.js';
-import { signInRealAdmin } from '../lib/real-auth.js';
+import { createActivatedUser, signInRealAdmin } from '../lib/real-auth.js';
 
 test.skip(!process.env.PANDA_E2E_BINARY, 'Requires the compiled real server');
 test.use({ serviceWorkers: 'block' });
@@ -57,9 +57,9 @@ test('upload visibility persists and confirmed owner toggles control authenticat
 
 	const username = `visibility-${suffix}`;
 	const password = 'visibility-integration-password';
-	await checked(await page.request.post('/api/v1/admin/users', {
-		data: { username, display_name: 'Visibility reader', password, role: 'user', locale: 'en' }
-	}), 201);
+	await createActivatedUser(page.request, {
+		username, display_name: 'Visibility reader', password, role: 'user', locale: 'en'
+	});
 	const origin = new URL(page.url()).origin;
 	const readerContext = await browser.newContext({ baseURL: origin, serviceWorkers: 'block' });
 	const anonymous = await request.newContext({ baseURL: origin });
@@ -133,10 +133,9 @@ test('administrators can claim scanned PDF and EPUB books and control their visi
 	const { library } = await created.json() as { library: { id: number } };
 	const username = `scanned-reader-${suffix}`;
 	const password = 'scanned-visibility-test-password';
-	const userResponse = await checked(await page.request.post('/api/v1/admin/users', {
-		data: { username, display_name: 'Scanned book reader', password, role: 'user', locale: 'en' }
-	}), 201);
-	const { user } = await userResponse.json() as { user: { id: number } };
+	const { user } = await createActivatedUser(page.request, {
+		username, display_name: 'Scanned book reader', password, role: 'user', locale: 'en'
+	});
 	await checked(await page.request.put(`/api/v1/admin/libraries/${library.id}/access/${user.id}`, { data: {} }));
 
 	const dataDir = process.env.PANDA_E2E_DATA_DIR;

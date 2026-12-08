@@ -474,16 +474,17 @@ type TrashReview struct {
 }
 
 type User struct {
-	ID           int64
-	Username     string
-	DisplayName  string
-	PasswordHash string
-	Role         string
-	Locale       string
-	Disabled     int64
-	CreatedAt    int64
-	UpdatedAt    int64
-	Email        string
+	ID                 int64
+	Username           string
+	DisplayName        string
+	PasswordHash       string
+	Role               string
+	Locale             string
+	Disabled           int64
+	CreatedAt          int64
+	UpdatedAt          int64
+	Email              string
+	MustChangePassword int64
 }
 
 type UserBook struct {

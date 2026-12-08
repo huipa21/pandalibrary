@@ -65,6 +65,7 @@
 		email: string;
 		role: string;
 		locale: Locale;
+		must_change_password: boolean;
 	}
 
 	let { children }: LayoutProps = $props();
@@ -80,7 +81,12 @@
 	let settingsPushed = $state(false);
 	let lastSettingsPath = $state('');
 	let shellPathname = $state(page.url.pathname);
-	const publicRoute = $derived(page.url.pathname === '/login' || page.url.pathname === '/setup');
+	const publicRoute = $derived(
+		page.url.pathname === '/login' ||
+			page.url.pathname === '/setup' ||
+			page.url.pathname === '/reset-password'
+	);
+	const pendingPasswordReset = $derived(viewer?.must_change_password === true);
 
 	if (typeof document !== 'undefined') {
 		applyTheme(readTheme());
@@ -122,13 +128,22 @@
 				// `/auth/me` is the common path. Only unauthenticated visitors need the
 				// setup probe, so avoid an extra round trip before every page load.
 				const response = await api.request<{ user: Viewer }>('/auth/me');
-				if (path === '/') prefetchDashboardSettings(response.user.id);
-				// The response was just verified, so activateOffline need not repeat it.
-				await activateOffline(response.user, false, true);
-				viewer = response.user;
-				void loadUserDisplayOverrides(response.user.id);
-				await applyLocale(response.user.locale);
-				if (path === '/login' || path === '/setup') await goto('/');
+				if (response.user.must_change_password) {
+					// While the reset is pending every other endpoint answers 403, so the
+					// shell must neither prefetch account data nor cache an offline identity
+					// (a cached identity would let the gate be bypassed offline).
+					viewer = response.user;
+					await applyLocale(response.user.locale);
+					if (path !== '/reset-password') await goto('/reset-password');
+				} else {
+					if (path === '/') prefetchDashboardSettings(response.user.id);
+					// The response was just verified, so activateOffline need not repeat it.
+					await activateOffline(response.user, false, true);
+					viewer = response.user;
+					void loadUserDisplayOverrides(response.user.id);
+					await applyLocale(response.user.locale);
+					if (path === '/reset-password' || path === '/login' || path === '/setup') await goto('/');
+				}
 			} catch (error) {
 				if (error instanceof ApiError && error.status === 401) {
 					clearLocalLanguageOverride();
@@ -150,7 +165,8 @@
 					const remembered = await rememberedViewer();
 					if (remembered) {
 						await activateOffline(remembered, true);
-						viewer = { ...remembered, email: '' };
+						// A pending reset is never cached, so a remembered session is never pending.
+						viewer = { ...remembered, email: '', must_change_password: false };
 						void loadUserDisplayOverrides(remembered.id);
 						await applyLocale(remembered.locale);
 						return;
@@ -345,6 +361,9 @@
 </svelte:head>
 
 <ConfirmationDialog />
+{#if pendingPasswordReset}
+	{@render children()}
+{:else}
 <AppShell pathname={shellPathname} {viewer} onlogout={logout} onlocale={changeLocale}
 	onsettings={openSettings}>
 	{#snippet shelves()}
@@ -391,8 +410,9 @@
 		{@render children()}
 	{/if}
 </AppShell>
+{/if}
 <ToastRegion />
-{#if viewer}
+{#if viewer && !viewer.must_change_password}
 	<SettingsDialog
 		open={settingsOpen}
 		tab={settingsTab}

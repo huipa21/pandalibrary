@@ -76,8 +76,14 @@ func TestAdminUsersCRUDAndPagination(t *testing.T) {
 		if err := json.Unmarshal(raw, &fields); err != nil {
 			t.Fatal(err)
 		}
-		if len(fields) != 9 {
+		if len(fields) != 10 {
 			t.Fatalf("unsafe DTO: %s", raw)
+		}
+		if _, present := fields["must_change_password"]; !present {
+			t.Fatalf("DTO omits the forced-reset flag: %s", raw)
+		}
+		if _, present := fields["password_hash"]; present {
+			t.Fatalf("DTO leaks the password hash: %s", raw)
 		}
 		names = append(names, page.Items[0].Username)
 		if page.NextCursor == nil {
@@ -128,12 +134,89 @@ func TestAdminUsersCRUDAndPagination(t *testing.T) {
 	}
 }
 
+func TestAdminCreateUserForcesPasswordReset(t *testing.T) {
+	service, databases, actor := adminTestService(t)
+	ctx := t.Context()
+	created := adminCreate(t, service, actor, "reader", "user")
+	if !created.MustChangePassword || created.Disabled {
+		t.Fatalf("managed user state = %+v", created)
+	}
+	stored, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, created.ID)
+	if err != nil || stored.MustChangePassword != 1 || stored.Disabled != 0 {
+		t.Fatalf("stored forced-reset flag = %+v, %v", stored, err)
+	}
+	fetched, err := service.AdminGetUser(ctx, actor.Token, created.ID)
+	if err != nil || !fetched.MustChangePassword {
+		t.Fatalf("managed user read = %+v, %v", fetched, err)
+	}
+	updated, err := service.AdminUpdateUser(ctx, actor.Token, created.ID, AdminUserPatch{DisplayName: pointer("Reader")})
+	if err != nil || !updated.MustChangePassword {
+		t.Fatalf("profile edit cleared the forced reset: %+v, %v", updated, err)
+	}
+}
+
+func TestAdminAndCLIResetForcePasswordReset(t *testing.T) {
+	for _, operation := range []string{"admin", "cli"} {
+		t.Run(operation, func(t *testing.T) {
+			service, databases, actor := adminTestService(t)
+			ctx := t.Context()
+			target := adminCreate(t, service, actor, "reader", "user")
+			session, err := service.Login(ctx, "reader", "correct horse battery", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := service.ChangePassword(ctx, target.ID, "correct horse battery", "owner chosen password"); err != nil {
+				t.Fatal(err)
+			}
+			switch operation {
+			case "admin":
+				err = service.AdminResetPassword(ctx, actor.Token, target.ID, "replacement password")
+			case "cli":
+				err = service.ResetPassword(ctx, "reader", "replacement password")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, target.ID)
+			if err != nil || stored.MustChangePassword != 1 {
+				t.Fatalf("reset forced-reset flag = %+v, %v", stored, err)
+			}
+			if _, err := service.Authenticate(ctx, session.Token); !errors.Is(err, ErrInvalidSession) {
+				t.Fatalf("session survived %s reset: %v", operation, err)
+			}
+			session, err = service.Login(ctx, "reader", "replacement password", "", "")
+			if err != nil || !session.User.MustChangePassword {
+				t.Fatalf("post-reset login = %+v, %v", session.User, err)
+			}
+			credential, err := service.CreateAppPassword(ctx, target.ID, "opds", "Device")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.VerifyAppPassword(ctx, "reader", "opds", credential.Secret); !errors.Is(err, ErrInvalidCredentials) {
+				t.Fatalf("app password survived pending reset (%s): %v", operation, err)
+			}
+			if err := service.ChangePassword(ctx, target.ID, "replacement password", "owner chosen password"); err != nil {
+				t.Fatal(err)
+			}
+			verified, err := service.VerifyAppPassword(ctx, "reader", "opds", credential.Secret)
+			if err != nil || verified.ID != target.ID {
+				t.Fatalf("app password after forced reset = %+v, %v", verified, err)
+			}
+		})
+	}
+}
+
 func TestAdminCredentialInvalidation(t *testing.T) {
 	for _, operation := range []string{"reset", "disable", "revoke", "cli-reset", "role"} {
 		t.Run(operation, func(t *testing.T) {
-			service, _, actor := adminTestService(t)
+			service, databases, actor := adminTestService(t)
 			ctx := t.Context()
 			target := adminCreate(t, service, actor, "reader", "user")
+			// Credential invalidation is independent of the forced initial reset.
+			if _, err := databases.Writer.ExecContext(ctx,
+				"UPDATE users SET must_change_password = 0 WHERE id = ?", target.ID); err != nil {
+				t.Fatal(err)
+			}
 			session, err := service.Login(ctx, "reader", "correct horse battery", "", "")
 			if err != nil {
 				t.Fatal(err)

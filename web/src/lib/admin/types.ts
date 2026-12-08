@@ -11,6 +11,7 @@ export interface User {
 	readonly role: 'admin' | 'user';
 	readonly locale: 'en' | 'zh';
 	readonly disabled: boolean;
+	readonly must_change_password: boolean;
 	readonly created_at: string;
 	readonly updated_at: string;
 }

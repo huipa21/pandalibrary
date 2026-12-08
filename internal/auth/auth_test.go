@@ -141,6 +141,13 @@ func TestSetupLoginSessionsAndAppPasswords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !session.User.MustChangePassword {
+		t.Fatal("a reset by another operator did not force the owner to choose a new password")
+	}
+	// App credentials stay unusable until the forced change is completed.
+	if err := service.ChangePassword(ctx, user.ID, "another correct password", "final correct password"); err != nil {
+		t.Fatal(err)
+	}
 	opds, err := service.CreateAppPassword(ctx, user.ID, "opds", "Kindle")
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +208,164 @@ func TestFirstCLIUserMustBeAdministrator(t *testing.T) {
 	}
 }
 
+func TestCLICreatedUserMustChangePassword(t *testing.T) {
+	ctx := context.Background()
+	databases := testDatabases(t)
+	service, err := NewService(ctx, databases.Writer, databases.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := service.CreateUser(ctx, CreateUserInput{
+		Username: "admin", Role: "admin", Password: "correct horse battery",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.MustChangePassword || created.Disabled {
+		t.Fatalf("CLI-created user = %+v", created)
+	}
+	stored, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, created.ID)
+	if err != nil || stored.MustChangePassword != 1 || stored.Disabled != 0 {
+		t.Fatalf("stored forced-reset flag = %+v, %v", stored, err)
+	}
+}
+
+func TestChangePasswordClearsForcedReset(t *testing.T) {
+	ctx := context.Background()
+	databases := testDatabases(t)
+	service, err := NewService(ctx, databases.Writer, databases.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstAdmin, err := service.CreateInitialAdmin(ctx, service.InitialSetupToken(), CreateUserInput{
+		Username: "admin", Password: "correct horse battery",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstAdmin.MustChangePassword {
+		t.Fatalf("first-run administrator was forced to reset: %+v", firstAdmin)
+	}
+	storedAdmin, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, firstAdmin.ID)
+	if err != nil || storedAdmin.MustChangePassword != 0 {
+		t.Fatalf("first-run forced-reset flag = %+v, %v", storedAdmin, err)
+	}
+	managed, err := service.CreateUser(ctx, CreateUserInput{
+		Username: "reader", Password: "temporary password", Role: "user",
+	})
+	if err != nil || !managed.MustChangePassword {
+		t.Fatalf("managed user = %+v, %v", managed, err)
+	}
+	storedFlag := func() int64 {
+		t.Helper()
+		user, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, managed.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return user.MustChangePassword
+	}
+	if err := service.ChangePassword(ctx, managed.ID, "wrong current password", "owner chosen password"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("wrong current password error = %v", err)
+	}
+	if storedFlag() != 1 {
+		t.Fatal("a rejected password change cleared the forced-reset flag")
+	}
+	err = service.ChangePassword(ctx, managed.ID, "temporary password", "temporary password")
+	if !errors.Is(err, ErrInvalidUser) || !strings.Contains(err.Error(), "the new password must differ from the current password") {
+		t.Fatalf("unchanged password error = %v", err)
+	}
+	if storedFlag() != 1 {
+		t.Fatal("an unchanged password cleared the forced-reset flag")
+	}
+	if err := service.ChangePassword(ctx, managed.ID, "temporary password", "owner chosen password"); err != nil {
+		t.Fatal(err)
+	}
+	if storedFlag() != 0 {
+		t.Fatal("a completed password change left the forced-reset flag set")
+	}
+	session, err := service.Login(ctx, "reader", "owner chosen password", "", "")
+	if err != nil || session.User.MustChangePassword {
+		t.Fatalf("self-chosen password login = %+v, %v", session.User, err)
+	}
+	if _, err := service.Login(ctx, "reader", "temporary password", "", ""); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("replaced password still logs in: %v", err)
+	}
+}
+
+func TestStaleChangePasswordCannotOverwriteAdminReset(t *testing.T) {
+	ctx := context.Background()
+	databases := testDatabases(t)
+	service, err := NewService(ctx, databases.Writer, databases.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CreateInitialAdmin(ctx, service.InitialSetupToken(), CreateUserInput{
+		Username: "admin", Password: "correct horse battery",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	adminSession, err := service.Login(ctx, "admin", "correct horse battery", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, err := service.CreateUser(ctx, CreateUserInput{
+		Username: "reader", Password: "temporary password", Role: "user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A self-service change verifies this hash and then stalls before writing it back.
+	stale, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, managed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stale.MustChangePassword != 1 {
+		t.Fatalf("managed user is not pending: %+v", stale)
+	}
+	if err := service.AdminResetPassword(ctx, adminSession.Token, managed.ID, "administrator chosen password"); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, managed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ChangePassword re-reads the row after the caller verified it, so the interleaving is
+	// not reachable through the exported method in a unit test. Drive the same
+	// compare-and-swap statement the stalled request would issue instead.
+	attemptedHash, err := newPasswordManager().hash(ctx, "stale owner choice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := sqlc.New(databases.Writer).AuthChangeOwnPassword(ctx, sqlc.AuthChangeOwnPasswordParams{
+		NewPasswordHash: attemptedHash, UpdatedAt: time.Now().UnixMilli(), ID: managed.ID,
+		CurrentPasswordHash: stale.PasswordHash,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed != 0 {
+		t.Fatalf("a stale verified hash still swapped the password: %d rows", changed)
+	}
+	after, err := sqlc.New(databases.Reader).AuthGetUserByID(ctx, managed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.PasswordHash != reset.PasswordHash {
+		t.Fatal("a stale password change overwrote the administrator-written password")
+	}
+	if after.MustChangePassword != 1 {
+		t.Fatal("a stale password change cleared the forced-reset flag")
+	}
+	if _, err := service.Login(ctx, "reader", "administrator chosen password", "", ""); err != nil {
+		t.Fatalf("administrator-written password no longer logs in: %v", err)
+	}
+	for _, password := range []string{"temporary password", "stale owner choice"} {
+		if _, err := service.Login(ctx, "reader", password, "", ""); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("login with %q after a rejected swap = %v", password, err)
+		}
+	}
+}
+
 func TestLoginRehashesOlderPasswordParameters(t *testing.T) {
 	ctx := context.Background()
 	databases := testDatabases(t)
@@ -232,6 +397,9 @@ func TestLoginRehashesOlderPasswordParameters(t *testing.T) {
 	}
 	if !strings.HasPrefix(updated.PasswordHash, "$argon2id$v=19$m=65536,t=3,p=4$") {
 		t.Fatalf("successful login did not upgrade password hash: %q", updated.PasswordHash)
+	}
+	if updated.MustChangePassword != 1 {
+		t.Fatalf("login rehash cleared the forced password change: %d", updated.MustChangePassword)
 	}
 	if _, err := service.Login(ctx, "missing-user", "correct horse battery", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("unknown-user login error = %v", err)

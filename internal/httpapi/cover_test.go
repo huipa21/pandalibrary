@@ -32,12 +32,21 @@ func newCoverHTTPFixture(t *testing.T) coverHTTPFixture {
 	}
 	cookies := make(map[string]*http.Cookie)
 	for _, role := range []string{"admin", "user"} {
-		if _, err := authentication.CreateUser(t.Context(), auth.CreateUserInput{
-			Username: role, Role: role, Locale: "en", Password: "correct horse battery",
-		}); err != nil {
+		user, err := authentication.CreateUser(t.Context(), auth.CreateUserInput{
+			Username: role, Role: role, Locale: "en", Password: "temporary password",
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
-		session, err := authentication.Login(t.Context(), role, "correct horse battery", "", "")
+		// CreateUser marks the account as pending a forced reset, so every fixture account
+		// must clear the flag through the real self-service path. Otherwise the session gate
+		// rejects the fixture non-admin and the authorization tests below would keep passing
+		// with RequireRole removed.
+		password := "replacement horse battery"
+		if err := authentication.ChangePassword(t.Context(), user.ID, "temporary password", password); err != nil {
+			t.Fatal(err)
+		}
+		session, err := authentication.Login(t.Context(), role, password, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

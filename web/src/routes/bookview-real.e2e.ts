@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { pdfFixture, pngFixture } from '../lib/reader/fixtures.js';
-import { signInRealAdmin } from '../lib/real-auth.js';
+import { createActivatedUser, signInRealAdmin } from '../lib/real-auth.js';
 import { push, uuidv7 } from '../lib/real-fixtures.js';
 import { openedPdf, pdfPageBox } from '../lib/real-pdf.js';
 
@@ -390,9 +390,9 @@ test('book view works end to end against the real server', async ({ page, browse
 
 	await test.step('non-admins see no edit controls and cannot probe hidden books', async () => {
 		const username = `bv-reader-${Date.now().toString(36)}`;
-		const created = await page.request.post('/api/v1/admin/users', { data: { username, password: 'bv-reader-password', role: 'user', locale: 'en' } });
-		expect(created.status(), await created.text()).toBe(201);
-		const { user } = await created.json() as { user: { id: number } };
+		const { user } = await createActivatedUser(page.request, {
+			username, password: 'bv-reader-password', role: 'user', locale: 'en'
+		});
 		expect((await page.request.put(`/api/v1/admin/libraries/${data.libraryID}/access/${user.id}`, { data: {} })).ok()).toBe(true);
 		const context = await browser.newContext();
 		try {

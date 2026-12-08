@@ -10,6 +10,32 @@ import (
 	"database/sql"
 )
 
+const authChangeOwnPassword = `-- name: AuthChangeOwnPassword :execrows
+UPDATE users
+SET password_hash = ?1, must_change_password = 0, updated_at = ?2
+WHERE id = ?3 AND password_hash = ?4
+`
+
+type AuthChangeOwnPasswordParams struct {
+	NewPasswordHash     string
+	UpdatedAt           int64
+	ID                  int64
+	CurrentPasswordHash string
+}
+
+func (q *Queries) AuthChangeOwnPassword(ctx context.Context, arg AuthChangeOwnPasswordParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, authChangeOwnPassword,
+		arg.NewPasswordHash,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.CurrentPasswordHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const authCountUsers = `-- name: AuthCountUsers :one
 SELECT count(*) FROM users
 `
@@ -93,20 +119,21 @@ func (q *Queries) AuthCreateSession(ctx context.Context, arg AuthCreateSessionPa
 }
 
 const authCreateUser = `-- name: AuthCreateUser :one
-INSERT INTO users (username, display_name, email, password_hash, role, locale, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, username, display_name, password_hash, role, locale, disabled, created_at, updated_at, email
+INSERT INTO users (username, display_name, email, password_hash, role, locale, created_at, updated_at, must_change_password)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, username, display_name, password_hash, role, locale, disabled, created_at, updated_at, email, must_change_password
 `
 
 type AuthCreateUserParams struct {
-	Username     string
-	DisplayName  string
-	Email        string
-	PasswordHash string
-	Role         string
-	Locale       string
-	CreatedAt    int64
-	UpdatedAt    int64
+	Username           string
+	DisplayName        string
+	Email              string
+	PasswordHash       string
+	Role               string
+	Locale             string
+	CreatedAt          int64
+	UpdatedAt          int64
+	MustChangePassword int64
 }
 
 func (q *Queries) AuthCreateUser(ctx context.Context, arg AuthCreateUserParams) (User, error) {
@@ -119,6 +146,7 @@ func (q *Queries) AuthCreateUser(ctx context.Context, arg AuthCreateUserParams) 
 		arg.Locale,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.MustChangePassword,
 	)
 	var i User
 	err := row.Scan(
@@ -132,6 +160,7 @@ func (q *Queries) AuthCreateUser(ctx context.Context, arg AuthCreateUserParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Email,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -161,7 +190,7 @@ func (q *Queries) AuthDeleteSession(ctx context.Context, tokenHash []byte) error
 
 const authGetAppPasswordByHash = `-- name: AuthGetAppPasswordByHash :one
 SELECT app_passwords.id, app_passwords.user_id, app_passwords.kind, app_passwords.label,
-       users.username, users.role, users.disabled
+       users.username, users.role, users.disabled, users.must_change_password
 FROM app_passwords
 JOIN users ON users.id = app_passwords.user_id
 WHERE app_passwords.secret_hash = ? AND app_passwords.kind = ?
@@ -173,13 +202,14 @@ type AuthGetAppPasswordByHashParams struct {
 }
 
 type AuthGetAppPasswordByHashRow struct {
-	ID       int64
-	UserID   int64
-	Kind     string
-	Label    string
-	Username string
-	Role     string
-	Disabled int64
+	ID                 int64
+	UserID             int64
+	Kind               string
+	Label              string
+	Username           string
+	Role               string
+	Disabled           int64
+	MustChangePassword int64
 }
 
 func (q *Queries) AuthGetAppPasswordByHash(ctx context.Context, arg AuthGetAppPasswordByHashParams) (AuthGetAppPasswordByHashRow, error) {
@@ -193,6 +223,7 @@ func (q *Queries) AuthGetAppPasswordByHash(ctx context.Context, arg AuthGetAppPa
 		&i.Username,
 		&i.Role,
 		&i.Disabled,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -225,22 +256,23 @@ func (q *Queries) AuthGetAppPasswordByID(ctx context.Context, arg AuthGetAppPass
 
 const authGetSession = `-- name: AuthGetSession :one
 SELECT users.id, users.username, users.display_name, users.email, users.role, users.locale, users.disabled,
-       sessions.expires_at, sessions.last_seen_at
+       users.must_change_password, sessions.expires_at, sessions.last_seen_at
 FROM sessions
 JOIN users ON users.id = sessions.user_id
 WHERE sessions.token_hash = ?
 `
 
 type AuthGetSessionRow struct {
-	ID          int64
-	Username    string
-	DisplayName string
-	Email       string
-	Role        string
-	Locale      string
-	Disabled    int64
-	ExpiresAt   int64
-	LastSeenAt  int64
+	ID                 int64
+	Username           string
+	DisplayName        string
+	Email              string
+	Role               string
+	Locale             string
+	Disabled           int64
+	MustChangePassword int64
+	ExpiresAt          int64
+	LastSeenAt         int64
 }
 
 func (q *Queries) AuthGetSession(ctx context.Context, tokenHash []byte) (AuthGetSessionRow, error) {
@@ -254,6 +286,7 @@ func (q *Queries) AuthGetSession(ctx context.Context, tokenHash []byte) (AuthGet
 		&i.Role,
 		&i.Locale,
 		&i.Disabled,
+		&i.MustChangePassword,
 		&i.ExpiresAt,
 		&i.LastSeenAt,
 	)
@@ -261,7 +294,7 @@ func (q *Queries) AuthGetSession(ctx context.Context, tokenHash []byte) (AuthGet
 }
 
 const authGetUserByID = `-- name: AuthGetUserByID :one
-SELECT id, username, display_name, password_hash, role, locale, disabled, created_at, updated_at, email
+SELECT id, username, display_name, password_hash, role, locale, disabled, created_at, updated_at, email, must_change_password
 FROM users
 WHERE id = ?
 `
@@ -280,12 +313,13 @@ func (q *Queries) AuthGetUserByID(ctx context.Context, id int64) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Email,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
 
 const authGetUserByUsername = `-- name: AuthGetUserByUsername :one
-SELECT id, username, display_name, password_hash, role, locale, disabled, created_at, updated_at, email
+SELECT id, username, display_name, password_hash, role, locale, disabled, created_at, updated_at, email, must_change_password
 FROM users
 WHERE username = ? COLLATE NOCASE
 `
@@ -304,6 +338,7 @@ func (q *Queries) AuthGetUserByUsername(ctx context.Context, username string) (U
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Email,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -360,6 +395,27 @@ DELETE FROM sessions WHERE user_id = ?
 
 func (q *Queries) AuthRevokeUserSessions(ctx context.Context, userID int64) error {
 	_, err := q.db.ExecContext(ctx, authRevokeUserSessions, userID)
+	return err
+}
+
+const authSetPasswordState = `-- name: AuthSetPasswordState :exec
+UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?
+`
+
+type AuthSetPasswordStateParams struct {
+	PasswordHash       string
+	MustChangePassword int64
+	UpdatedAt          int64
+	ID                 int64
+}
+
+func (q *Queries) AuthSetPasswordState(ctx context.Context, arg AuthSetPasswordStateParams) error {
+	_, err := q.db.ExecContext(ctx, authSetPasswordState,
+		arg.PasswordHash,
+		arg.MustChangePassword,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	return err
 }
 

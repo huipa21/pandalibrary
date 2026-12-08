@@ -12,7 +12,7 @@ import type { BookState, Setting } from '../lib/reader/types.js';
 import {
 	cbzFixture, epubFixture, mixedPdfFixture, pdfFixture, pngFixture, scannedFixtureImage, scannedPdfFixture
 } from '../lib/reader/fixtures.js';
-import { signInRealAdmin } from '../lib/real-auth.js';
+import { createActivatedUser, signInRealAdmin } from '../lib/real-auth.js';
 import { push, uuidv7 } from '../lib/real-fixtures.js';
 import {
 	jumpToPdfPage, openAnnotationsPanel, openedPdf, pdfPageBox, pdfPageText,
@@ -463,10 +463,9 @@ test('real text, ink and image inserts sync privately and asset GC retains refer
 
 	const username = `pv11-reader-${randomUUID().slice(0, 8)}`;
 	const password = 'pv11-reader-test-password';
-	const userResponse = await checked(await page.request.post('/api/v1/admin/users', {
-		data: { username, password, display_name: 'PV11 Reader', role: 'user', locale: 'en' }
-	}), 201);
-	const { user } = await userResponse.json() as { user: { id: number } };
+	const { user } = await createActivatedUser(page.request, {
+		username, password, display_name: 'PV11 Reader', role: 'user', locale: 'en'
+	});
 	await checked(await page.request.put(`/api/v1/admin/libraries/${library}/access/${user.id}`, { data: {} }));
 	const privateContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
 	try {

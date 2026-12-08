@@ -15,13 +15,13 @@
 		submitting = true;
 		try {
 			const response = await withSessionLock(() =>
-				api.request<{ user: { locale: Locale } }>('/auth/login', {
+				api.request<{ user: { locale: Locale; must_change_password: boolean } }>('/auth/login', {
 					method: 'POST',
 					body: { username, password }
 				})
 			);
 			await setLocale(response.user.locale, { reload: false });
-			window.location.assign('/');
+			window.location.assign(response.user.must_change_password ? '/reset-password' : '/');
 		} catch {
 			error = m['auth.login.failure']();
 			submitting = false;

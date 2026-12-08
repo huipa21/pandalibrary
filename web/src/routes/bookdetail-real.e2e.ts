@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Book } from '../lib/catalog/types.js';
 import { pdfFixture } from '../lib/reader/fixtures.js';
-import { signInRealAdmin } from '../lib/real-auth.js';
+import { createActivatedUser, signInRealAdmin } from '../lib/real-auth.js';
 import { openedPdf, pdfPageBox } from '../lib/real-pdf.js';
 import { push, uuidv7 } from '../lib/real-fixtures.js';
 
@@ -146,10 +146,9 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 
 	const username = `bd8-reader-${randomUUID().slice(0, 8)}`;
 	const password = 'bd8-reader-test-password';
-	const userResponse = await checked(await page.request.post('/api/v1/admin/users', {
-		data: { username, display_name: 'BD8 Reader', password, role: 'user', locale: 'en' }
-	}), 201);
-	const { user } = await userResponse.json() as { user: { id: number } };
+	const { user } = await createActivatedUser(page.request, {
+		username, display_name: 'BD8 Reader', password, role: 'user', locale: 'en'
+	});
 	await checked(await page.request.put(`/api/v1/admin/libraries/${data.library.id}/access/${user.id}`, { data: {} }));
 	const context = await browser.newContext({ baseURL: new URL(page.url()).origin, serviceWorkers: 'block' });
 	try {
@@ -371,10 +370,9 @@ test('BD8 visual matrix: light/dark 360/768/1440, keyboard and reduced motion', 
 	// Twenty-one real authors exercise the public API's twenty-item pagination.
 	for (let i = 0; i < 21; i++) {
 		const name = `bd8-reviewer-${randomUUID().slice(0, 8)}`;
-		const created = await checked(await page.request.post('/api/v1/admin/users', {
-			data: { username: name, display_name: `Reader ${i + 1}`, password: 'bd8-visual-password', role: 'user', locale: 'en' }
-		}), 201);
-		const { user } = await created.json() as { user: { id: number } };
+		const { user } = await createActivatedUser(page.request, {
+			username: name, display_name: `Reader ${i + 1}`, password: 'bd8-visual-password', role: 'user', locale: 'en'
+		});
 		await checked(await page.request.put(`/api/v1/admin/libraries/${data.library.id}/access/${user.id}`, { data: {} }));
 		const api = await request.newContext({ baseURL: new URL(page.url()).origin, extraHTTPHeaders: { Origin: new URL(page.url()).origin } });
 		try {

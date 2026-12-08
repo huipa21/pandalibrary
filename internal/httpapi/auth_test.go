@@ -4,19 +4,23 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"pandalibrary/internal/auth"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/stats"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -116,6 +120,321 @@ func TestAuthHTTPFlowAndCookieAttributes(t *testing.T) {
 	}, nil)
 	if login.Code != http.StatusOK || len(login.Result().Cookies()) != 1 {
 		t.Fatalf("login response = %d %s, cookies = %+v", login.Code, login.Body.String(), login.Result().Cookies())
+	}
+}
+
+const (
+	pendingViewerPassword    = "temporary password"
+	pendingViewerNewPassword = "brand new password"
+)
+
+// pendingResetHTTPTest mounts the auth, admin-user, and stats routes and returns a
+// session for the initial administrator created through first-run setup.
+func pendingResetHTTPTest(t *testing.T) (http.Handler, *auth.Service, *http.Cookie) {
+	t.Helper()
+	ctx := context.Background()
+	databases := openHTTPTestDatabase(t)
+	service, err := auth.NewService(ctx, databases.Writer, databases.Reader, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statistics, err := stats.NewService(databases.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	router := chi.NewRouter()
+	cookieProtection, err := CookieProtection(&url.URL{Scheme: "https", Host: "books.example"}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	AuthMount(service, logger)(router, cookieProtection)
+	AdminUsersMount(service, logger)(router, cookieProtection)
+	StatsMount(statistics, service, logger)(router, cookieProtection)
+	setup := authRequest(t, router, http.MethodPost, "/api/v1/setup", map[string]string{
+		"token": service.InitialSetupToken(), "username": "admin", "display_name": "Admin",
+		"password": "correct horse battery", "locale": "en",
+	}, nil)
+	if setup.Code != http.StatusCreated {
+		t.Fatalf("setup: %d %s", setup.Code, setup.Body)
+	}
+	cookies := setup.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("setup cookies: %+v", cookies)
+	}
+	return router, service, cookies[0]
+}
+
+func requirePasswordChangeProblem(t *testing.T, response *httptest.ResponseRecorder) {
+	t.Helper()
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("gated request = %d %s", response.Code, response.Body)
+	}
+	if contentType := response.Header().Get("Content-Type"); !strings.Contains(contentType, "application/problem+json") {
+		t.Fatalf("gated content type = %q", contentType)
+	}
+	var body struct {
+		Status int    `json:"status"`
+		Code   string `json:"code"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Status != http.StatusForbidden || body.Code != "password_change_required" {
+		t.Fatalf("gated problem = %s", response.Body)
+	}
+}
+
+func TestPendingPasswordResetIsGated(t *testing.T) {
+	router, _, adminCookie := pendingResetHTTPTest(t)
+	created := authRequest(t, router, http.MethodPost, "/api/v1/admin/users", map[string]string{
+		"username": "pending", "display_name": "Pending", "password": pendingViewerPassword,
+		"role": "user", "locale": "en",
+	}, adminCookie)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create pending user: %d %s", created.Code, created.Body)
+	}
+	var createdBody struct {
+		User auth.AdminUser `json:"user"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &createdBody); err != nil {
+		t.Fatal(err)
+	}
+	if !createdBody.User.MustChangePassword || createdBody.User.Disabled {
+		t.Fatalf("admin-created user: %+v", createdBody.User)
+	}
+
+	login := authRequest(t, router, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"username": "pending", "password": pendingViewerPassword,
+	}, nil)
+	if login.Code != http.StatusOK || len(login.Result().Cookies()) != 1 {
+		t.Fatalf("pending login: %d %s, cookies = %+v", login.Code, login.Body, login.Result().Cookies())
+	}
+	cookie := login.Result().Cookies()[0]
+
+	me := authRequest(t, router, http.MethodGet, "/api/v1/auth/me", nil, cookie)
+	var meBody struct {
+		User auth.User `json:"user"`
+	}
+	if me.Code != http.StatusOK {
+		t.Fatalf("pending me: %d %s", me.Code, me.Body)
+	}
+	if err := json.Unmarshal(me.Body.Bytes(), &meBody); err != nil {
+		t.Fatal(err)
+	}
+	if !meBody.User.MustChangePassword {
+		t.Fatalf("pending me flag: %s", me.Body)
+	}
+	if profile := authRequest(t, router, http.MethodGet, "/api/v1/me/profile", nil, cookie); profile.Code != http.StatusOK {
+		t.Fatalf("pending profile: %d %s", profile.Code, profile.Body)
+	}
+
+	// Both representative gated routes sit behind SessionMiddleware: a reading-statistics
+	// route from a non-admin mount and an administrator account route.
+	requirePasswordChangeProblem(t, authRequest(t, router, http.MethodGet,
+		"/api/v1/stats?from=2026-01-01&to=2026-01-07&timezone=UTC", nil, cookie))
+	requirePasswordChangeProblem(t, authRequest(t, router, http.MethodGet, "/api/v1/admin/users", nil, cookie))
+
+	// The pending viewer is forbidden, never unauthenticated or disabled.
+	detail := authRequest(t, router, http.MethodGet,
+		fmt.Sprintf("/api/v1/admin/users/%d", createdBody.User.ID), nil, adminCookie)
+	if detail.Code != http.StatusOK {
+		t.Fatalf("admin read of pending user: %d %s", detail.Code, detail.Body)
+	}
+	var detailBody struct {
+		User auth.AdminUser `json:"user"`
+	}
+	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil {
+		t.Fatal(err)
+	}
+	if detailBody.User.Disabled || !detailBody.User.MustChangePassword {
+		t.Fatalf("pending account state: %+v", detailBody.User)
+	}
+	if gated := authRequest(t, router, http.MethodGet, "/api/v1/admin/users", nil, cookie); gated.Code == http.StatusUnauthorized {
+		t.Fatalf("pending viewer treated as unauthenticated: %d %s", gated.Code, gated.Body)
+	}
+
+	// Logout stays reachable while the reset is pending; it uses its own session.
+	second := authRequest(t, router, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"username": "pending", "password": pendingViewerPassword,
+	}, nil)
+	if second.Code != http.StatusOK || len(second.Result().Cookies()) != 1 {
+		t.Fatalf("second pending login: %d %s", second.Code, second.Body)
+	}
+	logout := authRequest(t, router, http.MethodPost, "/api/v1/auth/logout", map[string]bool{}, second.Result().Cookies()[0])
+	if logout.Code != http.StatusOK || strings.TrimSpace(logout.Body.String()) != `{"logged_out":true}` {
+		t.Fatalf("pending logout: %d %s", logout.Code, logout.Body)
+	}
+
+	wrong := authRequest(t, router, http.MethodPost, "/api/v1/me/password", map[string]string{
+		"current_password": "wrong current password", "new_password": pendingViewerNewPassword,
+	}, cookie)
+	if wrong.Code != http.StatusBadRequest || !strings.Contains(wrong.Body.String(), "current password") {
+		t.Fatalf("wrong current password: %d %s", wrong.Code, wrong.Body)
+	}
+	requirePasswordChangeProblem(t, authRequest(t, router, http.MethodGet,
+		"/api/v1/stats?from=2026-01-01&to=2026-01-07&timezone=UTC", nil, cookie))
+
+	changed := authRequest(t, router, http.MethodPost, "/api/v1/me/password", map[string]string{
+		"current_password": pendingViewerPassword, "new_password": pendingViewerNewPassword,
+	}, cookie)
+	if changed.Code != http.StatusOK || strings.TrimSpace(changed.Body.String()) != `{"changed":true}` {
+		t.Fatalf("change password: %d %s", changed.Code, changed.Body)
+	}
+	statistics := authRequest(t, router, http.MethodGet,
+		"/api/v1/stats?from=2026-01-01&to=2026-01-07&timezone=UTC", nil, cookie)
+	if statistics.Code != http.StatusOK {
+		t.Fatalf("stats after change: %d %s", statistics.Code, statistics.Body)
+	}
+	after := authRequest(t, router, http.MethodGet, "/api/v1/auth/me", nil, cookie)
+	if after.Code != http.StatusOK {
+		t.Fatalf("me after change: %d %s", after.Code, after.Body)
+	}
+	if err := json.Unmarshal(after.Body.Bytes(), &meBody); err != nil {
+		t.Fatal(err)
+	}
+	if meBody.User.MustChangePassword {
+		t.Fatalf("me after change still pending: %s", after.Body)
+	}
+}
+
+// routeInventoryExclusions lists discovered routes that are deliberately outside the pending
+// password-change gate, with the reason each one is exempt.
+var routeInventoryExclusions = map[string]string{
+	"GET /healthz":             "liveness probe, not an API route",
+	"GET /api/v1/setup":        "first-run setup status, answered before any session exists",
+	"POST /api/v1/setup":       "first-run setup, which creates the first session",
+	"POST /api/v1/auth/login":  "creates the session",
+	"POST /api/v1/auth/logout": "must stay reachable while a reset is pending",
+	"GET /api/v1/version":      "public build provenance",
+	"GET /api/v1/book-cover":   "public cover defaults",
+	"GET /api/v1/auth/me":      "pending-gate allowlist",
+	"GET /api/v1/me/profile":   "pending-gate allowlist",
+	"POST /api/v1/me/password": "pending-gate allowlist",
+}
+
+// TestPendingGateCoversEverySecuredRoute walks the production route table and proves that a
+// pending viewer is stopped by SessionMiddleware on every route that is not explicitly exempt.
+func TestPendingGateCoversEverySecuredRoute(t *testing.T) {
+	ctx := context.Background()
+	databases := openHTTPTestDatabase(t)
+	service, err := auth.NewService(ctx, databases.Writer, databases.Reader, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	// Mirrors the mount list and order of internal/app. NewRouter's own shell (healthz, SPA
+	// fallback) is built by the same production mount list below, so the shell routes are
+	// exercised where they exist. The OPDS mount is absent because internal/opds returns a
+	// Mount from this package and so cannot be imported by an in-package test; it
+	// authenticates with HTTP Basic app passwords instead of the session cookie, so none of
+	// its routes reach SessionMiddleware. Services are nil because every secured request
+	// below is rejected by the gate before its handler runs.
+	mounts := []Mount{
+		BackupMount(nil, service, logger),
+		AuthMount(service, logger),
+		AdminUsersMount(service, logger),
+		BookCoverMount(nil, service, logger),
+		CatalogMount(nil, service, logger),
+		MetadataMount(nil, service, logger),
+		ReadingMount(nil, service, logger),
+		AnnotationAssetsMount(nil, service, logger),
+		ExportMount(nil, service, logger),
+		SearchMount(nil, service, logger),
+		DictionaryMount(nil, nil, service, logger),
+		WordbookMount(nil, nil, service, logger),
+		WordsMount(nil, service, logger),
+		TrashMount(nil, service, logger),
+		ImportMount(nil, nil, service, logger),
+		BookheapMount(nil, nil, service, logger),
+		BookheapAssignMount(nil, service, logger),
+		ShelfMount(nil, service, logger),
+		ReviewMount(nil, service, logger),
+		DashboardMount(nil, service, logger),
+		KOSyncMount(nil, service, logger),
+		MaintenanceMount(nil, service, logger),
+		StatsMount(nil, service, logger),
+		VersionMount(logger),
+		BooksLookupMount(databases.Reader, nil, service, logger),
+	}
+	handler, err := NewRouter(RouterOptions{
+		Database:     databases.Reader,
+		Ready:        func() bool { return true },
+		Assets:       fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<!doctype html>")}},
+		Logger:       logger,
+		MaxBodyBytes: 1 << 20,
+		Mounts:       mounts,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, ok := handler.(chi.Routes)
+	if !ok {
+		t.Fatal("the production router does not expose its chi route inventory")
+	}
+	setup := authRequest(t, handler, http.MethodPost, "/api/v1/setup", map[string]string{
+		"token": service.InitialSetupToken(), "username": "admin", "display_name": "Admin",
+		"password": "correct horse battery", "locale": "en",
+	}, nil)
+	if setup.Code != http.StatusCreated {
+		t.Fatalf("setup: %d %s", setup.Code, setup.Body)
+	}
+	adminCookie := setup.Result().Cookies()[0]
+	created := authRequest(t, handler, http.MethodPost, "/api/v1/admin/users", map[string]string{
+		"username": "reader", "display_name": "Reader", "password": pendingViewerPassword,
+		"role": "user", "locale": "en",
+	}, adminCookie)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create pending reader: %d %s", created.Code, created.Body)
+	}
+	login := authRequest(t, handler, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"username": "reader", "password": pendingViewerPassword,
+	}, nil)
+	if login.Code != http.StatusOK || len(login.Result().Cookies()) != 1 {
+		t.Fatalf("pending login: %d %s", login.Code, login.Body)
+	}
+	cookie := login.Result().Cookies()[0]
+
+	param := regexp.MustCompile(`\{[^/{}]+\}`)
+	var secured, excluded []string
+	if err := chi.Walk(router, func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		key := method + " " + pattern
+		switch {
+		case routeInventoryExclusions[key] != "":
+			excluded = append(excluded, key)
+		case strings.HasPrefix(pattern, "/kosync"):
+			// The KOReader protocol authenticates with header credentials, not the session cookie.
+			excluded = append(excluded, key)
+		default:
+			secured = append(secured, key)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const minSecuredRoutes = 60
+	if len(secured) < minSecuredRoutes {
+		t.Fatalf("discovered %d secured routes, want at least %d: %v", len(secured), minSecuredRoutes, secured)
+	}
+	t.Logf("secured routes: %d, excluded routes: %d", len(secured), len(excluded))
+	for _, route := range secured {
+		method, pattern, _ := strings.Cut(route, " ")
+		path := param.ReplaceAllString(pattern, "1")
+		response := authRequest(t, handler, method, path, nil, cookie)
+		if response.Code != http.StatusForbidden {
+			t.Errorf("%s: %d %s, want the pending-password 403", route, response.Code, response.Body)
+			continue
+		}
+		var body struct {
+			Code string `json:"code"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Errorf("%s: decode problem: %v", route, err)
+			continue
+		}
+		if body.Code != "password_change_required" {
+			t.Errorf("%s: problem code = %q, want password_change_required (%s)", route, body.Code, response.Body)
+		}
 	}
 }
 

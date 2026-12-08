@@ -83,7 +83,7 @@ describe('provider patches', () => {
 	describe('account drafts', () => {
 		const user: User = {
 			id: 7, username: 'reader', display_name: 'Reader', email: 'reader@example.com', role: 'user', locale: 'en',
-			disabled: false, created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z'
+			disabled: false, must_change_password: false, created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z'
 		};
 		const draft = { username: 'reader', displayName: 'Reader', email: 'reader@example.com', password: 'twelve bytes!', role: 'user', locale: 'en' };
 

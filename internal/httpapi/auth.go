@@ -25,7 +25,26 @@ func ViewerFromRequest(r *http.Request) (auth.User, bool) {
 	return viewer, ok
 }
 
-// SessionMiddleware resolves the session cookie and installs the authenticated viewer.
+// passwordResetRoutes are the only routes a viewer with a pending password reset may call.
+// chi registers routes without trailing slashes, so the path match is exact.
+var passwordResetRoutes = []struct{ method, path string }{
+	{http.MethodGet, "/api/v1/auth/me"},
+	{http.MethodGet, "/api/v1/me/profile"},
+	{http.MethodPost, "/api/v1/me/password"},
+}
+
+// passwordResetAllowed reports whether a viewer whose password reset is pending may still call the route.
+func passwordResetAllowed(r *http.Request) bool {
+	for _, route := range passwordResetRoutes {
+		if r.Method == route.method && r.URL.Path == route.path {
+			return true
+		}
+	}
+	return false
+}
+
+// SessionMiddleware resolves the session cookie, installs the authenticated viewer,
+// and gates a pending forced password reset to the password-change allowlist.
 func SessionMiddleware(service *auth.Service, logger *slog.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +61,12 @@ func SessionMiddleware(service *auth.Service, logger *slog.Logger) Middleware {
 			if err != nil {
 				logger.Error("authenticate browser session", "request_id", RequestID(r), "error", err)
 				WriteProblem(w, logger, http.StatusInternalServerError, "")
+				return
+			}
+			if viewer.MustChangePassword && !passwordResetAllowed(r) {
+				WriteProblemWith(w, logger, http.StatusForbidden,
+					"Change your password before using this feature.",
+					map[string]any{"code": "password_change_required"})
 				return
 			}
 			ctx := context.WithValue(r.Context(), viewerContextKey{}, viewer)

@@ -14,6 +14,11 @@ reset accounts from the command line:
 ./pandalibrary user reset-password --username admin
 ```
 
+Accounts created or reset from the command line must choose a new password at
+their next sign-in; until they do, only the password-change screen is reachable.
+A user created in the **Admin → User accounts** panel starts in **Pending**
+status for the same reason and leaves it once the account sets its own password.
+
 Stop the server before running database CLI commands (`user` or `migrate`).
 They now share the server's exclusive data lock and fail clearly if it is in use;
 use the admin account UI for changes while the server is running.

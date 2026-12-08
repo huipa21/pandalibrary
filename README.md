@@ -103,6 +103,10 @@ logs. To create or reset an account from a host binary instead, use the interact
 ./pandalibrary user reset-password --username admin
 ```
 
+CLI-created and CLI-reset accounts must change their password at next sign-in, and a
+user created in the **Admin -> User accounts** panel starts in **Pending** status
+until it does.
+
 Administrators can also manage accounts through the session-authenticated
 `/api/v1/admin/users` API.
 The **Admin -> User accounts** panel supports paged accounts, create/edit,

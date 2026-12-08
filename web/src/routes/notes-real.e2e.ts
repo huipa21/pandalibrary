@@ -1,6 +1,6 @@
 import { expect, request, test } from '@playwright/test';
 import { v7 as uuidv7 } from 'uuid';
-import { signInRealAdmin } from '../lib/real-auth.js';
+import { createActivatedUser, signInRealAdmin } from '../lib/real-auth.js';
 import { pdfFixture } from '../lib/reader/fixtures.js';
 import { jumpToPdfPage, pdfPageBox } from '../lib/real-pdf.js';
 
@@ -72,11 +72,9 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 		.toContainEqual(expect.objectContaining({ body_md: 'AI实战使用扣子' }));
 	const username = 'notes-reader';
 	const password = 'notes-reader-test-password';
-	const createdReader = await page.request.post('/api/v1/admin/users', {
-		data: { username, password, display_name: 'Notes reader', role: 'user', locale: 'en' }
+	const { user } = await createActivatedUser(page.request, {
+		username, password, display_name: 'Notes reader', role: 'user', locale: 'en'
 	});
-	expect(createdReader.status()).toBe(201);
-	const { user } = await createdReader.json() as { user: { id: number } };
 	const granted = await page.request.put(`/api/v1/admin/libraries/${library.id}/access/${user.id}`, { data: {} });
 	expect(granted.ok()).toBe(true);
 	const origin = new URL(page.url()).origin;

@@ -12,6 +12,8 @@ export interface ProblemDetails {
 	readonly status?: number;
 	readonly detail?: string;
 	readonly instance?: string;
+	/** RFC 9457 extension carrying the machine-readable reason, e.g. `password_change_required`. */
+	readonly code?: string;
 	readonly [extension: string]: unknown;
 }
 
