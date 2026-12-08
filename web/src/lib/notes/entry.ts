@@ -18,7 +18,7 @@ export function annotationHref(item: AnnotationEntry): string {
 }
 
 /** Server kinds map to the one client vocabulary: a body-carrying annotation is a comment. */
-export function annotationKind(item: AnnotationEntry): string {
+export function annotationKind(item: Pick<AnnotationEntry, 'kind'> & Partial<AnnotationEntry>): string {
 	return item.kind === 'note' || item.kind === 'comment' ? 'comment' : item.kind;
 }
 

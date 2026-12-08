@@ -36,7 +36,8 @@ type PersonalActivityOptions struct {
 
 type PersonalActivityPage struct {
 	Page[PersonalActivity]
-	Total int64 `json:"total"`
+	Total  int64            `json:"total"`
+	Counts map[string]int64 `json:"counts,omitempty"`
 }
 
 const personalActivitySource = `
@@ -140,6 +141,28 @@ func (s *Service) ListPersonalActivity(ctx context.Context, viewer Viewer, optio
 		SELECT COUNT(*) FROM activity WHERE (? = '' OR kind = ?)`, args...).Scan(&total); err != nil {
 		return PersonalActivityPage{}, fmt.Errorf("count personal activity: %w", err)
 	}
+	counts := make(map[string]int64)
+	countRows, err := tx.QueryContext(ctx, personalActivitySource+`
+		SELECT kind, COUNT(*) FROM activity GROUP BY kind`, args[:15]...)
+	if err != nil {
+		return PersonalActivityPage{}, fmt.Errorf("count personal activity by kind: %w", err)
+	}
+	for countRows.Next() {
+		var kind string
+		var count int64
+		if err := countRows.Scan(&kind, &count); err != nil {
+			_ = countRows.Close()
+			return PersonalActivityPage{}, fmt.Errorf("scan personal activity kind count: %w", err)
+		}
+		counts[kind] = count
+	}
+	if err := countRows.Err(); err != nil {
+		_ = countRows.Close()
+		return PersonalActivityPage{}, fmt.Errorf("read personal activity kind counts: %w", err)
+	}
+	if err := countRows.Close(); err != nil {
+		return PersonalActivityPage{}, fmt.Errorf("close personal activity kind count rows: %w", err)
+	}
 	rows, err := tx.QueryContext(ctx, personalActivityQuery, append(args,
 		boolInt(hasCursor), after.Time, after.Time, afterKind, afterKind, afterID,
 		limit+1,
@@ -201,7 +224,7 @@ func (s *Service) ListPersonalActivity(ctx context.Context, viewer Viewer, optio
 	if err != nil {
 		return PersonalActivityPage{}, err
 	}
-	return PersonalActivityPage{Page: Page[PersonalActivity]{Items: items, NextCursor: next}, Total: total}, nil
+	return PersonalActivityPage{Page: Page[PersonalActivity]{Items: items, NextCursor: next}, Total: total, Counts: counts}, nil
 }
 
 func validActivityKind(kind string) bool {

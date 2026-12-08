@@ -44,6 +44,9 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 		if page.Total != 2 {
 			t.Fatalf("total = %d, want 2 across all pages", page.Total)
 		}
+		if !reflect.DeepEqual(page.Counts, map[string]int64{"review": 1, "comment": 1}) {
+			t.Fatalf("counts = %v, want review 1 and comment 1", page.Counts)
+		}
 		got = append(got, page.Items...)
 		if page.NextCursor == nil {
 			break
@@ -130,6 +133,9 @@ func TestListPersonalActivityListsCommentedHighlightOnce(t *testing.T) {
 		}
 		if page.Total != 3 {
 			t.Fatalf("total = %d, want 3 with no duplicated comment", page.Total)
+		}
+		if !reflect.DeepEqual(page.Counts, map[string]int64{"underline": 1, "comment": 1, "strikeout": 1}) {
+			t.Fatalf("counts = %v, want one underline, comment and strikeout", page.Counts)
 		}
 		got = append(got, page.Items...)
 		if page.NextCursor == nil {

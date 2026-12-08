@@ -25,6 +25,8 @@ export interface PersonalActivityPage {
 	readonly items: PersonalActivity[];
 	readonly next_cursor: string | null;
 	readonly total: number;
+	/** Raw server kind → count; may be absent when the backend predates the field. */
+	readonly counts?: Record<string, number>;
 }
 
 export function listPersonalActivity(options: {

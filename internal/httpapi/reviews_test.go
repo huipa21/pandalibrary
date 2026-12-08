@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -131,10 +132,16 @@ func TestPersonalActivityHTTPContract(t *testing.T) {
 		page.NextCursor != nil || page.Total != 1 {
 		t.Fatalf("activity page: %+v", page)
 	}
+	if !reflect.DeepEqual(page.Counts, map[string]int64{"review": 1}) {
+		t.Fatalf("activity counts: %+v", page.Counts)
+	}
 	filtered := f.request(http.MethodGet, "/api/v1/me/notes?kind=comment&limit=1", nil, f.reader, nil)
 	expectShelfStatus(t, filtered, http.StatusOK)
 	if err := json.Unmarshal(filtered.Body.Bytes(), &page); err != nil || page.Total != 0 || len(page.Items) != 0 {
 		t.Fatalf("filtered activity: %s, %v", filtered.Body.String(), err)
+	}
+	if !reflect.DeepEqual(page.Counts, map[string]int64{"review": 1}) {
+		t.Fatalf("filtered activity counts: %+v", page.Counts)
 	}
 }
 
