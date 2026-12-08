@@ -306,7 +306,7 @@ func TestCountBooksVisibility(t *testing.T) {
 		})
 	}
 	admin := Viewer{UserID: 1, IsAdmin: true}
-	if err := fixture.service.SetHidden(ctx, admin, 103, false); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM book_hidden WHERE user_id = 1 AND book_id = 103`); err != nil {
 		t.Fatal(err)
 	}
 	if count, err := fixture.service.CountBooks(ctx, admin); err != nil || count != 4 {

@@ -4,9 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+
+	"pandalibrary/internal/db/sqlc"
 )
 
-// SetVisibility changes sharing for the owner, or lets an admin claim an ownerless book.
+// SetVisibility keeps the retired visibility toggle as a compatibility shim.
+// Public-library books are always "public" (internal 'library'); personal-shelf
+// books are always "private". Moving a book between the two is the only way to
+// change its visibility. An administrator may still claim an ownerless public
+// book, matching the previous admin-only behavior.
 func (s *Service) SetVisibility(ctx context.Context, viewer Viewer, id int64, visibility string) (Book, error) {
 	if err := checkViewer(viewer); err != nil {
 		return Book{}, err
@@ -14,30 +21,46 @@ func (s *Service) SetVisibility(ctx context.Context, viewer Viewer, id int64, vi
 	if id < 1 || (visibility != "public" && visibility != "private") {
 		return Book{}, invalid("visibility must be public or private")
 	}
-	if _, err := s.GetBook(ctx, viewer, id); err != nil {
-		return Book{}, err
-	}
-	result, err := s.writer.ExecContext(ctx, `UPDATE books SET owner_id = COALESCE(owner_id, ?), visibility = ?, updated_at = ?
-		WHERE id = ? AND (owner_id = ? OR (owner_id IS NULL AND ? = 1))`,
-		viewer.UserID, visibility, s.now().UnixMilli(), id, viewer.UserID, adminFlag(viewer))
+	book, err := s.GetBook(ctx, viewer, id)
 	if err != nil {
 		return Book{}, err
 	}
-	affected, err := result.RowsAffected()
+	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+		return Book{}, err
+	}
+	identity, err := s.libraryIdentity(ctx, book.LibraryID)
 	if err != nil {
 		return Book{}, err
 	}
-	if affected == 0 {
-		var owner sql.NullInt64
-		err := s.reader.QueryRowContext(ctx, `SELECT owner_id FROM active_books WHERE id = ?`, id).Scan(&owner)
+	if identity.Kind == "personal" {
+		if visibility != "private" {
+			return Book{}, invalid("personal shelf books are always private; move the book to publish it")
+		}
+		return book, nil
+	}
+	if visibility != "public" {
+		return Book{}, invalid("public library books are always public; move the book to the personal shelf to make it private")
+	}
+	if viewer.IsAdmin && book.OwnerID == nil {
+		now := s.now().UnixMilli()
+		if _, err := s.writer.ExecContext(ctx, `UPDATE books SET owner_id = COALESCE(owner_id, ?), updated_at = ? WHERE id = ?`,
+			viewer.UserID, now, id); err != nil {
+			return Book{}, fmt.Errorf("claim ownerless book: %w", err)
+		}
+		return s.GetBook(ctx, viewer, id)
+	}
+	return book, nil
+}
+
+func (s *Service) libraryIdentity(ctx context.Context, libraryID int64) (sqlc.CatalogLibraryIdentityRow, error) {
+	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (sqlc.CatalogLibraryIdentityRow, error) {
+		identity, err := queries.CatalogLibraryIdentity(ctx, libraryID)
 		if errors.Is(err, sql.ErrNoRows) {
-			return Book{}, ErrNotFound
+			return sqlc.CatalogLibraryIdentityRow{}, ErrNotFound
 		}
 		if err != nil {
-			return Book{}, err
+			return sqlc.CatalogLibraryIdentityRow{}, fmt.Errorf("read library identity: %w", err)
 		}
-		return Book{}, ErrForbidden
-	}
-	s.invalidateFileCache()
-	return s.GetBook(ctx, viewer, id)
+		return identity, nil
+	})
 }

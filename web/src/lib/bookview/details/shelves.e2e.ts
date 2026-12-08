@@ -14,7 +14,7 @@ const shelf = (id: number, name: string, extra: Partial<Shelf> = {}): Shelf => (
 const all = [
 	shelf(1, 'Owned shelf'),
 	shelf(2, 'Favorites', { system_key: 'favorites' }),
-	shelf(3, 'Shared shelf', { kind: 'shared', owner_id: null }),
+	shelf(3, 'Other shelf', { owner_id: 2 }),
 	shelf(4, 'New shelf')
 ];
 let script: string;
@@ -108,9 +108,9 @@ async function mount(page: Page, locale: 'en' | 'zh' = 'en') {
 test('tags respect permissions; Cancel keeps a tag, OK sends one DELETE and moves focus', async ({ page }) => {
 	const { state, section } = await mount(page);
 	const chips = section.locator('li[data-shelf-id]');
-	await expect(chips.locator('a')).toHaveText(['Owned shelf', 'Shared shelf']);
+	await expect(chips.locator('a')).toHaveText(['Owned shelf', 'Other shelf']);
 	await expect(chips.filter({ hasText: 'Favorites' }).locator('a')).toHaveCount(0);
-	await expect(section.getByRole('button', { name: 'Remove Manual Membership in Shared shelf', exact: true })).toHaveCount(0);
+	await expect(section.getByRole('button', { name: 'Remove Manual Membership in Other shelf', exact: true })).toHaveCount(0);
 	const remove = section.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true });
 	await section.getByRole('link', { name: 'Owned shelf', exact: true }).hover();
 	const corner = await remove.boundingBox();
@@ -124,7 +124,7 @@ test('tags respect permissions; Cancel keeps a tag, OK sends one DELETE and move
 	expect(state.deletes).toEqual([]);
 	await confirmInApp(page, () => remove.click());
 	await expect(page.getByTestId('toast').getByRole('status')).toHaveText('Manual membership removed from Owned shelf; matching rules still apply.');
-	await expect(section.getByRole('link', { name: 'Shared shelf', exact: true })).toBeFocused();
+	await expect(section.getByRole('link', { name: 'Other shelf', exact: true })).toBeFocused();
 	expect(state.deletes).toEqual(['/shelves/1/books/21']);
 	expect(state.loads).toBe(1);
 });
@@ -138,7 +138,7 @@ test('button picker opens downward, disables members, and adds a tag via the cha
 	await expect(option).toBeVisible();
 	await expect(dialog.getByText('Private', { exact: true })).toHaveCount(0);
 	await expect(dialog.getByRole('button', { name: /Owned shelf/ })).toHaveAttribute('aria-disabled', 'true');
-	await expect(dialog.getByRole('button', { name: /Shared shelf/ })).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: /Other shelf/ })).toHaveCount(0);
 	const buttonBox = await trigger.boundingBox();
 	const panelBox = await dialog.boundingBox();
 	expect(panelBox!.y).toBeGreaterThanOrEqual(buttonBox!.y + buttonBox!.height);

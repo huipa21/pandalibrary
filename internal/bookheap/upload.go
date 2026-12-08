@@ -37,7 +37,7 @@ type Pending struct {
 // Receive validates the file name and streams reader into a temp file while
 // hashing it. Content larger than the size limit returns ErrTooLarge.
 func (s *Service) Receive(ctx context.Context, viewer catalog.Viewer, name string, reader io.Reader) (_ *Pending, returnErr error) {
-	if err := checkAdmin(viewer); err != nil {
+	if err := s.checkUpload(ctx, viewer); err != nil {
 		return nil, err
 	}
 	if s.isStopped() {
@@ -117,7 +117,7 @@ func (s *Service) Upload(ctx context.Context, viewer catalog.Viewer, name string
 // file is always removed; on failure no heap file is left behind.
 func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pending) (_ Item, returnErr error) {
 	defer func() { returnErr = errors.Join(returnErr, pending.Discard()) }()
-	if err := checkAdmin(viewer); err != nil {
+	if err := s.checkUpload(ctx, viewer); err != nil {
 		return Item{}, err
 	}
 	if pending == nil || pending.temp == "" || pending.service != s {
@@ -126,7 +126,8 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 	if s.isStopped() {
 		return Item{}, ErrStopped
 	}
-	if err := duplicateOf(ctx, sqlc.New(s.reader), pending.sha256, math.MaxInt64); err != nil {
+	uploaderID, includeLegacy := uploaderScope(viewer)
+	if err := duplicateOf(ctx, sqlc.New(s.reader), pending.sha256, math.MaxInt64, uploaderID, includeLegacy); err != nil {
 		return Item{}, err
 	}
 	root, err := os.OpenRoot(s.dir)
@@ -152,7 +153,7 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 	final := ""
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		if err := duplicateOf(ctx, queries, pending.sha256, math.MaxInt64); err != nil {
+		if err := duplicateOf(ctx, queries, pending.sha256, math.MaxInt64, uploaderID, includeLegacy); err != nil {
 			return err
 		}
 		var err error
@@ -167,8 +168,9 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 		now := s.now().UnixMilli()
 		params := insertParams(result, final, info.Size(), info.ModTime().UnixNano(), pending.sha256, "upload", StatusReady, now)
 		params.AddedBy = nullID(pending.userID)
-		// Uploads are public by default; the assign dialog can change sharing when they enter a library.
-		params.Visibility = "public"
+		// The API "public" is stored internally as 'library': visible to members
+		// and administrators, but not user-owned.
+		params.Visibility = "library"
 		row, err = queries.BookheapInsert(ctx, params)
 		if err != nil {
 			return fmt.Errorf("insert bookheap item: %w", err)
@@ -222,8 +224,10 @@ func (s *Service) placeUpload(ctx context.Context, root *os.Root, queries *sqlc.
 
 // duplicateOf checks only unassigned heap items: assigned files may be destined
 // for a different library, whose duplicates are checked by the importer.
-func duplicateOf(ctx context.Context, queries *sqlc.Queries, sha string, beforeID int64) error {
-	itemID, err := queries.BookheapDuplicateItem(ctx, sqlc.BookheapDuplicateItemParams{Sha256: text(sha), BeforeID: beforeID})
+func duplicateOf(ctx context.Context, queries *sqlc.Queries, sha string, beforeID int64, uploaderID sql.NullInt64, includeLegacy int64) error {
+	itemID, err := queries.BookheapDuplicateItem(ctx, sqlc.BookheapDuplicateItemParams{
+		Sha256: text(sha), BeforeID: beforeID, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+	})
 	if err == nil {
 		return &DuplicateError{ItemID: itemID}
 	}

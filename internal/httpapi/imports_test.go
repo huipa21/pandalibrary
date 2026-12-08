@@ -279,6 +279,50 @@ func TestImportHistorySearchBookStateAndUploader(t *testing.T) {
 	}
 }
 
+func TestImportHistoryOwnerEditorScoping(t *testing.T) {
+	f, _, _ := importFixture(t, 1<<20)
+	for _, statement := range []string{
+		`UPDATE library_access SET role = 'editor' WHERE library_id = 10 AND user_id = 2`,
+		`INSERT INTO import_jobs (id, source, library_id, user_id, original_name, status, created_at) VALUES
+			(1, 'upload', 10, 1, 'admin.epub', 'failed', 1000),
+			(2, 'upload', 10, 2, 'editor.epub', 'failed', 2000)`,
+	} {
+		if _, err := f.db.Writer.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type page struct {
+		Items []struct {
+			OriginalName string `json:"original_name"`
+		} `json:"items"`
+	}
+	fetch := func(cookie *http.Cookie) page {
+		t.Helper()
+		response := f.request(http.MethodGet, "/api/v1/imports?limit=50", nil, cookie, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("history %d %s", response.Code, response.Body.String())
+		}
+		var result page
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	editor := fetch(f.reader)
+	if len(editor.Items) != 1 || editor.Items[0].OriginalName != "editor.epub" {
+		t.Fatalf("editor history %+v", editor)
+	}
+	admin := fetch(f.admin)
+	if len(admin.Items) != 2 {
+		t.Fatalf("admin history %+v", admin)
+	}
+	body, contentType := multipartBody(t, uploadPart{name: "library_id", data: "10"},
+		uploadPart{name: "file", filename: "direct.fb2", data: `<FictionBook/>`})
+	if response := f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": contentType}); response.Code != http.StatusForbidden {
+		t.Fatalf("editor direct upload %d %s", response.Code, response.Body.String())
+	}
+}
+
 func TestImportHTTPStreamingLimitAndTruncation(t *testing.T) {
 	f, _, root := importFixture(t, 4096)
 	reader, writer := io.Pipe()

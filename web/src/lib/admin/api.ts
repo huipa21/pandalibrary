@@ -4,6 +4,7 @@ import type { UploadVisibility } from '#lib/bookheap/types.js';
 import type { DictionaryStatus } from '#lib/dictionary/types.js';
 import type {
 	AccessEntry,
+	AdminUserDetail,
 	CheckReport,
 	DictionaryProvider,
 	DictionaryProviderCatalogEntry,
@@ -12,7 +13,9 @@ import type {
 	DictionaryProviderPatch,
 	ImportJob,
 	Library,
+	LibraryDetail,
 	LibraryPatch,
+	LibraryRole,
 	MaintenanceJob,
 	MaintenanceRun,
 	MetadataSettings,
@@ -91,8 +94,18 @@ export async function updateUser(id: number, patch: UserPatch): Promise<User> {
 	return (await api.request<{ user: User }>(`/admin/users/${id}`, { method: 'PATCH', body })).user;
 }
 
-export async function deleteUser(id: number): Promise<void> {
-	await api.request<{ deleted: boolean }>(`/admin/users/${id}`, { method: 'DELETE' });
+/** Reads one account with its owned public libraries and private-book warning flag. */
+export async function getAdminUser(id: number): Promise<AdminUserDetail> {
+	return (await api.request<{ user: AdminUserDetail }>(`/admin/users/${id}`)).user;
+}
+
+/**
+ * Deletes an account. `confirm` opts in to deleting one that still owns public
+ * libraries or private books; without it the server answers 409 with the warning.
+ */
+export async function deleteUser(id: number, confirm = false): Promise<void> {
+	const query = confirm ? '?confirm=1' : '';
+	await api.request<{ deleted: boolean }>(`/admin/users/${id}${query}`, { method: 'DELETE' });
 }
 
 export async function resetUserPassword(id: number, password: string): Promise<void> {
@@ -103,17 +116,17 @@ export async function revokeUserCredentials(id: number): Promise<void> {
 	await api.request<{ revoked: boolean }>(`/admin/users/${id}/revoke-credentials`, { method: 'POST', body: {} });
 }
 
-export async function listAdminLibraries(options: RequestOptions = {}): Promise<Page<Library>> {
+export async function listAdminLibraries(options: RequestOptions = {}): Promise<Page<LibraryDetail>> {
 	return api.request(buildAdminLibrariesPath(options), { signal: options.signal });
 }
 
 /** Collects every library for selectors, guarding against a repeated cursor. */
-export async function listAllAdminLibraries(signal?: AbortSignal): Promise<Library[]> {
-	const libraries: Library[] = [];
+export async function listAllAdminLibraries(signal?: AbortSignal): Promise<LibraryDetail[]> {
+	const libraries: LibraryDetail[] = [];
 	const seen = new Set<string>();
 	let cursor: string | null = null;
 	do {
-		const page: Page<Library> = await listAdminLibraries({ cursor, limit: MAX_PAGE_SIZE, signal });
+		const page: Page<LibraryDetail> = await listAdminLibraries({ cursor, limit: MAX_PAGE_SIZE, signal });
 		libraries.push(...page.items);
 		cursor = page.next_cursor;
 		if (cursor !== null) {
@@ -148,12 +161,16 @@ export async function listLibraryAccess(libraryID: number, options: RequestOptio
 	return api.request(buildAccessPath(libraryID, options), { signal: options.signal });
 }
 
-export async function grantLibraryAccess(libraryID: number, userID: number): Promise<void> {
-	await api.request<{ granted: boolean }>(`/admin/libraries/${libraryID}/access/${userID}`, { method: 'PUT' });
+/** Assigns owner, editor, or reader to a regular account (administrator only). */
+export async function setLibraryAccessRole(libraryID: number, userID: number, role: LibraryRole): Promise<void> {
+	await api.request<{ role: string }>(`/admin/libraries/${libraryID}/access/${userID}`, {
+		method: 'PUT',
+		body: { role }
+	});
 }
 
 export async function revokeLibraryAccess(libraryID: number, userID: number): Promise<void> {
-	await api.request<{ revoked: boolean }>(`/admin/libraries/${libraryID}/access/${userID}`, { method: 'DELETE' });
+	await api.request<{ removed: boolean }>(`/admin/libraries/${libraryID}/access/${userID}`, { method: 'DELETE' });
 }
 
 export async function listImports(options: ImportRequestOptions = {}): Promise<Page<ImportJob>> {

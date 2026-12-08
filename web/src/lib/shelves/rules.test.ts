@@ -60,7 +60,11 @@ describe('independent collection rules', () => {
 		expect(en['shelves.title']).toBe('Collections');
 		expect(zh['shelves.title']).toBe('合集');
 		expect(en['bd5.remove_confirm']).toContain('{shelf}');
-		expect(Object.values(en).some((value) => /\bshel(?:f|ves)\b/i.test(value.replace(/\{[^}]+\}/g, '')))).toBe(false);
-		expect(Object.values(zh).some((value) => value.includes('书架'))).toBe(false);
+		// The personal shelf is a distinct catalog concept; collection copy still never says "shelf".
+		const personalShelfKey = (key: string) => key.startsWith('catalog.private_shelf.') ||
+			key === 'bv6.move_to_personal' || key.startsWith('bv6.move_personal');
+		expect(Object.entries(en).some(([key, value]) => !personalShelfKey(key) &&
+			/\bshel(?:f|ves)\b/i.test(value.replace(/\{[^}]+\}/g, '')))).toBe(false);
+		expect(Object.entries(zh).some(([key, value]) => !personalShelfKey(key) && value.includes('书架'))).toBe(false);
 	});
 });

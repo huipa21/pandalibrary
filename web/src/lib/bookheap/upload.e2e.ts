@@ -8,9 +8,14 @@ async function authenticate(page: Page, role = 'admin', locale = 'en') {
 	await page.route('**/api/v1/auth/me', (route) =>
 		route.fulfill({ json: { user: { id: 1, username: 'admin', display_name: 'Admin', role, locale } } })
 	);
+	await page.route('**/api/v1/me/capabilities', (route) =>
+		route.fulfill({ json: {
+			can_upload_public: role !== 'user', personal_library_id: null, private_shelf_unlocked: false
+		} })
+	);
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
-	await page.route('**/api/v1/admin/libraries?*', (route) => route.fulfill({ json: { items: [
-		{ id: 2, name: 'Main', slug: 'main', created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z' }
+	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: { items: [
+		{ id: 2, name: 'Main', slug: 'main', personal: false, can_upload: true, created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z' }
 	], next_cursor: null } }));
 	await page.route('**/api/v1/admin/bookheap/assign', (route) =>
 		route.fulfill({ status: 202, json: { results: route.request().postDataJSON().ids.map((id: number) => ({

@@ -31,6 +31,7 @@ import (
 
 type catalogHTTPFixture struct {
 	router    http.Handler
+	service   *catalog.Service
 	db        *db.DB
 	admin     *http.Cookie
 	reader    *http.Cookie
@@ -191,7 +192,7 @@ func newCatalogHTTPFixture(t *testing.T) catalogHTTPFixture {
 		t.Fatal(err)
 	}
 	return catalogHTTPFixture{
-		router: router, db: databases, admin: cookies[0], reader: cookies[1], other: cookies[2],
+		router: router, service: service, db: databases, admin: cookies[0], reader: cookies[1], other: cookies[2],
 		data: data, hash: hash, coverHash: normalized.FullSHA256,
 	}
 }
@@ -494,8 +495,8 @@ func TestCatalogHTTPMutationsAndValidation(t *testing.T) {
 	}
 	accessURL := fmt.Sprintf("/api/v1/admin/libraries/%d/access/2", library.Library.ID)
 	for range 2 {
-		response := fixture.request(http.MethodPut, accessURL, nil, fixture.admin, nil)
-		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"granted":true`) {
+		response := fixture.request(http.MethodPut, accessURL, strings.NewReader(`{"role":"reader"}`), fixture.admin, jsonHeaders)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"role":"reader"`) {
 			t.Fatalf("grant = %d %s", response.Code, response.Body.String())
 		}
 	}
@@ -504,19 +505,12 @@ func TestCatalogHTTPMutationsAndValidation(t *testing.T) {
 		t.Fatalf("access list = %d %s", list.Code, list.Body.String())
 	}
 	revoked := fixture.request(http.MethodDelete, accessURL, nil, fixture.admin, nil)
-	if revoked.Code != http.StatusOK || !strings.Contains(revoked.Body.String(), `"revoked":true`) {
+	if revoked.Code != http.StatusOK || !strings.Contains(revoked.Body.String(), `"removed":true`) {
 		t.Fatalf("revoke = %d %s", revoked.Code, revoked.Body.String())
 	}
-	hidden := fixture.request(http.MethodGet, "/api/v1/hidden-books", nil, fixture.admin, nil)
-	if hidden.Code != http.StatusOK || !strings.Contains(hidden.Body.String(), `"id":103`) ||
-		!strings.Contains(hidden.Body.String(), `"title":"Secret"`) ||
-		strings.Contains(hidden.Body.String(), "hidden_by") {
-		t.Fatalf("hidden book list = %d %s", hidden.Code, hidden.Body.String())
-	}
-	unhide := fixture.request(http.MethodDelete, "/api/v1/books/103/hidden", nil, fixture.admin, nil)
-	if unhide.Code != http.StatusOK || !strings.Contains(unhide.Body.String(), `"hidden":false`) {
-		t.Fatalf("unhide = %d %s", unhide.Code, unhide.Body.String())
-	}
+	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/hidden-books", nil, fixture.admin, nil), http.StatusNotFound)
+	// Public library books can no longer be hidden or unhidden through the API.
+	requireProblem(t, fixture.request(http.MethodDelete, "/api/v1/books/103/hidden", nil, fixture.admin, nil), http.StatusForbidden)
 	book := fixture.request(http.MethodPatch, "/api/v1/books/101",
 		strings.NewReader(`{"title":"The 三体","tags":["New Tag"],"series":{"name":"Visible Series","index":1.5}}`), fixture.admin, jsonHeaders)
 	if book.Code != http.StatusOK || !strings.Contains(book.Body.String(), `"sort_title":"santi, the"`) {
@@ -567,15 +561,37 @@ func TestCatalogHTTPMutationsAndValidation(t *testing.T) {
 
 func TestCatalogHTTPVisibilityChangesAndWriteProtection(t *testing.T) {
 	fixture := newCatalogHTTPFixture(t)
-	fileURL := "/api/v1/books/101/files/201"
-	coverURL := "/api/v1/books/101/cover"
+	ctx := context.Background()
+	// Public library books can never be hidden.
+	hidePublic := "/api/v1/books/101/hidden"
+	for range 2 {
+		requireProblem(t, fixture.request(http.MethodPut, hidePublic, nil, fixture.reader, nil), http.StatusForbidden)
+	}
+
+	// Reuse book 101's file and cover bytes for a personal-shelf book.
+	personalID, err := fixture.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO books (id,library_id,title,sort_title,cover_sha256,owner_id,visibility,created_at,updated_at)
+		VALUES (150,?,'Mine','mine',?,2,'private',1,1)`, personalID, fixture.coverHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO book_files (id,book_id,sha256,format,size_bytes,original_filename,created_at)
+		SELECT 251,150,sha256,format,size_bytes,'mine.epub',created_at FROM book_files WHERE id = 201`); err != nil {
+		t.Fatal(err)
+	}
+	fileURL := "/api/v1/books/150/files/251"
+	coverURL := "/api/v1/books/150/cover"
 	initialFile := fixture.request(http.MethodGet, fileURL, nil, fixture.reader, nil)
 	initialCover := fixture.request(http.MethodGet, coverURL, nil, fixture.reader, nil)
-	hideURL := "/api/v1/books/101/hidden"
+	if initialFile.Code != http.StatusOK || initialCover.Code != http.StatusOK {
+		t.Fatalf("personal media = %d/%d", initialFile.Code, initialCover.Code)
+	}
+	hideURL := "/api/v1/books/150/hidden"
 	for range 2 {
-		response := fixture.request(http.MethodPut, hideURL, nil, fixture.reader, nil)
-		if response.Code != http.StatusOK {
-			t.Fatalf("hide = %d %s", response.Code, response.Body.String())
+		if response := fixture.request(http.MethodPut, hideURL, nil, fixture.reader, nil); response.Code != http.StatusOK {
+			t.Fatalf("hide personal book = %d %s", response.Code, response.Body.String())
 		}
 	}
 	for _, test := range []struct {
@@ -588,46 +604,43 @@ func TestCatalogHTTPVisibilityChangesAndWriteProtection(t *testing.T) {
 		requireProblem(t, fixture.request(http.MethodGet, test.target, nil, fixture.reader,
 			map[string]string{"If-None-Match": test.etag}), http.StatusNotFound)
 	}
-	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/authors/1", nil, fixture.reader, nil), http.StatusNotFound)
 	if response := fixture.request(http.MethodDelete, hideURL, nil, fixture.reader, nil); response.Code != http.StatusOK {
 		t.Fatalf("unhide = %d %s", response.Code, response.Body.String())
-	}
-	requireProblem(t, fixture.request(http.MethodPut, "/api/v1/books/103/hidden", nil, fixture.reader, nil), http.StatusNotFound)
-	grantURL := "/api/v1/admin/libraries/10/access/2"
-	if response := fixture.request(http.MethodDelete, grantURL, nil, fixture.admin, nil); response.Code != http.StatusOK {
-		t.Fatalf("revoke = %d %s", response.Code, response.Body.String())
-	}
-	requireProblem(t, fixture.request(http.MethodGet, fileURL, nil, fixture.reader,
-		map[string]string{"If-None-Match": initialFile.Header().Get("ETag")}), http.StatusNotFound)
-	if response := fixture.request(http.MethodPut, grantURL, nil, fixture.admin, nil); response.Code != http.StatusOK {
-		t.Fatalf("grant = %d %s", response.Code, response.Body.String())
 	}
 	if response := fixture.request(http.MethodGet, fileURL, nil, fixture.reader, nil); response.Code != http.StatusOK {
 		t.Fatalf("restored file = %d %s", response.Code, response.Body.String())
 	}
-	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/books/103", nil, fixture.admin, nil), http.StatusNotFound)
-	if response := fixture.request(http.MethodDelete, "/api/v1/books/103/hidden", nil, fixture.admin, nil); response.Code != http.StatusOK {
-		t.Fatalf("unhide admin = %d %s", response.Code, response.Body.String())
-	}
-	if response := fixture.request(http.MethodGet, "/api/v1/books/103", nil, fixture.admin, nil); response.Code != http.StatusOK {
-		t.Fatalf("admin book after unhide = %d %s", response.Code, response.Body.String())
-	}
+	requireProblem(t, fixture.request(http.MethodPut, "/api/v1/books/103/hidden", nil, fixture.reader, nil), http.StatusNotFound)
+	grantURL := "/api/v1/admin/libraries/10/access/2"
+	imageBytes := testPNG(t, color.RGBA{R: 5, G: 90, B: 160, A: 255})
 	for _, test := range []struct {
-		method string
-		target string
+		method  string
+		target  string
+		body    func() io.Reader
+		headers map[string]string
 	}{
-		{http.MethodPost, "/api/v1/admin/libraries"},
-		{http.MethodPatch, "/api/v1/admin/libraries/10"},
-		{http.MethodDelete, "/api/v1/admin/libraries/30"},
-		{http.MethodPut, grantURL},
-		{http.MethodDelete, grantURL},
-		{http.MethodPatch, "/api/v1/books/101"},
-		{http.MethodDelete, "/api/v1/books/101"},
-		{http.MethodPut, coverURL},
+		{http.MethodPost, "/api/v1/admin/libraries", func() io.Reader { return strings.NewReader(`{"name":"X","slug":"x"}`) }, map[string]string{"Content-Type": "application/json"}},
+		{http.MethodPatch, "/api/v1/admin/libraries/10", func() io.Reader { return strings.NewReader(`{"name":"Renamed"}`) }, map[string]string{"Content-Type": "application/json"}},
+		{http.MethodDelete, "/api/v1/admin/libraries/30", nil, nil},
+		{http.MethodPut, grantURL, func() io.Reader { return strings.NewReader(`{"role":"reader"}`) }, map[string]string{"Content-Type": "application/json"}},
+		{http.MethodDelete, grantURL, nil, nil},
+		{http.MethodPatch, "/api/v1/books/101", func() io.Reader { return strings.NewReader(`{"title":"Changed"}`) }, map[string]string{"Content-Type": "application/json"}},
+		{http.MethodDelete, "/api/v1/books/101", nil, nil},
+		{http.MethodPut, "/api/v1/books/101/cover", func() io.Reader { return bytes.NewReader(imageBytes) }, map[string]string{"Content-Type": "image/png"}},
 	} {
-		requireProblem(t, fixture.request(test.method, test.target, nil, fixture.reader, nil), http.StatusForbidden)
-		requireProblem(t, fixture.request(test.method, test.target, nil, fixture.admin,
-			map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
+		var body io.Reader
+		if test.body != nil {
+			body = test.body()
+		}
+		requireProblem(t, fixture.request(test.method, test.target, body, fixture.reader, test.headers), http.StatusForbidden)
+		if test.body != nil {
+			body = test.body()
+		}
+		headers := map[string]string{"Sec-Fetch-Site": "cross-site"}
+		for key, value := range test.headers {
+			headers[key] = value
+		}
+		requireProblem(t, fixture.request(test.method, test.target, body, fixture.admin, headers), http.StatusForbidden)
 	}
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
 		requireProblem(t, fixture.request(method, hideURL, nil, fixture.reader,
@@ -695,4 +708,103 @@ func TestCatalogHTTPPaginationAndDelete(t *testing.T) {
 		t.Fatalf("delete book = %d %s", deleted.Code, deleted.Body.String())
 	}
 	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/books/101", nil, fixture.reader, nil), http.StatusNotFound)
+}
+
+func TestCatalogHTTPLibraryMembership(t *testing.T) {
+	fixture := newCatalogHTTPFixture(t)
+	headers := map[string]string{"Content-Type": "application/json"}
+	adminAccess := func(userID, role string) *httptest.ResponseRecorder {
+		return fixture.request(http.MethodPut, "/api/v1/admin/libraries/10/access/"+userID,
+			strings.NewReader(`{"role":"`+role+`"}`), fixture.admin, headers)
+	}
+	if response := adminAccess("2", "owner"); response.Code != http.StatusOK ||
+		!strings.Contains(response.Body.String(), `"role":"owner"`) {
+		t.Fatalf("admin assigns owner = %d %s", response.Code, response.Body.String())
+	}
+	members := fixture.request(http.MethodGet, "/api/v1/libraries/10/members", nil, fixture.reader, nil)
+	if members.Code != http.StatusOK || !strings.Contains(members.Body.String(), `"role":"owner"`) ||
+		!strings.Contains(members.Body.String(), `"user_id":2`) {
+		t.Fatalf("owner lists members = %d %s", members.Code, members.Body.String())
+	}
+	memberURL := "/api/v1/libraries/10/members/3"
+	if response := fixture.request(http.MethodPut, memberURL, strings.NewReader(`{"role":"editor"}`), fixture.reader, headers); response.Code != http.StatusOK {
+		t.Fatalf("owner adds editor = %d %s", response.Code, response.Body.String())
+	}
+	requireProblem(t, fixture.request(http.MethodPut, memberURL, strings.NewReader(`{"role":"owner"}`), fixture.reader, headers), http.StatusForbidden)
+	requireProblem(t, fixture.request(http.MethodDelete, "/api/v1/libraries/10/members/2", nil, fixture.reader, nil), http.StatusForbidden)
+	if response := fixture.request(http.MethodDelete, memberURL, nil, fixture.reader, nil); response.Code != http.StatusOK ||
+		!strings.Contains(response.Body.String(), `"removed":true`) {
+		t.Fatalf("owner removes editor = %d %s", response.Code, response.Body.String())
+	}
+	// Admin replacing the owner demotes the previous owner to editor.
+	if response := adminAccess("3", "owner"); response.Code != http.StatusOK {
+		t.Fatalf("admin replaces owner = %d %s", response.Code, response.Body.String())
+	}
+	var previous string
+	if err := fixture.db.Reader.QueryRow(`SELECT role FROM library_access WHERE library_id = 10 AND user_id = 2`).Scan(&previous); err != nil || previous != "editor" {
+		t.Fatalf("previous owner role = %s, %v", previous, err)
+	}
+	// Admin can leave the public library ownerless and keep managing it.
+	if response := fixture.request(http.MethodDelete, "/api/v1/admin/libraries/10/access/3", nil, fixture.admin, nil); response.Code != http.StatusOK {
+		t.Fatalf("admin removes owner = %d %s", response.Code, response.Body.String())
+	}
+	if response := adminAccess("3", "reader"); response.Code != http.StatusOK {
+		t.Fatalf("admin manages ownerless library = %d %s", response.Code, response.Body.String())
+	}
+	// Personal libraries are invisible to membership and admin access endpoints.
+	personalID, err := fixture.service.EnsurePersonalLibrary(t.Context(), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	personal := fmt.Sprintf("%d", personalID)
+	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/libraries/"+personal+"/members", nil, fixture.reader, nil), http.StatusNotFound)
+	requireProblem(t, fixture.request(http.MethodPut, "/api/v1/libraries/"+personal+"/members/3", strings.NewReader(`{"role":"reader"}`), fixture.reader, headers), http.StatusNotFound)
+	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/admin/libraries/"+personal+"/access", nil, fixture.admin, nil), http.StatusNotFound)
+	requireProblem(t, fixture.request(http.MethodPut, "/api/v1/admin/libraries/"+personal+"/access/3", strings.NewReader(`{"role":"reader"}`), fixture.admin, headers), http.StatusNotFound)
+	requireProblem(t, fixture.request(http.MethodDelete, "/api/v1/admin/libraries/"+personal, nil, fixture.admin, nil), http.StatusNotFound)
+	list := fixture.request(http.MethodGet, "/api/v1/admin/libraries?limit=100", nil, fixture.admin, nil)
+	if list.Code != http.StatusOK || strings.Contains(list.Body.String(), personal) {
+		t.Fatalf("admin library list exposes a personal library = %d %s", list.Code, list.Body.String())
+	}
+}
+
+func TestCapabilitiesHTTP(t *testing.T) {
+	fixture := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	raw := fixture.request(http.MethodGet, "/api/v1/me/capabilities", nil, fixture.admin, nil)
+	if raw.Code != http.StatusOK || !strings.Contains(raw.Body.String(), `"can_upload_public":true`) ||
+		!strings.Contains(raw.Body.String(), `"personal_library_id":null`) ||
+		!strings.Contains(raw.Body.String(), `"private_shelf_unlocked":false`) {
+		t.Fatalf("admin capabilities = %d %s", raw.Code, raw.Body.String())
+	}
+	capabilities := func(cookie *http.Cookie) catalog.Capabilities {
+		t.Helper()
+		response := fixture.request(http.MethodGet, "/api/v1/me/capabilities", nil, cookie, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("capabilities = %d %s", response.Code, response.Body.String())
+		}
+		var body catalog.Capabilities
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	if body := capabilities(fixture.reader); body.CanUploadPublic || body.PersonalLibraryID != nil || body.PrivateShelfUnlocked {
+		t.Fatalf("reader capabilities = %+v", body)
+	}
+	if err := fixture.service.SetMemberRole(ctx, catalog.Viewer{UserID: 1, IsAdmin: true}, 10, 2, catalog.LibraryRoleEditor); err != nil {
+		t.Fatal(err)
+	}
+	personalID, err := fixture.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE sessions SET private_shelf_unlocked = 1 WHERE user_id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	body := capabilities(fixture.reader)
+	if !body.CanUploadPublic || body.PersonalLibraryID == nil || *body.PersonalLibraryID != personalID || !body.PrivateShelfUnlocked {
+		t.Fatalf("editor capabilities = %+v", body)
+	}
+	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/me/capabilities", nil, nil, nil), http.StatusUnauthorized)
 }

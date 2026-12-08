@@ -24,12 +24,17 @@ type importHTTP struct {
 func ImportMount(service *importer.Service, catalogService *catalog.Service, authentication *auth.Service, logger *slog.Logger) Mount {
 	handler := &importHTTP{service: service, catalog: &catalogHTTP{service: catalogService, logger: logger}}
 	return func(router chi.Router, cookieProtection Middleware) {
-		router.Group(func(admin chi.Router) {
-			admin.Use(SessionMiddleware(authentication, logger))
-			admin.Use(RequireRole("admin", logger))
-			admin.With(cookieProtection).Post("/api/v1/uploads", handler.catalog.withViewer(handler.upload(false)))
-			admin.With(cookieProtection).Post("/api/v1/books/{id}/files", handler.catalog.withViewer(handler.upload(true)))
-			admin.Get("/api/v1/imports", handler.catalog.withViewer(handler.history))
+		router.Group(func(secured chi.Router) {
+			secured.Use(SessionMiddleware(authentication, logger))
+			// Direct library uploads remain administrator-only; owners and editors use
+			// the bookheap. File attachments and the personal shelf are role-scoped.
+			secured.Group(func(admin chi.Router) {
+				admin.Use(RequireRole("admin", logger))
+				admin.With(cookieProtection).Post("/api/v1/uploads", handler.catalog.withViewer(handler.upload(false)))
+			})
+			secured.With(cookieProtection).Post("/api/v1/books/{id}/files", handler.catalog.withViewer(handler.upload(true)))
+			secured.With(cookieProtection).Post("/api/v1/me/private-shelf/uploads", handler.catalog.withViewer(handler.uploadPersonal))
+			secured.Get("/api/v1/imports", handler.catalog.withViewer(handler.history))
 		})
 	}
 }
@@ -166,7 +171,12 @@ func (h *importHTTP) upload(attachment bool) catalogHandler {
 			h.multipartError(w, r, err)
 			return
 		}
-		job, err := h.service.QueueUpload(r.Context(), viewer, libraryID, bookID, fileName, staged, visibility)
+		var job importer.Job
+		if attachment {
+			job, err = h.service.QueueBookUpload(r.Context(), viewer, libraryID, bookID, fileName, staged)
+		} else {
+			job, err = h.service.QueueUpload(r.Context(), viewer, libraryID, bookID, fileName, staged, visibility)
+		}
 		if err != nil {
 			h.writeError(w, r, err)
 			return
@@ -174,6 +184,67 @@ func (h *importHTTP) upload(attachment bool) catalogHandler {
 		queued = true
 		h.catalog.writeJSON(w, http.StatusAccepted, map[string]importer.Job{"job": job})
 	}
+}
+
+// uploadPersonal accepts a single file part and queues it into the viewer's
+// private shelf. It intentionally has no library_id or visibility fields.
+func (h *importHTTP) uploadPersonal(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	reader, err := r.MultipartReader()
+	if err != nil {
+		h.multipartError(w, r, err)
+		return
+	}
+	var staged blobstore.StagedBook
+	queued := false
+	defer func() {
+		if !queued && staged.Token != "" {
+			if err := h.service.Discard(staged); err != nil {
+				h.catalog.logger.Error("discard personal upload", "request_id", RequestID(r), "error", err)
+			}
+		}
+	}()
+	fileName := ""
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			h.multipartError(w, r, err)
+			return
+		}
+		disposition, params, err := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+		if err != nil || disposition != "form-data" || params["name"] != "file" || fileName != "" ||
+			!importer.ValidFilename(params["filename"]) {
+			h.multipartError(w, r, catalog.ErrInvalid)
+			return
+		}
+		fileName = params["filename"]
+		staged, err = h.service.Stage(r.Context(), multipartInput{Reader: part})
+		if err != nil {
+			h.writeError(w, r, err)
+			return
+		}
+		if err := part.Close(); err != nil {
+			h.multipartError(w, r, err)
+			return
+		}
+	}
+	if fileName == "" {
+		h.multipartError(w, r, catalog.ErrInvalid)
+		return
+	}
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		h.multipartError(w, r, err)
+		return
+	}
+	job, err := h.service.QueuePersonalUpload(r.Context(), viewer, fileName, staged)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	queued = true
+	h.catalog.writeJSON(w, http.StatusAccepted, map[string]importer.Job{"job": job})
 }
 
 type multipartInput struct{ io.Reader }

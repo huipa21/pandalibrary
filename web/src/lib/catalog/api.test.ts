@@ -3,7 +3,7 @@ import zh from '../../../messages/zh.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
-import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBookShelves, listAllLibraries, MAX_PAGE_SIZE, moveBook, moveBooks } from './api';
+import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBook, getBookShelves, hideBook, listAllLibraries, lockPersonalShelf, MAX_PAGE_SIZE, moveBook, moveBooks, personalShelfInfo, unhideBook, unlockPersonalShelf, uploadPersonalShelfBook } from './api';
 import { allowsCatalogFilters, bookFiltersFromSearch, hasNextPage, selectedSort, setCatalogFilter } from './query';
 
 afterEach(() => vi.restoreAllMocks());
@@ -62,8 +62,8 @@ describe('bulk book actions', () => {
 			.mockRejectedValueOnce(new Error('destination conflict'));
 		await expect(moveBooks([2, 2, 3, 0, Number.NaN], 7)).resolves.toEqual({ succeeded: [2], failed: [3] });
 		expect(request.mock.calls.map(([path, options]) => [path, options?.method, options?.body])).toEqual([
-			['/books/2', 'PATCH', { library_id: 7 }],
-			['/books/3', 'PATCH', { library_id: 7 }]
+			['/books/2/move', 'POST', { library_id: 7 }],
+			['/books/3/move', 'POST', { library_id: 7 }]
 		]);
 	});
 
@@ -91,9 +91,9 @@ describe('bulk book actions', () => {
 		await deleteBooks([34], controller.signal);
 
 		expect(request.mock.calls).toEqual([
-			['/books/31', { method: 'PATCH', body: { library_id: 4 }, signal: controller.signal }],
+			['/books/31/move', { method: 'POST', body: { library_id: 4 }, signal: controller.signal }],
 			['/books/32', { method: 'DELETE', signal: controller.signal }],
-			['/books/33', { method: 'PATCH', body: { library_id: 4 }, signal: controller.signal }],
+			['/books/33/move', { method: 'POST', body: { library_id: 4 }, signal: controller.signal }],
 			['/books/34', { method: 'DELETE', signal: controller.signal }]
 		]);
 	});
@@ -205,5 +205,66 @@ describe('catalog API helpers', () => {
 
 		expect(englishKeys.length).toBeGreaterThan(0);
 		expect(chineseKeys.sort()).toEqual(englishKeys.sort());
+	});
+});
+
+describe('personal shelf catalog API', () => {
+	it('requests hidden books only when the filter asks for them', () => {
+		const plain = new URLSearchParams(buildBooksPath({ library_id: 9 }, 'title').split('?')[1]);
+		const hidden = new URLSearchParams(buildBooksPath({ library_id: 9, include_hidden: true }, 'title').split('?')[1]);
+		expect(plain.has('include_hidden')).toBe(false);
+		expect(hidden.get('include_hidden')).toBe('1');
+	});
+
+	it('reads book details with include_hidden and unwraps the envelope', async () => {
+		const request = vi.spyOn(api, 'request').mockResolvedValue({ book: { id: 21 } });
+		await expect(getBook(21, { includeHidden: true })).resolves.toEqual({ id: 21 });
+		expect(request).toHaveBeenCalledWith('/books/21?include_hidden=1', {});
+		await getBook(22);
+		expect(request).toHaveBeenLastCalledWith('/books/22', {});
+	});
+
+	it('reads, unlocks and locks the private shelf', async () => {
+		const request = vi.spyOn(api, 'request')
+			.mockResolvedValueOnce({ library: { id: 3, personal: true }, unlocked: false })
+			.mockResolvedValueOnce({ unlocked: true })
+			.mockResolvedValueOnce({});
+		await expect(personalShelfInfo()).resolves.toEqual({ library: { id: 3, personal: true }, unlocked: false });
+		await unlockPersonalShelf('secret');
+		await lockPersonalShelf();
+		expect(request.mock.calls).toEqual([
+			['/me/private-shelf', {}],
+			['/me/private-shelf/unlock', { method: 'POST', body: { password: 'secret' } }],
+			['/me/private-shelf/lock', { method: 'POST' }]
+		]);
+	});
+
+	it('rejects an incomplete private shelf response', async () => {
+		vi.spyOn(api, 'request').mockResolvedValue({ library: null });
+		await expect(personalShelfInfo()).rejects.toThrow('invalid private-shelf data');
+	});
+
+	it('hides and unhides personal-shelf books', async () => {
+		const request = vi.spyOn(api, 'request').mockResolvedValue({ hidden: true });
+		await hideBook(5);
+		await unhideBook(5);
+		expect(request.mock.calls).toEqual([
+			['/books/5/hidden', { method: 'PUT' }],
+			['/books/5/hidden', { method: 'DELETE' }]
+		]);
+	});
+
+	it('uploads one file as multipart without a library or visibility field', async () => {
+		const job = { id: 8, status: 'pending' };
+		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ job }), { status: 202 }));
+		await expect(uploadPersonalShelfBook(new File(['x'], 'mine.epub'), { fetcher })).resolves.toEqual(job);
+		const [url, init] = fetcher.mock.calls[0];
+		expect(url).toBe('/api/v1/me/private-shelf/uploads');
+		expect([...(init?.body as FormData).keys()]).toEqual(['file']);
+	});
+
+	it('surfaces upload failures with the problem status', async () => {
+		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 400 }));
+		await expect(uploadPersonalShelfBook(new File(['x'], 'mine.epub'), { fetcher })).rejects.toMatchObject({ status: 400 });
 	});
 });

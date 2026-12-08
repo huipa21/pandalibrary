@@ -192,39 +192,30 @@ func TestBulkShelfBooksPermissions(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	admin, reader, other := Viewer{UserID: 1, IsAdmin: true}, Viewer{UserID: 2}, Viewer{UserID: 3}
-	shared := createTestShelf(t, fixture.service, admin, "shared", "Bulk shared")
+	adminShelf := createTestShelf(t, fixture.service, admin, "private", "Bulk admin")
 	private := createTestShelf(t, fixture.service, reader, "private", "Bulk reader")
 	otherPrivate := createTestShelf(t, fixture.service, other, "private", "Bulk other")
-	if err := fixture.service.PutShelfBook(ctx, admin, shared.ID, 101, nil); err != nil {
+	if err := fixture.service.PutShelfBook(ctx, admin, adminShelf.ID, 101, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Collections are personal: a different account, including an administrator,
+	// cannot see another user's shelf and therefore gets not-found.
 	for _, test := range []struct {
 		name string
 		run  func() error
 	}{
-		{"remove shared", func() error {
-			_, err := fixture.service.BulkRemoveShelfBooks(ctx, reader, shared.ID, []int64{101})
+		{"remove admin private", func() error {
+			_, err := fixture.service.BulkRemoveShelfBooks(ctx, reader, adminShelf.ID, []int64{101})
 			return err
 		}},
-		{"move from shared", func() error {
-			_, err := fixture.service.BulkMoveShelfBooks(ctx, reader, shared.ID, private.ID, []int64{101})
+		{"move from admin private", func() error {
+			_, err := fixture.service.BulkMoveShelfBooks(ctx, reader, adminShelf.ID, private.ID, []int64{101})
 			return err
 		}},
-		{"move to shared", func() error {
-			_, err := fixture.service.BulkMoveShelfBooks(ctx, reader, private.ID, shared.ID, []int64{101})
+		{"move to admin private", func() error {
+			_, err := fixture.service.BulkMoveShelfBooks(ctx, reader, private.ID, adminShelf.ID, []int64{101})
 			return err
 		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if err := test.run(); !errors.Is(err, ErrForbidden) {
-				t.Fatalf("error = %v, want ErrForbidden", err)
-			}
-		})
-	}
-	for _, test := range []struct {
-		name string
-		run  func() error
-	}{
 		{"remove invisible", func() error {
 			_, err := fixture.service.BulkRemoveShelfBooks(ctx, reader, otherPrivate.ID, []int64{101})
 			return err
@@ -244,7 +235,12 @@ func TestBulkShelfBooksPermissions(t *testing.T) {
 			}
 		})
 	}
-	assertShelfOrder(t, fixture, shared.ID, []int64{101})
+	result, err := fixture.service.BulkRemoveShelfBooks(ctx, admin, adminShelf.ID, []int64{101})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBulkResult(t, result, []int64{101}, []int64{})
+	assertShelfOrder(t, fixture, adminShelf.ID, nil)
 }
 
 func TestBulkShelfBooksRollBackOnOrderFailure(t *testing.T) {

@@ -256,23 +256,25 @@ func (q *Queries) AuthGetAppPasswordByID(ctx context.Context, arg AuthGetAppPass
 
 const authGetSession = `-- name: AuthGetSession :one
 SELECT users.id, users.username, users.display_name, users.email, users.role, users.locale, users.disabled,
-       users.must_change_password, sessions.expires_at, sessions.last_seen_at
+       users.must_change_password, sessions.expires_at, sessions.last_seen_at,
+       sessions.private_shelf_unlocked
 FROM sessions
 JOIN users ON users.id = sessions.user_id
 WHERE sessions.token_hash = ?
 `
 
 type AuthGetSessionRow struct {
-	ID                 int64
-	Username           string
-	DisplayName        string
-	Email              string
-	Role               string
-	Locale             string
-	Disabled           int64
-	MustChangePassword int64
-	ExpiresAt          int64
-	LastSeenAt         int64
+	ID                   int64
+	Username             string
+	DisplayName          string
+	Email                string
+	Role                 string
+	Locale               string
+	Disabled             int64
+	MustChangePassword   int64
+	ExpiresAt            int64
+	LastSeenAt           int64
+	PrivateShelfUnlocked int64
 }
 
 func (q *Queries) AuthGetSession(ctx context.Context, tokenHash []byte) (AuthGetSessionRow, error) {
@@ -289,6 +291,7 @@ func (q *Queries) AuthGetSession(ctx context.Context, tokenHash []byte) (AuthGet
 		&i.MustChangePassword,
 		&i.ExpiresAt,
 		&i.LastSeenAt,
+		&i.PrivateShelfUnlocked,
 	)
 	return i, err
 }
@@ -389,6 +392,15 @@ func (q *Queries) AuthListAppPasswords(ctx context.Context, userID int64) ([]Aut
 	return items, nil
 }
 
+const authLockUserSessions = `-- name: AuthLockUserSessions :exec
+UPDATE sessions SET private_shelf_unlocked = 0 WHERE user_id = ?
+`
+
+func (q *Queries) AuthLockUserSessions(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, authLockUserSessions, userID)
+	return err
+}
+
 const authRevokeUserSessions = `-- name: AuthRevokeUserSessions :exec
 DELETE FROM sessions WHERE user_id = ?
 `
@@ -416,6 +428,22 @@ func (q *Queries) AuthSetPasswordState(ctx context.Context, arg AuthSetPasswordS
 		arg.UpdatedAt,
 		arg.ID,
 	)
+	return err
+}
+
+const authSetSessionPrivateShelfUnlocked = `-- name: AuthSetSessionPrivateShelfUnlocked :exec
+UPDATE sessions
+SET private_shelf_unlocked = ?1
+WHERE token_hash = ?2
+`
+
+type AuthSetSessionPrivateShelfUnlockedParams struct {
+	PrivateShelfUnlocked int64
+	TokenHash            []byte
+}
+
+func (q *Queries) AuthSetSessionPrivateShelfUnlocked(ctx context.Context, arg AuthSetSessionPrivateShelfUnlockedParams) error {
+	_, err := q.db.ExecContext(ctx, authSetSessionPrivateShelfUnlocked, arg.PrivateShelfUnlocked, arg.TokenHash)
 	return err
 }
 

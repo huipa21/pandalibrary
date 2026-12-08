@@ -1,18 +1,25 @@
 import * as m from '#lib/paraglide/messages.js';
-import { listAllAdminLibraries } from '#lib/admin/api.js';
-import type { Library } from '#lib/admin/types.js';
+import { listAllLibraries } from '#lib/catalog/api.js';
+import type { Library } from '#lib/catalog/types.js';
 import { getSessionViewer, listAllShelves } from '#lib/shelves/api.js';
 import type { SessionViewer, Shelf } from '#lib/shelves/types.js';
 
+/** Public libraries the viewer may upload to; the personal shelf is not an assignment target. */
+export function assignableLibraries(libraries: readonly Library[]): Library[] {
+	return libraries
+		.filter((library) => library.can_upload === true && library.personal !== true)
+		.toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
 /**
- * Assignment accepts manual additions to rule-based collections too. Private
- * targets must belong to the importing account; Favorites sorts first.
+ * Assignment accepts manual additions to rule-based collections too. Collections
+ * are personal, so only the viewer's own collections are targets; Favorites sorts first.
  */
 export function writableCollections(shelves: readonly Shelf[], viewer: Pick<SessionViewer, 'id'>): Shelf[] {
 	const byId = new Map<number, Shelf>();
 	for (const shelf of shelves) {
 		if (shelf.system_key && shelf.system_key !== 'favorites') continue;
-		if (shelf.kind !== 'shared' && shelf.owner_id !== viewer.id) continue;
+		if (shelf.owner_id !== viewer.id) continue;
 		byId.set(shelf.id, shelf);
 	}
 	return [...byId.values()].sort((a, b) => {
@@ -30,15 +37,15 @@ export interface AssignTargets {
 	readonly shelves: Shelf[];
 }
 
-/** Loads every library and writable collection for the Assign dialog. */
+/** Loads every live public upload library and writable collection for the Assign dialog. */
 export async function loadAssignTargets(signal?: AbortSignal): Promise<AssignTargets> {
 	const [libraries, shelves, viewer] = await Promise.all([
-		listAllAdminLibraries(signal),
+		listAllLibraries(signal),
 		listAllShelves(signal),
 		getSessionViewer()
 	]);
 	return {
-		libraries: libraries.toSorted((a, b) => a.name.localeCompare(b.name)),
+		libraries: assignableLibraries(libraries),
 		shelves: writableCollections(shelves, viewer)
 	};
 }

@@ -17,9 +17,11 @@
 	interface Props {
 		book: Book | SearchResult;
 		variant: 'tile' | 'list' | 'search';
+		/** Query string appended to the detail link (for example `?include_hidden=1`). */
+		detailQuery?: string;
 	}
 
-	let { book, variant }: Props = $props();
+	let { book, variant, detailQuery = '' }: Props = $props();
 	const descriptionId = $props.id();
 	let busy = $state(false);
 	let error = $state('');
@@ -77,7 +79,7 @@
 	<div class="cover-frame relative" class:tile class:book-tile-lift={tile} class:list-cover={variant === 'list'} class:has-progress={hasProgress}>
 		<a
 			class="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-			href={`/books/${book.id}`}
+			href={`/books/${book.id}${detailQuery}`}
 			aria-label={m['bv3.open_details']()}
 			aria-describedby={descriptionId}
 			title={book.title}

@@ -16,6 +16,13 @@ import (
 
 var ErrInvalid = errors.New("invalid stats request")
 
+func hiddenFlag(viewer Viewer) int64 {
+	if viewer.PrivateShelfUnlocked {
+		return 1
+	}
+	return 0
+}
+
 const (
 	maxDays          = 366
 	maxBooks         = 1000
@@ -177,11 +184,12 @@ func (s *Service) Get(ctx context.Context, viewer Viewer, from, to, timezone str
 	if viewer.IsAdmin {
 		admin = 1
 	}
+	hidden := hiddenFlag(viewer)
 	start, end := cal.days[0].Start, cal.days[len(cal.days)-1].End
 	err = db.WithTx(ctx, s.reader, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
 		daily, err := queries.StatsDaily(ctx, sqlc.StatsDailyParams{
-			Days: string(days), UserID: viewer.UserID, IsAdmin: admin,
+			Days: string(days), UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden,
 		})
 		if err != nil {
 			return fmt.Errorf("aggregate daily stats: %w", err)
@@ -192,7 +200,7 @@ func (s *Service) Get(ctx context.Context, viewer Viewer, from, to, timezone str
 			}
 		}
 		finished, err := queries.StatsFinishedDays(ctx, sqlc.StatsFinishedDaysParams{
-			Days: string(days), UserID: viewer.UserID, IsAdmin: admin,
+			Days: string(days), UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden,
 		})
 		if err != nil {
 			return fmt.Errorf("aggregate finished stats: %w", err)
@@ -201,7 +209,7 @@ func (s *Service) Get(ctx context.Context, viewer Viewer, from, to, timezone str
 			result.FinishedPerMonth[monthIndex[row.Date[:7]]].BooksFinished += row.BooksFinished
 		}
 		books, err := queries.StatsTimePerBook(ctx, sqlc.StatsTimePerBookParams{
-			UserID: viewer.UserID, IsAdmin: admin, StartAt: start, EndAt: end, ResultLimit: maxBooks + 1,
+			UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden, StartAt: start, EndAt: end, ResultLimit: maxBooks + 1,
 		})
 		if err != nil {
 			return fmt.Errorf("aggregate book stats: %w", err)
@@ -220,7 +228,7 @@ func (s *Service) Get(ctx context.Context, viewer Viewer, from, to, timezone str
 			})
 		}
 		history, err := queries.StatsHistoryBounds(ctx, sqlc.StatsHistoryBoundsParams{
-			UserID: viewer.UserID, IsAdmin: admin, EndAt: end,
+			UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden, EndAt: end,
 		})
 		if err != nil {
 			return fmt.Errorf("find stats history: %w", err)
@@ -230,7 +238,7 @@ func (s *Service) Get(ctx context.Context, viewer Viewer, from, to, timezone str
 			return err
 		}
 		streaks, err := queries.StatsStreaks(ctx, sqlc.StatsStreaksParams{
-			Zones: zones, UserID: viewer.UserID, IsAdmin: admin, ToDay: cal.toDay,
+			Zones: zones, UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden, ToDay: cal.toDay,
 		})
 		if err != nil {
 			return fmt.Errorf("aggregate stats streaks: %w", err)

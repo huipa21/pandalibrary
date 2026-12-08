@@ -262,13 +262,24 @@ func assertCount(t *testing.T, database *sql.DB, query string, want int) {
 	}
 }
 
-func TestLibraryMoveDoesNotCreateFieldProvenance(t *testing.T) {
+func TestMoveBookPreservesContentAndProvenance(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
-	patch := bookPatch(t, `{"library_id":20}`)
-	book, err := fixture.service.UpdateBook(ctx, Viewer{UserID: 1, IsAdmin: true}, 101, patch)
-	if err != nil || book.LibraryID != 20 {
-		t.Fatalf("move book = %+v, %v", book, err)
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, admin.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Public -> personal: an administrator may claim a book they did not upload.
+	book, err := fixture.service.MoveBook(ctx, admin, 101, personal)
+	if err != nil || book.LibraryID != personal || book.Visibility != "private" || book.OwnerID == nil ||
+		*book.OwnerID != admin.UserID {
+		t.Fatalf("move to personal = %+v, %v", book, err)
+	}
+	// Personal -> public: administrators implicitly own public libraries.
+	book, err = fixture.service.MoveBook(ctx, admin, 101, 20)
+	if err != nil || book.LibraryID != 20 || book.Visibility != "public" || book.OwnerID != nil {
+		t.Fatalf("move to public = %+v, %v", book, err)
 	}
 	fields := make([]string, 0, len(book.FieldSources))
 	for _, source := range book.FieldSources {
@@ -287,34 +298,35 @@ func TestLibraryMoveDoesNotCreateFieldProvenance(t *testing.T) {
 	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM book_files WHERE id = 201 AND book_id = 101`, 1)
 }
 
-func TestLibraryMoveRejectsDuplicateAndInvalidTargets(t *testing.T) {
-	fixture := newCatalogFixture(t)
-	ctx := context.Background()
-	admin := Viewer{UserID: 1, IsAdmin: true}
-	if _, err := fixture.db.Writer.Exec(`INSERT INTO books (id,library_id,title,sort_title,created_at,updated_at)
-		VALUES (105,20,'Copy','copy',1,1)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.Exec(`INSERT INTO book_files (book_id,sha256,format,size_bytes,original_filename,created_at)
-		SELECT 105,sha256,format,size_bytes,original_filename,created_at FROM book_files WHERE book_id = 101`); err != nil {
-		t.Fatal(err)
-	}
+func TestMoveBookRejectsInvalidTargets(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		viewer  Viewer
-		patch   string
+		bookID  int64
+		target  int64
 		wantErr error
 	}{
-		{"duplicate", admin, `{"library_id":20,"title":"Changed"}`, ErrConflict},
-		{"missing", admin, `{"library_id":999}`, ErrNotFound},
-		{"null", admin, `{"library_id":null}`, ErrInvalid},
-		{"reader", Viewer{UserID: 2}, `{"library_id":30}`, ErrForbidden},
+		{"same-library", Viewer{UserID: 1, IsAdmin: true}, 101, 10, ErrInvalid},
+		{"missing", Viewer{UserID: 1, IsAdmin: true}, 101, 999, ErrNotFound},
+		{"public-to-public", Viewer{UserID: 1, IsAdmin: true}, 101, 30, ErrInvalid},
+		{"not-uploader", Viewer{UserID: 2}, 101, 0, ErrForbidden},
+		{"public-to-public-reader", Viewer{UserID: 2}, 101, 30, ErrInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := fixture.service.UpdateBook(ctx, tc.viewer, 101, bookPatch(t, tc.patch)); !errors.Is(err, tc.wantErr) {
+			fixture := newCatalogFixture(t)
+			ctx := context.Background()
+			target := tc.target
+			if target == 0 {
+				var err error
+				target, err = fixture.service.EnsurePersonalLibrary(ctx, tc.viewer.UserID)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := fixture.service.MoveBook(ctx, tc.viewer, tc.bookID, target); !errors.Is(err, tc.wantErr) {
 				t.Fatalf("move error=%v, want %v", err, tc.wantErr)
 			}
-			book, err := fixture.service.GetBook(ctx, admin, 101)
+			book, err := fixture.service.GetBook(ctx, Viewer{UserID: 1, IsAdmin: true}, 101)
 			if err != nil || book.LibraryID != 10 || book.Title != "Tie A" {
 				t.Fatalf("rejected move changed source: %+v, %v", book, err)
 			}

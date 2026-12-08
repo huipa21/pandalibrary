@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 )
 
 const adminCountEnabled = `-- name: AdminCountEnabled :one
@@ -18,6 +19,42 @@ func (q *Queries) AdminCountEnabled(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const adminCountPrivateBooks = `-- name: AdminCountPrivateBooks :one
+SELECT count(*) FROM books
+WHERE owner_id = ?1 AND visibility = 'private'
+`
+
+func (q *Queries) AdminCountPrivateBooks(ctx context.Context, userID sql.NullInt64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, adminCountPrivateBooks, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const adminDeletePersonalLibrary = `-- name: AdminDeletePersonalLibrary :exec
+DELETE FROM libraries
+WHERE personal_owner_id = ?1 AND kind = 'personal'
+`
+
+func (q *Queries) AdminDeletePersonalLibrary(ctx context.Context, userID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, adminDeletePersonalLibrary, userID)
+	return err
+}
+
+const adminDeletePersonalLibraryBooks = `-- name: AdminDeletePersonalLibraryBooks :exec
+DELETE FROM books
+WHERE library_id = (
+    SELECT id FROM libraries
+    WHERE personal_owner_id = ?1 AND kind = 'personal'
+)
+OR (owner_id = ?1 AND visibility = 'private')
+`
+
+func (q *Queries) AdminDeletePersonalLibraryBooks(ctx context.Context, userID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, adminDeletePersonalLibraryBooks, userID)
+	return err
 }
 
 const adminDeleteUser = `-- name: AdminDeleteUser :exec
@@ -79,6 +116,45 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 			&i.Email,
 			&i.MustChangePassword,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminOwnedPublicLibraries = `-- name: AdminOwnedPublicLibraries :many
+SELECT l.id, l.name
+FROM libraries l
+JOIN library_access la ON la.library_id = l.id
+WHERE la.user_id = ?1
+  AND la.role = 'owner'
+  AND l.kind = 'public'
+  AND l.deleted_at IS NULL
+ORDER BY l.name COLLATE NOCASE, l.id
+`
+
+type AdminOwnedPublicLibrariesRow struct {
+	ID   int64
+	Name string
+}
+
+func (q *Queries) AdminOwnedPublicLibraries(ctx context.Context, userID int64) ([]AdminOwnedPublicLibrariesRow, error) {
+	rows, err := q.db.QueryContext(ctx, adminOwnedPublicLibraries, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminOwnedPublicLibrariesRow{}
+	for rows.Next() {
+		var i AdminOwnedPublicLibrariesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

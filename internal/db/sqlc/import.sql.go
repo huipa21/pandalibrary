@@ -258,17 +258,19 @@ SELECT j.id, j.source, j.library_id, j.user_id, j.original_name, j.sha256,
 FROM import_jobs j
 LEFT JOIN users u ON u.id = j.user_id
 LEFT JOIN books b ON b.id = j.book_id
-WHERE (CAST(?1 AS INTEGER) = 0 OR j.id < ?1)
-  AND (CAST(?2 AS TEXT) = ''
-    OR instr(lower(COALESCE(b.title, j.original_name)), lower(?2)) > 0
-    OR instr(lower(j.original_name), lower(?2)) > 0
-    OR instr(lower(COALESCE(u.username, '')), lower(?2)) > 0
-    OR instr(lower(j.status), lower(?2)) > 0
-    OR instr(CAST(j.id AS TEXT), ?2) > 0)
-ORDER BY j.id DESC LIMIT ?3
+WHERE (CAST(?1 AS INTEGER) = 0 OR j.user_id = ?1)
+  AND (CAST(?2 AS INTEGER) = 0 OR j.id < ?2)
+  AND (CAST(?3 AS TEXT) = ''
+    OR instr(lower(COALESCE(b.title, j.original_name)), lower(?3)) > 0
+    OR instr(lower(j.original_name), lower(?3)) > 0
+    OR instr(lower(COALESCE(u.username, '')), lower(?3)) > 0
+    OR instr(lower(j.status), lower(?3)) > 0
+    OR instr(CAST(j.id AS TEXT), ?3) > 0)
+ORDER BY j.id DESC LIMIT ?4
 `
 
 type ImportHistoryParams struct {
+	UserID    int64
 	BeforeID  int64
 	Search    string
 	PageLimit int64
@@ -293,7 +295,12 @@ type ImportHistoryRow struct {
 }
 
 func (q *Queries) ImportHistory(ctx context.Context, arg ImportHistoryParams) ([]ImportHistoryRow, error) {
-	rows, err := q.db.QueryContext(ctx, importHistory, arg.BeforeID, arg.Search, arg.PageLimit)
+	rows, err := q.db.QueryContext(ctx, importHistory,
+		arg.UserID,
+		arg.BeforeID,
+		arg.Search,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

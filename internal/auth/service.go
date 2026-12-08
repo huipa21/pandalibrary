@@ -40,14 +40,15 @@ const (
 
 // User is the safe identity exposed to HTTP handlers and later domain packages.
 type User struct {
-	ID                 int64  `json:"id"`
-	Username           string `json:"username"`
-	DisplayName        string `json:"display_name"`
-	Email              string `json:"email"`
-	Role               string `json:"role"`
-	Locale             string `json:"locale"`
-	Disabled           bool   `json:"-"`
-	MustChangePassword bool   `json:"must_change_password"`
+	ID                   int64  `json:"id"`
+	Username             string `json:"username"`
+	DisplayName          string `json:"display_name"`
+	Email                string `json:"email"`
+	Role                 string `json:"role"`
+	Locale               string `json:"locale"`
+	Disabled             bool   `json:"-"`
+	MustChangePassword   bool   `json:"must_change_password"`
+	PrivateShelfUnlocked bool   `json:"private_shelf_unlocked"`
 }
 
 // ProfilePatch contains optional profile fields. Nil fields are left unchanged.
@@ -158,6 +159,32 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 	return count == 0, nil
 }
 
+// ensurePersonalLibraryTx provisions the account's private library and owner
+// membership inside the caller's transaction. It is idempotent: an existing
+// personal library is left untouched.
+func ensurePersonalLibraryTx(ctx context.Context, queries *sqlc.Queries, userID, now int64) error {
+	if _, err := queries.CatalogPersonalLibraryID(ctx, userID); err == nil {
+		return nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("find personal library: %w", err)
+	}
+	libraryID, err := queries.CatalogCreatePersonalLibrary(ctx, sqlc.CatalogCreatePersonalLibraryParams{
+		Name:            fmt.Sprintf("Private Shelf %d", userID),
+		Slug:            fmt.Sprintf("personal-%d", userID),
+		PersonalOwnerID: sql.NullInt64{Int64: userID, Valid: true},
+		CreatedAt:       now, UpdatedAt: now,
+	})
+	if err != nil {
+		return fmt.Errorf("create personal library: %w", err)
+	}
+	if err := queries.CatalogGrantLibraryOwnerAccess(ctx, sqlc.CatalogGrantLibraryOwnerAccessParams{
+		LibraryID: libraryID, UserID: userID, GrantedAt: now,
+	}); err != nil {
+		return fmt.Errorf("grant personal library ownership: %w", err)
+	}
+	return nil
+}
+
 // CreateInitialAdmin validates the one-time token and atomically creates the first admin.
 func (s *Service) CreateInitialAdmin(ctx context.Context, token string, input CreateUserInput) (User, error) {
 	s.setupMu.Lock()
@@ -195,7 +222,7 @@ func (s *Service) CreateInitialAdmin(ctx context.Context, token string, input Cr
 		if err != nil {
 			return fmt.Errorf("create initial administrator: %w", err)
 		}
-		return nil
+		return ensurePersonalLibraryTx(ctx, queries, created.ID, s.now().UnixMilli())
 	})
 	if err != nil {
 		return User{}, err
@@ -390,6 +417,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 	return User{
 		ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Email: row.Email,
 		Role: row.Role, Locale: row.Locale, MustChangePassword: row.MustChangePassword != 0,
+		PrivateShelfUnlocked: row.PrivateShelfUnlocked != 0,
 	}, nil
 }
 
@@ -444,6 +472,46 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, currentPassw
 	}
 	if changed == 0 {
 		return ErrInvalidCredentials
+	}
+	// Re-entry to a private shelf requires the account password, so a password
+	// change locks private-shelf access on every existing session.
+	if err := sqlc.New(s.writer).AuthLockUserSessions(ctx, userID); err != nil {
+		return fmt.Errorf("lock private shelf sessions: %w", err)
+	}
+	return nil
+}
+
+// VerifyCurrentPassword confirms the supplied account password without changing it.
+func (s *Service) VerifyCurrentPassword(ctx context.Context, userID int64, password string) error {
+	if len(password) > maxPasswordBytes {
+		return ErrInvalidCredentials
+	}
+	user, err := sqlc.New(s.reader).AuthGetUserByID(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrUserNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("find user to verify password: %w", err)
+	}
+	valid, err := s.passwords.verify(ctx, password, user.PasswordHash)
+	if err != nil {
+		return fmt.Errorf("verify current password: %w", err)
+	}
+	if !valid {
+		return ErrInvalidCredentials
+	}
+	return nil
+}
+
+// SetPrivateShelfUnlocked records the session-level private-shelf unlock flag.
+func (s *Service) SetPrivateShelfUnlocked(ctx context.Context, token string, unlocked bool) error {
+	if !validSessionToken(token) {
+		return ErrInvalidSession
+	}
+	if err := sqlc.New(s.writer).AuthSetSessionPrivateShelfUnlocked(ctx, sqlc.AuthSetSessionPrivateShelfUnlockedParams{
+		PrivateShelfUnlocked: boolToInt64(unlocked), TokenHash: hashToken(token),
+	}); err != nil {
+		return fmt.Errorf("update private shelf unlock: %w", err)
 	}
 	return nil
 }

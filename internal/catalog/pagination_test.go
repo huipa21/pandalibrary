@@ -92,6 +92,10 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	admin := Viewer{UserID: 1, IsAdmin: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
 		INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(3, 'Another', 'Shared Author', 1), (4, 'Third', 'Shared Author', 1);
@@ -99,8 +103,13 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 			(101, 3, 'editor', 2), (101, 4, 'editor', 3);
 		INSERT INTO library_access (library_id, user_id, granted_at) VALUES
 			(10, 3, 1), (10, 4, 1);
+		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(150, ?, 'Hidden A', 'hidden a', 2, 'private', 1, 1),
+			(151, ?, 'Hidden B', 'hidden b', 2, 'private', 1, 1),
+			(152, ?, 'Hidden C', 'hidden c', 2, 'private', 1, 1);
 		INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES
-			(2, 101, 1, 1), (2, 104, 1, 1)`); err != nil {
+			(2, 150, 2, 1), (2, 151, 2, 1), (2, 152, 2, 1)`,
+		personal, personal, personal); err != nil {
 		t.Fatal(err)
 	}
 	list := func(kind string, after string) ([]int64, *string, error) {
@@ -145,7 +154,7 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 		{"series", []int64{1}},
 		{"tags", []int64{1}},
 		{"access", []int64{2, 3, 4}},
-		{"hidden", []int64{101, 102, 104}},
+		{"hidden", []int64{150, 151, 152}},
 	} {
 		t.Run(test.kind, func(t *testing.T) {
 			var got []int64

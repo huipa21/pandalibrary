@@ -388,7 +388,9 @@ func (h *readingHTTP) viewer(w http.ResponseWriter, r *http.Request) (reading.Vi
 		WriteProblem(w, h.logger, http.StatusUnauthorized, "")
 		return reading.Viewer{}, false
 	}
-	return reading.Viewer{UserID: user.ID, IsAdmin: user.Role == "admin"}, true
+	return reading.Viewer{
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
+	}, true
 }
 
 // expectedAccount enforces the optional account header so a client cannot sync

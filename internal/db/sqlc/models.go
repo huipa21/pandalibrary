@@ -312,19 +312,22 @@ type KosyncProgress struct {
 }
 
 type Library struct {
-	ID        int64
-	Name      string
-	Slug      string
-	CreatedAt int64
-	UpdatedAt int64
-	Icon      string
-	DeletedAt sql.NullInt64
+	ID              int64
+	Name            string
+	Slug            string
+	CreatedAt       int64
+	UpdatedAt       int64
+	Icon            string
+	DeletedAt       sql.NullInt64
+	Kind            string
+	PersonalOwnerID sql.NullInt64
 }
 
 type LibraryAccess struct {
 	LibraryID int64
 	UserID    int64
 	GrantedAt int64
+	Role      string
 }
 
 type MetadataCache struct {
@@ -417,13 +420,14 @@ type ServerSetting struct {
 }
 
 type Session struct {
-	TokenHash  []byte
-	UserID     int64
-	CreatedAt  int64
-	ExpiresAt  int64
-	LastSeenAt int64
-	UserAgent  string
-	Ip         string
+	TokenHash            []byte
+	UserID               int64
+	CreatedAt            int64
+	ExpiresAt            int64
+	LastSeenAt           int64
+	UserAgent            string
+	Ip                   string
+	PrivateShelfUnlocked int64
 }
 
 type Shelf struct {

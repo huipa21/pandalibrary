@@ -22,17 +22,18 @@ WHERE (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?2
-)
+))
 GROUP BY date ORDER BY date
 `
 
 type StatsDailyParams struct {
-	Days    string
-	UserID  int64
-	IsAdmin int64
+	Days          string
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 type StatsDailyRow struct {
@@ -42,7 +43,12 @@ type StatsDailyRow struct {
 }
 
 func (q *Queries) StatsDaily(ctx context.Context, arg StatsDailyParams) ([]StatsDailyRow, error) {
-	rows, err := q.db.QueryContext(ctx, statsDaily, arg.Days, arg.UserID, arg.IsAdmin)
+	rows, err := q.db.QueryContext(ctx, statsDaily,
+		arg.Days,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -81,17 +87,18 @@ AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?2
-)
+))
 GROUP BY date ORDER BY date
 `
 
 type StatsFinishedDaysParams struct {
-	Days    string
-	UserID  int64
-	IsAdmin int64
+	Days          string
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 type StatsFinishedDaysRow struct {
@@ -100,7 +107,12 @@ type StatsFinishedDaysRow struct {
 }
 
 func (q *Queries) StatsFinishedDays(ctx context.Context, arg StatsFinishedDaysParams) ([]StatsFinishedDaysRow, error) {
-	rows, err := q.db.QueryContext(ctx, statsFinishedDays, arg.Days, arg.UserID, arg.IsAdmin)
+	rows, err := q.db.QueryContext(ctx, statsFinishedDays,
+		arg.Days,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -132,16 +144,17 @@ AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?2
-)
+))
 `
 
 type StatsHistoryBoundsParams struct {
-	EndAt   int64
-	UserID  int64
-	IsAdmin int64
+	EndAt         int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 type StatsHistoryBoundsRow struct {
@@ -150,7 +163,12 @@ type StatsHistoryBoundsRow struct {
 }
 
 func (q *Queries) StatsHistoryBounds(ctx context.Context, arg StatsHistoryBoundsParams) (StatsHistoryBoundsRow, error) {
-	row := q.db.QueryRowContext(ctx, statsHistoryBounds, arg.EndAt, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, statsHistoryBounds,
+		arg.EndAt,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var i StatsHistoryBoundsRow
 	err := row.Scan(&i.StartAt, &i.EndAt)
 	return i, err
@@ -171,10 +189,10 @@ WITH local_days AS (
         SELECT 1 FROM library_access la
         WHERE la.library_id = b.library_id AND la.user_id = ?3
     )))))
-    AND NOT EXISTS (
+    AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
         SELECT 1 FROM book_hidden h
         WHERE h.book_id = b.id AND h.user_id = ?3
-    )
+    ))
 ), numbered AS (
     SELECT day, day - ROW_NUMBER() OVER (ORDER BY day) AS island FROM local_days
 )
@@ -185,10 +203,11 @@ SELECT CAST((SELECT COUNT(*) FROM numbered
 `
 
 type StatsStreaksParams struct {
-	ToDay   int64
-	Zones   string
-	UserID  int64
-	IsAdmin int64
+	ToDay         int64
+	Zones         string
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 type StatsStreaksRow struct {
@@ -206,6 +225,7 @@ func (q *Queries) StatsStreaks(ctx context.Context, arg StatsStreaksParams) (Sta
 		arg.Zones,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	var i StatsStreaksRow
 	err := row.Scan(&i.CurrentDays, &i.LongestDays)
@@ -228,21 +248,22 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 GROUP BY b.id
 ORDER BY active_seconds DESC, b.id
-LIMIT ?5
+LIMIT ?6
 `
 
 type StatsTimePerBookParams struct {
-	UserID      int64
-	StartAt     int64
-	EndAt       int64
-	IsAdmin     int64
-	ResultLimit int64
+	UserID        int64
+	StartAt       int64
+	EndAt         int64
+	IsAdmin       int64
+	IncludeHidden int64
+	ResultLimit   int64
 }
 
 type StatsTimePerBookRow struct {
@@ -259,6 +280,7 @@ func (q *Queries) StatsTimePerBook(ctx context.Context, arg StatsTimePerBookPara
 		arg.StartAt,
 		arg.EndAt,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.ResultLimit,
 	)
 	if err != nil {

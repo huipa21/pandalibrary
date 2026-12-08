@@ -117,25 +117,27 @@ func TestShelfHTTPCRUDAndPermissions(t *testing.T) {
 	fixture := newShelfHTTPFixture(t)
 	expectShelfStatus(t, fixture.request(http.MethodGet, "/api/v1/shelves", nil, nil, nil), http.StatusUnauthorized)
 	expectShelfStatus(t, fixture.request(http.MethodPost, "/api/v1/shelves",
-		strings.NewReader(`{"kind":"shared","name":"Public"}`), fixture.reader, nil), http.StatusForbidden)
+		strings.NewReader(`{"kind":"shared","name":"Public"}`), fixture.reader, nil), http.StatusBadRequest)
+	expectShelfStatus(t, fixture.request(http.MethodPost, "/api/v1/shelves",
+		strings.NewReader(`{"kind":"shared","name":"Shared"}`), fixture.admin, nil), http.StatusBadRequest)
 	private := createHTTPShelf(t, fixture, fixture.reader, "private", "Favorites")
-	shared := createHTTPShelf(t, fixture, fixture.admin, "shared", "Favorites")
+	adminShelf := createHTTPShelf(t, fixture, fixture.admin, "private", "Admin shelf")
 	other := createHTTPShelf(t, fixture, fixture.other, "private", "Favorites")
 	if private.OwnerID == nil || *private.OwnerID != 2 || private.CreatedBy == nil || *private.CreatedBy != 2 ||
-		shared.OwnerID != nil || shared.CreatedBy == nil || *shared.CreatedBy != 1 {
-		t.Fatalf("unexpected owner/creator: private %+v, shared %+v", private, shared)
+		adminShelf.OwnerID == nil || *adminShelf.OwnerID != 1 || adminShelf.CreatedBy == nil || *adminShelf.CreatedBy != 1 {
+		t.Fatalf("unexpected owner/creator: private %+v, admin %+v", private, adminShelf)
 	}
 	expectShelfStatus(t, fixture.request(http.MethodPost, "/api/v1/shelves",
 		strings.NewReader(`{"kind":"private","name":"FAVORITES"}`), fixture.reader, nil), http.StatusConflict)
 	expectShelfStatus(t, fixture.request(http.MethodPost, "/api/v1/shelves",
-		strings.NewReader(`{"kind":"shared","name":"favorites"}`), fixture.admin, nil), http.StatusConflict)
+		strings.NewReader(`{"kind":"shared","name":"favorites"}`), fixture.admin, nil), http.StatusBadRequest)
 	for _, test := range []struct {
 		cookie *http.Cookie
 		want   []int64
 	}{
-		{fixture.reader, []int64{private.ID, shared.ID}},
-		{fixture.other, []int64{shared.ID, other.ID}},
-		{fixture.admin, []int64{private.ID, shared.ID, other.ID}},
+		{fixture.reader, []int64{private.ID}},
+		{fixture.other, []int64{other.ID}},
+		{fixture.admin, []int64{adminShelf.ID}},
 	} {
 		response := fixture.request(http.MethodGet, "/api/v1/shelves?limit=100", nil, test.cookie, nil)
 		expectShelfStatus(t, response, http.StatusOK)
@@ -152,12 +154,15 @@ func TestShelfHTTPCRUDAndPermissions(t *testing.T) {
 		}
 	}
 	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(private.ID), nil, fixture.other, nil), http.StatusNotFound)
-	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(private.ID), nil, fixture.admin, nil), http.StatusOK)
-	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(shared.ID),
-		strings.NewReader(`{"name":"No"}`), fixture.reader, nil), http.StatusForbidden)
+	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(private.ID), nil, fixture.admin, nil), http.StatusNotFound)
+	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(adminShelf.ID), nil, fixture.admin, nil), http.StatusOK)
+	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(adminShelf.ID),
+		strings.NewReader(`{"name":"No"}`), fixture.reader, nil), http.StatusNotFound)
 	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(other.ID),
 		strings.NewReader(`{"name":"No"}`), fixture.reader, nil), http.StatusNotFound)
-	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPPath(shared.ID), nil, fixture.reader, nil), http.StatusForbidden)
+	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(other.ID),
+		strings.NewReader(`{"name":"No"}`), fixture.admin, nil), http.StatusNotFound)
+	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPPath(adminShelf.ID), nil, fixture.reader, nil), http.StatusNotFound)
 	response := fixture.request(http.MethodPatch, shelfHTTPPath(private.ID),
 		strings.NewReader(`{"name":"Renamed","description":"description"}`), fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusOK)
@@ -166,21 +171,21 @@ func TestShelfHTTPCRUDAndPermissions(t *testing.T) {
 		t.Fatalf("update response = %s", response.Body.String())
 	}
 	response = fixture.request(http.MethodPatch, shelfHTTPPath(private.ID),
-		strings.NewReader(`{"description":null}`), fixture.admin, nil)
+		strings.NewReader(`{"description":null}`), fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusOK)
 	if !strings.Contains(response.Body.String(), `"description":null`) {
 		t.Fatalf("null description response = %s", response.Body.String())
 	}
 	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPPath(private.ID), nil, fixture.reader, nil), http.StatusOK)
 	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(private.ID), nil, fixture.admin, nil), http.StatusNotFound)
-	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPPath(shared.ID), nil, fixture.admin, nil), http.StatusOK)
-	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPPath(other.ID), nil, fixture.admin, nil), http.StatusOK)
+	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPPath(adminShelf.ID), nil, fixture.admin, nil), http.StatusOK)
+	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPPath(other.ID), nil, fixture.admin, nil), http.StatusNotFound)
 }
 
 func TestShelfHTTPVisibilityCountsAndOrdering(t *testing.T) {
 	fixture := newShelfHTTPFixture(t)
 	private := createHTTPShelf(t, fixture, fixture.reader, "private", "Private")
-	shared := createHTTPShelf(t, fixture, fixture.admin, "shared", "Shared")
+	adminShelf := createHTTPShelf(t, fixture, fixture.admin, "private", "Admin shelf")
 	ctx := context.Background()
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
 		INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
@@ -188,53 +193,52 @@ func TestShelfHTTPVisibilityCountsAndOrdering(t *testing.T) {
 		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES
 		(?, 101, 0, 1, 1), (?, 102, 0, 1, 1), (?, 103, 0, 1, 1), (?, 104, 0, 1, 1),
 		(?, 101, 0, 1, 1), (?, 102, 1, 1, 1), (?, 103, 2, 1, 1)`,
-		private.ID, private.ID, private.ID, private.ID, shared.ID, shared.ID, shared.ID); err != nil {
+		private.ID, private.ID, private.ID, private.ID, adminShelf.ID, adminShelf.ID, adminShelf.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, test := range []struct {
-		cookie *http.Cookie
-		count  int64
-		want   []int64
-	}{
-		{fixture.reader, 1, []int64{101}},
-		{fixture.admin, 2, []int64{101, 102}},
-		{fixture.other, 1, []int64{103}},
-	} {
-		response := fixture.request(http.MethodGet, shelfHTTPPath(shared.ID), nil, test.cookie, nil)
-		expectShelfStatus(t, response, http.StatusOK)
-		var metadata struct {
-			Shelf map[string]any `json:"shelf"`
-		}
-		if err := json.Unmarshal(response.Body.Bytes(), &metadata); err != nil {
-			t.Fatal(err)
-		}
-		if metadata.Shelf["visible_book_count"] != float64(test.count) {
-			t.Fatalf("filtered shelf count = %v, want %d", metadata.Shelf, test.count)
-		}
-		if _, exists := metadata.Shelf["book_count"]; exists {
-			t.Fatalf("raw book count leaked: %v", metadata.Shelf)
-		}
-		response = fixture.request(http.MethodGet, shelfHTTPPath(shared.ID)+"/books", nil, test.cookie, nil)
-		expectShelfStatus(t, response, http.StatusOK)
-		var page catalog.Page[catalog.Book]
-		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
-			t.Fatal(err)
-		}
-		var ids []int64
-		for _, book := range page.Items {
-			ids = append(ids, book.ID)
-		}
-		if !reflect.DeepEqual(ids, test.want) {
-			t.Fatalf("shared book IDs = %v, want %v", ids, test.want)
-		}
+	// The admin may read their own shelf with admin visibility, never another user's.
+	response := fixture.request(http.MethodGet, shelfHTTPPath(adminShelf.ID), nil, fixture.admin, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	var metadata struct {
+		Shelf map[string]any `json:"shelf"`
 	}
-	response := fixture.request(http.MethodGet, "/api/v1/shelves", nil, fixture.reader, nil)
+	if err := json.Unmarshal(response.Body.Bytes(), &metadata); err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Shelf["visible_book_count"] != float64(2) {
+		t.Fatalf("filtered shelf count = %v, want 2", metadata.Shelf)
+	}
+	if _, exists := metadata.Shelf["book_count"]; exists {
+		t.Fatalf("raw book count leaked: %v", metadata.Shelf)
+	}
+	response = fixture.request(http.MethodGet, shelfHTTPPath(adminShelf.ID)+"/books", nil, fixture.admin, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	var page catalog.Page[catalog.Book]
+	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, book := range page.Items {
+		ids = append(ids, book.ID)
+	}
+	if !reflect.DeepEqual(ids, []int64{101, 102}) {
+		t.Fatalf("admin shelf book IDs = %v, want [101 102]", ids)
+	}
+	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(adminShelf.ID), nil, fixture.reader, nil), http.StatusNotFound)
+	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(adminShelf.ID)+"/books", nil, fixture.other, nil), http.StatusNotFound)
+	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(private.ID), nil, fixture.admin, nil), http.StatusNotFound)
+	response = fixture.request(http.MethodGet, shelfHTTPPath(private.ID), nil, fixture.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &metadata); err != nil || metadata.Shelf["visible_book_count"] != float64(2) {
+		t.Fatalf("reader shelf count = %v, %v, want 2", metadata.Shelf, err)
+	}
+	response = fixture.request(http.MethodGet, "/api/v1/shelves", nil, fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusOK)
 	var shelves catalog.Page[catalog.Shelf]
 	if err := json.Unmarshal(response.Body.Bytes(), &shelves); err != nil {
 		t.Fatal(err)
 	}
-	if len(shelves.Items) != 3 || shelves.Items[0].SystemKey == nil || shelves.Items[1].VisibleBookCount != 2 || shelves.Items[2].VisibleBookCount != 1 {
+	if len(shelves.Items) != 2 || shelves.Items[0].SystemKey == nil || shelves.Items[1].VisibleBookCount != 2 {
 		t.Fatalf("list exposed incorrect visible counts: %+v", shelves.Items)
 	}
 	for _, id := range []int64{102, 103, 9999} {
@@ -249,8 +253,8 @@ func TestShelfHTTPVisibilityCountsAndOrdering(t *testing.T) {
 	if hidden.Body.String() != missing.Body.String() {
 		t.Fatalf("hidden and nonexistent book errors differ: %s / %s", hidden.Body, missing.Body)
 	}
-	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(shared.ID, 103), nil, fixture.admin, nil), http.StatusNotFound)
-	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(shared.ID, 101), nil, fixture.reader, nil), http.StatusForbidden)
+	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(adminShelf.ID, 103), nil, fixture.admin, nil), http.StatusNotFound)
+	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(adminShelf.ID, 101), nil, fixture.reader, nil), http.StatusNotFound)
 	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(private.ID, 103), nil, fixture.other, nil), http.StatusNotFound)
 	for range 2 {
 		expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(private.ID, 104),
@@ -286,7 +290,7 @@ func TestShelfHTTPVisibilityCountsAndOrdering(t *testing.T) {
 
 func TestShelfHTTPValidationAndCookieProtection(t *testing.T) {
 	fixture := newShelfHTTPFixture(t)
-	shelf := createHTTPShelf(t, fixture, fixture.admin, "shared", "Validation")
+	shelf := createHTTPShelf(t, fixture, fixture.admin, "private", "Validation")
 	base := shelfHTTPPath(shelf.ID)
 	book := shelfHTTPBookPath(shelf.ID, 101)
 	for _, target := range []string{
@@ -334,7 +338,7 @@ func TestShelfHTTPValidationAndCookieProtection(t *testing.T) {
 		path   string
 		body   string
 	}{
-		{http.MethodPost, "/api/v1/shelves", `{"kind":"shared","name":"Cross site"}`},
+		{http.MethodPost, "/api/v1/shelves", `{"kind":"private","name":"Cross site"}`},
 		{http.MethodPatch, base, `{"name":"Cross site"}`},
 		{http.MethodDelete, base, ""},
 		{http.MethodPut, book, `{"position":0}`},
@@ -482,15 +486,15 @@ func TestShelfHTTPBookShelves(t *testing.T) {
 	fixture := newShelfHTTPFixture(t)
 	ctx := context.Background()
 	beta := createHTTPShelf(t, fixture, fixture.reader, "private", "beta")
-	alpha := createHTTPShelf(t, fixture, fixture.admin, "shared", "Alpha")
+	alpha := createHTTPShelf(t, fixture, fixture.admin, "private", "Alpha")
 	unrelated := createHTTPShelf(t, fixture, fixture.reader, "private", "Gamma")
 	foreign := createHTTPShelf(t, fixture, fixture.other, "private", "Aardvark")
 	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(beta.ID, 101), nil, fixture.reader, nil), http.StatusOK)
 	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(alpha.ID, 101), nil, fixture.admin, nil), http.StatusOK)
 	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(alpha.ID, 102), nil, fixture.admin, nil), http.StatusOK)
-	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(unrelated.ID, 102), nil, fixture.admin, nil), http.StatusOK)
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES (?, 101, 0, 1, 1)`, foreign.ID); err != nil {
+		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES
+		(?, 101, 0, 1, 1), (?, 102, 0, 2, 1)`, foreign.ID, unrelated.ID); err != nil {
 		t.Fatal(err)
 	}
 	response := fixture.request(http.MethodGet, "/api/v1/shelves/system/favorites", nil, fixture.reader, nil)
@@ -539,20 +543,21 @@ func TestShelfHTTPBookShelves(t *testing.T) {
 			t.Errorf("book shelf %+v differs from shelf list %+v", shelf, listed[shelf.ID])
 		}
 	}
-	if want := []int64{alpha.ID, beta.ID, favoritesID}; !reflect.DeepEqual(ids, want) {
+	if want := []int64{beta.ID, favoritesID}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("reader book shelves = %v, want %v", ids, want)
 	}
 	if shelves[0].VisibleBookCount != 1 {
-		t.Fatalf("shared shelf count ignores hidden books: %+v", shelves[0])
+		t.Fatalf("private shelf count ignores hidden books: %+v", shelves[0])
 	}
 
 	ids = nil
 	for _, shelf := range bookShelves(fixture.admin, 101) {
 		ids = append(ids, shelf.ID)
 	}
-	if want := []int64{foreign.ID, alpha.ID, beta.ID}; !reflect.DeepEqual(ids, want) {
+	if want := []int64{alpha.ID}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("admin book shelves = %v, want %v", ids, want)
 	}
+	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(beta.ID), nil, fixture.admin, nil), http.StatusNotFound)
 	for _, bookID := range []string{"102", "103", "9999"} {
 		requireProblem(t, fixture.request(http.MethodGet, "/api/v1/books/"+bookID+"/shelves", nil, fixture.reader, nil), http.StatusNotFound)
 	}
@@ -654,12 +659,12 @@ func TestShelfHTTPBulkRemoveAndMove(t *testing.T) {
 	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(target.ID, "move")+"?extra=1",
 		strings.NewReader(moveBody), fixture.admin, nil), http.StatusBadRequest)
 
-	shared := createHTTPShelf(t, fixture, fixture.admin, "shared", "Bulk shared")
+	adminPrivate := createHTTPShelf(t, fixture, fixture.admin, "private", "Bulk admin")
 	foreign := createHTTPShelf(t, fixture, fixture.other, "private", "Bulk foreign")
 	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove"),
 		strings.NewReader(`{"book_ids":[101]}`), nil, nil), http.StatusUnauthorized)
-	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(shared.ID, "remove"),
-		strings.NewReader(`{"book_ids":[101]}`), fixture.reader, nil), http.StatusForbidden)
+	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(adminPrivate.ID, "remove"),
+		strings.NewReader(`{"book_ids":[101]}`), fixture.reader, nil), http.StatusNotFound)
 	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(foreign.ID, "remove"),
 		strings.NewReader(`{"book_ids":[101]}`), fixture.reader, nil), http.StatusNotFound)
 	expectShelfStatus(t, fixture.request(http.MethodPost, shelfHTTPBulkPath(removal.ID, "remove"),

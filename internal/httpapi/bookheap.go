@@ -19,20 +19,20 @@ type bookheapHTTP struct {
 	catalog *catalogHTTP
 }
 
-// BookheapMount exposes the admin-only bookheap API.
+// BookheapMount exposes the shared bookheap API. Administrators and owners or
+// editors of a live public library may use it; scans stay administrator-only.
 func BookheapMount(service *bookheap.Service, catalogService *catalog.Service, authentication *auth.Service, logger *slog.Logger) Mount {
 	handler := &bookheapHTTP{service: service, catalog: &catalogHTTP{service: catalogService, logger: logger}}
 	return func(router chi.Router, cookieProtection Middleware) {
-		router.Group(func(admin chi.Router) {
-			admin.Use(SessionMiddleware(authentication, logger))
-			admin.Use(RequireRole("admin", logger))
-			admin.With(cookieProtection).Post("/api/v1/admin/bookheap/files", handler.catalog.withViewer(handler.upload))
-			admin.Get("/api/v1/admin/bookheap/items", handler.catalog.withViewer(handler.list))
-			admin.Get("/api/v1/admin/bookheap/items/{id}", handler.catalog.withViewer(handler.get))
-			admin.Get("/api/v1/admin/bookheap/items/{id}/cover", handler.catalog.withViewer(handler.cover))
-			admin.With(cookieProtection).Post("/api/v1/admin/bookheap/items/delete", handler.catalog.withViewer(handler.delete))
-			admin.With(cookieProtection).Post("/api/v1/admin/bookheap/scan", handler.catalog.withViewer(handler.startScan))
-			admin.Get("/api/v1/admin/bookheap/scan", handler.catalog.withViewer(handler.latestScan))
+		router.Group(func(secured chi.Router) {
+			secured.Use(SessionMiddleware(authentication, logger))
+			secured.With(cookieProtection).Post("/api/v1/admin/bookheap/files", handler.catalog.withViewer(handler.upload))
+			secured.Get("/api/v1/admin/bookheap/items", handler.catalog.withViewer(handler.list))
+			secured.Get("/api/v1/admin/bookheap/items/{id}", handler.catalog.withViewer(handler.get))
+			secured.Get("/api/v1/admin/bookheap/items/{id}/cover", handler.catalog.withViewer(handler.cover))
+			secured.With(cookieProtection).Post("/api/v1/admin/bookheap/items/delete", handler.catalog.withViewer(handler.delete))
+			secured.With(cookieProtection).Post("/api/v1/admin/bookheap/scan", handler.catalog.withViewer(handler.startScan))
+			secured.Get("/api/v1/admin/bookheap/scan", handler.catalog.withViewer(handler.latestScan))
 		})
 	}
 }

@@ -6,7 +6,8 @@
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
 	import PagerFooter from '#lib/admin/PagerFooter.svelte';
 	import UserDialog from '#lib/admin/UserDialog.svelte';
-	import { createUser, deleteUser, listAdminUsers, resetUserPassword, revokeUserCredentials, updateUser } from '#lib/admin/api.js';
+	import UserDeleteDialog from '#lib/admin/UserDeleteDialog.svelte';
+	import { createUser, listAdminUsers, resetUserPassword, revokeUserCredentials, updateUser } from '#lib/admin/api.js';
 	import { adminErrorKey, userPatch, type UserFormDraft } from '#lib/admin/form.js';
 	import { formatTimestamp } from '#lib/admin/jobs.js';
 	import type { User } from '#lib/admin/types.js';
@@ -28,10 +29,11 @@
 	let actionError = $state('');
 	let query = $state('');
 	let selectedIDs = $state<number[]>([]);
+	let deleteTargets = $state<User[] | null>(null);
 	const selected = $derived(users.items.filter((user) => selectedIDs.includes(user.id)));
 	const single = $derived(selected.length === 1 ? selected[0] : null);
 	const allSelected = $derived(users.items.length > 0 && selected.length === users.items.length);
-	const dialogOpen = $derived(creating || editingUser !== null);
+	const dialogOpen = $derived(creating || editingUser !== null || deleteTargets !== null);
 	const busy = $derived(dialogOpen || actionInProgress);
 	const bulkToggle = $derived(selected.length > 0 && selected.every((user) => user.disabled) ? 'enable' : 'disable');
 	const bulkToggleLabel = $derived(bulkToggle === 'enable' ? m['admin.users.enable']() : m['admin.users.disable']());
@@ -130,12 +132,15 @@
 			.filter((user) => action === 'enable' ? user.disabled : action === 'disable' ? !user.disabled : true)
 			.sort((a, b) => Number(a.id === currentAccount()) - Number(b.id === currentAccount()));
 		if (targets.length === 0) return;
+		if (action === 'delete') {
+			deleteTargets = targets;
+			return;
+		}
 		const labels = {
 			enable: m['admin.users.enable'](), disable: m['admin.users.disable'](),
-			revoke: m['ux8.revoke'](), delete: m['admin.users.delete']()
+			revoke: m['ux8.revoke']()
 		};
-		const warning = action === 'delete' ? m['admin.users.bulk_delete_warning']()
-			: action === 'disable' || action === 'revoke' ? m['admin.users.bulk_credentials_warning']() : '';
+		const warning = action === 'disable' || action === 'revoke' ? m['admin.users.bulk_credentials_warning']() : '';
 		if (!await confirmAction(m['admin.users.bulk_confirm']({
 			action: labels[action], users: targets.map((user) => user.username).join(', '), warning
 		}))) return;
@@ -151,8 +156,6 @@
 						await revokeUserCredentials(user.id);
 						if (self) await deactivateOffline();
 					});
-				} else if (action === 'delete') {
-					await deleteUser(user.id);
 				} else {
 					await updateUser(user.id, { disabled: action === 'disable' });
 				}
@@ -165,7 +168,7 @@
 			}
 		} catch (cause) {
 			failed = true;
-			actionError = translate(adminErrorKey(cause, action === 'delete' ? 'delete' : 'update'));
+			actionError = translate(adminErrorKey(cause, 'update'));
 		} finally {
 			await users.reload();
 			actionInProgress = false;
@@ -175,6 +178,13 @@
 			kind: failed ? 'warning' : 'success',
 			message: m['admin.users.bulk_completed']({ count: completed })
 		});
+	}
+
+	async function usersDeleted(deleted: User[]) {
+		if (deleted.length === 0) return;
+		selectedIDs = selectedIDs.filter((id) => !deleted.some((user) => user.id === id));
+		pushToast({ kind: 'success', message: m['admin.users.bulk_completed']({ count: deleted.length }) });
+		await users.reload();
 	}
 
 	async function revokeSingle(): Promise<string | null> {
@@ -220,6 +230,7 @@
 	{#if editingUser}
 		<UserDialog open mode="edit" user={editingUser} onclose={() => (editingUser = null)} onsave={updateAccount} onrevoke={revokeSingle} />
 	{/if}
+	<UserDeleteDialog users={deleteTargets} onclose={() => (deleteTargets = null)} ondeleted={usersDeleted} />
 
 	<section class={panelClass} aria-busy={users.status === 'loading'}>
 		<div class="flex flex-wrap items-center gap-2">

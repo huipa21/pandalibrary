@@ -21,7 +21,6 @@ func TestAssignableShelves(t *testing.T) {
 		}
 		return shelf.ID
 	}
-	shared := create(admin, "shared", "Shared")
 	adminPrivate := create(admin, "private", "Admin private")
 	readerPrivate := create(reader, "private", "Reader private")
 	automatic := createAutomaticShelf(t, fixture.service, admin, "Auto", rules("all", condition("title", "contains", `"tie"`))).ID
@@ -34,15 +33,13 @@ func TestAssignableShelves(t *testing.T) {
 		shelf  int64
 		want   error
 	}{
-		{"admin shared", admin, shared, nil},
 		{"admin own private", admin, adminPrivate, nil},
 		{"admin favorites", admin, adminFavorites, nil},
-		{"admin other private", admin, readerPrivate, ErrForbidden},
+		{"admin other private", admin, readerPrivate, ErrNotFound},
 		{"admin other favorites", admin, readerFavorites, ErrNotFound},
-		{"admin automatic", admin, automatic, nil},
+		{"admin automatic", admin, automatic, ErrConflict},
 		{"admin missing", admin, 99999, ErrNotFound},
 		{"admin invalid", admin, 0, ErrInvalid},
-		{"reader shared", reader, shared, ErrForbidden},
 		{"reader own private", reader, readerPrivate, nil},
 		{"reader favorites", reader, readerFavorites, nil},
 		{"reader admin private", reader, adminPrivate, ErrNotFound},
@@ -59,21 +56,21 @@ func TestAssignableShelves(t *testing.T) {
 		})
 	}
 	for _, bookID := range []int64{101, 104, 101} {
-		if err := add(admin, shared, bookID); err != nil {
+		if err := add(admin, adminPrivate, bookID); err != nil {
 			t.Fatalf("add book %d: %v", bookID, err)
 		}
 	}
-	page, err := fixture.service.ListShelfBooks(ctx, admin, shared, PageOptions{Limit: 10})
+	page, err := fixture.service.ListShelfBooks(ctx, admin, adminPrivate, PageOptions{Limit: 10})
 	if err != nil || len(page.Items) != 2 || page.Items[0].ID != 101 || page.Items[1].ID != 104 {
-		t.Fatalf("shared shelf books = %+v, %v", page.Items, err)
+		t.Fatalf("assigned shelf books = %+v, %v", page.Items, err)
 	}
-	if err := add(admin, readerPrivate, 101); !errors.Is(err, ErrForbidden) {
+	if err := add(admin, readerPrivate, 101); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("add to another user's private shelf = %v", err)
 	}
-	if err := add(reader, shared, 101); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader add to shared shelf = %v", err)
+	if err := add(reader, adminPrivate, 101); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reader add to admin's private shelf = %v", err)
 	}
-	if err := add(admin, automatic, 101); err != nil {
+	if err := add(admin, automatic, 101); !errors.Is(err, ErrConflict) {
 		t.Fatalf("add to automatic shelf = %v", err)
 	}
 	if err := add(reader, readerPrivate, 103); !errors.Is(err, ErrNotFound) {

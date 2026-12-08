@@ -72,7 +72,9 @@ func (h *kosyncHTTP) authenticate(w http.ResponseWriter, r *http.Request) (readi
 		return reading.Viewer{}, false
 	}
 	h.limiter.Reset(ClientIP(r))
-	return reading.Viewer{UserID: user.ID, IsAdmin: user.Role == "admin"}, true
+	return reading.Viewer{
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
+	}, true
 }
 
 func (h *kosyncHTTP) put(w http.ResponseWriter, r *http.Request) {

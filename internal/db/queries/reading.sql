@@ -5,10 +5,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ReadingVisibleBookFile :one
 SELECT bf.id FROM book_files bf
@@ -19,10 +19,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ReadingVisibleBookmarkFileFormat :one
 SELECT bf.format FROM book_files bf
@@ -33,10 +33,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ReadingGetUserBook :one
 SELECT ub.* FROM user_books ub
@@ -46,10 +46,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ReadingGetProgress :one
 SELECT rp.* FROM reading_progress rp
@@ -59,10 +59,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ReadingListHighlights :many
 SELECT h.* FROM highlights h
@@ -73,10 +73,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden
     WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)
-)
+))
 ORDER BY h.position, h.id;
 
 -- name: ReadingListSettings :many
@@ -98,9 +98,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 ON CONFLICT (user_id, book_id) DO UPDATE SET
     status = excluded.status, rating = excluded.rating, started_at = excluded.started_at,
     finished_at = excluded.finished_at, updated_at = excluded.updated_at, rev = excluded.rev
@@ -119,9 +119,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 ON CONFLICT (user_id, book_id) DO UPDATE SET
     book_file_id = excluded.book_file_id, source = excluded.source, locator = excluded.locator,
     percentage = excluded.percentage, device = excluded.device, device_id = excluded.device_id,
@@ -139,9 +139,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 ON CONFLICT (user_id, book_id) DO UPDATE SET
     status = excluded.status,
     started_at = COALESCE(user_books.started_at, excluded.started_at),
@@ -168,9 +168,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 ON CONFLICT (id) DO UPDATE SET
     book_id = excluded.book_id, book_file_id = excluded.book_file_id,
     locator = excluded.locator, position = excluded.position, text = excluded.text,
@@ -201,9 +201,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ReadingGetOwnedHighlight :one
 SELECT h.* FROM highlights h
@@ -212,7 +212,7 @@ WHERE h.id = sqlc.arg(id) AND h.user_id = sqlc.arg(user_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id));
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)));
 
 -- name: ReadingGetHighlightOwner :one
 SELECT user_id FROM highlights WHERE id = sqlc.arg(id);
@@ -255,7 +255,7 @@ AND (CAST(sqlc.arg(kind) AS TEXT) = ''
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)))
 ORDER BY f.rank, h.id LIMIT sqlc.arg(page_size);
 
 -- name: ReadingSearchHighlightsLike :many
@@ -273,7 +273,7 @@ AND ((h.text LIKE sqlc.arg(pattern) ESCAPE '\')
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)))
 ORDER BY h.position, h.id LIMIT sqlc.arg(page_size);
 
 -- name: ReadingPullUserBooks :many
@@ -282,7 +282,7 @@ WHERE ub.user_id = sqlc.arg(user_id) AND ub.rev > sqlc.arg(cursor) AND ub.rev <=
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)))
 ORDER BY ub.rev, ub.book_id;
 
 -- name: ReadingPullProgress :many
@@ -291,7 +291,7 @@ WHERE rp.user_id = sqlc.arg(user_id) AND rp.rev > sqlc.arg(cursor) AND rp.rev <=
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)))
 ORDER BY rp.rev, rp.book_id;
 
 -- name: ReadingPullHighlights :many
@@ -300,7 +300,7 @@ WHERE h.user_id = sqlc.arg(user_id) AND h.rev > sqlc.arg(cursor) AND h.rev <= sq
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)))
 ORDER BY h.rev, h.id;
 
 -- name: ReadingPullSettings :many
@@ -314,7 +314,7 @@ WHERE bm.user_id = sqlc.arg(user_id) AND bm.rev > sqlc.arg(cursor) AND bm.rev <=
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)))
 ORDER BY bm.rev, bm.id;
 
 -- name: ReadingVisibleBookmarkCount :one
@@ -324,9 +324,9 @@ WHERE bm.user_id = sqlc.arg(user_id) AND bm.book_id = sqlc.arg(book_id) AND bm.d
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ReadingListUserBookmarks :many
 SELECT bm.*, b.title AS book_title, b.cover_sha256 AS book_cover_sha256 FROM bookmarks bm
@@ -339,9 +339,9 @@ AND (CAST(sqlc.arg(has_cursor) AS INTEGER) = 0
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)
-)
+))
 ORDER BY bm.created_at DESC, bm.id DESC
 LIMIT sqlc.arg(limit);
 
@@ -352,9 +352,9 @@ WHERE bm.user_id = sqlc.arg(user_id) AND bm.book_id = sqlc.arg(book_id) AND bm.d
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)
-)
+))
 ORDER BY bm.position, bm.id;
 
 -- name: ReadingGetOwnedBookmark :one
@@ -364,7 +364,7 @@ WHERE bm.id = sqlc.arg(id) AND bm.user_id = sqlc.arg(user_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id));
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)));
 
 -- name: ReadingGetBookmarkClock :one
 SELECT updated_at FROM bookmarks WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
@@ -382,7 +382,7 @@ WHERE b.id = sqlc.arg(book_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(user_id)))
 ON CONFLICT(id) DO UPDATE SET
     book_file_id = excluded.book_file_id,
     locator = excluded.locator,
@@ -404,7 +404,7 @@ WHERE pa.user_id = sqlc.arg(user_id) AND pa.book_id = sqlc.arg(book_id) AND pa.d
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)))
 ORDER BY pa.position, pa.id;
 
 -- name: ReadingPullPageAnnotations :many
@@ -413,7 +413,7 @@ WHERE pa.user_id = sqlc.arg(user_id) AND pa.rev > sqlc.arg(cursor) AND pa.rev <=
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)))
 ORDER BY pa.rev, pa.id;
 
 -- name: ReadingGetPageAnnotationOwner :one
@@ -425,7 +425,7 @@ WHERE pa.id = sqlc.arg(id) AND pa.user_id = sqlc.arg(user_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id));
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)));
 
 -- name: ReadingGetAnnotationAsset :one
 SELECT sha256 FROM annotation_assets WHERE user_id = sqlc.arg(user_id) AND sha256 = sqlc.arg(sha256);
@@ -443,7 +443,7 @@ WHERE b.id = sqlc.arg(book_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)))
 ON CONFLICT(id) DO UPDATE SET
     book_file_id = excluded.book_file_id, locator = excluded.locator,
     position = excluded.position, data = excluded.data, asset_sha256 = excluded.asset_sha256,
@@ -501,8 +501,8 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 ORDER BY b.id;

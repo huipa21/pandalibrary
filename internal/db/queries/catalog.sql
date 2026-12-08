@@ -9,6 +9,7 @@ SELECT l.*, (
     AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id))
 ) AS visible_book_count FROM libraries l
 WHERE l.deleted_at IS NULL
+AND (l.kind = 'public' OR l.personal_owner_id = CAST(sqlc.arg(user_id) AS INTEGER))
 AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = l.id AND la.user_id = sqlc.arg(user_id)
@@ -23,6 +24,7 @@ LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 -- name: CatalogGetLibrary :one
 SELECT l.* FROM libraries l
 WHERE l.id = sqlc.arg(library_id) AND l.deleted_at IS NULL
+AND (l.kind = 'public' OR l.personal_owner_id = CAST(sqlc.arg(user_id) AS INTEGER))
 AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = l.id AND la.user_id = sqlc.arg(user_id)
@@ -38,10 +40,10 @@ UPDATE libraries SET name = ?, slug = ?, icon = ?, updated_at = ? WHERE id = ?
 RETURNING *;
 
 -- name: CatalogDeleteLibrary :execrows
-UPDATE libraries SET deleted_at = ?, updated_at = ? WHERE id = ?;
+UPDATE libraries SET deleted_at = ?, updated_at = ? WHERE id = ? AND kind = 'public';
 
 -- name: CatalogPurgeLibrary :execrows
-DELETE FROM libraries WHERE id = ? AND deleted_at IS NOT NULL;
+DELETE FROM libraries WHERE id = ? AND deleted_at IS NOT NULL AND kind = 'public';
 
 -- name: CatalogLibraryNameTaken :one
 SELECT count(*) FROM libraries
@@ -55,7 +57,7 @@ WHERE slug = sqlc.arg(slug) AND id != sqlc.arg(exclude_id);
 SELECT count(*) FROM books WHERE library_id = ?;
 
 -- name: CatalogLibraryCount :one
-SELECT count(*) FROM libraries WHERE deleted_at IS NULL;
+SELECT count(*) FROM libraries WHERE deleted_at IS NULL AND kind = 'public';
 
 -- name: CatalogMoveLibraryBooks :exec
 UPDATE books SET library_id = sqlc.arg(destination_id), updated_at = sqlc.arg(updated_at)
@@ -94,24 +96,57 @@ SELECT role FROM users WHERE id = ?;
 SELECT count(*) FROM active_books WHERE id = ?;
 
 -- name: CatalogListLibraryAccess :many
-SELECT user_id, granted_at FROM library_access
+SELECT user_id, granted_at, role FROM library_access
 WHERE library_id = sqlc.arg(library_id) AND user_id > sqlc.arg(after_id)
 AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL)
 ORDER BY user_id
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
+
+-- name: CatalogLibraryIdentity :one
+SELECT kind, personal_owner_id FROM libraries
+WHERE id = sqlc.arg(library_id) AND deleted_at IS NULL;
+
+-- name: CatalogLibraryRole :one
+SELECT role FROM library_access
+WHERE library_id = sqlc.arg(library_id) AND user_id = sqlc.arg(user_id)
+AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL);
 
 -- name: CatalogGrantLibraryAccess :exec
 INSERT INTO library_access (library_id, user_id, granted_at)
 VALUES (?, ?, ?)
 ON CONFLICT (library_id, user_id) DO NOTHING;
 
+-- name: CatalogUpsertLibraryMember :exec
+INSERT INTO library_access (library_id, user_id, granted_at, role)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (library_id, user_id) DO UPDATE SET role = excluded.role;
+
+-- name: CatalogDemoteLibraryOwners :exec
+UPDATE library_access SET role = 'editor'
+WHERE library_id = ? AND role = 'owner' AND user_id != ?;
+
 -- name: CatalogRevokeLibraryAccess :exec
 DELETE FROM library_access WHERE library_id = ? AND user_id = ?;
+
+-- name: CatalogPersonalLibraryID :one
+SELECT id FROM libraries WHERE personal_owner_id = CAST(sqlc.arg(user_id) AS INTEGER);
+
+-- name: CatalogCreatePersonalLibrary :one
+INSERT INTO libraries (name, slug, kind, personal_owner_id, icon, created_at, updated_at)
+VALUES (?, ?, 'personal', ?, '', ?, ?)
+RETURNING id;
+
+-- name: CatalogGrantLibraryOwnerAccess :exec
+INSERT INTO library_access (library_id, user_id, granted_at, role)
+VALUES (?, ?, ?, 'owner')
+ON CONFLICT (library_id, user_id) DO UPDATE SET role = 'owner';
 
 -- name: CatalogListHiddenBooks :many
 SELECT h.book_id, h.created_at AS hidden_at
 FROM book_hidden h
 JOIN active_books b ON b.id = h.book_id
+JOIN libraries l ON l.id = b.library_id
+    AND l.kind = 'personal' AND l.personal_owner_id = CAST(sqlc.arg(user_id) AS INTEGER)
 WHERE h.user_id = sqlc.arg(user_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id)
     OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
@@ -140,6 +175,12 @@ ON CONFLICT (user_id, book_id) DO NOTHING;
 -- name: CatalogUnhideBook :exec
 DELETE FROM book_hidden WHERE user_id = ? AND book_id = ?;
 
+-- name: CatalogBookHiddenByViewer :one
+SELECT EXISTS (
+    SELECT 1 FROM book_hidden
+    WHERE book_id = sqlc.arg(book_id) AND user_id = sqlc.arg(user_id)
+);
+
 -- name: CatalogGetBook :one
 SELECT b.* FROM active_books b
 WHERE b.id = sqlc.arg(book_id)
@@ -151,15 +192,23 @@ AND NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
 );
 
+-- name: CatalogGetBookIncludingHidden :one
+SELECT b.* FROM active_books b
+WHERE b.id = sqlc.arg(book_id)
+AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
+    SELECT 1 FROM library_access la
+    WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
+)))));
+
 -- name: CatalogListBooksByTitle :many
 SELECT b.* FROM active_books b
 WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
 AND (CAST(sqlc.arg(series_id) AS INTEGER) = 0 OR b.series_id = sqlc.arg(series_id))
 AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
@@ -180,9 +229,9 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
 AND (CAST(sqlc.arg(series_id) AS INTEGER) = 0 OR b.series_id = sqlc.arg(series_id))
 AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
@@ -203,9 +252,9 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
 AND b.series_id = sqlc.arg(series_id)
 AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
@@ -516,9 +565,9 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: CatalogMoveFileConflict :one
 SELECT EXISTS (
@@ -529,6 +578,19 @@ SELECT EXISTS (
       AND source.deleted_at IS NULL AND destination.deleted_at IS NULL
       AND b.library_id = sqlc.arg(library_id) AND b.id != sqlc.arg(book_id)
 );
+
+-- name: CatalogMoveBookToPublic :exec
+UPDATE books SET library_id = sqlc.arg(library_id), visibility = 'library', owner_id = NULL,
+    updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(book_id);
+
+-- name: CatalogMoveBookToPersonal :exec
+UPDATE books SET library_id = sqlc.arg(library_id), visibility = 'private', owner_id = sqlc.arg(owner_id),
+    updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(book_id);
+
+-- name: CatalogDeleteBookHidden :exec
+DELETE FROM book_hidden WHERE book_id = sqlc.arg(book_id);
 
 -- name: BookBySHA256 :one
 SELECT b.id AS book_id, f.id AS book_file_id, b.title, b.library_id, l.name AS library_name,

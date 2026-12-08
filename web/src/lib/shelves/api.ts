@@ -78,7 +78,7 @@ export async function getSystemShelf(key: string, options: RequestOptions = {}):
 
 export async function createShelf(input: ShelfInput): Promise<Shelf> {
 	const body: Record<string, any> = {
-		kind: input.kind,
+		kind: 'private',
 		name: input.name,
 		description: input.description
 	};

@@ -11,10 +11,10 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 GROUP BY date ORDER BY date;
 
 -- name: StatsFinishedDays :many
@@ -34,10 +34,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 GROUP BY date ORDER BY date;
 
 -- name: StatsTimePerBook :many
@@ -56,10 +56,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 GROUP BY b.id
 ORDER BY active_seconds DESC, b.id
 LIMIT sqlc.arg(result_limit);
@@ -74,10 +74,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- The service supplies bounded IANA offset intervals, not individual sessions.
 -- Integer division is adjusted to floor for local dates before the Unix epoch.
@@ -98,10 +98,10 @@ WITH local_days AS (
         SELECT 1 FROM library_access la
         WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
     )))))
-    AND NOT EXISTS (
+    AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
         SELECT 1 FROM book_hidden h
         WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-    )
+    ))
 ), numbered AS (
     SELECT day, day - ROW_NUMBER() OVER (ORDER BY day) AS island FROM local_days
 )

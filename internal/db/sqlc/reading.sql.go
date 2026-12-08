@@ -21,9 +21,9 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?8 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 ON CONFLICT (user_id, book_id) DO UPDATE SET
     status = excluded.status,
     started_at = COALESCE(user_books.started_at, excluded.started_at),
@@ -33,13 +33,14 @@ WHERE excluded.updated_at > user_books.updated_at
 `
 
 type ReadingAutoUpdateUserBookStatusParams struct {
-	UserID     int64
-	Status     string
-	UpdatedAt  sql.NullInt64
-	FinishedAt sql.NullInt64
-	Rev        int64
-	BookID     int64
-	IsAdmin    int64
+	UserID        int64
+	Status        string
+	UpdatedAt     sql.NullInt64
+	FinishedAt    sql.NullInt64
+	Rev           int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingAutoUpdateUserBookStatus(ctx context.Context, arg ReadingAutoUpdateUserBookStatusParams) (int64, error) {
@@ -51,6 +52,7 @@ func (q *Queries) ReadingAutoUpdateUserBookStatus(ctx context.Context, arg Readi
 		arg.Rev,
 		arg.BookID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return 0, err
@@ -188,17 +190,23 @@ WHERE bm.id = ?1 AND bm.user_id = ?2
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2)
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2))
 `
 
 type ReadingGetOwnedBookmarkParams struct {
-	ID      string
-	UserID  int64
-	IsAdmin int64
+	ID            string
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingGetOwnedBookmark(ctx context.Context, arg ReadingGetOwnedBookmarkParams) (Bookmark, error) {
-	row := q.db.QueryRowContext(ctx, readingGetOwnedBookmark, arg.ID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, readingGetOwnedBookmark,
+		arg.ID,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var i Bookmark
 	err := row.Scan(
 		&i.Seq,
@@ -225,17 +233,23 @@ WHERE h.id = ?1 AND h.user_id = ?2
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2)
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2))
 `
 
 type ReadingGetOwnedHighlightParams struct {
-	ID      string
-	UserID  int64
-	IsAdmin int64
+	ID            string
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingGetOwnedHighlight(ctx context.Context, arg ReadingGetOwnedHighlightParams) (Highlight, error) {
-	row := q.db.QueryRowContext(ctx, readingGetOwnedHighlight, arg.ID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, readingGetOwnedHighlight,
+		arg.ID,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var i Highlight
 	err := row.Scan(
 		&i.Seq,
@@ -265,17 +279,23 @@ WHERE pa.id = ?1 AND pa.user_id = ?2
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2)
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
 `
 
 type ReadingGetOwnedPageAnnotationParams struct {
-	ID      string
-	UserID  int64
-	IsAdmin int64
+	ID            string
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingGetOwnedPageAnnotation(ctx context.Context, arg ReadingGetOwnedPageAnnotationParams) (PageAnnotation, error) {
-	row := q.db.QueryRowContext(ctx, readingGetOwnedPageAnnotation, arg.ID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, readingGetOwnedPageAnnotation,
+		arg.ID,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var i PageAnnotation
 	err := row.Scan(
 		&i.Seq,
@@ -316,20 +336,26 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 `
 
 type ReadingGetProgressParams struct {
-	UserID  int64
-	BookID  int64
-	IsAdmin int64
+	UserID        int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingGetProgress(ctx context.Context, arg ReadingGetProgressParams) (ReadingProgress, error) {
-	row := q.db.QueryRowContext(ctx, readingGetProgress, arg.UserID, arg.BookID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, readingGetProgress,
+		arg.UserID,
+		arg.BookID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var i ReadingProgress
 	err := row.Scan(
 		&i.UserID,
@@ -420,20 +446,26 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 `
 
 type ReadingGetUserBookParams struct {
-	UserID  int64
-	BookID  int64
-	IsAdmin int64
+	UserID        int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingGetUserBook(ctx context.Context, arg ReadingGetUserBookParams) (UserBook, error) {
-	row := q.db.QueryRowContext(ctx, readingGetUserBook, arg.UserID, arg.BookID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, readingGetUserBook,
+		arg.UserID,
+		arg.BookID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var i UserBook
 	err := row.Scan(
 		&i.UserID,
@@ -491,9 +523,9 @@ AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (
+AND (CAST(?14 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
-)
+))
 `
 
 type ReadingInsertSessionParams struct {
@@ -510,6 +542,7 @@ type ReadingInsertSessionParams struct {
 	CreatedAt       int64
 	BookID          int64
 	IsAdmin         int64
+	IncludeHidden   int64
 }
 
 func (q *Queries) ReadingInsertSession(ctx context.Context, arg ReadingInsertSessionParams) (int64, error) {
@@ -527,6 +560,7 @@ func (q *Queries) ReadingInsertSession(ctx context.Context, arg ReadingInsertSes
 		arg.CreatedAt,
 		arg.BookID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return 0, err
@@ -607,17 +641,18 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 ORDER BY b.id
 `
 
 type ReadingListBookStatesParams struct {
-	UserID      int64
-	BookIdsJson string
-	IsAdmin     int64
+	UserID        int64
+	BookIdsJson   string
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 type ReadingListBookStatesRow struct {
@@ -630,7 +665,12 @@ type ReadingListBookStatesRow struct {
 }
 
 func (q *Queries) ReadingListBookStates(ctx context.Context, arg ReadingListBookStatesParams) ([]ReadingListBookStatesRow, error) {
-	rows, err := q.db.QueryContext(ctx, readingListBookStates, arg.UserID, arg.BookIdsJson, arg.IsAdmin)
+	rows, err := q.db.QueryContext(ctx, readingListBookStates,
+		arg.UserID,
+		arg.BookIdsJson,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -666,20 +706,26 @@ WHERE bm.user_id = ?1 AND bm.book_id = ?2 AND bm.deleted_at IS NULL
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
+))
 ORDER BY bm.position, bm.id
 `
 
 type ReadingListBookmarksByBookIDParams struct {
-	UserID  int64
-	BookID  int64
-	IsAdmin int64
+	UserID        int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingListBookmarksByBookID(ctx context.Context, arg ReadingListBookmarksByBookIDParams) ([]Bookmark, error) {
-	rows, err := q.db.QueryContext(ctx, readingListBookmarksByBookID, arg.UserID, arg.BookID, arg.IsAdmin)
+	rows, err := q.db.QueryContext(ctx, readingListBookmarksByBookID,
+		arg.UserID,
+		arg.BookID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -724,21 +770,27 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden
     WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
+))
 ORDER BY h.position, h.id
 `
 
 type ReadingListHighlightsParams struct {
-	UserID  int64
-	BookID  int64
-	IsAdmin int64
+	UserID        int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingListHighlights(ctx context.Context, arg ReadingListHighlightsParams) ([]Highlight, error) {
-	rows, err := q.db.QueryContext(ctx, readingListHighlights, arg.UserID, arg.BookID, arg.IsAdmin)
+	rows, err := q.db.QueryContext(ctx, readingListHighlights,
+		arg.UserID,
+		arg.BookID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -784,18 +836,24 @@ WHERE pa.user_id = ?1 AND pa.book_id = ?2 AND pa.deleted_at IS NULL
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1)
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
 ORDER BY pa.position, pa.id
 `
 
 type ReadingListPageAnnotationsParams struct {
-	UserID  int64
-	BookID  int64
-	IsAdmin int64
+	UserID        int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingListPageAnnotations(ctx context.Context, arg ReadingListPageAnnotationsParams) ([]PageAnnotation, error) {
-	rows, err := q.db.QueryContext(ctx, readingListPageAnnotations, arg.UserID, arg.BookID, arg.IsAdmin)
+	rows, err := q.db.QueryContext(ctx, readingListPageAnnotations,
+		arg.UserID,
+		arg.BookID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -879,11 +937,11 @@ AND (CAST(?3 AS INTEGER) = 0
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?6 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?7 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
+))
 ORDER BY bm.created_at DESC, bm.id DESC
-LIMIT ?7
+LIMIT ?8
 `
 
 type ReadingListUserBookmarksParams struct {
@@ -893,6 +951,7 @@ type ReadingListUserBookmarksParams struct {
 	CursorCreatedAt int64
 	CursorID        string
 	IsAdmin         int64
+	IncludeHidden   int64
 	Limit           int64
 }
 
@@ -922,6 +981,7 @@ func (q *Queries) ReadingListUserBookmarks(ctx context.Context, arg ReadingListU
 		arg.CursorCreatedAt,
 		arg.CursorID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.Limit,
 	)
 	if err != nil {
@@ -1044,15 +1104,16 @@ WHERE bm.user_id = ?1 AND bm.rev > ?2 AND bm.rev <= ?3
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1)
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1))
 ORDER BY bm.rev, bm.id
 `
 
 type ReadingPullBookmarksParams struct {
-	UserID    int64
-	Cursor    int64
-	HighWater int64
-	IsAdmin   int64
+	UserID        int64
+	Cursor        int64
+	HighWater     int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingPullBookmarks(ctx context.Context, arg ReadingPullBookmarksParams) ([]Bookmark, error) {
@@ -1061,6 +1122,7 @@ func (q *Queries) ReadingPullBookmarks(ctx context.Context, arg ReadingPullBookm
 		arg.Cursor,
 		arg.HighWater,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return nil, err
@@ -1103,15 +1165,16 @@ WHERE h.user_id = ?1 AND h.rev > ?2 AND h.rev <= ?3
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1)
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1))
 ORDER BY h.rev, h.id
 `
 
 type ReadingPullHighlightsParams struct {
-	UserID    int64
-	Cursor    int64
-	HighWater int64
-	IsAdmin   int64
+	UserID        int64
+	Cursor        int64
+	HighWater     int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingPullHighlights(ctx context.Context, arg ReadingPullHighlightsParams) ([]Highlight, error) {
@@ -1120,6 +1183,7 @@ func (q *Queries) ReadingPullHighlights(ctx context.Context, arg ReadingPullHigh
 		arg.Cursor,
 		arg.HighWater,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return nil, err
@@ -1166,15 +1230,16 @@ WHERE pa.user_id = ?1 AND pa.rev > ?2 AND pa.rev <= ?3
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1)
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
 ORDER BY pa.rev, pa.id
 `
 
 type ReadingPullPageAnnotationsParams struct {
-	UserID    int64
-	Cursor    int64
-	HighWater int64
-	IsAdmin   int64
+	UserID        int64
+	Cursor        int64
+	HighWater     int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingPullPageAnnotations(ctx context.Context, arg ReadingPullPageAnnotationsParams) ([]PageAnnotation, error) {
@@ -1183,6 +1248,7 @@ func (q *Queries) ReadingPullPageAnnotations(ctx context.Context, arg ReadingPul
 		arg.Cursor,
 		arg.HighWater,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return nil, err
@@ -1227,15 +1293,16 @@ WHERE rp.user_id = ?1 AND rp.rev > ?2 AND rp.rev <= ?3
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1)
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
 ORDER BY rp.rev, rp.book_id
 `
 
 type ReadingPullProgressParams struct {
-	UserID    int64
-	Cursor    int64
-	HighWater int64
-	IsAdmin   int64
+	UserID        int64
+	Cursor        int64
+	HighWater     int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingPullProgress(ctx context.Context, arg ReadingPullProgressParams) ([]ReadingProgress, error) {
@@ -1244,6 +1311,7 @@ func (q *Queries) ReadingPullProgress(ctx context.Context, arg ReadingPullProgre
 		arg.Cursor,
 		arg.HighWater,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return nil, err
@@ -1324,15 +1392,16 @@ WHERE ub.user_id = ?1 AND ub.rev > ?2 AND ub.rev <= ?3
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1)
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
 ORDER BY ub.rev, ub.book_id
 `
 
 type ReadingPullUserBooksParams struct {
-	UserID    int64
-	Cursor    int64
-	HighWater int64
-	IsAdmin   int64
+	UserID        int64
+	Cursor        int64
+	HighWater     int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingPullUserBooks(ctx context.Context, arg ReadingPullUserBooksParams) ([]UserBook, error) {
@@ -1341,6 +1410,7 @@ func (q *Queries) ReadingPullUserBooks(ctx context.Context, arg ReadingPullUserB
 		arg.Cursor,
 		arg.HighWater,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return nil, err
@@ -1411,16 +1481,17 @@ AND (CAST(?3 AS TEXT) = ''
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2)
-ORDER BY f.rank, h.id LIMIT ?5
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2))
+ORDER BY f.rank, h.id LIMIT ?6
 `
 
 type ReadingSearchHighlightsFTSParams struct {
-	Query    interface{}
-	UserID   int64
-	Kind     string
-	IsAdmin  int64
-	PageSize int64
+	Query         interface{}
+	UserID        int64
+	Kind          string
+	IsAdmin       int64
+	IncludeHidden int64
+	PageSize      int64
 }
 
 type ReadingSearchHighlightsFTSRow struct {
@@ -1438,6 +1509,7 @@ func (q *Queries) ReadingSearchHighlightsFTS(ctx context.Context, arg ReadingSea
 		arg.UserID,
 		arg.Kind,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.PageSize,
 	)
 	if err != nil {
@@ -1483,16 +1555,17 @@ AND ((h.text LIKE ?3 ESCAPE '\')
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1)
-ORDER BY h.position, h.id LIMIT ?5
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1))
+ORDER BY h.position, h.id LIMIT ?6
 `
 
 type ReadingSearchHighlightsLikeParams struct {
-	UserID   int64
-	Kind     string
-	Pattern  string
-	IsAdmin  int64
-	PageSize int64
+	UserID        int64
+	Kind          string
+	Pattern       string
+	IsAdmin       int64
+	IncludeHidden int64
+	PageSize      int64
 }
 
 type ReadingSearchHighlightsLikeRow struct {
@@ -1510,6 +1583,7 @@ func (q *Queries) ReadingSearchHighlightsLike(ctx context.Context, arg ReadingSe
 		arg.Kind,
 		arg.Pattern,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.PageSize,
 	)
 	if err != nil {
@@ -1609,7 +1683,7 @@ WHERE b.id = ?12
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?13 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2)
+AND (CAST(?14 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?2))
 ON CONFLICT(id) DO UPDATE SET
     book_file_id = excluded.book_file_id,
     locator = excluded.locator,
@@ -1623,19 +1697,20 @@ WHERE bookmarks.user_id = excluded.user_id AND excluded.updated_at > bookmarks.u
 `
 
 type ReadingUpsertBookmarkParams struct {
-	ID         string
-	UserID     int64
-	BookFileID sql.NullInt64
-	Locator    string
-	Position   float64
-	Label      string
-	Chapter    sql.NullString
-	CreatedAt  int64
-	UpdatedAt  int64
-	DeletedAt  sql.NullInt64
-	Rev        int64
-	BookID     int64
-	IsAdmin    int64
+	ID            string
+	UserID        int64
+	BookFileID    sql.NullInt64
+	Locator       string
+	Position      float64
+	Label         string
+	Chapter       sql.NullString
+	CreatedAt     int64
+	UpdatedAt     int64
+	DeletedAt     sql.NullInt64
+	Rev           int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingUpsertBookmark(ctx context.Context, arg ReadingUpsertBookmarkParams) (int64, error) {
@@ -1653,6 +1728,7 @@ func (q *Queries) ReadingUpsertBookmark(ctx context.Context, arg ReadingUpsertBo
 		arg.Rev,
 		arg.BookID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return 0, err
@@ -1674,9 +1750,9 @@ AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (
+AND (CAST(?17 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
-)
+))
 ON CONFLICT (id) DO UPDATE SET
     book_id = excluded.book_id, book_file_id = excluded.book_file_id,
     locator = excluded.locator, position = excluded.position, text = excluded.text,
@@ -1687,22 +1763,23 @@ WHERE highlights.user_id = excluded.user_id AND excluded.updated_at > highlights
 `
 
 type ReadingUpsertHighlightParams struct {
-	ID         string
-	UserID     int64
-	BookFileID sql.NullInt64
-	Locator    string
-	Position   float64
-	Text       string
-	Color      string
-	Style      string
-	Chapter    sql.NullString
-	BodyMd     string
-	CreatedAt  int64
-	UpdatedAt  int64
-	DeletedAt  sql.NullInt64
-	Rev        int64
-	BookID     int64
-	IsAdmin    int64
+	ID            string
+	UserID        int64
+	BookFileID    sql.NullInt64
+	Locator       string
+	Position      float64
+	Text          string
+	Color         string
+	Style         string
+	Chapter       sql.NullString
+	BodyMd        string
+	CreatedAt     int64
+	UpdatedAt     int64
+	DeletedAt     sql.NullInt64
+	Rev           int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingUpsertHighlight(ctx context.Context, arg ReadingUpsertHighlightParams) (int64, error) {
@@ -1723,6 +1800,7 @@ func (q *Queries) ReadingUpsertHighlight(ctx context.Context, arg ReadingUpsertH
 		arg.Rev,
 		arg.BookID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return 0, err
@@ -1743,7 +1821,7 @@ WHERE b.id = ?12
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?13 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2)
+AND (CAST(?14 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
 ON CONFLICT(id) DO UPDATE SET
     book_file_id = excluded.book_file_id, locator = excluded.locator,
     position = excluded.position, data = excluded.data, asset_sha256 = excluded.asset_sha256,
@@ -1754,19 +1832,20 @@ WHERE page_annotations.user_id = excluded.user_id
 `
 
 type ReadingUpsertPageAnnotationParams struct {
-	ID          string
-	UserID      int64
-	BookFileID  sql.NullInt64
-	Kind        string
-	Locator     string
-	Position    float64
-	Data        string
-	AssetSha256 sql.NullString
-	CreatedAt   int64
-	UpdatedAt   int64
-	Rev         int64
-	BookID      int64
-	IsAdmin     int64
+	ID            string
+	UserID        int64
+	BookFileID    sql.NullInt64
+	Kind          string
+	Locator       string
+	Position      float64
+	Data          string
+	AssetSha256   sql.NullString
+	CreatedAt     int64
+	UpdatedAt     int64
+	Rev           int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingUpsertPageAnnotation(ctx context.Context, arg ReadingUpsertPageAnnotationParams) (int64, error) {
@@ -1784,6 +1863,7 @@ func (q *Queries) ReadingUpsertPageAnnotation(ctx context.Context, arg ReadingUp
 		arg.Rev,
 		arg.BookID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return 0, err
@@ -1804,9 +1884,9 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?12 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 ON CONFLICT (user_id, book_id) DO UPDATE SET
     book_file_id = excluded.book_file_id, source = excluded.source, locator = excluded.locator,
     percentage = excluded.percentage, device = excluded.device, device_id = excluded.device_id,
@@ -1815,17 +1895,18 @@ WHERE excluded.updated_at > reading_progress.updated_at
 `
 
 type ReadingUpsertProgressParams struct {
-	UserID     int64
-	BookFileID sql.NullInt64
-	Source     string
-	Locator    sql.NullString
-	Percentage float64
-	Device     string
-	DeviceID   string
-	UpdatedAt  int64
-	Rev        int64
-	BookID     int64
-	IsAdmin    int64
+	UserID        int64
+	BookFileID    sql.NullInt64
+	Source        string
+	Locator       sql.NullString
+	Percentage    float64
+	Device        string
+	DeviceID      string
+	UpdatedAt     int64
+	Rev           int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingUpsertProgress(ctx context.Context, arg ReadingUpsertProgressParams) (int64, error) {
@@ -1841,6 +1922,7 @@ func (q *Queries) ReadingUpsertProgress(ctx context.Context, arg ReadingUpsertPr
 		arg.Rev,
 		arg.BookID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return 0, err
@@ -1888,9 +1970,9 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?10 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 ON CONFLICT (user_id, book_id) DO UPDATE SET
     status = excluded.status, rating = excluded.rating, started_at = excluded.started_at,
     finished_at = excluded.finished_at, updated_at = excluded.updated_at, rev = excluded.rev
@@ -1898,15 +1980,16 @@ WHERE excluded.updated_at > user_books.updated_at
 `
 
 type ReadingUpsertUserBookParams struct {
-	UserID     int64
-	Status     string
-	Rating     sql.NullInt64
-	StartedAt  sql.NullInt64
-	FinishedAt sql.NullInt64
-	UpdatedAt  int64
-	Rev        int64
-	BookID     int64
-	IsAdmin    int64
+	UserID        int64
+	Status        string
+	Rating        sql.NullInt64
+	StartedAt     sql.NullInt64
+	FinishedAt    sql.NullInt64
+	UpdatedAt     int64
+	Rev           int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingUpsertUserBook(ctx context.Context, arg ReadingUpsertUserBookParams) (int64, error) {
@@ -1920,6 +2003,7 @@ func (q *Queries) ReadingUpsertUserBook(ctx context.Context, arg ReadingUpsertUs
 		arg.Rev,
 		arg.BookID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	if err != nil {
 		return 0, err
@@ -1934,20 +2018,26 @@ AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?2
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?2
-)
+))
 `
 
 type ReadingVisibleBookParams struct {
-	BookID  int64
-	UserID  int64
-	IsAdmin int64
+	BookID        int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingVisibleBook(ctx context.Context, arg ReadingVisibleBookParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, readingVisibleBook, arg.BookID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, readingVisibleBook,
+		arg.BookID,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -1962,17 +2052,18 @@ AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?3
 )))))
-AND NOT EXISTS (
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?3
-)
+))
 `
 
 type ReadingVisibleBookFileParams struct {
-	BookFileID int64
-	BookID     int64
-	UserID     int64
-	IsAdmin    int64
+	BookFileID    int64
+	BookID        int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingVisibleBookFile(ctx context.Context, arg ReadingVisibleBookFileParams) (int64, error) {
@@ -1981,6 +2072,7 @@ func (q *Queries) ReadingVisibleBookFile(ctx context.Context, arg ReadingVisible
 		arg.BookID,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -1994,19 +2086,25 @@ WHERE bm.user_id = ?1 AND bm.book_id = ?2 AND bm.deleted_at IS NULL
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
+))
 `
 
 type ReadingVisibleBookmarkCountParams struct {
-	UserID  int64
-	BookID  int64
-	IsAdmin int64
+	UserID        int64
+	BookID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingVisibleBookmarkCount(ctx context.Context, arg ReadingVisibleBookmarkCountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, readingVisibleBookmarkCount, arg.UserID, arg.BookID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, readingVisibleBookmarkCount,
+		arg.UserID,
+		arg.BookID,
+		arg.IsAdmin,
+		arg.IncludeHidden,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2021,17 +2119,18 @@ AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?3
 )))))
-AND NOT EXISTS (
+AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?3
-)
+))
 `
 
 type ReadingVisibleBookmarkFileFormatParams struct {
-	BookFileID int64
-	BookID     int64
-	UserID     int64
-	IsAdmin    int64
+	BookFileID    int64
+	BookID        int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) ReadingVisibleBookmarkFileFormat(ctx context.Context, arg ReadingVisibleBookmarkFileFormatParams) (string, error) {
@@ -2040,6 +2139,7 @@ func (q *Queries) ReadingVisibleBookmarkFileFormat(ctx context.Context, arg Read
 		arg.BookID,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 	)
 	var format string
 	err := row.Scan(&format)

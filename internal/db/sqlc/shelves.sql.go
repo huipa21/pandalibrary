@@ -78,19 +78,17 @@ func (q *Queries) ShelfDelete(ctx context.Context, id int64) (int64, error) {
 const shelfGet = `-- name: ShelfGet :one
 SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.mode, s.system_key, s.rules, s.rule_groups, s.icon FROM shelves s
 WHERE s.id = ?1
-AND (CAST(?2 AS INTEGER) = 1 OR s.kind = 'shared'
-    OR (s.kind = 'private' AND s.owner_id = CAST(?3 AS INTEGER)))
-AND (s.system_key IS NULL OR s.owner_id = CAST(?3 AS INTEGER))
+AND s.kind = 'private'
+AND s.owner_id = CAST(?2 AS INTEGER)
 `
 
 type ShelfGetParams struct {
 	ShelfID int64
-	IsAdmin int64
 	UserID  int64
 }
 
 func (q *Queries) ShelfGet(ctx context.Context, arg ShelfGetParams) (Shelf, error) {
-	row := q.db.QueryRowContext(ctx, shelfGet, arg.ShelfID, arg.IsAdmin, arg.UserID)
+	row := q.db.QueryRowContext(ctx, shelfGet, arg.ShelfID, arg.UserID)
 	var i Shelf
 	err := row.Scan(
 		&i.ID,
@@ -136,21 +134,19 @@ func (q *Queries) ShelfInsertBook(ctx context.Context, arg ShelfInsertBookParams
 
 const shelfList = `-- name: ShelfList :many
 SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.mode, s.system_key, s.rules, s.rule_groups, s.icon FROM shelves s
-WHERE (CAST(?1 AS INTEGER) = 1 OR s.kind = 'shared'
-    OR (s.kind = 'private' AND s.owner_id = CAST(?2 AS INTEGER)))
-AND (s.system_key IS NULL OR s.owner_id = CAST(?2 AS INTEGER))
-AND (CAST(?3 AS INTEGER) = 0
-    OR (CASE WHEN s.system_key IS NULL THEN 1 ELSE 0 END) > CAST(?4 AS INTEGER)
-    OR ((CASE WHEN s.system_key IS NULL THEN 1 ELSE 0 END) = CAST(?4 AS INTEGER)
-        AND (s.name COLLATE NOCASE > CAST(?5 AS TEXT) COLLATE NOCASE
-            OR (s.name COLLATE NOCASE = CAST(?5 AS TEXT) COLLATE NOCASE
-                AND s.id > ?3))))
+WHERE s.kind = 'private'
+AND s.owner_id = CAST(?1 AS INTEGER)
+AND (CAST(?2 AS INTEGER) = 0
+    OR (CASE WHEN s.system_key IS NULL THEN 1 ELSE 0 END) > CAST(?3 AS INTEGER)
+    OR ((CASE WHEN s.system_key IS NULL THEN 1 ELSE 0 END) = CAST(?3 AS INTEGER)
+        AND (s.name COLLATE NOCASE > CAST(?4 AS TEXT) COLLATE NOCASE
+            OR (s.name COLLATE NOCASE = CAST(?4 AS TEXT) COLLATE NOCASE
+                AND s.id > ?2))))
 ORDER BY (CASE WHEN s.system_key IS NULL THEN 1 ELSE 0 END), s.name COLLATE NOCASE, s.id
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?5 AS INTEGER)
 `
 
 type ShelfListParams struct {
-	IsAdmin   int64
 	UserID    int64
 	AfterID   int64
 	AfterRank int64
@@ -160,7 +156,6 @@ type ShelfListParams struct {
 
 func (q *Queries) ShelfList(ctx context.Context, arg ShelfListParams) ([]Shelf, error) {
 	rows, err := q.db.QueryContext(ctx, shelfList,
-		arg.IsAdmin,
 		arg.UserID,
 		arg.AfterID,
 		arg.AfterRank,
@@ -204,30 +199,23 @@ func (q *Queries) ShelfList(ctx context.Context, arg ShelfListParams) ([]Shelf, 
 
 const shelfListContainingBook = `-- name: ShelfListContainingBook :many
 SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.mode, s.system_key, s.rules, s.rule_groups, s.icon FROM shelves s
-WHERE (CAST(?1 AS INTEGER) = 1 OR s.kind = 'shared'
-    OR (s.kind = 'private' AND s.owner_id = CAST(?2 AS INTEGER)))
-AND (s.system_key IS NULL OR s.owner_id = CAST(?2 AS INTEGER))
+WHERE s.kind = 'private'
+AND s.owner_id = CAST(?1 AS INTEGER)
 AND EXISTS (
-    SELECT 1 FROM shelf_books sb WHERE sb.shelf_id = s.id AND sb.book_id = ?3
+    SELECT 1 FROM shelf_books sb WHERE sb.shelf_id = s.id AND sb.book_id = ?2
 )
 ORDER BY s.name COLLATE NOCASE, s.id
-LIMIT CAST(?4 AS INTEGER)
+LIMIT CAST(?3 AS INTEGER)
 `
 
 type ShelfListContainingBookParams struct {
-	IsAdmin  int64
 	UserID   int64
 	BookID   int64
 	PageSize int64
 }
 
 func (q *Queries) ShelfListContainingBook(ctx context.Context, arg ShelfListContainingBookParams) ([]Shelf, error) {
-	rows, err := q.db.QueryContext(ctx, shelfListContainingBook,
-		arg.IsAdmin,
-		arg.UserID,
-		arg.BookID,
-		arg.PageSize,
-	)
+	rows, err := q.db.QueryContext(ctx, shelfListContainingBook, arg.UserID, arg.BookID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +255,7 @@ const shelfNameTaken = `-- name: ShelfNameTaken :one
 SELECT count(*) FROM shelves
 WHERE kind = ?1 AND name = ?2 COLLATE NOCASE
 AND id != ?3 AND system_key IS NULL
-AND (kind = 'shared' OR owner_id = ?4)
+AND owner_id = ?4
 `
 
 type ShelfNameTakenParams struct {

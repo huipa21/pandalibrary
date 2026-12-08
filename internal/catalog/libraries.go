@@ -114,6 +114,43 @@ func (s *Service) CreateLibrary(ctx context.Context, viewer Viewer, name, slug s
 	return result, err
 }
 
+// EnsurePersonalLibrary returns the user's personal library, creating it and its
+// owner access row when missing. Account creation provisions the same deterministic
+// library inside its own transaction; this remains available for repair or
+// backfill. The deterministic name/slug keep the globally unique
+// libraries.name and libraries.slug constraints intact.
+func (s *Service) EnsurePersonalLibrary(ctx context.Context, userID int64) (int64, error) {
+	if userID < 1 {
+		return 0, invalid("user ID is invalid")
+	}
+	var libraryID int64
+	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
+		queries := sqlc.New(tx)
+		found, err := queries.CatalogPersonalLibraryID(ctx, userID)
+		if err == nil {
+			libraryID = found
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("find personal library: %w", err)
+		}
+		now := s.now().UnixMilli()
+		libraryID, err = queries.CatalogCreatePersonalLibrary(ctx, sqlc.CatalogCreatePersonalLibraryParams{
+			Name:            fmt.Sprintf("Private Shelf %d", userID),
+			Slug:            fmt.Sprintf("personal-%d", userID),
+			PersonalOwnerID: sql.NullInt64{Int64: userID, Valid: true},
+			CreatedAt:       now, UpdatedAt: now,
+		})
+		if err != nil {
+			return fmt.Errorf("create personal library: %w", err)
+		}
+		return queries.CatalogGrantLibraryOwnerAccess(ctx, sqlc.CatalogGrantLibraryOwnerAccessParams{
+			LibraryID: libraryID, UserID: userID, GrantedAt: now,
+		})
+	})
+	return libraryID, err
+}
+
 // UpdateLibrary changes a library's name, slug, and/or icon.
 func (s *Service) UpdateLibrary(ctx context.Context, viewer Viewer, id int64, patch LibraryPatch) (Library, error) {
 	if err := checkAdmin(viewer); err != nil {
@@ -139,6 +176,9 @@ func (s *Service) UpdateLibrary(ctx context.Context, viewer Viewer, id int64, pa
 		row, err := libraryInTx(ctx, queries, viewer, id)
 		if err != nil {
 			return err
+		}
+		if row.Kind != "public" {
+			return ErrNotFound
 		}
 		name, slug := row.Name, row.Slug
 		icon := row.Icon
@@ -199,8 +239,12 @@ func (s *Service) DeleteLibrary(ctx context.Context, viewer Viewer, id int64, de
 	}
 	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		if _, err := libraryInTx(ctx, queries, viewer, id); err != nil {
+		row, err := libraryInTx(ctx, queries, viewer, id)
+		if err != nil {
 			return err
+		}
+		if row.Kind != "public" {
+			return ErrNotFound
 		}
 		libraries, err := queries.CatalogLibraryCount(ctx)
 		if err != nil {
@@ -210,8 +254,12 @@ func (s *Service) DeleteLibrary(ctx context.Context, viewer Viewer, id int64, de
 			return conflict("the last library cannot be deleted")
 		}
 		if destination != 0 {
-			if _, err := libraryInTx(ctx, queries, viewer, destination); err != nil {
+			destinationRow, err := libraryInTx(ctx, queries, viewer, destination)
+			if err != nil {
 				return err
+			}
+			if destinationRow.Kind != "public" {
+				return ErrNotFound
 			}
 		}
 		count, err := queries.CatalogLibraryBookCount(ctx, id)
@@ -286,9 +334,42 @@ func (s *Service) DeleteLibrary(ctx context.Context, viewer Viewer, id int64, de
 	return err
 }
 
-// ListAccess returns a library's administrator-visible access grants.
+// requirePublicMembershipManager rejects personal and invisible libraries with
+// ErrNotFound, and requires ownership for non-administrators. Administrators are
+// implicit owners of public libraries and never touch personal libraries here.
+func requirePublicMembershipManager(ctx context.Context, queries *sqlc.Queries, viewer Viewer, libraryID int64) error {
+	identity, err := queries.CatalogLibraryIdentity(ctx, libraryID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("read library identity: %w", err)
+	}
+	if identity.Kind != "public" {
+		return ErrNotFound
+	}
+	if viewer.IsAdmin {
+		return nil
+	}
+	role, err := queries.CatalogLibraryRole(ctx, sqlc.CatalogLibraryRoleParams{
+		LibraryID: libraryID, UserID: viewer.UserID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("read library role: %w", err)
+	}
+	if LibraryRole(role).Rank() < LibraryRoleOwner.Rank() {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// ListAccess returns a public library's membership grants to an administrator or
+// the library's owner. Personal libraries are rejected with ErrNotFound.
 func (s *Service) ListAccess(ctx context.Context, viewer Viewer, libraryID int64, options PageOptions) (Page[AccessEntry], error) {
-	if err := checkAdmin(viewer); err != nil {
+	if err := checkViewer(viewer); err != nil {
 		return Page[AccessEntry]{}, err
 	}
 	if libraryID < 1 {
@@ -300,7 +381,7 @@ func (s *Service) ListAccess(ctx context.Context, viewer Viewer, libraryID int64
 		return Page[AccessEntry]{}, err
 	}
 	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Page[AccessEntry], error) {
-		if _, err := libraryInTx(ctx, queries, viewer, libraryID); err != nil {
+		if err := requirePublicMembershipManager(ctx, queries, viewer, libraryID); err != nil {
 			return Page[AccessEntry]{}, err
 		}
 		rows, err := queries.CatalogListLibraryAccess(ctx, sqlc.CatalogListLibraryAccessParams{
@@ -317,15 +398,90 @@ func (s *Service) ListAccess(ctx context.Context, viewer Viewer, libraryID int64
 		}
 		items := make([]AccessEntry, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, AccessEntry{UserID: row.UserID, GrantedAt: utcMillis(row.GrantedAt)})
+			items = append(items, AccessEntry{UserID: row.UserID, Role: row.Role, GrantedAt: utcMillis(row.GrantedAt)})
 		}
 		return Page[AccessEntry]{Items: items, NextCursor: next}, nil
 	})
 }
 
-// SetAccess grants or revokes a regular user's library access.
+// SetMemberRole assigns a regular user's membership role in a public library.
+// Administrators may assign any role and replace the owner, demoting the previous
+// owner to editor in the same transaction. A library owner may only manage editor
+// and reader memberships. Personal libraries are always rejected with ErrNotFound.
+func (s *Service) SetMemberRole(ctx context.Context, viewer Viewer, libraryID, userID int64, role LibraryRole) error {
+	if err := checkViewer(viewer); err != nil {
+		return err
+	}
+	if libraryID < 1 || userID < 1 {
+		return invalid("library and user IDs must be positive")
+	}
+	if !role.Valid() {
+		return invalid("role must be owner, editor, or reader")
+	}
+	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
+		queries := sqlc.New(tx)
+		if err := requirePublicMembershipManager(ctx, queries, viewer, libraryID); err != nil {
+			return err
+		}
+		globalRole, err := queries.CatalogUserRole(ctx, userID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return notFound(fmt.Errorf("get grant user: %w", err))
+		}
+		if err != nil {
+			return fmt.Errorf("get grant user: %w", err)
+		}
+		if globalRole != "user" {
+			return invalid("administrators already have access to every library")
+		}
+		current, currentErr := queries.CatalogLibraryRole(ctx, sqlc.CatalogLibraryRoleParams{
+			LibraryID: libraryID, UserID: userID,
+		})
+		if currentErr != nil && !errors.Is(currentErr, sql.ErrNoRows) {
+			return fmt.Errorf("read target role: %w", currentErr)
+		}
+		currentOwner := currentErr == nil && current == string(LibraryRoleOwner)
+		if !viewer.IsAdmin {
+			if role == LibraryRoleOwner || currentOwner {
+				return ErrForbidden
+			}
+		}
+		if role == LibraryRoleOwner {
+			if err := queries.CatalogDemoteLibraryOwners(ctx, sqlc.CatalogDemoteLibraryOwnersParams{
+				LibraryID: libraryID, UserID: userID,
+			}); err != nil {
+				return fmt.Errorf("demote previous library owner: %w", err)
+			}
+		}
+		if err := queries.CatalogUpsertLibraryMember(ctx, sqlc.CatalogUpsertLibraryMemberParams{
+			LibraryID: libraryID, UserID: userID, GrantedAt: s.now().UnixMilli(), Role: string(role),
+		}); err != nil {
+			var coded interface{ Code() int }
+			if errors.As(err, &coded) && (coded.Code() == 2067 || coded.Code() == 1555) {
+				return conflict("the library already has an owner")
+			}
+			return fmt.Errorf("set library membership: %w", err)
+		}
+		return nil
+	})
+	if err == nil {
+		s.invalidateFileCache()
+	}
+	return err
+}
+
+// SetAccess is the legacy boolean grant used by older callers: true grants a
+// reader role and false removes the membership. New code should use SetMemberRole.
 func (s *Service) SetAccess(ctx context.Context, viewer Viewer, libraryID, userID int64, grant bool) error {
-	if err := checkAdmin(viewer); err != nil {
+	if grant {
+		return s.SetMemberRole(ctx, viewer, libraryID, userID, LibraryRoleReader)
+	}
+	return s.RemoveAccess(ctx, viewer, libraryID, userID)
+}
+
+// RemoveAccess removes a regular user's membership. Administrators may remove any
+// member, including the owner; a library owner cannot remove the owner role.
+func (s *Service) RemoveAccess(ctx context.Context, viewer Viewer, libraryID, userID int64) error {
+	if err := checkViewer(viewer); err != nil {
 		return err
 	}
 	if libraryID < 1 || userID < 1 {
@@ -333,23 +489,24 @@ func (s *Service) SetAccess(ctx context.Context, viewer Viewer, libraryID, userI
 	}
 	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		if _, err := libraryInTx(ctx, queries, viewer, libraryID); err != nil {
+		if err := requirePublicMembershipManager(ctx, queries, viewer, libraryID); err != nil {
 			return err
 		}
-		role, err := queries.CatalogUserRole(ctx, userID)
-		if err != nil {
-			return notFound(fmt.Errorf("get grant user: %w", err))
+		if _, err := queries.CatalogUserRole(ctx, userID); errors.Is(err, sql.ErrNoRows) {
+			return notFound(fmt.Errorf("get revocation user: %w", err))
+		} else if err != nil {
+			return fmt.Errorf("get revocation user: %w", err)
 		}
-		if grant {
-			if role != "user" {
-				return invalid("administrators already have access to every library")
-			}
-			if err := queries.CatalogGrantLibraryAccess(ctx, sqlc.CatalogGrantLibraryAccessParams{
-				LibraryID: libraryID, UserID: userID, GrantedAt: s.now().UnixMilli(),
-			}); err != nil {
-				return fmt.Errorf("grant library access: %w", err)
-			}
-		} else if err := queries.CatalogRevokeLibraryAccess(ctx, sqlc.CatalogRevokeLibraryAccessParams{
+		current, err := queries.CatalogLibraryRole(ctx, sqlc.CatalogLibraryRoleParams{
+			LibraryID: libraryID, UserID: userID,
+		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read target role: %w", err)
+		}
+		if !viewer.IsAdmin && err == nil && current == string(LibraryRoleOwner) {
+			return ErrForbidden
+		}
+		if err := queries.CatalogRevokeLibraryAccess(ctx, sqlc.CatalogRevokeLibraryAccessParams{
 			LibraryID: libraryID, UserID: userID,
 		}); err != nil {
 			return fmt.Errorf("revoke library access: %w", err)
@@ -414,12 +571,26 @@ func (s *Service) SetHidden(ctx context.Context, viewer Viewer, bookID int64, hi
 	}
 	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
+		// Hiding is a personal-shelf feature only; public library books can never
+		// be hidden. The same check applies to unhide so old public hidden rows
+		// cannot be reached through this endpoint.
+		row, err := queries.CatalogVisibleBookForHidden(ctx, sqlc.CatalogVisibleBookForHiddenParams{
+			BookID: bookID, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
+		})
+		if err != nil {
+			return notFound(fmt.Errorf("get hidden book: %w", err))
+		}
+		identity, err := queries.CatalogLibraryIdentity(ctx, row.LibraryID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read library identity: %w", err)
+		}
+		if identity.Kind != "personal" || !identity.PersonalOwnerID.Valid || identity.PersonalOwnerID.Int64 != viewer.UserID {
+			return ErrForbidden
+		}
 		if hidden {
-			if _, err := queries.CatalogVisibleBookForHidden(ctx, sqlc.CatalogVisibleBookForHiddenParams{
-				BookID: bookID, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
-			}); err != nil {
-				return notFound(fmt.Errorf("get hidden book: %w", err))
-			}
 			if err := queries.CatalogHideBook(ctx, sqlc.CatalogHideBookParams{
 				UserID: viewer.UserID, BookID: bookID,
 				HiddenBy: sql.NullInt64{Int64: viewer.UserID, Valid: true}, CreatedAt: s.now().UnixMilli(),
@@ -427,13 +598,6 @@ func (s *Service) SetHidden(ctx context.Context, viewer Viewer, bookID int64, hi
 				return fmt.Errorf("hide book: %w", err)
 			}
 			return nil
-		}
-		count, err := queries.CatalogBookRowExists(ctx, bookID)
-		if err != nil {
-			return fmt.Errorf("check unhidden book: %w", err)
-		}
-		if count == 0 {
-			return ErrNotFound
 		}
 		if err := queries.CatalogUnhideBook(ctx, sqlc.CatalogUnhideBookParams{
 			UserID: viewer.UserID, BookID: bookID,

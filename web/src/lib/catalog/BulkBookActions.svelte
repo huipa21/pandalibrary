@@ -8,10 +8,9 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { controlButtonClass, controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
-	import { deleteBooks, listAllLibraries, moveBooks, type BulkBookOutcome } from './api.js';
+	import { deleteBooks, hideBooks, listAllLibraries, moveBooks, type BulkBookOutcome } from './api.js';
 	import { loadCollectionTargets } from '#lib/shelves/addable.js';
 	import { moveBooksToShelf, removeBooksFromShelf } from '#lib/shelves/api.js';
-	import { hideBooks } from '#lib/settings/hidden-books-api.js';
 	import { shelfErrorKey } from '#lib/shelves/form.js';
 	import { translate } from '#lib/paging/translate.js';
 	import type { Book, BulkAction } from './types.js';
@@ -26,7 +25,9 @@
 		shelfID,
 		onexit,
 		disabled = false,
-		canManage = false,
+		canMove = false,
+		canDelete = false,
+		canRemove = false,
 		canHide = false,
 		onfinished
 	}: {
@@ -35,9 +36,13 @@
 		shelfID?: number;
 		onexit: () => void;
 		disabled?: boolean;
-		/** Administrator or collection-manager permission for the move, remove and delete actions. */
-		canManage?: boolean;
-		/** Every viewer may hide books from their own lists; the action never needs admin rights. */
+		/** Library move permission (library scope) or collection move permission (collection scope). */
+		canMove?: boolean;
+		/** Library delete permission; never offered in collection scope. */
+		canDelete?: boolean;
+		/** Collection membership removal permission; never offered in library scope. */
+		canRemove?: boolean;
+		/** Hiding is a personal-shelf feature; access to it is decided by the page. */
 		canHide?: boolean;
 		onfinished: (action: BulkAction, outcome: BulkBookOutcome) => void;
 	} = $props();
@@ -71,7 +76,7 @@
 		try {
 			const items: Target[] = mode === 'library'
 				? (await listAllLibraries(request.signal))
-					.filter((library) => library.id !== excludeLibraryId)
+					.filter((library) => library.id !== excludeLibraryId && library.can_upload !== false && library.personal !== true)
 					.map(({ id, name }) => ({ id, name }))
 			: (await loadCollectionTargets(shelfID!, request.signal))
 				.map((shelf) => ({ id: shelf.id, name: shelfLabel(shelf) }));
@@ -109,7 +114,7 @@
 	}
 
 	function openHide() {
-		if (disabled || count === 0) return;
+		if (!canHide || disabled || count === 0) return;
 		dialog = 'hide';
 		error = '';
 	}
@@ -203,21 +208,27 @@
 
 <div class="flex flex-wrap items-center gap-2" role="group" aria-label={mode === 'library' ? m['catalog.selection.actions']() : m['shelves.bulk.actions']()} data-testid="selection-bulk-bar">
 	<span class="text-sm text-slate-600" aria-live="polite" data-testid="selection-count">{m['catalog.books.selected']({ count })}</span>
-	{#if canManage}
+	{#if mode === 'library' && canMove}
 		<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
 			<Icon name="move" class={controlIconClass} />
-			<span>{mode === 'library' ? m['catalog.selection.move']() : m['shelves.bulk.move']()}</span>
+			<span>{m['catalog.selection.move']()}</span>
 		</button>
-		{#if mode === 'library'}
-			<button type="button" class={`${controlButtonClass} text-red-800`} {disabled} onclick={openDelete} data-testid="selection-delete">
-				<Icon name="trash" class={controlIconClass} />
-				<span>{m['catalog.selection.delete']()}</span>
-			</button>
-		{:else}
-			<button type="button" class={controlButtonClass} {disabled} onclick={openRemove} data-testid="selection-remove">
-				<span>{m['shelves.bulk.remove']()}</span>
-			</button>
-		{/if}
+	{/if}
+	{#if mode === 'library' && canDelete}
+		<button type="button" class={`${controlButtonClass} text-red-800`} {disabled} onclick={openDelete} data-testid="selection-delete">
+			<Icon name="trash" class={controlIconClass} />
+			<span>{m['catalog.selection.delete']()}</span>
+		</button>
+	{:else if mode === 'collection' && canMove}
+		<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
+			<Icon name="move" class={controlIconClass} />
+			<span>{m['shelves.bulk.move']()}</span>
+		</button>
+	{/if}
+	{#if mode === 'collection' && canRemove}
+		<button type="button" class={controlButtonClass} {disabled} onclick={openRemove} data-testid="selection-remove">
+			<span>{m['shelves.bulk.remove']()}</span>
+		</button>
 	{/if}
 	{#if canHide}
 		<button type="button" class={controlButtonClass} {disabled} onclick={openHide} data-testid="selection-hide">

@@ -17,6 +17,8 @@ switching between pages with and without a vertical scrollbar.
 
 ## Administration
 
+Accounts have a global role: **Administrator** or **Reader**. Administrators
+manage server-wide settings and are implicit owners of every public library.
 Administrators open **Account menu → Admin** to manage **Users**. There is no Overview tab.
 Server CLI account commands are listed at the bottom of Users.
 
@@ -69,9 +71,9 @@ longer a sidebar menu item. You can:
 - select books to show the selection bar, then **Hide** them.
 
 Hidden books are not deleted: they disappear from your lists, search, downloads,
-statistics and shelf counts for your account only, and other readers still see
-them. Unhide them in **Settings → Books**, which lists your hidden books with a
-switch.
+statistics and collection counts for your account only. Hiding is available on
+your private shelf. Unlock it with the eye icon and your account password to show
+hidden books again, then unhide them there.
 
 Libraries and collections, including Favorites and Uncollected, use the same
 left-aligned filters, sort and view controls. Use the sidebar to switch between them.
@@ -103,11 +105,11 @@ libraries. Adding a book to a collection never copies or moves it.
 
 Use the **⋮** beside the library heading for **New Library** or **All Libraries**.
 Creation opens a dialog with name, slug and icon selection. Open a library cover in
-**All Libraries** to see its settings, including access management for
-administrators. Creating, editing, and deleting libraries requires an administrator
-account. Deletion opens an in-app confirmation dialog, never a browser popup.
+**All Libraries** to see its settings. Administrators create, edit and delete
+libraries; a library owner or administrator manages editor and reader access.
+Deletion opens an in-app confirmation dialog, never a browser popup.
 The last library cannot be deleted; create another first. Select a destination
-library to receive **all books**, including hidden and private books, then confirm.
+library to receive **all books**, then confirm.
 The transfer and deletion are atomic: book IDs, files, ownership, visibility,
 collections, and reading data are preserved. Library-visible books follow the
 destination's access permissions; the deleted library's grants are not copied.
@@ -126,6 +128,18 @@ When choosing an icon for a library or collection, select the last button in
 the icon row to show all 100 choices. Scroll the tray to see the rest, or
 select the button again to collapse it.
 
+### Private shelf
+
+Every account has one private shelf. Its books are yours alone and remain
+invisible to administrators. Use the upload icon on the shelf to import a book
+file into it. Hidden books stay on the private shelf: select the eye icon, enter
+your account password, and the hidden books appear until you lock the shelf
+again.
+
+To publish a personal book, move it to a public library where you are an editor.
+Move a public book you uploaded back to your private shelf to make it private
+again. A move keeps the book, its files, annotations and reading data.
+
 ## Book pages
 
 Opening a book shows four tabs:
@@ -142,14 +156,13 @@ Skimmed and Abandoned.
 
 Change your reading status beside the rating in the book header. Below the
 cover, the full-width **Read** or **Resume** button opens the reader. The icons
-under it download the book, toggle Favorites, add it to a collection, and show
-its visibility with an eye icon. These borderless icons show a shaded square on
-hover. The owner can use the visibility icon to make the book private or public
-after confirmation: private means only the owner can see it, while public means
-any signed-in user can see it, not anonymous visitors. Other readers see a
-read-only icon. For an older or folder-imported book without an owner, an
-administrator can change its visibility and become its owner; this replaces
-library-based access, which the icon cannot restore.
+under it download the book, toggle Favorites, add it to a collection, and move
+it when you have permission. These borderless icons show a shaded square on
+hover. A public-library book is visible only to members of that library, never
+to anonymous visitors. A personal-shelf book is private to its owner, including
+from administrators. Move a personal book to a public library where you are an
+editor to publish it, or move a public book you uploaded back to your private
+shelf to make it private again.
 
 The book's **Library** is shown below **Collections**. Tags remain above the overview,
 separate from the metadata card. Publication dates show only the date; file sizes
@@ -157,17 +170,17 @@ and added dates are in **Files**, and reading dates are in **Activities**.
 Technical UUID identifiers are hidden on **Details** but remain stored.
 
 In **Files**, the upper-left card shows the cover and title, with icons to move
-the book (administrators only) and add it to a collection. **Add file** is also
-available there for administrators. The upper-right card shows file totals and
+the book when you have permission and add it to a collection. **Add file** is
+also available there for administrators. The upper-right card shows file totals and
 library/collection tags. Both rows use a wider left card and a narrower right
 card on desktop, and stack on small screens. Files are grouped by reader with a
 fixed format order; read, download and offline actions are in the file list. The selected-file card
 shows file details, with a star toggle in its top-right corner to set or clear
 the default file (administrators only). The star indicates the saved default
 without adding a separate badge or success notification; the **Primary** badge
-is unchanged. Moving a book moves all its files to the chosen library and updates
-library-based access; existing collection memberships
-are kept.
+is unchanged. Moving a book moves all its files to the chosen library or private
+shelf; its visibility follows its destination and existing collection
+memberships are kept.
 
 Administrators have a **Metadata** tab between **Details** and **Files** (the
 pencil in the **Details** card opens it too). It shows the cover
@@ -639,8 +652,8 @@ collection's cover. Choose **Back to books** to return to browsing.
   additions or books still matched by another rule, and never deletes books
   from their libraries.
 
-Administrators can also create shared collections that other readers can see.
-Collections never bypass book visibility or library access restrictions.
+Collections are always private to their owner; shared collections are not
+supported. Collections never bypass book visibility or library access restrictions.
 
 For API clients, the existing `/api/v1/shelves` endpoints remain supported.
 The collection and system-collection book endpoints accept `author_id`,
@@ -761,5 +774,3 @@ Open Settings from **Account menu → Profile**.
 - **App passwords:** passwords for reading apps and devices. See
   [Reading apps and devices](./devices.md).
 - **Offline storage:** see and remove books saved on this device.
-- **Books:** your hidden books, each with a switch to unhide it again. Hiding
-  books is personal and never deletes them; see [Browsing books](#browsing-books).

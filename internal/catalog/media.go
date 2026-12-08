@@ -154,7 +154,7 @@ func (s *Service) OpenCover(ctx context.Context, viewer Viewer, bookID int64, th
 
 // UpdateCover normalizes and publishes a cover before updating the visible book.
 func (s *Service) UpdateCover(ctx context.Context, viewer Viewer, bookID int64, source string, image []byte) (CoverUpdate, error) {
-	if err := checkAdmin(viewer); err != nil {
+	if err := checkViewer(viewer); err != nil {
 		return CoverUpdate{}, err
 	}
 	if bookID < 1 {
@@ -163,7 +163,11 @@ func (s *Service) UpdateCover(ctx context.Context, viewer Viewer, bookID int64, 
 	if source != "upload" {
 		return CoverUpdate{}, invalid("cover source is invalid")
 	}
-	if err := s.CheckVisible(ctx, viewer, bookID); err != nil {
+	book, err := s.GetBook(ctx, viewer, bookID)
+	if err != nil {
+		return CoverUpdate{}, err
+	}
+	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
 		return CoverUpdate{}, err
 	}
 	if len(image) > covers.MaxInputBytes {

@@ -22,7 +22,8 @@
 
 	$effect(() => {
 		const id = routeID;
-		untrack(() => void context.load(id));
+		const includeHidden = page.url.searchParams.get('include_hidden') === '1';
+		untrack(() => void context.load(id, includeHidden));
 	});
 
 	$effect(() => context.listen());

@@ -10,7 +10,7 @@ import (
 )
 
 func TestAdminUsersHTTPSearchAndCursorScope(t *testing.T) {
-	router, service, admin, _ := adminHTTPTest(t)
+	router, service, _, admin, _ := adminHTTPTest(t)
 	for _, input := range []auth.CreateUserInput{
 		{Username: "match-one", DisplayName: "Other", Locale: "en", Role: "user", Password: "correct horse battery"},
 		{Username: "match-two", DisplayName: "Target Person", Locale: "zh", Role: "user", Password: "correct horse battery"},

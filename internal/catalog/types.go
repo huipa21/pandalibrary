@@ -8,8 +8,9 @@ import (
 
 // Viewer is the trusted identity used to evaluate catalog visibility.
 type Viewer struct {
-	UserID  int64
-	IsAdmin bool
+	UserID               int64
+	IsAdmin              bool
+	PrivateShelfUnlocked bool
 }
 
 // PageOptions specifies a bounded keyset page.
@@ -32,8 +33,21 @@ type Library struct {
 	Name             string    `json:"name"`
 	Slug             string    `json:"slug"`
 	Icon             string    `json:"icon"`
+	Kind             string    `json:"kind"`
+	Personal         bool      `json:"personal"`
+	ViewerRole       string    `json:"viewer_role"`
+	CanManageMembers bool      `json:"can_manage_members"`
+	CanUpload        bool      `json:"can_upload"`
+	CanPurge         bool      `json:"can_purge"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// Capabilities is the viewer's effective catalog capabilities for the shell.
+type Capabilities struct {
+	CanUploadPublic      bool   `json:"can_upload_public"`
+	PersonalLibraryID    *int64 `json:"personal_library_id"`
+	PrivateShelfUnlocked bool   `json:"private_shelf_unlocked"`
 }
 
 // Author is a book's ordered author or contributor.
@@ -89,34 +103,39 @@ type FieldSource struct {
 // Language, Publisher, PublishedDate, PageCount, CoverURL, CoverSource, and Series
 // may be null; association and field-source collections are always arrays.
 type Book struct {
-	ID                  int64         `json:"id"`
-	OwnerID             *int64        `json:"owner_id"`
-	Visibility          string        `json:"visibility"`
-	CanManageVisibility bool          `json:"can_manage_visibility"`
-	LibraryID           int64         `json:"library_id"`
-	Title               string        `json:"title"`
-	SortTitle           string        `json:"sort_title"`
-	Subtitle            *string       `json:"subtitle"`
-	Description         *string       `json:"description"`
-	Language            *string       `json:"language"`
-	Publisher           *string       `json:"publisher"`
-	PublishedDate       *string       `json:"published_date"`
-	PageCount           *int64        `json:"page_count"`
-	CoverURL            *string       `json:"cover_url"`
-	CoverSource         *string       `json:"cover_source"`
-	Authors             []Author      `json:"authors"`
-	Series              *Series       `json:"series"`
+	ID                  int64            `json:"id"`
+	OwnerID             *int64           `json:"owner_id"`
+	Visibility          string           `json:"visibility"`
+	CanManageVisibility bool             `json:"can_manage_visibility"`
+	CanEdit             bool             `json:"can_edit"`
+	CanDelete           bool             `json:"can_delete"`
+	CanMove             bool             `json:"can_move"`
+	CanHide             bool             `json:"can_hide"`
+	Hidden              bool             `json:"hidden"`
+	LibraryID           int64            `json:"library_id"`
+	Title               string           `json:"title"`
+	SortTitle           string           `json:"sort_title"`
+	Subtitle            *string          `json:"subtitle"`
+	Description         *string          `json:"description"`
+	Language            *string          `json:"language"`
+	Publisher           *string          `json:"publisher"`
+	PublishedDate       *string          `json:"published_date"`
+	PageCount           *int64           `json:"page_count"`
+	CoverURL            *string          `json:"cover_url"`
+	CoverSource         *string          `json:"cover_source"`
+	Authors             []Author         `json:"authors"`
+	Series              *Series          `json:"series"`
 	Tags                []Tag            `json:"tags"`
 	Genres              []string         `json:"genres"`
 	Moods               []string         `json:"moods"`
 	AgeRating           *int64           `json:"age_rating"`
 	ContentRating       *string          `json:"content_rating"`
 	Ratings             []ProviderRating `json:"ratings"`
-	Identifiers         []Identifier  `json:"identifiers"`
-	Files               []BookFile    `json:"files"`
-	FieldSources        []FieldSource `json:"field_sources"`
-	CreatedAt           time.Time     `json:"created_at"`
-	UpdatedAt           time.Time     `json:"updated_at"`
+	Identifiers         []Identifier     `json:"identifiers"`
+	Files               []BookFile       `json:"files"`
+	FieldSources        []FieldSource    `json:"field_sources"`
+	CreatedAt           time.Time        `json:"created_at"`
+	UpdatedAt           time.Time        `json:"updated_at"`
 }
 
 // Entity is an author, series, or tag with a viewer-filtered book count.
@@ -128,9 +147,11 @@ type Entity struct {
 	VisibleBookCount int64   `json:"visible_book_count"`
 }
 
-// AccessEntry is an administrator-visible library grant.
+// AccessEntry is a library membership grant visible to administrators and the
+// library's owner.
 type AccessEntry struct {
 	UserID    int64     `json:"user_id"`
+	Role      string    `json:"role"`
 	GrantedAt time.Time `json:"granted_at"`
 }
 
@@ -147,6 +168,9 @@ type BookFilters struct {
 	SeriesID  int64
 	TagID     int64
 	Sort      string
+	// IncludeHidden includes the viewer's hidden rows. It is only honored for
+	// the viewer's own personal library while the private shelf is unlocked.
+	IncludeHidden bool
 }
 
 // Optional distinguishes an absent PATCH field from an explicit null.
@@ -195,21 +219,21 @@ type SeriesInput struct {
 
 // BookPatch describes the supported partial book metadata update.
 type BookPatch struct {
-	LibraryID     Optional[int64]         `json:"library_id"`
-	Title         Optional[string]        `json:"title"`
-	Subtitle      Optional[string]        `json:"subtitle"`
-	Description   Optional[string]        `json:"description"`
-	Language      Optional[string]        `json:"language"`
-	Publisher     Optional[string]        `json:"publisher"`
-	PublishedDate Optional[string]        `json:"published_date"`
-	PageCount     Optional[int64]         `json:"page_count"`
-	Series        Optional[SeriesInput]   `json:"series"`
-	Authors       Optional[[]AuthorInput] `json:"authors"`
-	Tags          Optional[[]string]      `json:"tags"`
+	LibraryID     Optional[int64]            `json:"library_id"`
+	Title         Optional[string]           `json:"title"`
+	Subtitle      Optional[string]           `json:"subtitle"`
+	Description   Optional[string]           `json:"description"`
+	Language      Optional[string]           `json:"language"`
+	Publisher     Optional[string]           `json:"publisher"`
+	PublishedDate Optional[string]           `json:"published_date"`
+	PageCount     Optional[int64]            `json:"page_count"`
+	Series        Optional[SeriesInput]      `json:"series"`
+	Authors       Optional[[]AuthorInput]    `json:"authors"`
+	Tags          Optional[[]string]         `json:"tags"`
 	Genres        Optional[[]string]         `json:"genres"`
 	Moods         Optional[[]string]         `json:"moods"`
 	AgeRating     Optional[int64]            `json:"age_rating"`
 	ContentRating Optional[string]           `json:"content_rating"`
 	Ratings       Optional[[]ProviderRating] `json:"ratings"`
-	Identifiers   Optional[[]Identifier]  `json:"identifiers"`
+	Identifiers   Optional[[]Identifier]     `json:"identifiers"`
 }

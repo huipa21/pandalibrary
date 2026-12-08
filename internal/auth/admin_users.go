@@ -14,7 +14,42 @@ import (
 var (
 	ErrAdminRequired    = errors.New("administrator access is required")
 	ErrProtectedAccount = errors.New("cannot delete, disable or demote yourself or the last enabled administrator")
+	// ErrDeletionConfirmationRequired marks deletion of an account that owns
+	// public libraries or private books without the explicit confirmation flag.
+	ErrDeletionConfirmationRequired = errors.New("user deletion requires confirmation")
 )
+
+// OwnedLibrary identifies a public library whose owner role is held by an account.
+type OwnedLibrary struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// UserDeletionWarning is the non-sensitive pre-deletion summary. It never
+// includes private book titles or counts.
+type UserDeletionWarning struct {
+	OwnedLibraries  []OwnedLibrary `json:"owned_libraries"`
+	HasPrivateBooks bool           `json:"has_private_books"`
+}
+
+// Empty reports whether the account can be deleted without confirmation.
+func (w UserDeletionWarning) Empty() bool {
+	return len(w.OwnedLibraries) == 0 && !w.HasPrivateBooks
+}
+
+// UserDeletionConflict carries the warning payload for a 409 response.
+type UserDeletionConflict struct {
+	Warning UserDeletionWarning
+}
+
+func (e *UserDeletionConflict) Error() string {
+	return "the account owns public libraries or private books; confirm deletion"
+}
+
+// Unwrap exposes the sentinel for callers that classify the failure.
+func (e *UserDeletionConflict) Unwrap() error {
+	return ErrDeletionConfirmationRequired
+}
 
 // AdminUser is the complete, secret-free account-management DTO.
 type AdminUser struct {
@@ -28,6 +63,13 @@ type AdminUser struct {
 	MustChangePassword bool      `json:"must_change_password"`
 	CreatedAt          time.Time `json:"created_at"`
 	UpdatedAt          time.Time `json:"updated_at"`
+}
+
+// AdminUserDetail adds the pre-deletion warning data to one account.
+type AdminUserDetail struct {
+	AdminUser
+	OwnedLibraries  []OwnedLibrary `json:"owned_libraries"`
+	HasPrivateBooks bool           `json:"has_private_books"`
 }
 
 // AdminUserPatch preserves omitted fields. Null fields are rejected by the HTTP decoder.
@@ -94,14 +136,44 @@ func findAdminUser(ctx context.Context, queries *sqlc.Queries, id int64) (sqlc.U
 	return user, nil
 }
 
-// AdminGetUser reads one account after checking a live administrator session.
-func (s *Service) AdminGetUser(ctx context.Context, token string, id int64) (AdminUser, error) {
+// AdminGetUser reads one account after checking a live administrator session. The
+// detail response includes only non-sensitive pre-deletion warning data.
+func (s *Service) AdminGetUser(ctx context.Context, token string, id int64) (AdminUserDetail, error) {
 	queries := sqlc.New(s.reader)
 	if _, err := s.checkAdmin(ctx, queries, token); err != nil {
-		return AdminUser{}, err
+		return AdminUserDetail{}, err
 	}
 	user, err := findAdminUser(ctx, queries, id)
-	return adminUser(user), err
+	if err != nil {
+		return AdminUserDetail{}, err
+	}
+	warning, err := s.adminDeletionWarning(ctx, queries, id)
+	if err != nil {
+		return AdminUserDetail{}, err
+	}
+	return AdminUserDetail{
+		AdminUser:       adminUser(user),
+		OwnedLibraries:  warning.OwnedLibraries,
+		HasPrivateBooks: warning.HasPrivateBooks,
+	}, nil
+}
+
+// adminDeletionWarning collects the public-library ownership list and a boolean
+// private-book signal, never the books themselves.
+func (s *Service) adminDeletionWarning(ctx context.Context, queries *sqlc.Queries, userID int64) (UserDeletionWarning, error) {
+	libraries, err := queries.AdminOwnedPublicLibraries(ctx, userID)
+	if err != nil {
+		return UserDeletionWarning{}, fmt.Errorf("list owned libraries: %w", err)
+	}
+	owned := make([]OwnedLibrary, 0, len(libraries))
+	for _, row := range libraries {
+		owned = append(owned, OwnedLibrary{ID: row.ID, Name: row.Name})
+	}
+	privateBooks, err := queries.AdminCountPrivateBooks(ctx, sql.NullInt64{Int64: userID, Valid: true})
+	if err != nil {
+		return UserDeletionWarning{}, fmt.Errorf("count private books: %w", err)
+	}
+	return UserDeletionWarning{OwnedLibraries: owned, HasPrivateBooks: privateBooks > 0}, nil
 }
 
 // AdminCreateUser creates an enabled account with the same policies as the CLI.
@@ -211,8 +283,12 @@ func (s *Service) AdminUpdateUser(ctx context.Context, token string, id int64, p
 	return adminUser(updated), err
 }
 
-// AdminDeleteUser relies on the existing FK cascade/set-null policies.
-func (s *Service) AdminDeleteUser(ctx context.Context, token string, id int64) error {
+// AdminDeleteUser removes the account and its personal library first, letting the
+// foreign keys cascade. Accounts that own public libraries or hold private books
+// require an explicit confirmation; without it the method returns
+// *UserDeletionConflict carrying the non-sensitive warning payload.
+func (s *Service) AdminDeleteUser(ctx context.Context, token string, id int64, confirm ...bool) error {
+	confirmed := len(confirm) > 0 && confirm[0]
 	return s.withAdmin(ctx, token, func(queries *sqlc.Queries, actor int64) error {
 		user, err := findAdminUser(ctx, queries, id)
 		if err != nil {
@@ -220,6 +296,20 @@ func (s *Service) AdminDeleteUser(ctx context.Context, token string, id int64) e
 		}
 		if err := s.protectAdmin(ctx, queries, actor, user); err != nil {
 			return err
+		}
+		warning, err := s.adminDeletionWarning(ctx, queries, id)
+		if err != nil {
+			return err
+		}
+		if !confirmed && !warning.Empty() {
+			return &UserDeletionConflict{Warning: warning}
+		}
+		owner := sql.NullInt64{Int64: id, Valid: true}
+		if err := queries.AdminDeletePersonalLibraryBooks(ctx, owner); err != nil {
+			return fmt.Errorf("delete personal library books: %w", err)
+		}
+		if err := queries.AdminDeletePersonalLibrary(ctx, owner); err != nil {
+			return fmt.Errorf("delete personal library: %w", err)
 		}
 		if err := queries.AdminDeleteUser(ctx, id); err != nil {
 			return fmt.Errorf("delete managed user: %w", err)
@@ -292,6 +382,9 @@ func (s *Service) createUser(ctx context.Context, queries *sqlc.Queries, input C
 	})
 	if err != nil {
 		return sqlc.User{}, userWriteError(err)
+	}
+	if err := ensurePersonalLibraryTx(ctx, queries, user.ID, s.now().UnixMilli()); err != nil {
+		return sqlc.User{}, err
 	}
 	return user, nil
 }

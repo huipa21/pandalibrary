@@ -494,6 +494,68 @@ func TestConcurrentSetupCreatesOnlyOneAdministrator(t *testing.T) {
 	}
 }
 
+func TestPrivateShelfUnlockAndCurrentPassword(t *testing.T) {
+	ctx := context.Background()
+	databases := testDatabases(t)
+	service, err := NewService(ctx, databases.Writer, databases.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := service.CreateInitialAdmin(ctx, service.InitialSetupToken(), CreateUserInput{
+		Username: "admin", Password: "correct horse battery",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := service.Login(ctx, "admin", "correct horse battery", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.VerifyCurrentPassword(ctx, user.ID, "correct horse battery"); err != nil {
+		t.Fatalf("verify correct password: %v", err)
+	}
+	if err := service.VerifyCurrentPassword(ctx, user.ID, "wrong password"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("verify wrong password = %v, want ErrInvalidCredentials", err)
+	}
+	if err := service.VerifyCurrentPassword(ctx, 999, "correct horse battery"); !errors.Is(err, ErrUserNotFound) {
+		t.Fatalf("verify missing user = %v, want ErrUserNotFound", err)
+	}
+
+	authenticated, err := service.Authenticate(ctx, session.Token)
+	if err != nil || authenticated.PrivateShelfUnlocked {
+		t.Fatalf("initial private shelf state = %+v, %v", authenticated, err)
+	}
+	if err := service.SetPrivateShelfUnlocked(ctx, session.Token, true); err != nil {
+		t.Fatal(err)
+	}
+	authenticated, err = service.Authenticate(ctx, session.Token)
+	if err != nil || !authenticated.PrivateShelfUnlocked {
+		t.Fatalf("unlocked private shelf state = %+v, %v", authenticated, err)
+	}
+	if err := service.SetPrivateShelfUnlocked(ctx, "not-a-token", true); !errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("invalid token unlock = %v, want ErrInvalidSession", err)
+	}
+	if err := service.SetPrivateShelfUnlocked(ctx, session.Token, false); err != nil {
+		t.Fatal(err)
+	}
+	authenticated, err = service.Authenticate(ctx, session.Token)
+	if err != nil || authenticated.PrivateShelfUnlocked {
+		t.Fatalf("locked private shelf state = %+v, %v", authenticated, err)
+	}
+
+	if err := service.SetPrivateShelfUnlocked(ctx, session.Token, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ChangePassword(ctx, user.ID, "correct horse battery", "brand new password"); err != nil {
+		t.Fatal(err)
+	}
+	authenticated, err = service.Authenticate(ctx, session.Token)
+	if err != nil || authenticated.PrivateShelfUnlocked {
+		t.Fatalf("private shelf survived password change = %+v, %v", authenticated, err)
+	}
+}
+
 func testDatabases(t *testing.T) *db.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pandalibrary.db")

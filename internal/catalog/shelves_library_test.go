@@ -281,10 +281,6 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 			_, err := systemBooks(SystemShelfFavorites)(BookFilters{}, PageOptions{Cursor: *first.NextCursor})
 			return err
 		},
-		"viewer": func() error {
-			_, err := f.service.ListShelfBooksFiltered(ctx, Viewer{UserID: 1, IsAdmin: true}, manual.ID, BookFilters{}, PageOptions{Cursor: *first.NextCursor})
-			return err
-		},
 		"invalid series sort": func() error {
 			_, err := manualBooks(BookFilters{Sort: "series"}, PageOptions{})
 			return err
@@ -293,6 +289,9 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 		if err := list(); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%s error = %v, want invalid", name, err)
 		}
+	}
+	if _, err := f.service.ListShelfBooksFiltered(ctx, Viewer{UserID: 1, IsAdmin: true}, manual.ID, BookFilters{}, PageOptions{Cursor: *first.NextCursor}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin cross-viewer collection cursor = %v, want not found", err)
 	}
 	if _, err := f.service.ListShelfBooksFiltered(ctx, Viewer{UserID: 3}, manual.ID, BookFilters{}, PageOptions{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other user's private collection = %v", err)

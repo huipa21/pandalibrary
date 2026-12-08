@@ -1,42 +1,35 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
-	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
-	import UserSelector from '#lib/admin/users/UserSelector.svelte';
 	import LibraryForm from '#lib/admin/LibraryForm.svelte';
 	import LibraryDeleteDialog from '#lib/libraries/LibraryDeleteDialog.svelte';
+	import LibraryAccess from '#lib/libraries/LibraryAccess.svelte';
 	import PagerFooter from '#lib/admin/PagerFooter.svelte';
 	import {
 		createLibrary,
-		grantLibraryAccess,
 		listAdminLibraries,
-		listLibraryAccess,
-		revokeLibraryAccess,
 		updateLibrary
 	} from '#lib/admin/api.js';
 	import { adminErrorKey, libraryFieldErrorKey, libraryPatch } from '#lib/admin/form.js';
-	import { formatTimestamp } from '#lib/admin/jobs.js';
-	import type { AccessEntry, Library } from '#lib/admin/types.js';
-	import { panelClass, smallDangerButton, smallSecondaryButton, warningBox } from '#lib/admin/ui.js';
+	import type { LibraryDetail } from '#lib/admin/types.js';
+	import { panelClass, smallDangerButton, smallSecondaryButton } from '#lib/admin/ui.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
-	import { getLibrary } from '#lib/catalog/api.js';
+	import { getLibraryDetail } from '#lib/libraries/api.js';
 
-	const libraries = new CursorPager<Library>();
-	const access = new CursorPager<AccessEntry>();
+	const libraries = new CursorPager<LibraryDetail>();
+	const visibleLibraries = $derived(libraries.items.filter((library) => !library.personal));
 	let editing = $state<number | null>(null);
-	let deleteTarget = $state<Library | null>(null);
+	let deleteTarget = $state<LibraryDetail | null>(null);
 	let rowErrors = $state<Record<number, string>>({});
-	let selected = $state<Library | null>(null);
-	let accessError = $state('');
-	let revoking = $state<number | null>(null);
+	let selected = $state<LibraryDetail | null>(null);
 	let accessHeading = $state<HTMLHeadingElement | null>(null);
-	let linkedLibrary = $state<Library | null>(null);
+	let linkedLibrary = $state<LibraryDetail | null>(null);
 	let linkedLoading = $state(false);
 	let linkedError = $state('');
 	let linkRequest = 0;
@@ -62,7 +55,7 @@
 			}
 			linkedLoading = true;
 			try {
-				const library = await getLibrary(libraryID);
+				const library = await getLibraryDetail(libraryID);
 				if (request !== linkRequest) return;
 				linkedLibrary = library;
 				await tick();
@@ -94,7 +87,6 @@
 	onDestroy(() => {
 		linkRequest++;
 		libraries.dispose();
-		access.dispose();
 	});
 
 	function clearRowError(id: number) {
@@ -115,7 +107,7 @@
 		}
 	}
 
-	async function save(library: Library, name: string, slug: string, icon: string): Promise<string | null> {
+	async function save(library: LibraryDetail, name: string, slug: string, icon: string): Promise<string | null> {
 		const result = libraryPatch(library, { name, slug, icon });
 		if (!result.ok) return translate(libraryFieldErrorKey(result.error));
 		try {
@@ -123,7 +115,7 @@
 			editing = null;
 			if (linkedLibrary?.id === library.id) closeLinkedEditor();
 			pushToast({ kind: 'success', message: m['admin.libraries.saved']({ name: updated.name }) });
-			if (selected?.id === updated.id) selected = updated;
+			if (selected?.id === updated.id) selected = { ...selected, ...updated };
 			void libraries.reload();
 			librariesChanged();
 			return null;
@@ -132,7 +124,7 @@
 		}
 	}
 
-	function removed(library: Library) {
+	function removed(library: LibraryDetail) {
 		clearRowError(library.id);
 		pushToast({ kind: 'success', message: m['admin.libraries.deleted']({ name: library.name }) });
 		if (selected?.id === library.id) selectLibrary(null);
@@ -140,45 +132,9 @@
 		void libraries.reload();
 	}
 
-	function selectLibrary(library: Library | null) {
+	function selectLibrary(library: LibraryDetail | null) {
 		selected = library;
-		accessError = '';
-		void access.reset(library ? (cursor, signal) => listLibraryAccess(library.id, { cursor, signal }) : null);
 		if (library) void tick().then(() => accessHeading?.focus());
-	}
-
-	async function grant(userID: number): Promise<string | null> {
-		const library = selected;
-		if (!library) return null;
-		accessError = '';
-		try {
-			await grantLibraryAccess(library.id, userID);
-			if (selected?.id !== library.id) return null;
-			pushToast({ kind: 'success', message: m['admin.access.granted']({ user: userID, library: library.name }) });
-			void access.reload();
-			return null;
-		} catch (cause) {
-			if (selected?.id !== library.id) return null;
-			return translate(adminErrorKey(cause, 'grant'));
-		}
-	}
-
-	async function revoke(entry: AccessEntry) {
-		const library = selected;
-		if (!library || revoking !== null) return;
-		if (!await confirmAction(m['admin.access.revoke_confirm']({ user: entry.user_id, library: library.name }))) return;
-		accessError = '';
-		revoking = entry.user_id;
-		try {
-			await revokeLibraryAccess(library.id, entry.user_id);
-			if (selected?.id !== library.id) return;
-			pushToast({ kind: 'success', message: m['admin.access.revoked']({ user: entry.user_id, library: library.name }) });
-			void access.reload();
-		} catch (cause) {
-			if (selected?.id === library.id) accessError = translate(adminErrorKey(cause, 'revoke'));
-		} finally {
-			revoking = null;
-		}
 	}
 </script>
 
@@ -235,11 +191,11 @@
 			<AdminAlert message={translate(adminErrorKey(libraries.error, 'load'))} error={libraries.error} onretry={() => libraries.retry()} />
 		{:else if libraries.status !== 'ready'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.libraries.loading']()}</p>
-		{:else if libraries.empty}
+		{:else if visibleLibraries.length === 0}
 			<p class="card p-6 text-slate-600">{m['admin.libraries.empty']()}</p>
 		{:else}
 			<ul class="space-y-3">
-				{#each libraries.items as library (library.id)}
+				{#each visibleLibraries as library (library.id)}
 					<li class="space-y-3 card p-4" aria-label={library.name}>
 						{#if editing === library.id}
 							<h3 class="font-semibold">{m['admin.libraries.edit_heading']({ name: library.name })}</h3>
@@ -296,58 +252,14 @@
 	</section>
 
 	{#if selected}
-		<section class={panelClass} aria-labelledby="access-heading" aria-busy={access.status === 'loading'}>
+		<section class={panelClass} aria-labelledby="access-heading">
 			<div class="flex flex-wrap items-start justify-between gap-3">
 				<h2 id="access-heading" class="text-xl font-semibold" tabindex="-1" bind:this={accessHeading}>
 					{m['admin.access.heading']({ name: selected.name })}
 				</h2>
 				<button type="button" class={smallSecondaryButton} onclick={() => selectLibrary(null)}>{m['admin.access.close']()}</button>
 			</div>
-			<p class={warningBox}>{m['admin.access.admin_note']()}</p>
-			<UserSelector
-				idPrefix="grant-user"
-				label={m['admin.access.user_id']()}
-				submitLabel={m['admin.access.grant']()}
-				busyLabel={m['admin.access.granting']()}
-				resetOnSuccess
-				onsubmit={(user) => grant(user.id)}
-			/>
-			{#if accessError}<AdminAlert message={accessError} />{/if}
-
-			<h3 class="font-semibold">{m['admin.access.list_heading']()}</h3>
-			{#if access.status === 'error'}
-				<AdminAlert message={translate(adminErrorKey(access.error, 'load_access'))} error={access.error} onretry={() => access.retry()} />
-			{:else if access.status !== 'ready'}
-				<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.access.loading']()}</p>
-			{:else if access.empty}
-				<p class="text-slate-600">{m['admin.access.empty']()}</p>
-			{:else}
-				<div class="overflow-x-auto">
-					<table class="w-full text-left text-sm">
-						<thead class="border-b border-slate-200 text-slate-600">
-							<tr>
-								<th scope="col" class="py-2 pr-4 font-medium">{m['admin.access.user_column']()}</th>
-								<th scope="col" class="py-2 pr-4 font-medium">{m['admin.access.granted_column']()}</th>
-								<th scope="col" class="py-2 font-medium"><span class="sr-only">{m['admin.actions']()}</span></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each access.items as entry (entry.user_id)}
-								<tr class="border-b border-slate-100">
-									<td class="py-2 pr-4 font-mono">{entry.user_id}</td>
-									<td class="py-2 pr-4">{formatTimestamp(entry.granted_at)}</td>
-									<td class="py-2 text-right">
-										<button type="button" class={smallDangerButton} disabled={revoking !== null} onclick={() => revoke(entry)}>
-											{revoking === entry.user_id ? m['admin.access.revoking']() : m['admin.access.revoke']()}<span class="sr-only"> {m['admin.access.user_label']({ user: entry.user_id })}</span>
-										</button>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-				<PagerFooter pager={access} loadMoreLabel={m['admin.access.load_more']()} />
-			{/if}
+			<LibraryAccess library={selected} adminMode showHeading={false} />
 		</section>
 	{/if}
 </section>

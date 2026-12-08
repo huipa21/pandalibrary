@@ -5,7 +5,6 @@ import type { Book } from '#lib/catalog/types.js';
 
 const mocks = vi.hoisted(() => ({
 	getBook: vi.fn(),
-	getSessionViewer: vi.fn(),
 	offlineAvailable: vi.fn(() => false),
 	downloadedBooks: vi.fn(async () => [] as { book: { id: number }; fileIds: number[] }[]),
 	cachedBookForDisplay: vi.fn(async (): Promise<{ book: Book; cover: Blob | null } | null> => null),
@@ -14,7 +13,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('#lib/catalog/api.js', () => ({ getBook: mocks.getBook }));
-vi.mock('#lib/shelves/api.js', () => ({ getSessionViewer: mocks.getSessionViewer }));
 vi.mock('#lib/sync/client.js', () => ({ currentAccount: () => 1, offlineAvailable: mocks.offlineAvailable }));
 vi.mock('#lib/sync/db.js', () => ({
 	downloadedBooks: mocks.downloadedBooks,
@@ -29,8 +27,8 @@ vi.mock('#lib/sync/library.js', () => ({
 const { BookContext } = await import('./book-context.svelte.js');
 const { OfflineStorageError } = await import('#lib/sync/db.js');
 
-function makeBook(id: number, cover_url: string | null = null): Book {
-	return { id, title: `Book ${id}`, cover_url } as Book;
+function makeBook(id: number, cover_url: string | null = null, can_edit = false): Book {
+	return { id, title: `Book ${id}`, cover_url, can_edit } as Book;
 }
 
 function deferred<T>() {
@@ -40,8 +38,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
-	mocks.getBook.mockImplementation(async (id: number) => makeBook(id, `/api/v1/books/${id}/cover`));
-	mocks.getSessionViewer.mockResolvedValue({ id: 1, username: 'admin', display_name: 'Admin', role: 'admin' });
+	mocks.getBook.mockImplementation(async (id: number) => makeBook(id, `/api/v1/books/${id}/cover`, true));
 	mocks.offlineAvailable.mockReturnValue(false);
 	mocks.cachedBookForDisplay.mockResolvedValue(null);
 	mocks.downloadedBooks.mockResolvedValue([]);
@@ -62,16 +59,27 @@ describe('BookContext', () => {
 		expect(mocks.getBook).not.toHaveBeenCalled();
 	});
 
-	it('loads online once per ID and detects administrators', async () => {
+	it('loads online once per ID and uses the server can_edit flag', async () => {
 		const context = new BookContext();
 		await context.load('21');
-		await Promise.resolve();
 		expect(context.book?.title).toBe('Book 21');
 		expect(context.coverSource).toBe('/api/v1/books/21/cover');
 		expect(context.offline).toBe(false);
 		expect(context.canEditMetadata).toBe(true);
 		await context.load('21');
 		expect(mocks.getBook).toHaveBeenCalledTimes(1);
+	});
+
+	it('requests include_hidden for a hidden personal-shelf book and falls back when it is rejected', async () => {
+		const context = new BookContext();
+		await context.load('23', true);
+		expect(mocks.getBook).toHaveBeenCalledWith(23, { includeHidden: true });
+
+		mocks.getBook.mockRejectedValueOnce(new ApiError(403, 'Forbidden', ''));
+		mocks.getBook.mockResolvedValueOnce(makeBook(24));
+		await context.load('24', true);
+		expect(context.book?.id).toBe(24);
+		expect(mocks.getBook).toHaveBeenLastCalledWith(24);
 	});
 
 	it('suppresses stale responses', async () => {

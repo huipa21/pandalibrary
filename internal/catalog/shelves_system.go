@@ -205,6 +205,6 @@ func (s *Service) ListSystemShelfBooksFiltered(ctx context.Context, viewer Viewe
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("browse unshelved books: %w", err)
 		}
-		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort)
+		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort, filters.IncludeHidden)
 	})
 }

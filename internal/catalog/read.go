@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -49,6 +50,7 @@ func stripControl(value string) string {
 func libraryDTO(row sqlc.Library) Library {
 	return Library{
 		ID: row.ID, Name: row.Name, Slug: row.Slug, Icon: row.Icon,
+		Kind: row.Kind, Personal: row.Kind == "personal",
 		CreatedAt: utcMillis(row.CreatedAt), UpdatedAt: utcMillis(row.UpdatedAt),
 	}
 }
@@ -79,9 +81,15 @@ func (s *Service) ListLibraries(ctx context.Context, viewer Viewer, options Page
 	items := make([]Library, 0, len(rows))
 	for _, row := range rows {
 		item := libraryDTO(sqlc.Library{
-			ID: row.ID, Name: row.Name, Slug: row.Slug, Icon: row.Icon, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			ID: row.ID, Name: row.Name, Slug: row.Slug, Icon: row.Icon,
+			Kind: row.Kind, PersonalOwnerID: row.PersonalOwnerID,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		})
 		item.VisibleBookCount = row.VisibleBookCount
+		item, err = s.applyLibraryPermissions(ctx, viewer, item)
+		if err != nil {
+			return Page[Library]{}, err
+		}
 		items = append(items, item)
 	}
 	return Page[Library]{Items: items, NextCursor: next}, nil
@@ -95,13 +103,36 @@ func (s *Service) GetLibrary(ctx context.Context, viewer Viewer, id int64) (Libr
 	if id < 1 {
 		return Library{}, invalid("library ID is invalid")
 	}
-	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Library, error) {
+	library, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Library, error) {
 		row, err := libraryInTx(ctx, queries, viewer, id)
 		if err != nil {
 			return Library{}, err
 		}
 		return libraryWithCount(ctx, queries, viewer, row)
 	})
+	if err != nil {
+		return Library{}, err
+	}
+	return s.applyLibraryPermissions(ctx, viewer, library)
+}
+
+// applyLibraryPermissions fills the viewer's role and capability flags on an
+// accessible library. The role comes from LibraryRole so the exposed flags agree
+// with the authorization checks on the write paths; a library list costs one
+// extra read per library.
+func (s *Service) applyLibraryPermissions(ctx context.Context, viewer Viewer, library Library) (Library, error) {
+	role, err := s.LibraryRole(ctx, viewer, library.ID)
+	if err != nil {
+		return Library{}, fmt.Errorf("resolve library role: %w", err)
+	}
+	library.ViewerRole = string(role)
+	// A personal library is managed only by its personal owner, so an
+	// administrator never manages someone else's shelf. On a public library an
+	// administrator already resolves to owner.
+	library.CanManageMembers = (viewer.IsAdmin && !library.Personal) || role == LibraryRoleOwner
+	library.CanUpload = viewer.IsAdmin || role.Rank() >= LibraryRoleEditor.Rank()
+	library.CanPurge = viewer.IsAdmin || role == LibraryRoleOwner
+	return library, nil
 }
 
 func libraryWithCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.Library) (Library, error) {
@@ -125,6 +156,11 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 	if err != nil {
 		return Page[Book]{}, err
 	}
+	if filters.IncludeHidden {
+		if err := s.requireOwnPersonalShelf(ctx, viewer, filters.LibraryID); err != nil {
+			return Page[Book]{}, err
+		}
+	}
 	scope := bookFilterScope(viewer, filters)
 	limit, after, err := parsePage(options, "books", scope, filters.Sort)
 	if err != nil {
@@ -136,13 +172,13 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 		switch filters.Sort {
 		case "title":
 			rows, err = queries.CatalogListBooksByTitle(ctx, sqlc.CatalogListBooksByTitleParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: filters.LibraryID,
+				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
 				AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 				AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
 			})
 		case "added":
 			rows, err = queries.CatalogListBooksByAdded(ctx, sqlc.CatalogListBooksByAddedParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: filters.LibraryID,
+				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
 				AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 				AfterID: after.ID, AfterCreatedAt: after.Time, PageSize: int64(limit + 1),
 			})
@@ -152,7 +188,7 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 				afterNull = 1
 			}
 			rows, err = queries.CatalogListBooksBySeries(ctx, sqlc.CatalogListBooksBySeriesParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: filters.LibraryID,
+				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
 				AuthorID: filters.AuthorID, SeriesID: sql.NullInt64{Int64: filters.SeriesID, Valid: true},
 				TagID: filters.TagID, AfterID: after.ID, AfterNull: afterNull,
 				AfterIndex: after.Index, PageSize: int64(limit + 1),
@@ -161,7 +197,7 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("list books: %w", err)
 		}
-		return browseBookPage(ctx, queries, viewer, rows, limit, "books", scope, filters.Sort)
+		return browseBookPage(ctx, queries, viewer, rows, limit, "books", scope, filters.Sort, filters.IncludeHidden)
 	})
 }
 
@@ -182,11 +218,21 @@ func normalizeBookFilters(filters BookFilters) (BookFilters, error) {
 }
 
 func bookFilterScope(viewer Viewer, filters BookFilters) string {
-	return fmt.Sprintf("%s:%d:%d:%d:%d", viewerScope(viewer),
-		filters.LibraryID, filters.AuthorID, filters.SeriesID, filters.TagID)
+	return fmt.Sprintf("%s:%d:%d:%d:%d:%t", viewerScope(viewer),
+		filters.LibraryID, filters.AuthorID, filters.SeriesID, filters.TagID, filters.IncludeHidden)
 }
 
-func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.ActiveBook, limit int, kind, scope, sort string) (Page[Book], error) {
+// apiVisibility maps the internal visibility vocabulary onto the public API.
+// Books in public libraries are exposed as "public"; personal-library books are
+// "private". The retired internal 'public' value also maps to the same API value.
+func apiVisibility(visibility string) string {
+	if visibility == "library" || visibility == "public" {
+		return "public"
+	}
+	return "private"
+}
+
+func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.ActiveBook, limit int, kind, scope, sort string, includeHidden bool) (Page[Book], error) {
 	rows, next, err := paginate(rows, limit, func(row sqlc.ActiveBook) cursor {
 		return cursor{
 			Version: 1, Kind: kind, Scope: scope, Sort: sort, ID: row.ID,
@@ -199,9 +245,18 @@ func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, r
 	}
 	items := make([]Book, 0, len(rows))
 	for _, row := range rows {
-		book, err := hydrateBook(ctx, queries, viewer, row, false)
+		book, err := hydrateBook(ctx, queries, viewer, row, includeHidden)
 		if err != nil {
 			return Page[Book]{}, err
+		}
+		if includeHidden {
+			hidden, err := queries.CatalogBookHiddenByViewer(ctx, sqlc.CatalogBookHiddenByViewerParams{
+				BookID: book.ID, UserID: viewer.UserID,
+			})
+			if err != nil {
+				return Page[Book]{}, fmt.Errorf("read book hidden flag: %w", err)
+			}
+			book.Hidden = hidden
 		}
 		items = append(items, book)
 	}
@@ -215,7 +270,7 @@ func (s *Service) CountBooks(ctx context.Context, viewer Viewer) (int64, error) 
 	}
 	count, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (int64, error) {
 		return queries.CatalogVisibleBookCount(ctx, sqlc.CatalogVisibleBookCountParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: 0,
 		})
 	})
 	if err != nil {
@@ -232,13 +287,19 @@ func (s *Service) GetBook(ctx context.Context, viewer Viewer, id int64) (Book, e
 	if id < 1 {
 		return Book{}, invalid("book ID is invalid")
 	}
-	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Book, error) {
+	var addedBy sql.NullInt64
+	book, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Book, error) {
 		row, err := visibleBook(ctx, queries, viewer, id)
 		if err != nil {
 			return Book{}, err
 		}
+		addedBy = row.AddedBy
 		return hydrateBook(ctx, queries, viewer, row, false)
 	})
+	if err != nil {
+		return Book{}, err
+	}
+	return s.applyBookPermissions(ctx, viewer, book, addedBy)
 }
 
 func visibleBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64) (sqlc.ActiveBook, error) {
@@ -251,13 +312,119 @@ func visibleBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id i
 	return row, nil
 }
 
+// GetBookIncludingHidden returns one of the viewer's own hidden personal-shelf
+// books. It is only available while the private shelf is unlocked and never
+// exposes a book from another library.
+func (s *Service) GetBookIncludingHidden(ctx context.Context, viewer Viewer, id int64) (Book, error) {
+	if err := checkViewer(viewer); err != nil {
+		return Book{}, err
+	}
+	if id < 1 {
+		return Book{}, invalid("book ID is invalid")
+	}
+	var addedBy sql.NullInt64
+	book, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Book, error) {
+		row, err := queries.CatalogGetBookIncludingHidden(ctx, sqlc.CatalogGetBookIncludingHiddenParams{
+			BookID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		})
+		if err != nil {
+			return Book{}, notFound(fmt.Errorf("get book including hidden: %w", err))
+		}
+		if err := requireOwnPersonalLibrary(ctx, queries, viewer, row.LibraryID); err != nil {
+			return Book{}, err
+		}
+		addedBy = row.AddedBy
+		return hydrateBook(ctx, queries, viewer, row, true)
+	})
+	if err != nil {
+		return Book{}, err
+	}
+	return s.applyBookPermissions(ctx, viewer, book, addedBy)
+}
+
+// applyBookPermissions fills the viewer's edit, move, hide, and hidden flags on a
+// book detail. List DTOs leave them false so a list does not pay one read per
+// book.
+func (s *Service) applyBookPermissions(ctx context.Context, viewer Viewer, book Book, addedBy sql.NullInt64) (Book, error) {
+	role, err := s.LibraryRole(ctx, viewer, book.LibraryID)
+	// A legacy private book in a public library is visible to its owner through
+	// owner_id even when the owner has no membership in that library, so a missing
+	// role leaves the book readable but grants no library-derived capability.
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return Book{}, fmt.Errorf("resolve book library role: %w", err)
+	}
+	identity, err := s.libraryIdentity(ctx, book.LibraryID)
+	if err != nil {
+		return Book{}, err
+	}
+	personalOwner := identity.Kind == "personal" && identity.PersonalOwnerID.Valid &&
+		identity.PersonalOwnerID.Int64 == viewer.UserID
+	public := identity.Kind == "public"
+	book.CanEdit = viewer.IsAdmin || role.Rank() >= LibraryRoleEditor.Rank()
+	book.CanDelete = book.CanEdit
+	book.CanHide = personalOwner
+	book.CanMove = personalOwner || viewer.IsAdmin ||
+		(public && (role.Rank() >= LibraryRoleEditor.Rank() || addedBy.Valid && addedBy.Int64 == viewer.UserID))
+	hidden, err := s.bookHidden(ctx, viewer, book.ID)
+	if err != nil {
+		return Book{}, err
+	}
+	book.Hidden = hidden
+	return book, nil
+}
+
+// bookHidden reports whether the viewer has hidden the book on their personal
+// shelf.
+func (s *Service) bookHidden(ctx context.Context, viewer Viewer, bookID int64) (bool, error) {
+	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (bool, error) {
+		hidden, err := queries.CatalogBookHiddenByViewer(ctx, sqlc.CatalogBookHiddenByViewerParams{
+			BookID: bookID, UserID: viewer.UserID,
+		})
+		if err != nil {
+			return false, fmt.Errorf("read book hidden flag: %w", err)
+		}
+		return hidden, nil
+	})
+}
+
+// requireOwnPersonalShelf verifies that libraryID is the viewer's personal
+// library and that the session has unlocked the private shelf.
+func (s *Service) requireOwnPersonalShelf(ctx context.Context, viewer Viewer, libraryID int64) error {
+	if libraryID < 1 {
+		return invalid("personal shelf filters require a library")
+	}
+	_, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (struct{}, error) {
+		return struct{}{}, requireOwnPersonalLibrary(ctx, queries, viewer, libraryID)
+	})
+	return err
+}
+
+// requireOwnPersonalLibrary enforces that libraryID is the personal library
+// owned by viewer and that the private shelf is unlocked.
+func requireOwnPersonalLibrary(ctx context.Context, queries *sqlc.Queries, viewer Viewer, libraryID int64) error {
+	if !viewer.PrivateShelfUnlocked {
+		return ErrForbidden
+	}
+	identity, err := queries.CatalogLibraryIdentity(ctx, libraryID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("read library identity: %w", err)
+	}
+	if identity.Kind != "personal" || !identity.PersonalOwnerID.Valid || identity.PersonalOwnerID.Int64 != viewer.UserID {
+		return ErrForbidden
+	}
+	return nil
+}
+
 // hydrateBook builds the Book DTO for a row. includeHidden lets the hidden-book
 // list read the associations of a book the viewer has hidden.
 func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.ActiveBook, includeHidden bool) (Book, error) {
 	book := Book{
 		ID: row.ID, LibraryID: row.LibraryID, Title: row.Title, SortTitle: row.SortTitle,
-		OwnerID: intPointer(row.OwnerID), Visibility: row.Visibility,
-		CanManageVisibility: (row.OwnerID.Valid && row.OwnerID.Int64 == viewer.UserID) || (!row.OwnerID.Valid && viewer.IsAdmin),
+		OwnerID: intPointer(row.OwnerID), Visibility: apiVisibility(row.Visibility),
+		CanManageVisibility: false,
 		Subtitle:            stringPointer(row.Subtitle), Description: stringPointer(row.Description),
 		Language: stringPointer(row.Language), Publisher: stringPointer(row.Publisher),
 		PublishedDate: stringPointer(row.PublishedDate), PageCount: intPointer(row.PageCount),

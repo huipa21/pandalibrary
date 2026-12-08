@@ -48,8 +48,8 @@ func normalizeRuleGroups(groups []RuleGroup) ([]RuleGroup, string, error) {
 	return result, string(stored), nil
 }
 
-// Retention snapshots only the acting viewer's current matches. No owner's reading
-// state or hidden membership is materialized into a shared collection.
+// Retention snapshots only the acting owner's current matches. The owner's reading
+// state or hidden membership is never materialized into a collection.
 func retainRemovedRuleBooks(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelf sqlc.Shelf, groups []RuleGroup, now int64) error {
 	var previous []RuleGroup
 	if err := json.Unmarshal([]byte(shelf.RuleGroups), &previous); err != nil {

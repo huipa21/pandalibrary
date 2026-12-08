@@ -8,8 +8,9 @@ import (
 
 // Viewer is the trusted identity supplied by the authenticated HTTP layer.
 type Viewer struct {
-	UserID  int64
-	IsAdmin bool
+	UserID               int64
+	IsAdmin              bool
+	PrivateShelfUnlocked bool
 }
 
 // UserBook is a user's status and rating for one book.

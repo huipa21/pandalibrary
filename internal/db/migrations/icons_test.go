@@ -14,8 +14,9 @@ func TestNavigationIconsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
+		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES (1, 'owner', 'x', 'user', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (1, 'Existing library', 'existing', 1, 1)`,
-		`INSERT INTO shelves (id, kind, name, created_at, updated_at) VALUES (1, 'shared', 'Existing shelf', 1, 1)`,
+		`INSERT INTO shelves (id, kind, owner_id, name, created_at, updated_at) VALUES (1, 'private', 1, 'Existing shelf', 1, 1)`,
 	} {
 		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatal(err)

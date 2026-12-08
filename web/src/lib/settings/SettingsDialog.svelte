@@ -8,7 +8,6 @@
 	import StorageSettings from '#lib/sync/StorageSettings.svelte';
 	import ConflictsSettings from '#lib/sync/ConflictsSettings.svelte';
 	import AppPasswordsSettings from './AppPasswordsSettings.svelte';
-	import HiddenBooksSettings from './HiddenBooksSettings.svelte';
 
 	interface Props {
 		open: boolean;
@@ -33,8 +32,7 @@
 			{ id: 'datetime', label: m['settings.tabs.datetime']() },
 			{ id: 'storage', label: m['settings.tabs.storage']() },
 			{ id: 'conflicts', label: m['settings.tabs.conflicts']() },
-			{ id: 'app-passwords', label: m['settings.tabs.app_passwords']() },
-			{ id: 'books', label: m['settings.tabs.books']() }
+			{ id: 'app-passwords', label: m['settings.tabs.app_passwords']() }
 		];
 	});
 
@@ -105,8 +103,6 @@
 			<ConflictsSettings />
 		{:else if tab === 'app-passwords'}
 			<AppPasswordsSettings />
-		{:else if tab === 'books'}
-			<HiddenBooksSettings />
 		{/if}
 	</div>
 </HeapDialog>

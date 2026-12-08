@@ -185,6 +185,119 @@ func TestTrashHTTPNoteCarriesCommentBody(t *testing.T) {
 	}
 }
 
+// TestTrashHTTPBookRoles pins the role-derived book scope: readers can neither
+// list nor mutate public-library book trash, editors restore but cannot purge,
+// and owners purge.
+func TestTrashHTTPBookRoles(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	authn, err := auth.NewService(ctx, f.db.Writer, f.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := blobstore.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	books, err := catalog.NewService(f.db.Writer, f.db.Reader, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	f.router, err = NewRouter(RouterOptions{
+		Database: f.db.Reader, Ready: func() bool { return true },
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
+		Logger: logger, MaxBodyBytes: 2 << 20,
+		Mounts: []Mount{CatalogMount(books, authn, logger), TrashMount(trash.NewService(f.db.Writer), authn, logger)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := f.request(http.MethodDelete, "/api/v1/books/101", nil, f.admin, nil); res.Code != http.StatusOK {
+		t.Fatalf("trash book: %d %s", res.Code, res.Body.String())
+	}
+	body := `{"items":[{"type":"book","id":"101"}]}`
+	// The fixture's reader only has reader access to the public library.
+	res := f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.reader, nil)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), `"id":"101"`) {
+		t.Fatalf("reader book trash: %d %s", res.Code, res.Body.String())
+	}
+	requireProblem(t, f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.reader, nil), http.StatusForbidden)
+	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.reader, nil), http.StatusForbidden)
+
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE library_access SET role = 'editor' WHERE library_id = 10 AND user_id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.reader, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"101"`) {
+		t.Fatalf("editor book trash: %d %s", res.Code, res.Body.String())
+	}
+	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.reader, nil), http.StatusForbidden)
+	if res = f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.reader, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("editor restore: %d %s", res.Code, res.Body.String())
+	}
+
+	// Re-trash the book and promote the other account to the library owner.
+	if res = f.request(http.MethodDelete, "/api/v1/books/101", nil, f.admin, nil); res.Code != http.StatusOK {
+		t.Fatalf("re-trash book: %d %s", res.Code, res.Body.String())
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO library_access(library_id,user_id,granted_at,role) VALUES (10,3,1,'owner')`); err != nil {
+		t.Fatal(err)
+	}
+	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.other, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"101"`) {
+		t.Fatalf("owner book trash: %d %s", res.Code, res.Body.String())
+	}
+	if res = f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.other, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("owner purge: %d %s", res.Code, res.Body.String())
+	}
+}
+
+// TestTrashHTTPPersonalBookScope pins that a personal-library book is invisible
+// to the administrator and reachable only by its own personal owner.
+func TestTrashHTTPPersonalBookScope(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	authn, err := auth.NewService(ctx, f.db.Writer, f.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	f.router, err = NewRouter(RouterOptions{
+		Database: f.db.Reader, Ready: func() bool { return true },
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
+		Logger: logger, MaxBodyBytes: 2 << 20,
+		Mounts: []Mount{TrashMount(trash.NewService(f.db.Writer), authn, logger)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO libraries(id,name,slug,kind,personal_owner_id,created_at,updated_at)
+			VALUES (40,'Reader shelf','personal-40','personal',2,1,1)`,
+		`INSERT INTO books(id,library_id,title,sort_title,owner_id,visibility,created_at,updated_at,deleted_at)
+			VALUES (104,40,'Reader book','reader book',2,'private',1,1,200)`,
+	} {
+		if _, err := f.db.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := `{"items":[{"type":"book","id":"104"}]}`
+	res := f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.admin, nil)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), `"id":"104"`) {
+		t.Fatalf("admin personal trash: %d %s", res.Code, res.Body.String())
+	}
+	requireProblem(t, f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.admin, nil), http.StatusNotFound)
+	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.admin, nil), http.StatusNotFound)
+	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.reader, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"104"`) {
+		t.Fatalf("personal owner trash: %d %s", res.Code, res.Body.String())
+	}
+	if res = f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.reader, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("personal purge: %d %s", res.Code, res.Body.String())
+	}
+}
+
 // trashItems decodes the item list of a GET /api/v1/trash payload.
 func trashItems(t *testing.T, body []byte) []trash.Item {
 	t.Helper()

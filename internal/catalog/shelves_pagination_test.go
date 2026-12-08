@@ -93,17 +93,18 @@ func TestShelfPaginationAndCursorBounds(t *testing.T) {
 		viewer  Viewer
 		shelfID int64
 		page    PageOptions
+		want    error
 	}{
-		{"negative limit", reader, shelf.ID, PageOptions{Limit: -1}},
-		{"oversized limit", reader, shelf.ID, PageOptions{Limit: 101}},
-		{"malformed cursor", reader, shelf.ID, PageOptions{Cursor: "%%%"}},
-		{"oversized cursor", reader, shelf.ID, PageOptions{Cursor: strings.Repeat("x", maxCursorBytes+1)}},
-		{"viewer changed", admin, shelf.ID, PageOptions{Cursor: *first.NextCursor}},
-		{"shelf changed", reader, otherShelf.ID, PageOptions{Cursor: *first.NextCursor}},
+		{"negative limit", reader, shelf.ID, PageOptions{Limit: -1}, ErrInvalid},
+		{"oversized limit", reader, shelf.ID, PageOptions{Limit: 101}, ErrInvalid},
+		{"malformed cursor", reader, shelf.ID, PageOptions{Cursor: "%%%"}, ErrInvalid},
+		{"oversized cursor", reader, shelf.ID, PageOptions{Cursor: strings.Repeat("x", maxCursorBytes+1)}, ErrInvalid},
+		{"viewer changed", admin, shelf.ID, PageOptions{Cursor: *first.NextCursor}, ErrNotFound},
+		{"shelf changed", reader, otherShelf.ID, PageOptions{Cursor: *first.NextCursor}, ErrInvalid},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, err := fixture.service.ListShelfBooks(ctx, test.viewer, test.shelfID, test.page); !errors.Is(err, ErrInvalid) {
-				t.Fatalf("error = %v, want invalid", err)
+			if _, err := fixture.service.ListShelfBooks(ctx, test.viewer, test.shelfID, test.page); !errors.Is(err, test.want) {
+				t.Fatalf("error = %v, want %v", err, test.want)
 			}
 		})
 	}

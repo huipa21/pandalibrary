@@ -91,7 +91,9 @@ func (h *booksLookupHTTP) viewer(w http.ResponseWriter, r *http.Request) (readin
 		WriteProblem(w, h.logger, http.StatusUnauthorized, "")
 		return reading.Viewer{}, false
 	}
-	return reading.Viewer{UserID: user.ID, IsAdmin: user.Role == "admin"}, true
+	return reading.Viewer{
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
+	}, true
 }
 
 func (h *booksLookupHTTP) byHash(w http.ResponseWriter, r *http.Request) {

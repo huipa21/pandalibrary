@@ -22,11 +22,14 @@ func TestIdenticalPrivateBookInOtherLibraryDoesNotClaimUpload(t *testing.T) {
 	}
 	var ids []int64
 	for _, owner := range []int64{1, 2} {
+		if _, err := f.service.options.Catalog.EnsurePersonalLibrary(ctx, owner); err != nil {
+			t.Fatal(err)
+		}
 		staged, err := f.service.Stage(ctx, bytes.NewReader(data))
 		if err != nil {
 			t.Fatal(err)
 		}
-		job, err := f.service.QueueUpload(ctx, catalog.Viewer{UserID: owner, IsAdmin: true}, owner, 0, "private.fb2", staged, "private")
+		job, err := f.service.QueuePersonalUpload(ctx, catalog.Viewer{UserID: owner, IsAdmin: true}, "private.fb2", staged)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,13 +69,19 @@ func TestPrivateDuplicatePreservesSharingAndRedactsHistory(t *testing.T) {
 		}
 		return job
 	}
-	first := queue(admin, "private")
+	first := queue(admin, "public")
 	if err := f.service.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	original := f.wait(t, first.ID)
 	if original.Status != "imported" {
 		t.Fatalf("original=%+v", original)
+	}
+	// Simulate a legacy private book left in a public library: the direct-upload
+	// route can no longer create one, but duplicate detection still has to keep it
+	// private and redact its ID from another account's history.
+	if _, err := f.db.Writer.Exec(`UPDATE books SET visibility = 'private' WHERE id = ?`, original.BookID); err != nil {
+		t.Fatal(err)
 	}
 	other := catalog.Viewer{UserID: 2, IsAdmin: true}
 	second := queue(other, "public")

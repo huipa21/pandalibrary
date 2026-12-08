@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import { ApiError } from '#lib/api/client.js';
-import { BOOKHEAP_FILES_PATH, apiErrorFromResponse, uploadHeapFile, type UploadRequest } from './api.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, api } from '#lib/api/client.js';
+import { BOOKHEAP_FILES_PATH, apiErrorFromResponse, assignHeapItems, uploadHeapFile, type UploadRequest } from './api.js';
 import { BOOKHEAP_CHANGED_EVENT, notifyBookheapChanged } from './events.js';
+
+afterEach(() => vi.restoreAllMocks());
 
 class FakeRequest implements UploadRequest {
 	method = '';
@@ -102,6 +104,18 @@ describe('uploadHeapFile', () => {
 		expect(apiErrorFromResponse(413, 'Too Large', 'application/problem+json', '{bad').message).toBe('HTTP 413: invalid application/problem+json response');
 		expect(apiErrorFromResponse(413, 'Too Large', 'application/problem+json', '{"title":1}').problem).toBeUndefined();
 		expect(apiErrorFromResponse(415, 'Unsupported', 'application/problem+json', '{"title":"Unsupported","detail":"bad format"}').message).toBe('bad format');
+	});
+});
+
+describe('assignHeapItems', () => {
+	it('always assigns as public books to the chosen library and collections', async () => {
+		const results = [{ id: 4, ok: true, error: null, import_job_id: 9 }];
+		const request = vi.spyOn(api, 'request').mockResolvedValue({ results });
+		await expect(assignHeapItems({ ids: [4], library_id: 2, shelf_ids: [6, 7] })).resolves.toBe(results);
+		expect(request).toHaveBeenCalledWith('/admin/bookheap/assign', {
+			method: 'POST',
+			body: { ids: [4], library_id: 2, shelf_ids: [6, 7], visibility: 'public' }
+		});
 	});
 });
 

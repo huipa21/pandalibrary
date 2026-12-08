@@ -130,7 +130,7 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 			1000+i, 100+i%7, 100+i)
 	}
 	f.exec(`INSERT INTO shelves (id, kind, owner_id, name, created_by, created_at, updated_at) VALUES
-		(1, 'private', 1, 'Mine', 1, 1, 1), (2, 'private', 3, 'Theirs', 3, 1, 1), (3, 'shared', NULL, 'Shared', 2, 1, 1)`)
+		(1, 'private', 1, 'Mine', 1, 1, 1), (2, 'private', 3, 'Theirs', 3, 1, 1), (3, 'private', 1, 'Second', 1, 1, 1)`)
 	f.exec(`INSERT INTO shelf_books (shelf_id, book_id, position, added_at) VALUES
 		(1, 102, 0, 1), (1, 101, 1, 1), (2, 1001, 0, 1), (3, 103, 0, 1), (3, 1002, 1, 1)`)
 	if err := db.WithTx(ctx, database.Writer, func(tx *sql.Tx) error {
@@ -484,11 +484,11 @@ func TestNavigationFeedsApplyVisibility(t *testing.T) {
 	for _, entry := range shelves.Entries {
 		names = append(names, entry.Title+"="+entry.Content)
 	}
-	if !slices.Equal(names, []string{"Favorites=0 books", "Mine=1 book", "Shared=Shared shelf · 1 book"}) {
+	if !slices.Equal(names, []string{"Favorites=0 books", "Mine=1 book", "Second=1 book"}) {
 		t.Fatalf("reader shelves = %v", names)
 	}
 	adminShelves := f.feed("admin", "/opds/shelves", "navigation")
-	if len(adminShelves.Entries) != 4 || adminShelves.Entries[0].Title != "Favorites" {
+	if len(adminShelves.Entries) != 1 || adminShelves.Entries[0].Title != "Favorites" {
 		t.Fatalf("admin shelves = %+v", adminShelves.Entries)
 	}
 	adminLibraries := f.feed("admin", "/opds/libraries", "navigation")
@@ -588,11 +588,11 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 	if got := f.feed("admin", "/opds/reading", "acquisition").entryIDs(); len(got) != 0 {
 		t.Fatalf("admin reading list includes own hidden book: %v", got)
 	}
-	if got := f.feed("admin", "/opds/shelves/3", "acquisition").entryIDs(); !slices.Equal(got, []string{bookID(103), bookID(1002)}) {
-		t.Fatalf("admin shared shelf = %v", got)
+	if response := f.get("admin", "/opds/shelves/3"); response.Code != http.StatusNotFound {
+		t.Fatalf("admin reading another user's shelf = %d %s", response.Code, response.Body.String())
 	}
-	if got := f.feed("admin", "/opds/shelves/2", "acquisition").entryIDs(); !slices.Equal(got, []string{bookID(1001)}) {
-		t.Fatalf("admin view of another private shelf = %v", got)
+	if response := f.get("admin", "/opds/shelves/2"); response.Code != http.StatusNotFound {
+		t.Fatalf("admin reading another private shelf = %d %s", response.Code, response.Body.String())
 	}
 
 	want := f.feed("reader", "/opds/want-to-read", "acquisition")

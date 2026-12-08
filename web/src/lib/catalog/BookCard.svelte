@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import CoverActions from '#lib/bookview/CoverActions.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import Icon from '#lib/bookview/Icon.svelte';
 	import type { Book } from './types.js';
 
 	let {
@@ -10,6 +12,7 @@
 		selectable = false,
 		selected = false,
 		selectionLabel = '',
+		detailQuery = '',
 		onselect
 	}: {
 		book: Book;
@@ -18,6 +21,8 @@
 		selectable?: boolean;
 		selected?: boolean;
 		selectionLabel?: string;
+		/** Query string appended to the book detail link (for example `?include_hidden=1`). */
+		detailQuery?: string;
 		onselect?: (selected: boolean) => void;
 	} = $props();
 </script>
@@ -42,15 +47,27 @@
 		</label>
 	{/if}
 	{#if mode === 'grid'}
-		<CoverActions {book} variant="tile" />
+		<CoverActions {book} variant="tile" {detailQuery} />
+		{#if book.hidden}
+			<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800" data-testid="book-hidden-badge">
+				<Icon name="eye-off" class="size-3" />
+				{m['catalog.books.hidden']()}
+			</span>
+		{/if}
 		{#if actions}<div class="mt-2">{@render actions()}</div>{/if}
 	{:else}
-		<CoverActions {book} variant="list" />
+		<CoverActions {book} variant="list" {detailQuery} />
 		<div class="min-w-0 space-y-2">
 			<h3 class="line-clamp-2 font-semibold leading-snug break-words" title={book.title}>
-				<a class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900" href={`/books/${book.id}`}>
+				<a class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900" href={`/books/${book.id}${detailQuery}`}>
 					{book.title}
 				</a>
+				{#if book.hidden}
+					<span class="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 align-middle text-xs font-medium text-amber-800" data-testid="book-hidden-badge">
+						<Icon name="eye-off" class="size-3" />
+						{m['catalog.books.hidden']()}
+					</span>
+				{/if}
 			</h3>
 			{#if book.subtitle}<p class="text-sm text-slate-600">{book.subtitle}</p>{/if}
 			{#if book.authors.length}

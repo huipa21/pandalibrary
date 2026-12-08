@@ -71,14 +71,15 @@ type errAssignSkipped struct{ code string }
 
 func (e errAssignSkipped) Error() string { return e.code }
 
-// Assign queues 1..500 unique ready or failed items as bookheap import jobs into
-// libraryID, optionally adding each imported book to the given manual shelves. An
-// optional visibility ("public" or "private") overrides each item's sharing for the
-// import; an empty visibility keeps the item's stored visibility. Library
-// duplicates may be retried into a different library. Library, shelves and
+// Assign queues 1..500 unique ready or failed items as bookheap import jobs into a
+// live public library, optionally adding each imported book to the given manual
+// shelves. Administrators may target any public library; owners and editors only
+// libraries they manage. Personal libraries and private sharing are rejected:
+// assigned books become internal 'library' visibility and are not user-owned.
+// Library duplicates may be retried into a different library. Library, shelves and
 // visibility are validated for the whole request before anything is queued.
 func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64, libraryID int64, shelfIDs []int64, visibility string) ([]AssignResult, error) {
-	if err := checkAdmin(viewer); err != nil {
+	if err := s.checkUpload(ctx, viewer); err != nil {
 		return nil, err
 	}
 	if s.importer == nil || s.catalog == nil {
@@ -99,13 +100,13 @@ func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64
 	if libraryID < 1 {
 		return nil, fmt.Errorf("%w: library_id must be a positive integer", catalog.ErrInvalid)
 	}
-	if visibility != "" && visibility != "public" && visibility != "private" {
-		return nil, fmt.Errorf("%w: visibility must be public or private", catalog.ErrInvalid)
+	if visibility != "" && visibility != "public" {
+		return nil, fmt.Errorf("%w: assigned books cannot be private", catalog.ErrInvalid)
 	}
 	if s.isStopped() {
 		return nil, ErrStopped
 	}
-	if _, err := s.catalog.GetLibrary(ctx, viewer, libraryID); err != nil {
+	if err := s.checkAssignTarget(ctx, viewer, libraryID); err != nil {
 		return nil, err
 	}
 	for _, shelfID := range shelfIDs {
@@ -126,7 +127,7 @@ func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		jobID, code, err := s.assignItem(ctx, viewer, itemID, libraryID, shelfIDs, visibility, string(shelvesJSON))
+		jobID, code, err := s.assignItem(ctx, viewer, itemID, libraryID, shelfIDs, string(shelvesJSON))
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -145,6 +146,26 @@ func (s *Service) Assign(ctx context.Context, viewer catalog.Viewer, ids []int64
 	return results, nil
 }
 
+// checkAssignTarget validates that libraryID is a live public library the viewer
+// may manage. Personal libraries and reader-only access are refused.
+func (s *Service) checkAssignTarget(ctx context.Context, viewer catalog.Viewer, libraryID int64) error {
+	library, err := s.catalog.GetLibrary(ctx, viewer, libraryID)
+	if err != nil {
+		return err
+	}
+	if library.Kind != "public" {
+		return fmt.Errorf("%w: books can only be assigned to public libraries", catalog.ErrInvalid)
+	}
+	role, err := s.catalog.LibraryRole(ctx, viewer, libraryID)
+	if err != nil {
+		return err
+	}
+	if role.Rank() < catalog.LibraryRoleEditor.Rank() {
+		return catalog.ErrForbidden
+	}
+	return nil
+}
+
 func uniquePositive(values []int64) bool {
 	seen := make(map[int64]bool, len(values))
 	for _, value := range values {
@@ -157,8 +178,11 @@ func uniquePositive(values []int64) bool {
 }
 
 // assignItem verifies, stages and queues one item. It returns a job ID or a per-item code.
-func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID, libraryID int64, shelfIDs []int64, visibility, shelvesJSON string) (int64, string, error) {
-	row, err := sqlc.New(s.reader).BookheapGet(ctx, itemID)
+func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID, libraryID int64, shelfIDs []int64, shelvesJSON string) (int64, string, error) {
+	uploaderID, includeLegacy := uploaderScope(viewer)
+	row, err := sqlc.New(s.reader).BookheapGet(ctx, sqlc.BookheapGetParams{
+		ID: itemID, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, AssignNotFound, nil
 	}
@@ -171,7 +195,7 @@ func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID,
 	staged, info, code, err := s.stageItem(ctx, row)
 	if err != nil || code != "" {
 		if code == AssignChanged {
-			s.markChanged(ctx, itemID)
+			s.markChanged(ctx, viewer, itemID)
 		}
 		return 0, code, err
 	}
@@ -185,14 +209,14 @@ func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID,
 		func(tx *sql.Tx, job importer.Job) error {
 			updated, err := sqlc.New(tx).BookheapAssignQueue(ctx, sqlc.BookheapAssignQueueParams{
 				TargetLibraryID: nullID(libraryID), TargetShelfIds: shelvesJSON, ImportJobID: nullID(job.ID),
-				Visibility: text(visibility),
-				UpdatedAt: s.now().UnixMilli(), ID: row.ID, SizeBytes: row.SizeBytes, MtimeNs: row.MtimeNs,
+				UpdatedAt: s.now().UnixMilli(), ID: row.ID, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+				SizeBytes: row.SizeBytes, MtimeNs: row.MtimeNs,
 			})
 			if err != nil {
 				return fmt.Errorf("queue bookheap item: %w", err)
 			}
 			if updated == 0 {
-				return s.queueSkipped(ctx, tx, row.ID, libraryID)
+				return s.queueSkipped(ctx, tx, viewer, row.ID, libraryID)
 			}
 			return nil
 		})
@@ -209,8 +233,11 @@ func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, itemID,
 }
 
 // queueSkipped explains why the conditional queue update matched no row.
-func (s *Service) queueSkipped(ctx context.Context, tx *sql.Tx, itemID, libraryID int64) error {
-	current, err := sqlc.New(tx).BookheapGet(ctx, itemID)
+func (s *Service) queueSkipped(ctx context.Context, tx *sql.Tx, viewer catalog.Viewer, itemID, libraryID int64) error {
+	uploaderID, includeLegacy := uploaderScope(viewer)
+	current, err := sqlc.New(tx).BookheapGet(ctx, sqlc.BookheapGetParams{
+		ID: itemID, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+	})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return errAssignSkipped{AssignNotFound}
@@ -262,11 +289,13 @@ func (s *Service) stageItem(ctx context.Context, row sqlc.BookheapItem) (_ blobs
 	return staged, info, "", nil
 }
 
-func (s *Service) markChanged(ctx context.Context, itemID int64) {
+func (s *Service) markChanged(ctx context.Context, viewer catalog.Viewer, itemID int64) {
 	s.commitMu.Lock()
 	defer s.commitMu.Unlock()
+	uploaderID, includeLegacy := uploaderScope(viewer)
 	err := sqlc.New(s.writer).BookheapAssignMarkChanged(ctx, sqlc.BookheapAssignMarkChangedParams{
 		Error: text(changedMessage), UpdatedAt: s.now().UnixMilli(), ID: itemID,
+		UploaderID: uploaderID, IncludeLegacy: includeLegacy,
 	})
 	if err != nil && ctx.Err() == nil {
 		s.logger.Error("mark bookheap item changed", "item_id", itemID, "error", s.safeError(err))
@@ -279,7 +308,7 @@ func jobName(name string) string {
 		return name
 	}
 	extension := strings.ToLower(path.Ext(name))
-	if !importer.ValidFilename("book"+extension) {
+	if !importer.ValidFilename("book" + extension) {
 		extension = ""
 	}
 	return sanitizeStem(name) + extension

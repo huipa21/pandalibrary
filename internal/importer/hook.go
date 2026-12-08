@@ -67,8 +67,17 @@ func (s *Service) hook(source string) Hook {
 // creates the job; if it fails, nothing is queued and the caller still owns staged.
 func (s *Service) QueueHooked(ctx context.Context, viewer catalog.Viewer, source string, libraryID int64, name string,
 	staged blobstore.StagedBook, payload json.RawMessage, inTx func(*sql.Tx, Job) error) (Job, error) {
-	if !viewer.IsAdmin || viewer.UserID < 1 {
+	if viewer.UserID < 1 {
 		return Job{}, catalog.ErrForbidden
+	}
+	if !viewer.IsAdmin {
+		allowed, err := s.options.Catalog.CanUploadPublicLibrary(ctx, viewer)
+		if err != nil {
+			return Job{}, err
+		}
+		if !allowed {
+			return Job{}, catalog.ErrForbidden
+		}
 	}
 	if !ValidFilename(name) || libraryID < 1 || !blobstore.ValidHash(staged.SHA256) || staged.Size <= 0 || !json.Valid(payload) {
 		return Job{}, catalog.ErrInvalid

@@ -12,11 +12,12 @@ import (
 	"testing"
 
 	"pandalibrary/internal/auth"
+	"pandalibrary/internal/db"
 
 	"github.com/go-chi/chi/v5"
 )
 
-func adminHTTPTest(t *testing.T) (http.Handler, *auth.Service, *http.Cookie, *http.Cookie) {
+func adminHTTPTest(t *testing.T) (http.Handler, *auth.Service, *db.DB, *http.Cookie, *http.Cookie) {
 	t.Helper()
 	databases := openHTTPTestDatabase(t)
 	service, err := auth.NewService(t.Context(), databases.Writer, databases.Reader, false)
@@ -60,11 +61,11 @@ func adminHTTPTest(t *testing.T) (http.Handler, *auth.Service, *http.Cookie, *ht
 		t.Fatal(err)
 	}
 	AdminUsersMount(service, logger)(router, protection)
-	return router, service, cookies[0], cookies[1]
+	return router, service, databases, cookies[0], cookies[1]
 }
 
 func TestAdminUsersHTTPAuthorizationAndOrigin(t *testing.T) {
-	router, service, admin, reader := adminHTTPTest(t)
+	router, service, _, admin, reader := adminHTTPTest(t)
 	app, err := service.CreateAppPassword(t.Context(), 1, "opds", "Device")
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +147,7 @@ func TestAdminUsersHTTPAuthorizationAndOrigin(t *testing.T) {
 }
 
 func TestAdminUsersHTTPCRUDAndSafeDTO(t *testing.T) {
-	router, _, admin, _ := adminHTTPTest(t)
+	router, _, _, admin, _ := adminHTTPTest(t)
 	created := authRequest(t, router, "POST", "/api/v1/admin/users", map[string]string{
 		"username": "reader", "display_name": "Reader", "password": "correct horse battery",
 		"role": "user", "locale": "zh",
@@ -174,7 +175,7 @@ func TestAdminUsersHTTPCRUDAndSafeDTO(t *testing.T) {
 	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil {
 		t.Fatal(err)
 	}
-	requireAdminUserDTOKeys(t, detailBody.User)
+	requireAdminUserDTOKeys(t, detailBody.User, true)
 	if detailBody.User["must_change_password"] != true {
 		t.Fatalf("admin-created user must change password: %s", detail.Body)
 	}
@@ -191,7 +192,7 @@ func TestAdminUsersHTTPCRUDAndSafeDTO(t *testing.T) {
 	if len(list.Items) != 1 {
 		t.Fatalf("list items: %s", listBody.Body)
 	}
-	requireAdminUserDTOKeys(t, list.Items[0])
+	requireAdminUserDTOKeys(t, list.Items[0], false)
 	var page auth.AdminUsersPage
 	first := authRequest(t, router, "GET", "/api/v1/admin/users?limit=1", nil, admin)
 	if err := json.Unmarshal(first.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.NextCursor == nil {
@@ -248,7 +249,12 @@ var adminUserDTOKeys = map[string]bool{
 	"created_at": true, "updated_at": true,
 }
 
-func requireAdminUserDTOKeys(t *testing.T, user map[string]any) {
+// adminUserDetailKeys is the additional set allowed on the single-account detail response.
+var adminUserDetailKeys = map[string]bool{
+	"owned_libraries": true, "has_private_books": true,
+}
+
+func requireAdminUserDTOKeys(t *testing.T, user map[string]any, detail bool) {
 	t.Helper()
 	if len(user) == 0 {
 		t.Fatal("account response carried no user object")
@@ -259,7 +265,7 @@ func requireAdminUserDTOKeys(t *testing.T, user map[string]any) {
 		}
 	}
 	for key, value := range user {
-		if !adminUserDTOKeys[key] {
+		if !adminUserDTOKeys[key] && !(detail && adminUserDetailKeys[key]) {
 			t.Fatalf("unsafe account key %q: %v", key, user)
 		}
 		if text, ok := value.(string); ok && (strings.HasPrefix(text, "$2a$") || strings.HasPrefix(text, "$2b$") ||
@@ -283,7 +289,7 @@ func isHexDigest(value string) bool {
 }
 
 func TestAdminUsersHTTPStrictInputs(t *testing.T) {
-	router, _, admin, _ := adminHTTPTest(t)
+	router, _, _, admin, _ := adminHTTPTest(t)
 	for _, test := range []struct {
 		method, path, body string
 		want               int
@@ -337,7 +343,7 @@ func TestAdminUsersHTTPStrictInputs(t *testing.T) {
 func TestAdminUsersHTTPSelfCredentialsInvalidateCookie(t *testing.T) {
 	for _, operation := range []string{"reset-password", "revoke-credentials"} {
 		t.Run(operation, func(t *testing.T) {
-			router, _, admin, _ := adminHTTPTest(t)
+			router, _, _, admin, _ := adminHTTPTest(t)
 			body := map[string]string{}
 			if operation == "reset-password" {
 				body["password"] = "replacement password"
@@ -352,5 +358,100 @@ func TestAdminUsersHTTPSelfCredentialsInvalidateCookie(t *testing.T) {
 				t.Fatalf("self session survived: %d %s", next.Code, next.Body)
 			}
 		})
+	}
+}
+
+func TestAdminUsersHTTPDeleteWarningAndConfirm(t *testing.T) {
+	router, _, databases, admin, _ := adminHTTPTest(t)
+	created := authRequest(t, router, "POST", "/api/v1/admin/users", map[string]string{
+		"username": "owner", "password": "correct horse battery", "role": "user",
+	}, admin)
+	if created.Code != 201 {
+		t.Fatalf("create: %d %s", created.Code, created.Body)
+	}
+	var result struct {
+		User auth.AdminUser `json:"user"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	var personalID int64
+	if err := databases.Reader.QueryRow(`
+		SELECT id FROM libraries WHERE kind = 'personal' AND personal_owner_id = ?`, result.User.ID).Scan(&personalID); err != nil {
+		t.Fatalf("personal library: %v", err)
+	}
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{query: `INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (100, 'Owned', 'owned', 1, 1)`},
+		{query: `INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (100, ?, 1, 'owner')`, args: []any{result.User.ID}},
+		{query: `INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
+			VALUES (900, ?, 'Secret', 'secret', ?, 'private', 1, 1)`, args: []any{personalID, result.User.ID}},
+	} {
+		if _, err := databases.Writer.Exec(statement.query, statement.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := fmt.Sprintf("/api/v1/admin/users/%d", result.User.ID)
+	detail := authRequest(t, router, "GET", path, nil, admin)
+	if detail.Code != 200 {
+		t.Fatalf("detail: %d %s", detail.Code, detail.Body)
+	}
+	var detailBody struct {
+		User struct {
+			OwnedLibraries []struct {
+				ID   int64  `json:"id"`
+				Name string `json:"name"`
+			} `json:"owned_libraries"`
+			HasPrivateBooks bool `json:"has_private_books"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil {
+		t.Fatal(err)
+	}
+	if !detailBody.User.HasPrivateBooks || len(detailBody.User.OwnedLibraries) != 1 ||
+		detailBody.User.OwnedLibraries[0].ID != 100 || detailBody.User.OwnedLibraries[0].Name != "Owned" {
+		t.Fatalf("warning detail = %s", detail.Body)
+	}
+	if strings.Contains(detail.Body.String(), "Secret") || strings.Contains(detail.Body.String(), `"book`) {
+		t.Fatalf("warning detail leaked private books: %s", detail.Body)
+	}
+	denied := authRequest(t, router, "DELETE", path, nil, admin)
+	if denied.Code != 409 || !strings.Contains(denied.Header().Get("Content-Type"), "application/problem+json") {
+		t.Fatalf("unconfirmed delete: %d %s", denied.Code, denied.Body)
+	}
+	var problem map[string]any
+	if err := json.Unmarshal(denied.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if problem["code"] != "user_deletion_requires_confirmation" || problem["has_private_books"] != true {
+		t.Fatalf("conflict payload = %s", denied.Body)
+	}
+	if libraries, ok := problem["owned_libraries"].([]any); !ok || len(libraries) != 1 {
+		t.Fatalf("conflict owned_libraries = %v", problem["owned_libraries"])
+	}
+	for _, bad := range []string{"?confirm=0", "?confirm=yes", "?confirm=1&confirm=1", "?other=1"} {
+		response := authRequest(t, router, "DELETE", path+bad, nil, admin)
+		if response.Code != 400 {
+			t.Fatalf("invalid confirm %s = %d %s", bad, response.Code, response.Body)
+		}
+	}
+	confirmed := authRequest(t, router, "DELETE", path+"?confirm=1", nil, admin)
+	if confirmed.Code != 200 {
+		t.Fatalf("confirmed delete: %d %s", confirmed.Code, confirmed.Body)
+	}
+	for _, query := range []string{
+		"SELECT count(*) FROM libraries WHERE id = ?",
+		"SELECT count(*) FROM books WHERE id = 900",
+	} {
+		var count int
+		if err := databases.Reader.QueryRow(query, personalID).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("personal data survived: %s: %d, %v", query, count, err)
+		}
+	}
+	var ownerRows int
+	if err := databases.Reader.QueryRow(`SELECT count(*) FROM library_access WHERE library_id = 100`).Scan(&ownerRows); err != nil || ownerRows != 0 {
+		t.Fatalf("public library owner rows = %d, %v", ownerRows, err)
 	}
 }

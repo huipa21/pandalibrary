@@ -31,6 +31,9 @@ async function mockApi(page: Page, state: MockState) {
 
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: viewer } });
+		if (path === '/me/capabilities') return route.fulfill({ json: {
+			can_upload_public: true, personal_library_id: null, private_shelf_unlocked: false
+		} });
 		if (path === '/version') return route.fulfill({ json: {
 			version: 'test', commit: 'test', commit_date: timestamp, dirty: false, release: null
 		} });
@@ -60,7 +63,6 @@ async function mockApi(page: Page, state: MockState) {
 			id: 1, name: 'Fiction', slug: 'fiction', created_at: timestamp, updated_at: timestamp
 		} } });
 		if (path === '/books/count') return route.fulfill({ json: { count: 0 } });
-		if (path === '/hidden-books') return route.fulfill({ json: { items: [], next_cursor: null } });
 		if (['/libraries', '/books', '/authors', '/series', '/tags'].includes(path) ||
 			path.startsWith('/dashboard/sections/')) {
 			return route.fulfill({ json: { items: [], next_cursor: null } });
@@ -91,7 +93,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/', heading: 'Dashboard', description: 'Your books, arranged your way.' },
 		{ path: '/books', heading: 'All Books', description: 'Every book you can access, across all of your libraries.' },
 		{ path: '/notes', heading: 'Annotations', description: 'Browse your reviews, comments and reader annotations.' },
-		{ path: '/shelves', heading: 'All Collections', description: 'Organize books on your private shelves and browse shared shelves.' },
+		{ path: '/shelves', heading: 'All Collections', description: 'Organize books in your private collections across libraries.' },
 		{ path: '/shelves/11', heading: 'Weekend reads' },
 		{ path: '/shelves/system/unshelved', heading: 'Uncollected' },
 		{ path: '/libraries', heading: 'All Libraries', description: 'Choose a library to browse its books.' },
@@ -288,9 +290,6 @@ test('account settings opens a tabbed dialog without replacing the current page'
 	await expect(page).toHaveURL('/settings/datetime');
 	await expect(dialog.getByRole('combobox', { name: 'Timezone', exact: true })).toBeVisible();
 	await expect(dialog.getByRole('combobox', { name: 'Language', exact: true })).toBeVisible();
-	await dialog.getByRole('tab', { name: 'Books', exact: true }).click();
-	await expect(page).toHaveURL('/settings/books');
-	await expect(dialog.getByTestId('hidden-books-empty')).toHaveText('You have not hidden any books.');
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(page).toHaveURL('/books');

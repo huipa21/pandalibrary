@@ -310,6 +310,25 @@ func (q *Queries) CatalogBookFiles(ctx context.Context, arg CatalogBookFilesPara
 	return items, nil
 }
 
+const catalogBookHiddenByViewer = `-- name: CatalogBookHiddenByViewer :one
+SELECT EXISTS (
+    SELECT 1 FROM book_hidden
+    WHERE book_id = ?1 AND user_id = ?2
+)
+`
+
+type CatalogBookHiddenByViewerParams struct {
+	BookID int64
+	UserID int64
+}
+
+func (q *Queries) CatalogBookHiddenByViewer(ctx context.Context, arg CatalogBookHiddenByViewerParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, catalogBookHiddenByViewer, arg.BookID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const catalogBookIdentifiers = `-- name: CatalogBookIdentifiers :many
 SELECT bi.scheme, bi.value FROM book_identifiers bi
 JOIN active_books b ON b.id = bi.book_id
@@ -636,7 +655,7 @@ func (q *Queries) CatalogClearBookTerms(ctx context.Context, arg CatalogClearBoo
 const catalogCreateLibrary = `-- name: CatalogCreateLibrary :one
 INSERT INTO libraries (name, slug, created_at, updated_at, icon)
 VALUES (?, ?, ?, ?, ?)
-RETURNING id, name, slug, created_at, updated_at, icon, deleted_at
+RETURNING id, name, slug, created_at, updated_at, icon, deleted_at, kind, personal_owner_id
 `
 
 type CatalogCreateLibraryParams struct {
@@ -664,8 +683,37 @@ func (q *Queries) CatalogCreateLibrary(ctx context.Context, arg CatalogCreateLib
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DeletedAt,
+		&i.Kind,
+		&i.PersonalOwnerID,
 	)
 	return i, err
+}
+
+const catalogCreatePersonalLibrary = `-- name: CatalogCreatePersonalLibrary :one
+INSERT INTO libraries (name, slug, kind, personal_owner_id, icon, created_at, updated_at)
+VALUES (?, ?, 'personal', ?, '', ?, ?)
+RETURNING id
+`
+
+type CatalogCreatePersonalLibraryParams struct {
+	Name            string
+	Slug            string
+	PersonalOwnerID sql.NullInt64
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
+func (q *Queries) CatalogCreatePersonalLibrary(ctx context.Context, arg CatalogCreatePersonalLibraryParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, catalogCreatePersonalLibrary,
+		arg.Name,
+		arg.Slug,
+		arg.PersonalOwnerID,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const catalogDefaultLibrarySetting = `-- name: CatalogDefaultLibrarySetting :one
@@ -693,8 +741,17 @@ func (q *Queries) CatalogDeleteBook(ctx context.Context, id int64) (int64, error
 	return result.RowsAffected()
 }
 
+const catalogDeleteBookHidden = `-- name: CatalogDeleteBookHidden :exec
+DELETE FROM book_hidden WHERE book_id = ?1
+`
+
+func (q *Queries) CatalogDeleteBookHidden(ctx context.Context, bookID int64) error {
+	_, err := q.db.ExecContext(ctx, catalogDeleteBookHidden, bookID)
+	return err
+}
+
 const catalogDeleteLibrary = `-- name: CatalogDeleteLibrary :execrows
-UPDATE libraries SET deleted_at = ?, updated_at = ? WHERE id = ?
+UPDATE libraries SET deleted_at = ?, updated_at = ? WHERE id = ? AND kind = 'public'
 `
 
 type CatalogDeleteLibraryParams struct {
@@ -719,6 +776,21 @@ DELETE FROM authors WHERE id = ? AND NOT EXISTS (
 
 func (q *Queries) CatalogDeleteOrphanAuthor(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, catalogDeleteOrphanAuthor, id)
+	return err
+}
+
+const catalogDemoteLibraryOwners = `-- name: CatalogDemoteLibraryOwners :exec
+UPDATE library_access SET role = 'editor'
+WHERE library_id = ? AND role = 'owner' AND user_id != ?
+`
+
+type CatalogDemoteLibraryOwnersParams struct {
+	LibraryID int64
+	UserID    int64
+}
+
+func (q *Queries) CatalogDemoteLibraryOwners(ctx context.Context, arg CatalogDemoteLibraryOwnersParams) error {
+	_, err := q.db.ExecContext(ctx, catalogDemoteLibraryOwners, arg.LibraryID, arg.UserID)
 	return err
 }
 
@@ -809,23 +881,69 @@ func (q *Queries) CatalogGetBook(ctx context.Context, arg CatalogGetBookParams) 
 	return i, err
 }
 
-const catalogGetLibrary = `-- name: CatalogGetLibrary :one
-SELECT l.id, l.name, l.slug, l.created_at, l.updated_at, l.icon, l.deleted_at FROM libraries l
-WHERE l.id = ?1 AND l.deleted_at IS NULL
-AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
+const catalogGetBookIncludingHidden = `-- name: CatalogGetBookIncludingHidden :one
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+WHERE b.id = ?1
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
-    WHERE la.library_id = l.id AND la.user_id = ?3
+    WHERE la.library_id = b.library_id AND la.user_id = ?2
+)))))
+`
+
+type CatalogGetBookIncludingHiddenParams struct {
+	BookID  int64
+	UserID  int64
+	IsAdmin int64
+}
+
+func (q *Queries) CatalogGetBookIncludingHidden(ctx context.Context, arg CatalogGetBookIncludingHiddenParams) (ActiveBook, error) {
+	row := q.db.QueryRowContext(ctx, catalogGetBookIncludingHidden, arg.BookID, arg.UserID, arg.IsAdmin)
+	var i ActiveBook
+	err := row.Scan(
+		&i.ID,
+		&i.LibraryID,
+		&i.Title,
+		&i.SortTitle,
+		&i.Subtitle,
+		&i.Description,
+		&i.Language,
+		&i.Publisher,
+		&i.PublishedDate,
+		&i.PageCount,
+		&i.SeriesID,
+		&i.SeriesIndex,
+		&i.CoverSha256,
+		&i.CoverSource,
+		&i.AddedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OwnerID,
+		&i.Visibility,
+		&i.AgeRating,
+		&i.ContentRating,
+		&i.SeriesTotal,
+	)
+	return i, err
+}
+
+const catalogGetLibrary = `-- name: CatalogGetLibrary :one
+SELECT l.id, l.name, l.slug, l.created_at, l.updated_at, l.icon, l.deleted_at, l.kind, l.personal_owner_id FROM libraries l
+WHERE l.id = ?1 AND l.deleted_at IS NULL
+AND (l.kind = 'public' OR l.personal_owner_id = CAST(?2 AS INTEGER))
+AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
+    SELECT 1 FROM library_access la
+    WHERE la.library_id = l.id AND la.user_id = ?2
 ))
 `
 
 type CatalogGetLibraryParams struct {
 	LibraryID int64
-	IsAdmin   int64
 	UserID    int64
+	IsAdmin   int64
 }
 
 func (q *Queries) CatalogGetLibrary(ctx context.Context, arg CatalogGetLibraryParams) (Library, error) {
-	row := q.db.QueryRowContext(ctx, catalogGetLibrary, arg.LibraryID, arg.IsAdmin, arg.UserID)
+	row := q.db.QueryRowContext(ctx, catalogGetLibrary, arg.LibraryID, arg.UserID, arg.IsAdmin)
 	var i Library
 	err := row.Scan(
 		&i.ID,
@@ -835,6 +953,8 @@ func (q *Queries) CatalogGetLibrary(ctx context.Context, arg CatalogGetLibraryPa
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DeletedAt,
+		&i.Kind,
+		&i.PersonalOwnerID,
 	)
 	return i, err
 }
@@ -925,6 +1045,23 @@ type CatalogGrantLibraryAccessParams struct {
 
 func (q *Queries) CatalogGrantLibraryAccess(ctx context.Context, arg CatalogGrantLibraryAccessParams) error {
 	_, err := q.db.ExecContext(ctx, catalogGrantLibraryAccess, arg.LibraryID, arg.UserID, arg.GrantedAt)
+	return err
+}
+
+const catalogGrantLibraryOwnerAccess = `-- name: CatalogGrantLibraryOwnerAccess :exec
+INSERT INTO library_access (library_id, user_id, granted_at, role)
+VALUES (?, ?, ?, 'owner')
+ON CONFLICT (library_id, user_id) DO UPDATE SET role = 'owner'
+`
+
+type CatalogGrantLibraryOwnerAccessParams struct {
+	LibraryID int64
+	UserID    int64
+	GrantedAt int64
+}
+
+func (q *Queries) CatalogGrantLibraryOwnerAccess(ctx context.Context, arg CatalogGrantLibraryOwnerAccessParams) error {
+	_, err := q.db.ExecContext(ctx, catalogGrantLibraryOwnerAccess, arg.LibraryID, arg.UserID, arg.GrantedAt)
 	return err
 }
 
@@ -1080,7 +1217,7 @@ func (q *Queries) CatalogLibraryBookCount(ctx context.Context, libraryID int64) 
 }
 
 const catalogLibraryCount = `-- name: CatalogLibraryCount :one
-SELECT count(*) FROM libraries WHERE deleted_at IS NULL
+SELECT count(*) FROM libraries WHERE deleted_at IS NULL AND kind = 'public'
 `
 
 func (q *Queries) CatalogLibraryCount(ctx context.Context) (int64, error) {
@@ -1088,6 +1225,23 @@ func (q *Queries) CatalogLibraryCount(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const catalogLibraryIdentity = `-- name: CatalogLibraryIdentity :one
+SELECT kind, personal_owner_id FROM libraries
+WHERE id = ?1 AND deleted_at IS NULL
+`
+
+type CatalogLibraryIdentityRow struct {
+	Kind            string
+	PersonalOwnerID sql.NullInt64
+}
+
+func (q *Queries) CatalogLibraryIdentity(ctx context.Context, libraryID int64) (CatalogLibraryIdentityRow, error) {
+	row := q.db.QueryRowContext(ctx, catalogLibraryIdentity, libraryID)
+	var i CatalogLibraryIdentityRow
+	err := row.Scan(&i.Kind, &i.PersonalOwnerID)
+	return i, err
 }
 
 const catalogLibraryNameTaken = `-- name: CatalogLibraryNameTaken :one
@@ -1105,6 +1259,24 @@ func (q *Queries) CatalogLibraryNameTaken(ctx context.Context, arg CatalogLibrar
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const catalogLibraryRole = `-- name: CatalogLibraryRole :one
+SELECT role FROM library_access
+WHERE library_id = ?1 AND user_id = ?2
+AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL)
+`
+
+type CatalogLibraryRoleParams struct {
+	LibraryID int64
+	UserID    int64
+}
+
+func (q *Queries) CatalogLibraryRole(ctx context.Context, arg CatalogLibraryRoleParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, catalogLibraryRole, arg.LibraryID, arg.UserID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
 }
 
 const catalogLibrarySlugTaken = `-- name: CatalogLibrarySlugTaken :one
@@ -1221,27 +1393,28 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
-AND (CAST(?4 AS INTEGER) = 0 OR b.series_id = ?4)
-AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
 ))
+AND (CAST(?4 AS INTEGER) = 0 OR b.library_id = ?4)
+AND (CAST(?5 AS INTEGER) = 0 OR b.series_id = ?5)
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0
-    OR b.created_at < CAST(?8 AS INTEGER)
-    OR (b.created_at = CAST(?8 AS INTEGER) AND b.id < ?7))
+AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR b.created_at < CAST(?9 AS INTEGER)
+    OR (b.created_at = CAST(?9 AS INTEGER) AND b.id < ?8))
 ORDER BY b.created_at DESC, b.id DESC
-LIMIT CAST(?9 AS INTEGER)
+LIMIT CAST(?10 AS INTEGER)
 `
 
 type CatalogListBooksByAddedParams struct {
 	UserID         int64
 	IsAdmin        int64
+	IncludeHidden  int64
 	LibraryID      int64
 	SeriesID       int64
 	AuthorID       int64
@@ -1255,6 +1428,7 @@ func (q *Queries) CatalogListBooksByAdded(ctx context.Context, arg CatalogListBo
 	rows, err := q.db.QueryContext(ctx, catalogListBooksByAdded,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.LibraryID,
 		arg.SeriesID,
 		arg.AuthorID,
@@ -1313,46 +1487,48 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
-AND b.series_id = ?4
-AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
 ))
+AND (CAST(?4 AS INTEGER) = 0 OR b.library_id = ?4)
+AND b.series_id = ?5
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0
-    OR (CAST(?8 AS INTEGER) = 0 AND (
+AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR (CAST(?9 AS INTEGER) = 0 AND (
         b.series_index IS NULL
-        OR b.series_index > CAST(?9 AS REAL)
-        OR (b.series_index = CAST(?9 AS REAL) AND b.id > ?7)
+        OR b.series_index > CAST(?10 AS REAL)
+        OR (b.series_index = CAST(?10 AS REAL) AND b.id > ?8)
     ))
-    OR (CAST(?8 AS INTEGER) = 1
-        AND b.series_index IS NULL AND b.id > ?7))
+    OR (CAST(?9 AS INTEGER) = 1
+        AND b.series_index IS NULL AND b.id > ?8))
 ORDER BY (b.series_index IS NULL), b.series_index, b.id
-LIMIT CAST(?10 AS INTEGER)
+LIMIT CAST(?11 AS INTEGER)
 `
 
 type CatalogListBooksBySeriesParams struct {
-	UserID     int64
-	IsAdmin    int64
-	LibraryID  int64
-	SeriesID   sql.NullInt64
-	AuthorID   int64
-	TagID      int64
-	AfterID    int64
-	AfterNull  int64
-	AfterIndex float64
-	PageSize   int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
+	LibraryID     int64
+	SeriesID      sql.NullInt64
+	AuthorID      int64
+	TagID         int64
+	AfterID       int64
+	AfterNull     int64
+	AfterIndex    float64
+	PageSize      int64
 }
 
 func (q *Queries) CatalogListBooksBySeries(ctx context.Context, arg CatalogListBooksBySeriesParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListBooksBySeries,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.LibraryID,
 		arg.SeriesID,
 		arg.AuthorID,
@@ -1412,40 +1588,42 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
-AND (CAST(?4 AS INTEGER) = 0 OR b.series_id = ?4)
-AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
 ))
+AND (CAST(?4 AS INTEGER) = 0 OR b.library_id = ?4)
+AND (CAST(?5 AS INTEGER) = 0 OR b.series_id = ?5)
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0
-    OR b.sort_title > CAST(?8 AS TEXT)
-    OR (b.sort_title = CAST(?8 AS TEXT) AND b.id > ?7))
+AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR b.sort_title > CAST(?9 AS TEXT)
+    OR (b.sort_title = CAST(?9 AS TEXT) AND b.id > ?8))
 ORDER BY b.sort_title, b.id
-LIMIT CAST(?9 AS INTEGER)
+LIMIT CAST(?10 AS INTEGER)
 `
 
 type CatalogListBooksByTitleParams struct {
-	UserID     int64
-	IsAdmin    int64
-	LibraryID  int64
-	SeriesID   int64
-	AuthorID   int64
-	TagID      int64
-	AfterID    int64
-	AfterTitle string
-	PageSize   int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
+	LibraryID     int64
+	SeriesID      int64
+	AuthorID      int64
+	TagID         int64
+	AfterID       int64
+	AfterTitle    string
+	PageSize      int64
 }
 
 func (q *Queries) CatalogListBooksByTitle(ctx context.Context, arg CatalogListBooksByTitleParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListBooksByTitle,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.LibraryID,
 		arg.SeriesID,
 		arg.AuthorID,
@@ -1502,6 +1680,8 @@ const catalogListHiddenBooks = `-- name: CatalogListHiddenBooks :many
 SELECT h.book_id, h.created_at AS hidden_at
 FROM book_hidden h
 JOIN active_books b ON b.id = h.book_id
+JOIN libraries l ON l.id = b.library_id
+    AND l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
 WHERE h.user_id = ?1
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1
     OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
@@ -1553,7 +1733,7 @@ func (q *Queries) CatalogListHiddenBooks(ctx context.Context, arg CatalogListHid
 }
 
 const catalogListLibraries = `-- name: CatalogListLibraries :many
-SELECT l.id, l.name, l.slug, l.created_at, l.updated_at, l.icon, l.deleted_at, (
+SELECT l.id, l.name, l.slug, l.created_at, l.updated_at, l.icon, l.deleted_at, l.kind, l.personal_owner_id, (
     SELECT count(*) FROM active_books b
     WHERE b.library_id = l.id
     AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1
@@ -1563,6 +1743,7 @@ SELECT l.id, l.name, l.slug, l.created_at, l.updated_at, l.icon, l.deleted_at, (
     AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1)
 ) AS visible_book_count FROM libraries l
 WHERE l.deleted_at IS NULL
+AND (l.kind = 'public' OR l.personal_owner_id = CAST(?1 AS INTEGER))
 AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
     SELECT 1 FROM library_access la
     WHERE la.library_id = l.id AND la.user_id = ?1
@@ -1591,6 +1772,8 @@ type CatalogListLibrariesRow struct {
 	UpdatedAt        int64
 	Icon             string
 	DeletedAt        sql.NullInt64
+	Kind             string
+	PersonalOwnerID  sql.NullInt64
 	VisibleBookCount int64
 }
 
@@ -1617,6 +1800,8 @@ func (q *Queries) CatalogListLibraries(ctx context.Context, arg CatalogListLibra
 			&i.UpdatedAt,
 			&i.Icon,
 			&i.DeletedAt,
+			&i.Kind,
+			&i.PersonalOwnerID,
 			&i.VisibleBookCount,
 		); err != nil {
 			return nil, err
@@ -1633,7 +1818,7 @@ func (q *Queries) CatalogListLibraries(ctx context.Context, arg CatalogListLibra
 }
 
 const catalogListLibraryAccess = `-- name: CatalogListLibraryAccess :many
-SELECT user_id, granted_at FROM library_access
+SELECT user_id, granted_at, role FROM library_access
 WHERE library_id = ?1 AND user_id > ?2
 AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL)
 ORDER BY user_id
@@ -1649,6 +1834,7 @@ type CatalogListLibraryAccessParams struct {
 type CatalogListLibraryAccessRow struct {
 	UserID    int64
 	GrantedAt int64
+	Role      string
 }
 
 func (q *Queries) CatalogListLibraryAccess(ctx context.Context, arg CatalogListLibraryAccessParams) ([]CatalogListLibraryAccessRow, error) {
@@ -1660,7 +1846,7 @@ func (q *Queries) CatalogListLibraryAccess(ctx context.Context, arg CatalogListL
 	items := []CatalogListLibraryAccessRow{}
 	for rows.Next() {
 		var i CatalogListLibraryAccessRow
-		if err := rows.Scan(&i.UserID, &i.GrantedAt); err != nil {
+		if err := rows.Scan(&i.UserID, &i.GrantedAt, &i.Role); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1804,6 +1990,46 @@ func (q *Queries) CatalogListTags(ctx context.Context, arg CatalogListTagsParams
 	return items, nil
 }
 
+const catalogMoveBookToPersonal = `-- name: CatalogMoveBookToPersonal :exec
+UPDATE books SET library_id = ?1, visibility = 'private', owner_id = ?2,
+    updated_at = ?3
+WHERE id = ?4
+`
+
+type CatalogMoveBookToPersonalParams struct {
+	LibraryID int64
+	OwnerID   sql.NullInt64
+	UpdatedAt int64
+	BookID    int64
+}
+
+func (q *Queries) CatalogMoveBookToPersonal(ctx context.Context, arg CatalogMoveBookToPersonalParams) error {
+	_, err := q.db.ExecContext(ctx, catalogMoveBookToPersonal,
+		arg.LibraryID,
+		arg.OwnerID,
+		arg.UpdatedAt,
+		arg.BookID,
+	)
+	return err
+}
+
+const catalogMoveBookToPublic = `-- name: CatalogMoveBookToPublic :exec
+UPDATE books SET library_id = ?1, visibility = 'library', owner_id = NULL,
+    updated_at = ?2
+WHERE id = ?3
+`
+
+type CatalogMoveBookToPublicParams struct {
+	LibraryID int64
+	UpdatedAt int64
+	BookID    int64
+}
+
+func (q *Queries) CatalogMoveBookToPublic(ctx context.Context, arg CatalogMoveBookToPublicParams) error {
+	_, err := q.db.ExecContext(ctx, catalogMoveBookToPublic, arg.LibraryID, arg.UpdatedAt, arg.BookID)
+	return err
+}
+
 const catalogMoveFileConflict = `-- name: CatalogMoveFileConflict :one
 SELECT EXISTS (
     SELECT 1 FROM book_files source
@@ -1873,8 +2099,19 @@ func (q *Queries) CatalogMoveLibraryImports(ctx context.Context, arg CatalogMove
 	return err
 }
 
+const catalogPersonalLibraryID = `-- name: CatalogPersonalLibraryID :one
+SELECT id FROM libraries WHERE personal_owner_id = CAST(?1 AS INTEGER)
+`
+
+func (q *Queries) CatalogPersonalLibraryID(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, catalogPersonalLibraryID, userID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const catalogPurgeLibrary = `-- name: CatalogPurgeLibrary :execrows
-DELETE FROM libraries WHERE id = ? AND deleted_at IS NOT NULL
+DELETE FROM libraries WHERE id = ? AND deleted_at IS NOT NULL AND kind = 'public'
 `
 
 func (q *Queries) CatalogPurgeLibrary(ctx context.Context, id int64) (int64, error) {
@@ -2021,7 +2258,7 @@ func (q *Queries) CatalogUpdateCover(ctx context.Context, arg CatalogUpdateCover
 
 const catalogUpdateLibrary = `-- name: CatalogUpdateLibrary :one
 UPDATE libraries SET name = ?, slug = ?, icon = ?, updated_at = ? WHERE id = ?
-RETURNING id, name, slug, created_at, updated_at, icon, deleted_at
+RETURNING id, name, slug, created_at, updated_at, icon, deleted_at, kind, personal_owner_id
 `
 
 type CatalogUpdateLibraryParams struct {
@@ -2049,6 +2286,8 @@ func (q *Queries) CatalogUpdateLibrary(ctx context.Context, arg CatalogUpdateLib
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DeletedAt,
+		&i.Kind,
+		&i.PersonalOwnerID,
 	)
 	return i, err
 }
@@ -2100,6 +2339,29 @@ func (q *Queries) CatalogUpsertFieldSource(ctx context.Context, arg CatalogUpser
 	return err
 }
 
+const catalogUpsertLibraryMember = `-- name: CatalogUpsertLibraryMember :exec
+INSERT INTO library_access (library_id, user_id, granted_at, role)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (library_id, user_id) DO UPDATE SET role = excluded.role
+`
+
+type CatalogUpsertLibraryMemberParams struct {
+	LibraryID int64
+	UserID    int64
+	GrantedAt int64
+	Role      string
+}
+
+func (q *Queries) CatalogUpsertLibraryMember(ctx context.Context, arg CatalogUpsertLibraryMemberParams) error {
+	_, err := q.db.ExecContext(ctx, catalogUpsertLibraryMember,
+		arg.LibraryID,
+		arg.UserID,
+		arg.GrantedAt,
+		arg.Role,
+	)
+	return err
+}
+
 const catalogUserRole = `-- name: CatalogUserRole :one
 SELECT role FROM users WHERE id = ?
 `
@@ -2117,18 +2379,19 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
+))
 `
 
 type CatalogVisibleBookCountParams struct {
-	UserID  int64
-	IsAdmin int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
 }
 
 func (q *Queries) CatalogVisibleBookCount(ctx context.Context, arg CatalogVisibleBookCountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, catalogVisibleBookCount, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, catalogVisibleBookCount, arg.UserID, arg.IsAdmin, arg.IncludeHidden)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

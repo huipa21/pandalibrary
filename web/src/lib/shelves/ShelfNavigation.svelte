@@ -11,6 +11,7 @@
 	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
 	import LibraryActionsMenu from '#lib/libraries/LibraryActionsMenu.svelte';
 	import { selectedLibrary } from '#lib/libraries/context.js';
+	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { listAllShelves } from './api.js';
 	import { shelfErrorKey } from './form.js';
@@ -48,7 +49,7 @@
 				libraries = items;
 				untrack(() => {
 					const current = items.find((library) => library.id === currentLibraryID);
-					if (current) selectedLibrary.set({ id: current.id, name: current.name });
+					if (current) selectedLibrary.set({ id: current.id, name: libraryDisplayName(current) });
 				});
 			}).catch((cause) => {
 				if (active) libraryError = catalogErrorMessage(cause, {
@@ -99,7 +100,7 @@
 					<li>
 						<a class="shell-link" href={`/library/${library.id}`} aria-current={currentLibraryID === library.id ? 'page' : undefined}>
 							<Icon name={entityIcon(library.icon, `library:${library.id}`)} class="size-4 shrink-0" />
-							<span class="min-w-0 flex-1 truncate">{library.name}</span>
+							<span class="min-w-0 flex-1 truncate">{libraryDisplayName(library)}</span>
 							<span class="shell-count">{library.visible_book_count}</span>
 						</a>
 					</li>

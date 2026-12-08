@@ -12,13 +12,20 @@ import (
 // SetDefaultFile marks one of a visible book's files as its default, or clears
 // the default when fileID is nil.
 func (s *Service) SetDefaultFile(ctx context.Context, viewer Viewer, bookID int64, fileID *int64) (Book, error) {
-	if err := checkAdmin(viewer); err != nil {
+	if err := checkViewer(viewer); err != nil {
 		return Book{}, err
 	}
 	if bookID < 1 || (fileID != nil && *fileID < 1) {
 		return Book{}, invalid("book or file ID is invalid")
 	}
-	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
+	book, err := s.GetBook(ctx, viewer, bookID)
+	if err != nil {
+		return Book{}, err
+	}
+	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+		return Book{}, err
+	}
+	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		if _, err := visibleBook(ctx, sqlc.New(tx), viewer, bookID); err != nil {
 			return err
 		}

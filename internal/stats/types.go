@@ -2,8 +2,9 @@ package stats
 
 // Viewer is the trusted identity supplied by session authentication.
 type Viewer struct {
-	UserID  int64
-	IsAdmin bool
+	UserID               int64
+	IsAdmin              bool
+	PrivateShelfUnlocked bool
 }
 
 // Response is the stable dashboard DTO. Calendar strings are local ISO dates/months.

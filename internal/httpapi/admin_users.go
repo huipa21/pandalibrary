@@ -85,7 +85,7 @@ func (h *adminUsersHTTP) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, err := h.service.AdminGetUser(r.Context(), adminSessionToken(r), id)
-	h.respond(w, r, http.StatusOK, map[string]auth.AdminUser{"user": user}, err)
+	h.respond(w, r, http.StatusOK, map[string]auth.AdminUserDetail{"user": user}, err)
 }
 
 type adminCreateUserRequest struct {
@@ -127,8 +127,47 @@ func (h *adminUsersHTTP) delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.service.AdminDeleteUser(r.Context(), adminSessionToken(r), id)
+	confirm, ok := h.confirmQuery(w, r)
+	if !ok {
+		return
+	}
+	err := h.service.AdminDeleteUser(r.Context(), adminSessionToken(r), id, confirm)
+	var conflict *auth.UserDeletionConflict
+	if errors.As(err, &conflict) {
+		WriteProblemWith(w, h.logger, http.StatusConflict, conflict.Error(), map[string]any{
+			"code":              "user_deletion_requires_confirmation",
+			"owned_libraries":   conflict.Warning.OwnedLibraries,
+			"has_private_books": conflict.Warning.HasPrivateBooks,
+		})
+		return
+	}
 	h.respond(w, r, http.StatusOK, map[string]bool{"deleted": true}, err)
+}
+
+// confirmQuery accepts only confirm=1 (or confirm=true); an explicit opt-in is
+// required to delete an account that still owns libraries or private books.
+func (h *adminUsersHTTP) confirmQuery(w http.ResponseWriter, r *http.Request) (bool, bool) {
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "The query is invalid.")
+		return false, false
+	}
+	for key, entries := range values {
+		if key != "confirm" || len(entries) != 1 {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "The query is invalid.")
+			return false, false
+		}
+	}
+	if !values.Has("confirm") {
+		return false, true
+	}
+	switch values.Get("confirm") {
+	case "1", "true":
+		return true, true
+	default:
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Confirm must be 1.")
+		return false, false
+	}
 }
 
 func (h *adminUsersHTTP) reset(w http.ResponseWriter, r *http.Request) {

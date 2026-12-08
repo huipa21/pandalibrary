@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -36,7 +37,7 @@ func bookheapFixture(t *testing.T, limit int64) (catalogHTTPFixture, string) {
 		t.Fatal(err)
 	}
 	heap := filepath.Join(root, "bookheap")
-	service, err := bookheap.New(bookheap.Options{Writer: f.db.Writer, Reader: f.db.Reader, Blobs: blobs, Dir: heap, MaxBytes: limit, Logger: logger})
+	service, err := bookheap.New(bookheap.Options{Writer: f.db.Writer, Reader: f.db.Reader, Blobs: blobs, Dir: heap, MaxBytes: limit, Logger: logger, Catalog: catalogService})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +91,13 @@ func heapEPUB(t *testing.T, extra string) string {
 
 func (f catalogHTTPFixture) heapUpload(t *testing.T, parts ...uploadPart) *http.Response {
 	t.Helper()
+	return f.heapUploadAs(t, f.admin, parts...)
+}
+
+func (f catalogHTTPFixture) heapUploadAs(t *testing.T, cookie *http.Cookie, parts ...uploadPart) *http.Response {
+	t.Helper()
 	body, contentType := multipartBody(t, parts...)
-	return f.request(http.MethodPost, "/api/v1/admin/bookheap/files", bytes.NewReader(body), f.admin, map[string]string{"Content-Type": contentType}).Result()
+	return f.request(http.MethodPost, "/api/v1/admin/bookheap/files", bytes.NewReader(body), cookie, map[string]string{"Content-Type": contentType}).Result()
 }
 
 func decodeBody[T any](t *testing.T, response *http.Response) T {
@@ -215,6 +221,54 @@ func TestBookheapHTTPUploadListCoverDelete(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(heap); err != nil || len(entries) != 0 {
 		t.Fatalf("heap after delete %v %v", entries, err)
+	}
+}
+
+func TestBookheapHTTPUploaderScoping(t *testing.T) {
+	f, _ := bookheapFixture(t, 1<<20)
+	if _, err := f.db.Writer.Exec(`UPDATE library_access SET role = 'editor' WHERE library_id = 10 AND user_id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	adminResponse := f.heapUpload(t, uploadPart{name: "file", filename: "admin.epub", data: heapEPUB(t, "admin")})
+	if adminResponse.StatusCode != http.StatusCreated {
+		t.Fatalf("admin upload %d", adminResponse.StatusCode)
+	}
+	adminID := int64(decodeBody[map[string]map[string]any](t, adminResponse)["item"]["id"].(float64))
+
+	if response := f.request(http.MethodGet, "/api/v1/admin/bookheap/items", nil, f.reader, nil); response.Code != http.StatusOK {
+		t.Fatalf("editor list %d %s", response.Code, response.Body.String())
+	}
+	if response := f.request(http.MethodGet, "/api/v1/admin/bookheap/items/"+strconv.FormatInt(adminID, 10), nil, f.reader, nil); response.Code != http.StatusNotFound {
+		t.Fatalf("editor read admin item %d %s", response.Code, response.Body.String())
+	}
+
+	editorResponse := f.heapUploadAs(t, f.reader, uploadPart{name: "file", filename: "editor.epub", data: heapEPUB(t, "editor")})
+	if editorResponse.StatusCode != http.StatusCreated {
+		t.Fatalf("editor upload %d %s", editorResponse.StatusCode, editorResponse.Status)
+	}
+	editorID := int64(decodeBody[map[string]map[string]any](t, editorResponse)["item"]["id"].(float64))
+	if adminID == editorID {
+		t.Fatalf("separate uploads share an item id")
+	}
+
+	adminList := decodeBody[map[string]any](t, f.request(http.MethodGet, "/api/v1/admin/bookheap/items", nil, f.admin, nil).Result())
+	if adminList["total"] != float64(1) {
+		t.Fatalf("admin list %v", adminList)
+	}
+	editorList := decodeBody[map[string]any](t, f.request(http.MethodGet, "/api/v1/admin/bookheap/items", nil, f.reader, nil).Result())
+	if editorList["total"] != float64(1) || editorList["items"].([]any)[0].(map[string]any)["id"] != float64(editorID) {
+		t.Fatalf("editor list %v", editorList)
+	}
+	if response := f.request(http.MethodGet, "/api/v1/admin/bookheap/items/"+strconv.FormatInt(editorID, 10), nil, f.admin, nil); response.Code != http.StatusNotFound {
+		t.Fatalf("admin read editor item %d %s", response.Code, response.Body.String())
+	}
+	deleted := decodeBody[map[string][]map[string]any](t, f.request(http.MethodPost, "/api/v1/admin/bookheap/items/delete",
+		strings.NewReader(`{"ids":[`+strconv.FormatInt(adminID, 10)+`]}`), f.reader, map[string]string{"Content-Type": "application/json"}).Result())
+	if deleted["results"][0]["error"] != bookheap.DeleteNotFound {
+		t.Fatalf("editor delete admin item %v", deleted)
+	}
+	if response := f.request(http.MethodGet, "/api/v1/admin/bookheap/items/"+strconv.FormatInt(adminID, 10), nil, f.admin, nil); response.Code != http.StatusOK {
+		t.Fatalf("admin item removed %d", response.Code)
 	}
 }
 

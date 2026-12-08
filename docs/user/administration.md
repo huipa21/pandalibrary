@@ -23,6 +23,21 @@ Stop the server before running database CLI commands (`user` or `migrate`).
 They now share the server's exclusive data lock and fail clearly if it is in use;
 use the admin account UI for changes while the server is running.
 
+## Roles and permissions
+
+Every account has a global role: **Administrator** or **Reader**. Administrators
+manage server-wide settings and are implicit owners of every public library.
+
+Each public library grants a role: **owner**, **editor** or **reader**. The owner
+manages editor and reader access and can purge trashed books, but cannot edit the
+library's name, slug or icon; only administrators change library information and
+delete libraries. Editors upload books, edit metadata, soft-delete and restore
+books, but cannot purge them. Readers browse the library's books.
+
+Book visibility follows the library: a public-library book is visible to that
+library's members only. Personal-shelf books are private to their owner and stay
+invisible to administrators.
+
 ## Adding books
 
 There are four ways to add books:
@@ -34,11 +49,11 @@ There are four ways to add books:
   duplicates already in the Bookheap, duplicates within the selection, and files
   that cannot be sent. Flagged files stay in the list with a reason and are not
   uploaded. Every accepted file waits in the Bookheap until you assign it to a
-  library from the Bookheap dialog, where you also choose the collections and
-  whether the imported books are **Public** (the default) or **Private**. The
-  assign dialog preselects the library you used last, or the only library when
-  there is just one. Completed uploads have a green checkmark and a results
-  summary.
+  public library from the Bookheap dialog, where you also choose the collections.
+  The assign dialog preselects the library you used last, or the only library
+  when there is just one. Assigned books are public-library books; upload to your
+  personal shelf to keep a book private. Completed uploads have a green
+  checkmark and a results summary.
 - **Bookheap folder:** copy files into the Bookheap folder (subfolders are
   fine), then select **Scan** in the Bookheap dialog.
 - **Drop folder:** files copied into the drop folder are imported automatically
@@ -49,23 +64,20 @@ There are four ways to add books:
 Book details are read from the files and can be filled in from online metadata
 providers.
 
-Uploads into the Bookheap are **Public** by default. When you assign them to a
-library, choose **Public** (the default) or **Private**. Public books are
-visible to all signed-in users, even without access to the destination library;
-they are never available anonymously. Private books are visible only to their
-owner, normally the account that uploaded them. The choice applies to the
-imported books, and the assign dialog remembers the library you used last.
-Existing books and books discovered in folders retain library-based access
-unless an administrator changes their visibility.
-Hiding is personal: each reader can hide books from their own view, and that
-filter changes nothing about who else can see a book.
+Books in a public library are visible only to that library's members. The
+personal shelf is separate: its books are private to their owner and invisible
+to administrators. Every account has one personal shelf, which it unlocks with
+the account password to reveal hidden books. Hiding is personal: each reader can
+hide books on their own private shelf, and that filter changes nothing about who
+else can see a public-library book.
 
-The owner can change a book's visibility from its **Details** tab using the
-eye icon among the actions below **Read** or **Resume**, then confirming the
-change. An administrator can also change an ownerless book: confirmation
-assigns them ownership and replaces any library-based access with the chosen
-visibility. The control cannot restore library-based access. Administrators
-cannot change another owner's visibility.
+Moving a book between a public library and a personal shelf changes its
+visibility. Move a personal book to a public library where you are an editor to
+publish it, or move a public book you uploaded back to your personal shelf to
+make it private. Administrators can move either way.
+
+Existing books and books discovered in folders remain public-library books.
+Only administrators change library information or delete libraries.
 
 ## Library ownership
 
@@ -74,8 +86,9 @@ Use the sidebar's **Libraries → ⋮** menu for **New Library** and
 **New Library** opens a dialog with the library name, slug and icon. **All Libraries**
 shows cover cards; open a cover to edit that library's settings and manage access.
 The access picker lists eligible readers in a scrollable dropdown and narrows
-the list as you type. Library creation, editing, access management and deletion
-remain administrator-only.
+the list as you type. Administrators create, edit and delete libraries. A library
+owner may manage editor and reader access but cannot edit the library's name,
+slug or icon; only administrators replace an owner or assign one.
 
 Each book belongs to exactly one library. Changing its library moves the book
 and all its formats; it does not add a second library membership. Collections
@@ -84,9 +97,8 @@ are logical groups and can include books from different libraries.
 Identical files imported into different libraries create separate books.
 Duplicate detection applies within the selected destination library. A move
 is rejected if that library already contains one of the book's files.
-Library-based access follows the destination; private ownership and public
-sharing stay unchanged, and a reader's own hidden books stay hidden from that
-reader.
+Library-based access follows the destination; visibility follows the destination
+library or personal shelf, and a hidden state is cleared on a move.
 
 On disk, immutable content-addressed files and covers are shared between library
 copies, rather than duplicated into per-library folders. Moving a book does not
@@ -95,9 +107,11 @@ orphan cleanup retains blobs while any book still references them.
 
 ## Bookheap
 
-The Bookheap is a staging area for books that are not in a library yet. Readers
-never see it. Administrators open it with the **Bookheap** icon in the header; it
-is a dialog over the current page, not a separate page.
+The Bookheap is a staging area for books that are not in a library yet. Each
+account sees only the items it uploaded; administrators also see legacy items
+with no uploader. Users who can upload to a public library open it with the
+**Bookheap** icon in the header; it is a dialog over the current page, not a
+separate page.
 
 The dialog lists each file's title, format and status: Ready, Duplicate, Invalid,
 Queued/Importing or Failed. Filter by status or search, and switch between grid
@@ -131,9 +145,9 @@ library through the assignment API.
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization and search index checks |
 | **Backup** | Create and download encrypted full database-and-media `.tar.gz.age` backups with a passphrase; stage a server-saved or uploaded backup for restoration on restart |
 
-Hiding books is personal, not an admin task: each reader hides books from their
-own view and unhides them in **Settings → Books**. Administrators do not manage
-other readers' hidden books.
+Hiding books is personal, not an admin task: each reader hides personal-shelf
+books and unlocks the private shelf with the eye icon and their account password
+to show them again. Administrators do not manage other readers' hidden books.
 
 Resetting a password or disabling an account signs the user out everywhere and
 revokes their app passwords.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"sort"
@@ -203,6 +204,181 @@ func TestFileRestoreAndPurge(t *testing.T) {
 	}
 	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 2`).Scan(&books); err != nil || books != 1 {
 		t.Fatalf("file purge removed parent book: %d, %v", books, err)
+	}
+}
+
+// TestBookTrashRoleAndPersonalScope pins the library-kind and membership split:
+// public-library book/file trash belongs to administrators and to the library's
+// owners and editors, while personal-library trash belongs only to its personal
+// owner, including an administrator's own shelf.
+func TestBookTrashRoleAndPersonalScope(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	editor := catalog.Viewer{UserID: 2}
+	owner := catalog.Viewer{UserID: 3}
+	for _, statement := range []string{
+		`UPDATE library_access SET role = 'editor' WHERE library_id = 1 AND user_id = 2`,
+		`INSERT INTO library_access(library_id,user_id,granted_at,role) VALUES (1,3,1,'owner')`,
+		`INSERT INTO users(id,username,password_hash,role,created_at,updated_at) VALUES (4,'reader4','x','user',1,1)`,
+		`INSERT INTO library_access(library_id,user_id,granted_at,role) VALUES (1,4,1,'reader')`,
+		`UPDATE book_files SET deleted_at = 500 WHERE id = 2`,
+	} {
+		if _, err := d.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := catalog.Viewer{UserID: 4}
+	insertPersonalTrash(t, d, 10, 2, 10)
+	insertPersonalTrash(t, d, 11, 3, 11)
+	insertPersonalTrash(t, d, 12, 1, 12)
+
+	for _, tc := range []struct {
+		viewer catalog.Viewer
+		want   []string
+	}{
+		{editor, []string{"book/1", "book/10"}},
+		{owner, []string{"book/1", "book/11"}},
+		{reader, nil},
+		{admin, []string{"book/1", "book/12"}},
+	} {
+		items, err := s.List(ctx, tc.viewer, []string{"book"}, "")
+		if err != nil {
+			t.Fatalf("list books: %v", err)
+		}
+		if got := itemIDs(items); !slices.Equal(got, tc.want) {
+			t.Fatalf("book trash for user %d = %v, want %v", tc.viewer.UserID, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		viewer catalog.Viewer
+		want   []string
+	}{
+		{editor, []string{"format/2"}},
+		{reader, nil},
+		{admin, []string{"format/2"}},
+	} {
+		items, err := s.List(ctx, tc.viewer, []string{"format"}, "")
+		if err != nil {
+			t.Fatalf("list files: %v", err)
+		}
+		if got := itemIDs(items); !slices.Equal(got, tc.want) {
+			t.Fatalf("file trash for user %d = %v, want %v", tc.viewer.UserID, got, tc.want)
+		}
+	}
+
+	book := Ref{Type: "book", ID: "1"}
+	if err := s.Apply(ctx, reader, []Ref{book}, true); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("reader book restore = %v", err)
+	}
+	if err := s.Apply(ctx, reader, []Ref{book}, false); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("reader book purge = %v", err)
+	}
+	if err := s.Apply(ctx, editor, []Ref{book}, false); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("editor book purge = %v", err)
+	}
+	if err := s.Apply(ctx, editor, []Ref{book}, true); err != nil {
+		t.Fatalf("editor book restore = %v", err)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 300 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(ctx, owner, []Ref{book}, false); err != nil {
+		t.Fatalf("owner book purge = %v", err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 1`); got != 0 {
+		t.Fatalf("owner purge left %d book rows", got)
+	}
+
+	file := Ref{Type: "format", ID: "2"}
+	if err := s.Apply(ctx, reader, []Ref{file}, true); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("reader file restore = %v", err)
+	}
+	if err := s.Apply(ctx, editor, []Ref{file}, false); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("editor file purge = %v", err)
+	}
+	if err := s.Apply(ctx, editor, []Ref{file}, true); err != nil {
+		t.Fatalf("editor file restore = %v", err)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE book_files SET deleted_at = 600 WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(ctx, owner, []Ref{file}, false); err != nil {
+		t.Fatalf("owner file purge = %v", err)
+	}
+
+	// An administrator restores and purges their own personal-library trash.
+	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "12"}}, true); err != nil {
+		t.Fatalf("admin personal restore = %v", err)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 300 WHERE id = 12`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "12"}}, false); err != nil {
+		t.Fatalf("admin personal purge = %v", err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 12`); got != 0 {
+		t.Fatalf("admin personal purge left %d rows", got)
+	}
+	// Another user's personal book is not even visible to the administrator.
+	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "10"}}, false); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("admin foreign personal purge = %v", err)
+	}
+	// A personal owner cannot reach another owner's personal book.
+	if err := s.Apply(ctx, owner, []Ref{{Type: "book", ID: "10"}}, true); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("foreign personal restore = %v", err)
+	}
+	// The personal owner restores and purges their own trashed book.
+	personal := Ref{Type: "book", ID: "10"}
+	if err := s.Apply(ctx, editor, []Ref{personal}, true); err != nil {
+		t.Fatalf("personal restore = %v", err)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 400 WHERE id = 10`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(ctx, editor, []Ref{personal}, false); err != nil {
+		t.Fatalf("personal purge = %v", err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 10`); got != 0 {
+		t.Fatalf("personal purge left %d book rows", got)
+	}
+}
+
+// TestBookTrashBatchRollsBackOnForbiddenItem pins that a batch touching an
+// unauthorized book leaves every earlier mutation rolled back.
+func TestBookTrashBatchRollsBackOnForbiddenItem(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	editor := catalog.Viewer{UserID: 2}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE library_access SET role = 'editor' WHERE library_id = 1 AND user_id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	insertPersonalTrash(t, d, 11, 3, 11)
+	err := s.Apply(ctx, editor, []Ref{
+		{Type: "book", ID: "1"},
+		{Type: "book", ID: "11"},
+	}, true)
+	if !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("mixed batch = %v", err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 1 AND deleted_at IS NOT NULL`); got != 1 {
+		t.Fatalf("batch rollback left book 1 restored: %d", got)
+	}
+}
+
+// insertPersonalTrash provisions one personal library with a trashed private book.
+func insertPersonalTrash(t *testing.T, d *db.DB, libraryID, ownerID, bookID int64) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := d.Writer.ExecContext(ctx, `INSERT INTO libraries(id,name,slug,kind,personal_owner_id,created_at,updated_at)
+		VALUES (?,?,?, 'personal', ?, 1, 1)`,
+		libraryID, fmt.Sprintf("Personal %d", libraryID), fmt.Sprintf("personal-%d", libraryID), ownerID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `INSERT INTO books(id,library_id,title,sort_title,owner_id,visibility,created_at,updated_at,deleted_at)
+		VALUES (?,?,?,?,?, 'private', 1, 1, 100)`,
+		bookID, libraryID, fmt.Sprintf("Personal book %d", bookID), fmt.Sprintf("personal book %d", bookID), ownerID); err != nil {
+		t.Fatal(err)
 	}
 }
 

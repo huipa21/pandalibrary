@@ -71,12 +71,12 @@ const book = {
 	updated_at: '2026-11-03T00:00:00Z'
 };
 
-const shelf = (id: number, name: string, kind: 'private' | 'shared', count = 1) => ({
+const shelf = (id: number, name: string, kind: 'private', count = 1) => ({
 	id,
 	kind,
-	owner_id: kind === 'private' ? 1 : null,
+	owner_id: 1,
 	name,
-	description: kind === 'shared' ? 'Picked by staff' : null,
+	description: null,
 	created_by: 1,
 	visible_book_count: count,
 	created_at: '2026-11-03T00:00:00Z',
@@ -255,7 +255,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	let deleted = false;
 	const patches: unknown[] = [];
 	let favorites = { ...shelf(7, 'Favorites', 'private'), description: 'Old notes' as string | null };
-	const listed = [shelf(7, 'Favorites', 'private'), shelf(8, 'Staff picks', 'shared')];
+	const listed = [shelf(7, 'Favorites', 'private'), shelf(8, 'Staff picks', 'private')];
 	await page.route('**/api/v1/shelves?*', (route) =>
 		route.fulfill({ json: { items: listed, next_cursor: null } })
 	);
@@ -286,19 +286,17 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 		if (params.get('cursor') === 'shelf-cursor') return problem(route, 400);
 		return route.fulfill({ json: { items: favoritesBooks, next_cursor: favoritesBooks.length ? 'shelf-cursor' : null } });
 	});
-	await page.route('**/api/v1/shelves/8', (route) => route.fulfill({ json: { shelf: shelf(8, 'Staff picks', 'shared') } }));
+	await page.route('**/api/v1/shelves/8', (route) => route.fulfill({ json: { shelf: shelf(8, 'Staff picks', 'private') } }));
 	await page.route('**/api/v1/shelves/8/books?*', (route) => route.fulfill({ json: { items: [book], next_cursor: null } }));
 
 	await page.goto('/shelves');
 	await expect(page.getByRole('main').getByRole('link', { name: 'Favorites' })).toBeVisible();
-	await expect(page.getByRole('main').getByText('Shared', { exact: true })).toHaveCount(0);
 	await expect(page.getByRole('main').getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
 	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
-	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator.getByText('Enter a collection name.')).toBeVisible();
 	expect(created).toHaveLength(0);
@@ -353,12 +351,12 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	expect(deleted).toBe(true);
 });
 
-test('creates private collections for administrators and reports legacy shared collection permission failures', async ({ page }) => {
+test('creates private collections for administrators and reports collection permission failures', async ({ page }) => {
 	await authenticate(page, 'admin');
 	const created: unknown[] = [];
 	let attempts = 0;
 	await page.route('**/api/v1/shelves?*', (route) =>
-		route.fulfill({ json: { items: [shelf(8, 'Staff picks', 'shared')], next_cursor: null } })
+		route.fulfill({ json: { items: [shelf(8, 'Staff picks', 'private')], next_cursor: null } })
 	);
 	await page.route('**/api/v1/shelves', (route) => {
 		const body = route.request().postDataJSON();
@@ -377,7 +375,6 @@ test('creates private collections for administrators and reports legacy shared c
 	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
 	await creator.getByLabel('Collection Name').fill('Staff favourites');
-	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(page.getByText('Collection created.')).toBeVisible();
 	expect(created).toEqual([{ kind: 'private', name: 'Staff favourites', description: null, icon: '', rule_groups: [] }]);
@@ -386,7 +383,6 @@ test('creates private collections for administrators and reports legacy shared c
 	const picker = page.getByRole('dialog', { name: 'Add to Collection' });
 	await page.getByRole('main').getByRole('button', { name: 'Add to Collection', exact: true }).click();
 	const staffPicks = picker.getByRole('button', { name: /Staff picks/ });
-	await expect(picker.getByText('Shared', { exact: true })).toHaveCount(0);
 	await staffPicks.click();
 	await expect(picker.getByText('You do not have permission to change this collection.')).toBeVisible();
 	await staffPicks.click();

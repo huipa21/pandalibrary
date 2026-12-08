@@ -1,6 +1,6 @@
 import { requestErrorKind } from '#lib/paging/errors.js';
 import { MAX_SHELF_DESCRIPTION_BYTES, MAX_SHELF_NAME_BYTES } from './api.js';
-import type { RuleGroup, SessionViewer, Shelf, ShelfKind } from './types.js';
+import type { RuleGroup, SessionViewer, Shelf } from './types.js';
 
 export type ShelfFieldError = 'name_required' | 'name_too_long' | 'name_invalid' | 'description_too_long';
 
@@ -10,7 +10,6 @@ export type ShelfDraftResult =
 
 export interface ShelfFormValue {
 	readonly icon: string;
-	readonly kind: ShelfKind;
 	readonly name: string;
 	readonly description: string | null;
 	readonly rule_groups: RuleGroup[];
@@ -38,13 +37,13 @@ export function isAdministrator(viewer: SessionViewer | null): boolean {
 }
 
 /**
- * Decides whether to *offer* management controls. The server remains the authority and
+ * Decides whether to *offer* management controls. Collections are personal, so
+ * administrators manage only their own. The server remains the authority and
  * every mutation still handles 403/404 responses.
  */
 export function offersShelfManagement(shelf: Shelf, viewer: SessionViewer | null): boolean {
 	if (!viewer) return false;
-	if (isAdministrator(viewer)) return true;
-	return shelf.kind === 'private' && shelf.owner_id === viewer.id;
+	return shelf.owner_id === viewer.id;
 }
 
 export type ShelfAction =

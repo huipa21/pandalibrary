@@ -8,6 +8,7 @@
 	import SearchBox from '#lib/search/SearchBox.svelte';
 	import BookheapButton from '#lib/bookheap/BookheapButton.svelte';
 	import UploadButton from '#lib/bookheap/UploadButton.svelte';
+	import { getCapabilities } from '#lib/auth/capabilities.js';
 	import FavoritesButton from '#lib/shelves/FavoritesButton.svelte';
 	import AvatarMenu from './AvatarMenu.svelte';
 	import LanguageMenu from './LanguageMenu.svelte';
@@ -18,7 +19,7 @@
 
 	interface Props {
 		pathname: string;
-		viewer: { username: string; display_name: string; role: string } | null;
+		viewer: { id: number; username: string; display_name: string; role: string } | null;
 		onlogout: () => void;
 		onlocale: (locale: Locale) => void | Promise<void>;
 		onsettings?: (tab?: SettingsTab) => void;
@@ -36,10 +37,26 @@
 	let desktop = $state(false);
 	let toggle = $state<HTMLButtonElement | null>(null);
 	let drawer = $state<HTMLElement | null>(null);
+	let canUploadPublic = $state(false);
 	const immersive = $derived(isImmersiveRoute(pathname));
 	const fullReader = $derived(immersive && $readerChrome === 'full');
 	/** True while the sidebar floats above the page as a modal drawer rather than a fixed column. */
 	const overlay = $derived(!fullReader && open && (immersive || !desktop));
+
+	$effect(() => {
+		const id = viewer?.id;
+		canUploadPublic = false;
+		if (id === undefined) return;
+		const controller = new AbortController();
+		void getCapabilities(controller.signal)
+			.then((capabilities) => {
+				if (!controller.signal.aborted) canUploadPublic = capabilities.can_upload_public;
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) canUploadPublic = false;
+			});
+		return () => controller.abort();
+	});
 
 	onMount(() => {
 		const query = window.matchMedia('(min-width: 64rem)');
@@ -128,7 +145,7 @@
 					</div>
 					<FavoritesButton />
 				{/if}
-				{#if viewer?.role === 'admin' && !immersive}
+				{#if canUploadPublic && !immersive}
 					<BookheapButton />
 					<UploadButton />
 				{/if}

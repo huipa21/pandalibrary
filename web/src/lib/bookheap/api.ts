@@ -1,5 +1,5 @@
 import { api, ApiError, type ProblemDetails } from '#lib/api/client.js';
-import type { HeapItem, HeapItemStatus, UploadVisibility } from './types.js';
+import type { HeapItem, HeapItemStatus } from './types.js';
 
 export const BOOKHEAP_FILES_PATH = '/api/v1/admin/bookheap/files';
 
@@ -168,8 +168,6 @@ export interface HeapAssignInput {
 	readonly ids: readonly number[];
 	readonly library_id: number;
 	readonly shelf_ids: readonly number[];
-	/** Sharing for the imported books; defaults to keeping the item's stored visibility. */
-	readonly visibility?: UploadVisibility;
 }
 
 export function buildHeapItemsPath({ status, q, limit = HEAP_PAGE_SIZE, cursor }: Omit<HeapListOptions, 'signal'> = {}): string {
@@ -209,11 +207,12 @@ export async function deleteHeapItems(ids: readonly number[]): Promise<HeapItemR
 	).results;
 }
 
-export async function assignHeapItems({ ids, library_id, shelf_ids, visibility }: HeapAssignInput): Promise<HeapAssignResult[]> {
+/** Assignments always import as public library books; private sharing is not offered. */
+export async function assignHeapItems({ ids, library_id, shelf_ids }: HeapAssignInput): Promise<HeapAssignResult[]> {
 	return (
 		await api.request<{ results: HeapAssignResult[] }>(`${BOOKHEAP_API}/assign`, {
 			method: 'POST',
-			body: { ids: [...ids], library_id, shelf_ids: [...shelf_ids], ...(visibility ? { visibility } : {}) }
+			body: { ids: [...ids], library_id, shelf_ids: [...shelf_ids], visibility: 'public' }
 		})
 	).results;
 }

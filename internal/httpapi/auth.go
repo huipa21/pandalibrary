@@ -95,6 +95,7 @@ func RequireRole(role string, logger *slog.Logger) Middleware {
 
 // AuthMount mounts first-run setup, browser-session, profile, and app-password routes.
 func AuthMount(service *auth.Service, logger *slog.Logger) Mount {
+	privateShelfLimiter := auth.NewRateLimiter()
 	return func(router chi.Router, cookieProtection Middleware) {
 		router.Route("/api/v1", func(api chi.Router) {
 			api.Get("/setup", func(w http.ResponseWriter, r *http.Request) {
@@ -260,6 +261,40 @@ func AuthMount(service *auth.Service, logger *slog.Logger) Mount {
 					}
 					writeAuthJSON(w, logger, http.StatusOK, map[string]bool{"revoked": true})
 				})
+				secured.With(cookieProtection, rateLimit(
+					func(key string) bool { return privateShelfLimiter.Allow(key, time.Now()) }, logger,
+				)).Post("/me/private-shelf/unlock", func(w http.ResponseWriter, r *http.Request) {
+					var request privateShelfUnlockRequest
+					if !decodeAuthJSON(w, r, logger, &request) {
+						return
+					}
+					viewer, _ := ViewerFromRequest(r)
+					err := service.VerifyCurrentPassword(r.Context(), viewer.ID, request.Password)
+					if errors.Is(err, auth.ErrInvalidCredentials) {
+						WriteProblem(w, logger, http.StatusBadRequest, "The password is incorrect.")
+						return
+					}
+					if err != nil {
+						logger.Error("verify private shelf password", "request_id", RequestID(r), "error", err)
+						WriteProblem(w, logger, http.StatusInternalServerError, "")
+						return
+					}
+					if err := service.SetPrivateShelfUnlocked(r.Context(), sessionToken(r), true); err != nil {
+						logger.Error("unlock private shelf", "request_id", RequestID(r), "error", err)
+						WriteProblem(w, logger, http.StatusInternalServerError, "")
+						return
+					}
+					privateShelfLimiter.Reset(ClientIP(r))
+					writeAuthJSON(w, logger, http.StatusOK, map[string]bool{"unlocked": true})
+				})
+				secured.With(cookieProtection).Post("/me/private-shelf/lock", func(w http.ResponseWriter, r *http.Request) {
+					if err := service.SetPrivateShelfUnlocked(r.Context(), sessionToken(r), false); err != nil {
+						logger.Error("lock private shelf", "request_id", RequestID(r), "error", err)
+						WriteProblem(w, logger, http.StatusInternalServerError, "")
+						return
+					}
+					w.WriteHeader(http.StatusNoContent)
+				})
 			})
 		})
 	}
@@ -292,6 +327,18 @@ type passwordChangeRequest struct {
 type appPasswordRequest struct {
 	Kind  string `json:"kind"`
 	Label string `json:"label"`
+}
+
+type privateShelfUnlockRequest struct {
+	Password string `json:"password"`
+}
+
+// sessionToken returns the raw session cookie value, or an empty string when absent.
+func sessionToken(r *http.Request) string {
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		return cookie.Value
+	}
+	return ""
 }
 
 func loginRateLimit(service *auth.Service, logger *slog.Logger) Middleware {

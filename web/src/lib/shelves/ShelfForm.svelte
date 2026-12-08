@@ -82,7 +82,7 @@
 		busy = true;
 		try {
 			const failure = await onsave({
-				kind: 'private', name: result.name, description: result.description, icon,
+				name: result.name, description: result.description, icon,
 				rule_groups: groups, ...(hasRemovedRules ? { remove_rule_books: removeRuleBooks } : {})
 			});
 			if (failure) error = failure;

@@ -3,7 +3,7 @@
 	import { tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { translate } from '#lib/paging/translate.js';
-	import { focusRing, inputClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import { inputClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import type { Library } from '#lib/admin/types.js';
 	import type { Shelf } from '#lib/shelves/types.js';
@@ -13,7 +13,7 @@
 	import { heapErrorKey, summarizeResults, type BulkOutcome } from './results.js';
 	import { partitionAssignable } from './selection.svelte.js';
 	import { loadAssignTargets, shelfLabel } from './targets.js';
-	import type { HeapItem, UploadVisibility } from './types.js';
+	import type { HeapItem } from './types.js';
 	import { rememberLastAssignLibraryId, resolveAssignLibraryId } from './assign-library.js';
 
 	interface Props {
@@ -33,7 +33,6 @@
 	let shelves = $state<Shelf[]>([]);
 	let libraryId = $state('');
 	let shelfIds = $state<number[]>([]);
-	let visibility = $state<UploadVisibility>('public');
 	let submitting = $state(false);
 	let error = $state('');
 	let libraryError = $state('');
@@ -48,7 +47,6 @@
 		if (!open) return;
 		libraryId = '';
 		shelfIds = [];
-		visibility = 'public';
 		error = '';
 		libraryError = '';
 		outcome = null;
@@ -96,11 +94,10 @@
 		const ids = partition.assignable.map((item) => item.id);
 		if (ids.length === 0) return;
 		const sentShelves = [...shelfIds];
-		const sentVisibility = visibility;
 		submitting = true;
 		error = '';
 		try {
-			const results = await assignHeapItems({ ids, library_id: library, shelf_ids: sentShelves, visibility: sentVisibility });
+			const results = await assignHeapItems({ ids, library_id: library, shelf_ids: sentShelves });
 			rememberLastAssignLibraryId(library);
 			const summary = summarizeResults('assign', ids, results, (id) => titles.get(id) ?? `#${id}`);
 			onassigned(summary, sentShelves);
@@ -168,39 +165,9 @@
 					<p id="bh4-assign-library-error" class="text-sm text-red-800">{libraryError}</p>
 				{/if}
 				{#if targetsStatus === 'ready' && libraries.length === 0}
-					<p class="text-sm text-slate-600">
-						{m['bh4.assign.no_libraries']()}
-						<a class={`underline ${focusRing}`} href="/libraries?create=1">{m['bh4.assign.manage_libraries']()}</a>
-					</p>
+					<p class="text-sm text-slate-600">{m['bh4.assign.no_libraries']()}</p>
 				{/if}
 			</div>
-
-			<fieldset class="space-y-2" disabled={submitting}>
-				<legend class="text-sm font-medium">{m['bh.visibility.label']()}</legend>
-				<p class="text-xs text-slate-600">{m['bh.visibility.access_help']()}</p>
-				<div class="flex flex-wrap gap-x-6 gap-y-2">
-					<label class="flex items-center gap-2 text-sm">
-						<input
-							type="radio"
-							name="bh4-assign-visibility"
-							value="public"
-							checked={visibility === 'public'}
-							onchange={() => (visibility = 'public')}
-						/>
-						<span>{m['bh.visibility.public_short']()}</span>
-					</label>
-					<label class="flex items-center gap-2 text-sm">
-						<input
-							type="radio"
-							name="bh4-assign-visibility"
-							value="private"
-							checked={visibility === 'private'}
-							onchange={() => (visibility = 'private')}
-						/>
-						<span>{m['bh.visibility.private_short']()}</span>
-					</label>
-				</div>
-			</fieldset>
 
 			<fieldset class="space-y-2" disabled={submitting || targetsStatus !== 'ready'}>
 				<legend class="text-sm font-medium">{m['bh4.assign.shelves']()}</legend>
@@ -232,7 +199,7 @@
 				<button
 					type="submit"
 					class={primaryButton}
-					disabled={submitting || targetsStatus !== 'ready' || partition.assignable.length === 0}
+					disabled={submitting || targetsStatus !== 'ready' || libraries.length === 0 || partition.assignable.length === 0}
 				>{submitting ? m['bh4.assign.submitting']() : m['bh4.assign.submit']({ count: partition.assignable.length })}</button>
 			</div>
 		</form>

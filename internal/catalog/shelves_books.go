@@ -107,7 +107,7 @@ func (s *Service) listShelfBooksFiltered(ctx context.Context, viewer Viewer, she
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("browse shelf books: %w", err)
 		}
-		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort)
+		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort, filters.IncludeHidden)
 	})
 }
 

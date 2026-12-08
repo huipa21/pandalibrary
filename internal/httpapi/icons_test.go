@@ -24,7 +24,7 @@ func TestLibraryAndShelfHTTPIconPersistence(t *testing.T) {
 		{
 			name: "shelf", envelope: "shelf",
 			createPath: "/api/v1/shelves", listPath: "/api/v1/shelves",
-			updateBase: "/api/v1/shelves", body: `{"kind":"shared","name":"Icon shelf"}`,
+			updateBase: "/api/v1/shelves", body: `{"kind":"private","name":"Icon shelf"}`,
 			iconQuery: `SELECT icon FROM shelves WHERE id = ?`,
 		},
 	} {
@@ -83,7 +83,11 @@ func TestLibraryAndShelfHTTPIconPersistence(t *testing.T) {
 			checkStored("book-open")
 			readEntity(patch(`{"icon":"folder-plus"}`, fixture.admin), http.StatusOK, "folder-plus")
 			checkStored("folder-plus")
-			expectShelfStatus(t, patch(`{"icon":"star"}`, fixture.other), http.StatusForbidden)
+			denied := http.StatusForbidden
+			if test.name == "shelf" {
+				denied = http.StatusNotFound
+			}
+			expectShelfStatus(t, patch(`{"icon":"star"}`, fixture.other), denied)
 			for _, invalid := range []string{
 				`null`, `23`, `"../star"`, `"<svg>"`, `"book open"`, `"Star"`, `"star--filled"`,
 				fmt.Sprintf("%q", strings.Repeat("a", 65)),

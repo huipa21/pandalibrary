@@ -6,9 +6,9 @@ WITH visible_books AS (
                SELECT 1 FROM library_access la
                WHERE la.library_id = b.library_id AND la.user_id = @user_id
            ))))
-      AND NOT EXISTS (
+      AND (CAST(@include_hidden AS INTEGER) = 1 OR NOT EXISTS (
           SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = @user_id
-      )
+      ))
 ), book AS (
     SELECT * FROM visible_books WHERE id = @book_id
 ), period_sessions AS (

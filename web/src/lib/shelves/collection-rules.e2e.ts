@@ -10,9 +10,9 @@ const anotherBook = {
 	identifiers: [], files: [], field_sources: [], created_at: timestamp, updated_at: timestamp
 };
 
-async function mockCollection(page: Page, locale = 'en', kind: Shelf['kind'] = 'private') {
+async function mockCollection(page: Page, locale = 'en') {
 	let collection: Shelf = {
-		id: 7, name: 'Across libraries', icon: 'bookmark', kind, owner_id: kind === 'private' ? 1 : null, description: null, created_by: 1,
+		id: 7, name: 'Across libraries', icon: 'bookmark', kind: 'private', owner_id: 1, description: null, created_by: 1,
 		created_at: timestamp, updated_at: timestamp, visible_book_count: 0, mode: 'automatic',
 		rule_groups: [{ id: 'legacy', name: 'Novels', rules: { match: 'all', conditions: [{ field: 'title', op: 'contains', value: 'Novel' }] } }]
 	};
@@ -116,21 +116,6 @@ test('All Collections covers open settings while sidebar links still browse book
 	await expect(page).toHaveURL('/shelves/7');
 	await expect(main.getByLabel('Name', { exact: true })).toHaveCount(0);
 	await expect.poll(() => server.bookURLs.length).toBeGreaterThan(0);
-});
-
-test('shared collection settings are read-only for a non-administrator', async ({ page }) => {
-	const server = await mockCollection(page, 'en', 'shared');
-	await page.goto('/shelves');
-	const main = page.getByRole('main');
-	await main.getByRole('link', { name: 'Across libraries', exact: true }).click();
-	await expect(main.getByLabel('Name', { exact: true })).toBeDisabled();
-	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeDisabled();
-	await expect(main.getByLabel('Visibility', { exact: true })).toHaveCount(0);
-	await expect(main.getByRole('button', { name: 'Save Changes', exact: true })).toHaveCount(0);
-	await expect(main.getByRole('button', { name: 'Delete Collection', exact: true })).toHaveCount(0);
-	await expect(main.getByText('Manage book membership', { exact: true })).toHaveCount(0);
-	expect(server.patches).toHaveLength(0);
-	expect(server.bookURLs).toHaveLength(0);
 });
 
 test('collection icon edits preserve existing selections, save changes, and clear to automatic', async ({ page }) => {

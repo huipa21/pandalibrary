@@ -185,6 +185,62 @@ func requirePasswordChangeProblem(t *testing.T, response *httptest.ResponseRecor
 	}
 }
 
+func TestPrivateShelfUnlockHTTP(t *testing.T) {
+	router, _, cookie := pendingResetHTTPTest(t)
+
+	me := authRequest(t, router, http.MethodGet, "/api/v1/auth/me", nil, cookie)
+	if me.Code != http.StatusOK || !strings.Contains(me.Body.String(), `"private_shelf_unlocked":false`) {
+		t.Fatalf("initial me = %d %s", me.Code, me.Body)
+	}
+	wrong := authRequest(t, router, http.MethodPost, "/api/v1/me/private-shelf/unlock",
+		map[string]string{"password": "wrong password"}, cookie)
+	if wrong.Code != http.StatusBadRequest {
+		t.Fatalf("wrong password unlock = %d %s", wrong.Code, wrong.Body)
+	}
+	unlocked := authRequest(t, router, http.MethodPost, "/api/v1/me/private-shelf/unlock",
+		map[string]string{"password": "correct horse battery"}, cookie)
+	if unlocked.Code != http.StatusOK || strings.TrimSpace(unlocked.Body.String()) != `{"unlocked":true}` {
+		t.Fatalf("unlock = %d %s", unlocked.Code, unlocked.Body)
+	}
+	me = authRequest(t, router, http.MethodGet, "/api/v1/auth/me", nil, cookie)
+	if me.Code != http.StatusOK || !strings.Contains(me.Body.String(), `"private_shelf_unlocked":true`) {
+		t.Fatalf("unlocked me = %d %s", me.Code, me.Body)
+	}
+	locked := authRequest(t, router, http.MethodPost, "/api/v1/me/private-shelf/lock", nil, cookie)
+	if locked.Code != http.StatusNoContent {
+		t.Fatalf("lock = %d %s", locked.Code, locked.Body)
+	}
+	me = authRequest(t, router, http.MethodGet, "/api/v1/auth/me", nil, cookie)
+	if me.Code != http.StatusOK || !strings.Contains(me.Body.String(), `"private_shelf_unlocked":false`) {
+		t.Fatalf("locked me = %d %s", me.Code, me.Body)
+	}
+
+	// A successful unlock resets the rate limiter: four failures, a success, then
+	// four more failures must not trip the five-attempt limit.
+	for range 4 {
+		response := authRequest(t, router, http.MethodPost, "/api/v1/me/private-shelf/unlock",
+			map[string]string{"password": "wrong password"}, cookie)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("failed unlock = %d %s", response.Code, response.Body)
+		}
+	}
+	if response := authRequest(t, router, http.MethodPost, "/api/v1/me/private-shelf/unlock",
+		map[string]string{"password": "correct horse battery"}, cookie); response.Code != http.StatusOK {
+		t.Fatalf("unlock after failures = %d %s", response.Code, response.Body)
+	}
+	for range 4 {
+		response := authRequest(t, router, http.MethodPost, "/api/v1/me/private-shelf/unlock",
+			map[string]string{"password": "wrong password"}, cookie)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("failed unlock after reset = %d %s", response.Code, response.Body)
+		}
+	}
+	if response := authRequest(t, router, http.MethodPost, "/api/v1/me/private-shelf/unlock",
+		map[string]string{"password": "correct horse battery"}, cookie); response.Code != http.StatusOK {
+		t.Fatalf("second unlock after reset = %d %s", response.Code, response.Body)
+	}
+}
+
 func TestPendingPasswordResetIsGated(t *testing.T) {
 	router, _, adminCookie := pendingResetHTTPTest(t)
 	created := authRequest(t, router, http.MethodPost, "/api/v1/admin/users", map[string]string{

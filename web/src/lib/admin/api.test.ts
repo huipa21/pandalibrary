@@ -17,7 +17,7 @@ import {
 	deleteDictionaryProvider,
 	deleteProvider,
 	fetchMetadataSettings,
-	grantLibraryAccess,
+	getAdminUser,
 	listDictionaryProviders,
 	listAllAdminLibraries,
 	listImports,
@@ -30,6 +30,7 @@ import {
 	resetUserPassword,
 	runMaintenanceJob,
 	saveMetadataSettings,
+	setLibraryAccessRole,
 	testDictionaryProvider,
 	updateDictionaryProvider,
 	updateLibrary,
@@ -37,7 +38,7 @@ import {
 	updateProvider,
 	uploadBook
 } from './api.js';
-import type { CheckReport, ImportJob, Library, MetadataSettings, SourceCheck } from './types.js';
+import type { AdminUserDetail, CheckReport, ImportJob, Library, MetadataSettings, SourceCheck } from './types.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -111,10 +112,10 @@ describe('library and access requests', () => {
 		request.mockResolvedValue({ deleted: true });
 		await deleteLibrary(4);
 		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4', { method: 'DELETE' });
-		request.mockResolvedValue({ granted: true });
-		await grantLibraryAccess(4, 7);
-		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4/access/7', { method: 'PUT' });
-		request.mockResolvedValue({ revoked: true });
+		request.mockResolvedValue({ role: 'owner' });
+		await setLibraryAccessRole(4, 7, 'owner');
+		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4/access/7', { method: 'PUT', body: { role: 'owner' } });
+		request.mockResolvedValue({ removed: true });
 		await revokeLibraryAccess(4, 7);
 		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4/access/7', { method: 'DELETE' });
 	});
@@ -140,6 +141,19 @@ describe('library and access requests', () => {
 			request.mockResolvedValue({ deleted: true });
 			await deleteUser(7);
 			expect(request).toHaveBeenLastCalledWith('/admin/users/7', { method: 'DELETE' });
+			await deleteUser(7, true);
+			expect(request).toHaveBeenLastCalledWith('/admin/users/7?confirm=1', { method: 'DELETE' });
+		});
+
+		it('reads one account with its deletion warning fields', async () => {
+			const detail: AdminUserDetail = {
+				id: 20, username: 'alpha', display_name: 'Alpha', role: 'user', locale: 'en',
+				disabled: false, must_change_password: false, created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z',
+				owned_libraries: [{ id: 3, name: 'Fiction' }], has_private_books: true
+			};
+			const request = vi.spyOn(api, 'request').mockResolvedValueOnce({ user: detail });
+			await expect(getAdminUser(20)).resolves.toEqual(detail);
+			expect(request).toHaveBeenLastCalledWith('/admin/users/20');
 		});
 	});
 

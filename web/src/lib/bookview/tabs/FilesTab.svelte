@@ -13,6 +13,7 @@
 	import { downloadedBooks, OfflineStorageError, removeBook } from '#lib/sync/db.js';
 	import { downloadForOffline } from '#lib/sync/library.js';
 	import { readerState } from '#lib/sync/state.js';
+	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { readBookOrigin } from '../book-origin.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
@@ -132,7 +133,7 @@
 		if (!id || !connected) return;
 		void getLibrary(id).then(
 			(library) => {
-				if (request === libraryVersion) libraryName = library.name;
+				if (request === libraryVersion) libraryName = libraryDisplayName(library);
 			},
 			(cause) => {
 				if (request !== libraryVersion) return;

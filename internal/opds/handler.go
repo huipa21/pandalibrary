@@ -203,7 +203,7 @@ func (h *handler) root(w http.ResponseWriter, r *http.Request) {
 		h.navEntry("authors", "Authors", "Browse books by author", "subsection", "/opds/authors", NavigationType),
 		h.navEntry("series", "Series", "Browse books by series", "subsection", "/opds/series", NavigationType),
 		h.navEntry("tags", "Tags", "Browse books by tag", "subsection", "/opds/tags", NavigationType),
-		h.navEntry("shelves", "Shelves", "Your private shelves and shared shelves", "subsection", "/opds/shelves", NavigationType),
+		h.navEntry("shelves", "Shelves", "Your private shelves", "subsection", "/opds/shelves", NavigationType),
 		h.navEntry("reading", "Reading now", "Books you are currently reading", "subsection", "/opds/reading", AcquisitionType),
 		h.navEntry("want-to-read", "Want to read", "Books you want to read", "subsection", "/opds/want-to-read", AcquisitionType),
 	}
@@ -377,11 +377,7 @@ func (h *handler) shelves(w http.ResponseWriter, r *http.Request) {
 	}
 	entries := make([]entry, 0, len(page.Items))
 	for _, shelf := range page.Items {
-		content := bookCount(shelf.VisibleBookCount)
-		if shelf.Kind == "shared" {
-			content = "Shared shelf · " + content
-		}
-		entries = append(entries, h.navEntry(fmt.Sprintf("shelf:%d", shelf.ID), shelf.Name, content,
+		entries = append(entries, h.navEntry(fmt.Sprintf("shelf:%d", shelf.ID), shelf.Name, bookCount(shelf.VisibleBookCount),
 			"subsection", fmt.Sprintf("/opds/shelves/%d", shelf.ID), AcquisitionType))
 	}
 	h.writeNavigation(w, r, "shelves", "Shelves", "/opds/shelves", values.Get("cursor"), page.NextCursor, entries)

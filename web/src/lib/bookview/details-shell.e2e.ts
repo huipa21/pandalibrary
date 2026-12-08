@@ -34,7 +34,7 @@ function makeBook(id: number) {
 
 const books = [1, 2, 3].map(makeBook);
 const shelf = {
-	id: 5, kind: 'shared', owner_id: null, name: 'Shelf Five', description: null, created_by: 1,
+	id: 5, kind: 'private', owner_id: 1, name: 'Shelf Five', description: null, created_by: 1,
 	visible_book_count: 3, created_at: '2026-11-07T00:00:00Z', updated_at: '2026-11-07T00:00:00Z',
 	mode: 'manual', system_key: null, rules: null
 };

@@ -43,8 +43,10 @@ func (s *Service) Books(ctx context.Context, viewer Viewer, timezone string) (Bo
 	if viewer.IsAdmin {
 		admin = 1
 	}
+	hidden := hiddenFlag(viewer)
 	err = db.WithTx(ctx, s.reader, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, booksQuery, sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin))
+		rows, err := tx.QueryContext(ctx, booksQuery, sql.Named("user_id", viewer.UserID),
+			sql.Named("is_admin", admin), sql.Named("include_hidden", hidden))
 		if err != nil {
 			return fmt.Errorf("query books stats: %w", err)
 		}

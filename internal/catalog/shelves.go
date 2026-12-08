@@ -35,9 +35,9 @@ type Shelf struct {
 	UpdatedAt        time.Time   `json:"updated_at"`
 }
 
-// ShelfInput creates a private or shared collection. An omitted Mode means manual;
-// legacy automatic mode remains private. RuleGroups may supplement either mode's
-// manual membership; legacy Rules cannot be combined with RuleGroups.
+// ShelfInput creates a personal collection owned by the viewer. An omitted Mode
+// means manual; automatic mode remains personal. RuleGroups may supplement either
+// mode's manual membership; legacy Rules cannot be combined with RuleGroups.
 type ShelfInput struct {
 	Kind        string      `json:"kind"`
 	Mode        string      `json:"mode"`
@@ -99,17 +99,17 @@ func shelfDescription(value *string) (sql.NullString, error) {
 }
 
 func shelfForViewer(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64) (sqlc.Shelf, error) {
-	row, err := queries.ShelfGet(ctx, sqlc.ShelfGetParams{
-		ShelfID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
-	})
+	row, err := queries.ShelfGet(ctx, sqlc.ShelfGetParams{ShelfID: id, UserID: viewer.UserID})
 	if err != nil {
 		return sqlc.Shelf{}, notFound(fmt.Errorf("get shelf: %w", err))
 	}
 	return row, nil
 }
 
+// checkShelfManager requires the viewer to own the collection. Collections are
+// personal, so administrators have no special access to another user's shelf.
 func checkShelfManager(viewer Viewer, shelf sqlc.Shelf) error {
-	if viewer.IsAdmin || shelf.Kind == "private" && shelf.OwnerID.Valid && shelf.OwnerID.Int64 == viewer.UserID {
+	if shelf.Kind == "private" && shelf.OwnerID.Valid && shelf.OwnerID.Int64 == viewer.UserID {
 		return nil
 	}
 	return ErrForbidden
@@ -159,10 +159,9 @@ func checkShelfName(ctx context.Context, queries *sqlc.Queries, row sqlc.Shelf, 
 	return nil
 }
 
-// ListShelves lists the viewer's system and private shelves plus shared shelves. Admins
-// also see other accounts' custom private shelves, never their system shelves. System
-// shelves sort first, then shelves by case-insensitive name and ID. An optional
-// positive library ID scopes counts, not which reusable shelves are returned.
+// ListShelves lists only the viewer's own system and personal collections. System
+// shelves sort first, then collections by case-insensitive name and ID. An optional
+// positive library ID scopes counts, not which collections are returned.
 func (s *Service) ListShelves(ctx context.Context, viewer Viewer, options PageOptions, libraryIDs ...int64) (Page[Shelf], error) {
 	if err := checkViewer(viewer); err != nil {
 		return Page[Shelf]{}, err
@@ -195,7 +194,7 @@ func (s *Service) ListShelves(ctx context.Context, viewer Viewer, options PageOp
 			return Page[Shelf]{}, err
 		}
 		rows, err := queries.ShelfList(ctx, sqlc.ShelfListParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, AfterID: after.ID,
+			UserID: viewer.UserID, AfterID: after.ID,
 			AfterRank: afterRank, AfterName: afterName, PageSize: int64(limit + 1),
 		})
 		if err != nil {
@@ -265,8 +264,7 @@ func (s *Service) ListBookShelves(ctx context.Context, viewer Viewer, bookID int
 			return nil, err
 		}
 		rows, err := queries.ShelfListContainingBook(ctx, sqlc.ShelfListContainingBookParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, BookID: bookID,
-			PageSize: maximumBookShelves,
+			UserID: viewer.UserID, BookID: bookID, PageSize: maximumBookShelves,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("list book shelves: %w", err)
@@ -283,8 +281,8 @@ func (s *Service) ListBookShelves(ctx context.Context, viewer Viewer, bookID int
 	})
 }
 
-// CreateShelf creates a private shelf for the viewer, or a shared shelf for an admin.
-// Rule groups are populated live and supplement manual membership.
+// CreateShelf creates a personal collection owned by the viewer. Shared shelves are
+// no longer supported. Rule groups are populated live and supplement manual membership.
 func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInput) (Shelf, error) {
 	if err := checkViewer(viewer); err != nil {
 		return Shelf{}, err
@@ -292,17 +290,15 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 	if err := validateIcon(input.Icon); err != nil {
 		return Shelf{}, err
 	}
-	if input.Kind != "private" && input.Kind != "shared" {
-		return Shelf{}, invalid("shelf kind must be private or shared")
+	if input.Kind != "" && input.Kind != "private" {
+		return Shelf{}, invalid("collections must be private")
 	}
+	input.Kind = "private"
 	if input.Mode == "" {
 		input.Mode = ShelfModeManual
 	}
 	if input.Mode != ShelfModeManual && input.Mode != ShelfModeAutomatic {
 		return Shelf{}, invalid("shelf mode must be manual or automatic")
-	}
-	if input.Kind == "shared" && !viewer.IsAdmin {
-		return Shelf{}, ErrForbidden
 	}
 	rules := sql.NullString{}
 	if input.Rules != nil && input.RuleGroups != nil {
@@ -314,9 +310,6 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 			return Shelf{}, invalid("rules are only allowed on automatic shelves")
 		}
 	case ShelfModeAutomatic:
-		if input.Kind != "private" {
-			return Shelf{}, invalid("automatic shelves must be private")
-		}
 		if input.Rules == nil && len(input.RuleGroups) == 0 {
 			return Shelf{}, invalid("automatic shelves require rules")
 		}
@@ -346,10 +339,7 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 	if err != nil {
 		return Shelf{}, err
 	}
-	owner := sql.NullInt64{}
-	if input.Kind == "private" {
-		owner = sql.NullInt64{Int64: viewer.UserID, Valid: true}
-	}
+	owner := sql.NullInt64{Int64: viewer.UserID, Valid: true}
 	var result Shelf
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)

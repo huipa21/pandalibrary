@@ -77,7 +77,7 @@ async function mockApi(page: Page, options: {
 			requests.push(body);
 			await options.beforeCreate?.();
 			if (body.name === 'Duplicate') return problem(route, 409);
-			const created = { ...shelf(20 + shelves.length, body.name), ...body, owner_id: body.kind === 'shared' ? null : 1 };
+			const created = { ...shelf(20 + shelves.length, body.name), ...body, owner_id: 1 };
 			shelves.push(created);
 			return route.fulfill({ status: 201, json: { shelf: created } });
 		}

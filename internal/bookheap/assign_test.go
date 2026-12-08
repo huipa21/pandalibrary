@@ -206,7 +206,7 @@ func assertAllOK(t *testing.T, results []AssignResult, ids []int64) {
 func TestAssignImportsBooksOntoShelves(t *testing.T) {
 	f := newAssignFixture(t)
 	ctx := context.Background()
-	shared := f.shelf(t, admin, catalog.ShelfInput{Kind: "shared", Name: "Shared"})
+	shared := f.shelf(t, admin, catalog.ShelfInput{Kind: "private", Name: "Shared"})
 	private := f.shelf(t, admin, catalog.ShelfInput{Kind: "private", Name: "Mine"})
 	names := []string{"one.epub", "sub/two.epub", "three.epub"}
 	ids := f.items(t, names...)
@@ -253,7 +253,7 @@ func TestAssignImportsBooksOntoShelves(t *testing.T) {
 func TestAssignDuplicateFailureAndRetry(t *testing.T) {
 	f := newAssignFixture(t)
 	ctx := context.Background()
-	shelf := f.shelf(t, admin, catalog.ShelfInput{Kind: "shared", Name: "Shared"})
+	shelf := f.shelf(t, admin, catalog.ShelfInput{Kind: "private", Name: "Shared"})
 	ids := f.items(t, "dup.epub", "good.epub")
 	f.write(t, "broken.epub", makeArchive(t, map[string][]byte{"mimetype": []byte("application/epub+zip")}), time.Hour)
 	f.scan(t)
@@ -396,7 +396,7 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 	ctx := context.Background()
 	reader := catalog.Viewer{UserID: 2}
 	ids := f.items(t, "a.epub")
-	shared := f.shelf(t, admin, catalog.ShelfInput{Kind: "shared", Name: "Shared"})
+	shared := f.shelf(t, admin, catalog.ShelfInput{Kind: "private", Name: "Shared"})
 	other := f.shelf(t, reader, catalog.ShelfInput{Kind: "private", Name: "Theirs"})
 	automatic := f.shelf(t, admin, catalog.ShelfInput{Kind: "private", Mode: catalog.ShelfModeAutomatic, Name: "Auto",
 		Rules: &catalog.RuleSet{Match: "all", Conditions: []catalog.RuleCondition{{Field: "title", Op: "contains", Value: []byte(`"a"`)}}}})
@@ -422,7 +422,7 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 		{"unshelved", admin, ids, 1, []int64{0}, catalog.ErrInvalid, 0},
 		{"missing library", admin, ids, 99, nil, catalog.ErrNotFound, 0},
 		{"missing shelf", admin, ids, 1, []int64{shared, 9999}, catalog.ErrNotFound, 9999},
-		{"other user's private shelf", admin, ids, 1, []int64{other}, catalog.ErrForbidden, other},
+		{"other user's private shelf", admin, ids, 1, []int64{other}, catalog.ErrNotFound, other},
 	} {
 		_, err := f.service.Assign(ctx, test.viewer, test.ids, test.library, test.shelves, "")
 		var shelfErr *ShelfError
@@ -447,8 +447,11 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if results, err := f.service.Assign(ctx, admin, ids, 1, []int64{*favorites.ShelfID, shared, automatic}, ""); err != nil || !results[0].OK {
-		t.Fatalf("favorites/shared/rule collection assignment = %+v, %v", results, err)
+	if results, err := f.service.Assign(ctx, admin, ids, 1, []int64{*favorites.ShelfID, shared}, ""); err != nil || !results[0].OK {
+		t.Fatalf("favorites/collection assignment = %+v, %v", results, err)
+	}
+	if _, err := f.service.Assign(ctx, admin, ids, 1, []int64{automatic}, ""); !errors.Is(err, catalog.ErrConflict) {
+		t.Fatalf("automatic collection assignment: %v", err)
 	}
 }
 
@@ -574,7 +577,7 @@ func TestAssignWhileImporterRuns(t *testing.T) {
 func TestAssignRecoversAfterRestart(t *testing.T) {
 	databases, blobs, root := openAssignDB(t)
 	first := newAssignServices(t, databases, blobs, root)
-	shelf := first.shelf(t, admin, catalog.ShelfInput{Kind: "shared", Name: "Shared"})
+	shelf := first.shelf(t, admin, catalog.ShelfInput{Kind: "private", Name: "Shared"})
 	names := []string{"pending.epub", "finished.epub", "lost.epub"}
 	ids := first.items(t, names...)
 	results, err := first.service.Assign(context.Background(), admin, ids, 1, []int64{shelf}, "")

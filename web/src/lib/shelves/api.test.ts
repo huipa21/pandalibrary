@@ -44,7 +44,7 @@ const problem = (status: number) => new ApiError(status, '', '{}', { status });
 describe('shelf API helpers', () => {
 	it('sends selected icons and explicit clears while omitting unchanged icons', async () => {
 		const request = vi.spyOn(api, 'request').mockResolvedValue({ shelf: shelf() });
-		await createShelf({ kind: 'private', name: 'Picks', description: null, icon: 'star' });
+		await createShelf({ name: 'Picks', description: null, icon: 'star' });
 		await updateShelf(7, { icon: 'bookmark' });
 		await updateShelf(7, { icon: '' });
 		await updateShelf(7, { name: 'Renamed' });
@@ -67,7 +67,7 @@ describe('shelf API helpers', () => {
 	it('serializes independent groups and explicit retain/remove decisions without dropping false', async () => {
 		const request = vi.spyOn(api, 'request').mockResolvedValue({ shelf: shelf() });
 		const groups = [{ id: 'fiction', name: 'Fiction', rules: { match: 'any' as const, conditions: [{ field: 'title', op: 'contains', value: 'Novel' }] } }];
-		await createShelf({ kind: 'private', name: 'Across libraries', description: null, rule_groups: groups });
+		await createShelf({ name: 'Across libraries', description: null, rule_groups: groups });
 		await updateShelf(7, { rule_groups: [], remove_rule_books: false });
 		await updateShelf(7, { rule_groups: [], remove_rule_books: true });
 		expect(request.mock.calls[0][1]?.body).toMatchObject({ rule_groups: groups });
@@ -100,7 +100,7 @@ describe('shelf API helpers', () => {
 	it('sends the exact create, update, delete, and membership request shapes', async () => {
 		const request = vi.spyOn(api, 'request').mockResolvedValue({ shelf: shelf() });
 
-		await createShelf({ kind: 'shared', name: 'Staff picks', description: null });
+		await createShelf({ name: 'Staff picks', description: null });
 		await updateShelf(7, { description: null });
 		await updateShelf(7, { name: 'Renamed' });
 		await deleteShelf(7);
@@ -109,7 +109,7 @@ describe('shelf API helpers', () => {
 		await removeBookFromShelf(7, 21);
 
 		expect(request.mock.calls).toEqual([
-			['/shelves', { method: 'POST', body: { kind: 'shared', name: 'Staff picks', description: null } }],
+			['/shelves', { method: 'POST', body: { kind: 'private', name: 'Staff picks', description: null } }],
 			['/shelves/7', { method: 'PATCH', body: { description: null } }],
 			['/shelves/7', { method: 'PATCH', body: { name: 'Renamed' } }],
 			['/shelves/7', { method: 'DELETE' }],
@@ -267,11 +267,11 @@ describe('shelf form and permission helpers', () => {
 		}
 	});
 
-	it('offers management only for own private shelves unless the session is an administrator', () => {
+	it('offers management only for the viewer’s own collections', () => {
 		expect(offersShelfManagement(shelf(), reader)).toBe(true);
-		expect(offersShelfManagement(shelf({ kind: 'shared', owner_id: null }), reader)).toBe(false);
 		expect(offersShelfManagement(shelf({ owner_id: 2 }), reader)).toBe(false);
-		expect(offersShelfManagement(shelf({ kind: 'shared', owner_id: null }), admin)).toBe(true);
+		expect(offersShelfManagement(shelf({ owner_id: 2 }), admin)).toBe(false);
+		expect(offersShelfManagement(shelf({ owner_id: 9 }), admin)).toBe(true);
 		expect(offersShelfManagement(shelf(), null)).toBe(false);
 		expect(isAdministrator(admin)).toBe(true);
 		expect(isAdministrator(reader)).toBe(false);

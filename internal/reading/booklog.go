@@ -239,7 +239,7 @@ func (s *Service) loadBookSessions(
 	var finishedAt, restartAt *int64
 	var status string
 	userBook, err := q.ReadingGetUserBook(ctx, sqlc.ReadingGetUserBookParams{
-		UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer),
+		UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
 	})
 	if err == nil {
 		finishedAt = nullableInt(userBook.FinishedAt)
@@ -269,7 +269,7 @@ func loadCycleAttempts(
 		return nil, nil, fmt.Errorf("list reading cycles: %w", err)
 	}
 	current, err := q.ReadingGetUserBook(ctx, sqlc.ReadingGetUserBookParams{
-		UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer),
+		UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
 	})
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, fmt.Errorf("get current reading cycle: %w", err)
@@ -315,7 +315,7 @@ func loadCycleAttempts(
 			StartedAt: timestamp(start), EndedAt: timestamp(end), Sources: []string{},
 		})
 		progress, progressErr := q.ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
 		})
 		if progressErr == nil {
 			percentage := progress.Percentage
@@ -387,7 +387,7 @@ func (s *Service) GetReadingSummary(ctx context.Context, viewer Viewer, bookID i
 			return err
 		}
 		row, err := q.ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
 		})
 		if err == nil {
 			progress = row.Percentage

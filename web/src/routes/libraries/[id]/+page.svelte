@@ -12,20 +12,25 @@
 	import LibraryDeleteDialog from '#lib/libraries/LibraryDeleteDialog.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { adminErrorKey, libraryFieldErrorKey, libraryPatch } from '#lib/admin/form.js';
-	import type { Library } from '#lib/catalog/types.js';
-	import { getLibrary } from '#lib/catalog/api.js';
+	import type { LibraryDetail } from '#lib/libraries/types.js';
+	import { getLibraryDetail } from '#lib/libraries/api.js';
+	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import LibraryAccess from '#lib/libraries/LibraryAccess.svelte';
 	import IconPicker from '#lib/shelves/IconPicker.svelte';
 	import { getSessionViewer } from '#lib/shelves/api.js';
 	import { isAdministrator } from '#lib/shelves/form.js';
 	import { translate } from '#lib/paging/translate.js';
 
-	let library = $state<Library | null>(null);
+	let library = $state<LibraryDetail | null>(null);
 	let isAdmin = $state(false);
 	let loading = $state(true);
 	let error = $state('');
-	let deleteTarget = $state<Library | null>(null);
+	let deleteTarget = $state<LibraryDetail | null>(null);
 	let request = 0;
+
+	const displayName = $derived(library ? libraryDisplayName(library) : '');
+	const canManageMembers = $derived(library !== null && library.can_manage_members && !library.personal);
+	const ownerReadOnly = $derived(!isAdmin && library?.viewer_role === 'owner');
 
 	$effect(() => {
 		const id = page.params.id ?? '';
@@ -47,7 +52,7 @@
 			return;
 		}
 		try {
-			const [result, viewer] = await Promise.all([getLibrary(id), getSessionViewer()]);
+			const [result, viewer] = await Promise.all([getLibraryDetail(id), getSessionViewer()]);
 			if (current !== request) return;
 			library = result;
 			isAdmin = isAdministrator(viewer);
@@ -66,7 +71,8 @@
 		try {
 			const updated = await updateLibrary(current.id, result.patch);
 			if (library?.id !== current.id) return null;
-			library = updated;
+			// The admin update response omits viewer flags, so keep the loaded ones.
+			library = { ...current, ...updated };
 			pushToast({ kind: 'success', message: m['admin.libraries.saved']({ name: updated.name }) });
 			window.dispatchEvent(new CustomEvent('pandalibrary-libraries-changed'));
 			return null;
@@ -80,7 +86,7 @@
 <LibraryDeleteDialog library={deleteTarget} onclose={() => deleteTarget = null}
 	ondeleted={async (deleted) => { if (library?.id === deleted.id) await goto('/libraries'); }} />
 <svelte:head>
-	<title>{library?.name ?? m['ux1.library.settings']()} · {m['common.app_name']()}</title>
+	<title>{displayName || m['ux1.library.settings']()} · {m['common.app_name']()}</title>
 </svelte:head>
 
 <section class="card space-y-4 p-6" aria-label={m['ux1.library.settings']()}>
@@ -99,16 +105,21 @@
 					submitLabel={m['admin.libraries.save']()} busyLabel={m['admin.libraries.saving']()} onsave={save} />
 			{:else}
 				<dl class="grid gap-4 sm:grid-cols-2">
-					<div><dt class="text-sm font-medium">{m['admin.libraries.form.name']()}</dt><dd class="mt-1 break-words">{library.name}</dd></div>
+					<div><dt class="text-sm font-medium">{m['admin.libraries.form.name']()}</dt><dd class="mt-1 break-words">{displayName}</dd></div>
 					<div><dt class="text-sm font-medium">{m['admin.libraries.form.slug']()}</dt><dd class="mt-1 break-words font-mono">{library.slug}</dd></div>
 				</dl>
 				<IconPicker idPrefix={`library-settings-${library.id}`} value={library.icon ?? ''} disabled />
+				{#if ownerReadOnly}
+					<p class="text-sm text-slate-600">{m['admin.libraries.owner_note']()}</p>
+				{/if}
 			{/if}
 		{/key}
+		{#if canManageMembers}
+			{#key library.id}<LibraryAccess {library} adminMode={isAdmin} />{/key}
+		{/if}
 		{#if isAdmin}
-			{#key library.id}<LibraryAccess {library} />{/key}
 			<p class="text-sm text-slate-600">{m['admin.libraries.delete_rule']()}</p>
-			<button type="button" class={dangerButton} aria-label={m['catalog.library.delete']({ name: library.name })}
+			<button type="button" class={dangerButton} aria-label={m['catalog.library.delete']({ name: displayName })}
 				onclick={() => deleteTarget = library}>{m['admin.libraries.delete']()}</button>
 		{/if}
 	{/if}

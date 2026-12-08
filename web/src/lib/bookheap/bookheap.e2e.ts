@@ -11,10 +11,15 @@ async function authenticate(page: Page, role = 'admin') {
 	await page.route('**/api/v1/auth/me', (route) =>
 		route.fulfill({ json: { user: { id: 1, username: 'admin', display_name: 'Admin', role, locale: 'en' } } })
 	);
+	await page.route('**/api/v1/me/capabilities', (route) =>
+		route.fulfill({ json: {
+			can_upload_public: role !== 'user', personal_library_id: null, private_shelf_unlocked: false
+		} })
+	);
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [
 		shelf(12, { name: 'Favorites', mode: 'system', system_key: 'favorites' }),
-		shelf(21, { name: 'Classics', kind: 'shared', owner_id: null }),
-		shelf(22, { name: 'Smart', kind: 'shared', owner_id: null, mode: 'automatic' }),
+		shelf(21, { name: 'Classics', owner_id: 1 }),
+		shelf(22, { name: 'Smart', owner_id: 1, mode: 'automatic' }),
 		shelf(23, { name: 'Not mine', kind: 'private', owner_id: 2 })
 	], next_cursor: null } }));
 	for (const [key, id] of [['unshelved', 8], ['favorites', 9]] as const) {
@@ -118,9 +123,9 @@ async function mockBookheap(page: Page, initial: Item[], { scanAdds = [] as Item
 		}
 		return route.fulfill({ json: { scan } });
 	});
-	await page.route('**/api/v1/admin/libraries?*', (route) => route.fulfill({ json: { items: [
-		{ id: 2, name: 'Main', slug: 'main', created_at: stamp, updated_at: stamp },
-		{ id: 3, name: 'Comics', slug: 'comics', created_at: stamp, updated_at: stamp }
+	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: { items: [
+		{ id: 2, name: 'Main', slug: 'main', personal: false, can_upload: true, created_at: stamp, updated_at: stamp },
+		{ id: 3, name: 'Comics', slug: 'comics', personal: false, can_upload: true, created_at: stamp, updated_at: stamp }
 	], next_cursor: null } }));
 	await page.route('**/api/v1/admin/bookheap/assign', (route) => {
 		const body = route.request().postDataJSON() as { ids: number[]; library_id: number; shelf_ids: number[] };
@@ -164,7 +169,7 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	const heap = await mockBookheap(page, readyItems(1, 2), { importAfterPolls: Infinity });
 	let imported = false;
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [
-		shelf(21, { name: 'Classics', kind: 'shared', owner_id: null, visible_book_count: imported ? 1 : 0 })
+		shelf(21, { name: 'Classics', visible_book_count: imported ? 1 : 0 })
 	], next_cursor: null } }));
 	await page.route('**/api/v1/books/count*', (route) => route.fulfill({ json: { count: imported ? 1 : 0 } }));
 	await page.setViewportSize({ width: 1280, height: 900 });
@@ -187,7 +192,6 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	await heapDialog.getByRole('checkbox', { name: 'Select Ready 1', exact: true }).check();
 	await heapDialog.getByRole('button', { name: 'Assign…' }).click();
 	await expect(assign.getByLabel('Library', { exact: true })).toHaveValue('2');
-	await expect(assign.getByRole('radio', { name: 'Public', exact: true })).toBeChecked();
 	await assign.getByRole('button', { name: 'Cancel' }).click();
 	await expect(assign).toBeHidden();
 	// The active item is no longer in the filtered page, but the counters must keep following it.

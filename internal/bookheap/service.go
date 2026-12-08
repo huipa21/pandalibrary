@@ -181,6 +181,45 @@ func checkAdmin(viewer catalog.Viewer) error {
 	return nil
 }
 
+// checkUpload allows administrators and users who own or edit at least one live
+// public library. It backs every viewer-facing bookheap operation except scans.
+func (s *Service) checkUpload(ctx context.Context, viewer catalog.Viewer) error {
+	if viewer.UserID < 1 {
+		return catalog.ErrForbidden
+	}
+	if viewer.IsAdmin {
+		return nil
+	}
+	if s.catalog == nil {
+		return catalog.ErrForbidden
+	}
+	allowed, err := s.catalog.CanUploadPublicLibrary(ctx, viewer)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return catalog.ErrForbidden
+	}
+	return nil
+}
+
+// uploaderScope returns the uploader filter for viewer queries and whether that
+// viewer may also see legacy rows with no uploader (administrators only).
+func uploaderScope(viewer catalog.Viewer) (sql.NullInt64, int64) {
+	includeLegacy := int64(0)
+	if viewer.IsAdmin {
+		includeLegacy = 1
+	}
+	return nullID(viewer.UserID), includeLegacy
+}
+
+func boolFlag(value bool) int64 {
+	if value {
+		return 1
+	}
+	return 0
+}
+
 // Item is the public HeapItem DTO. Arrays are never null.
 type Item struct {
 	ID                int64     `json:"id"`

@@ -138,6 +138,45 @@ const visibleBook = `(b.visibility = 'public' OR b.owner_id = ? OR
 const visibleDeletedReview = `((r.user_id = ? AND r.deleted_by = r.user_id) OR
 	(? = 1 AND COALESCE(r.deleted_by, 0) != r.user_id))`
 
+// bookTrashScope keeps book and file trash inside the libraries the viewer may
+// act on. Administrators see every public library plus their own personal
+// library; everyone else sees a public-library row only as its owner or editor,
+// plus the books of their own personal library. It expects the aliases b (books)
+// and l (libraries) and binds the admin flag once and the viewer ID twice.
+const bookTrashScope = `(
+	(l.kind = 'public' AND (? = 1 OR EXISTS (
+		SELECT 1 FROM library_access la
+		WHERE la.library_id = b.library_id AND la.user_id = ?
+		AND la.role IN ('owner', 'editor'))))
+	OR (l.kind = 'personal' AND l.personal_owner_id = ?)
+)`
+
+// authorizeBookAction reports whether the viewer may restore or purge a trashed
+// book of a library of the given kind. Public-library books need an editor to
+// restore and an owner to purge, with administrators ranking as owner. A
+// personal-library book is reachable only by its own personal owner; an
+// administrator has no special access to someone else's shelf but still owns
+// their own.
+func authorizeBookAction(v catalog.Viewer, kind string, personalOwner sql.NullInt64, storedRole string, restore bool) error {
+	if kind == "personal" {
+		if !personalOwner.Valid || personalOwner.Int64 != v.UserID {
+			return catalog.ErrForbidden
+		}
+		return nil
+	}
+	if v.IsAdmin {
+		return nil
+	}
+	minimum := catalog.LibraryRoleOwner
+	if restore {
+		minimum = catalog.LibraryRoleEditor
+	}
+	if catalog.LibraryRole(storedRole).Rank() < minimum.Rank() {
+		return catalog.ErrForbidden
+	}
+	return nil
+}
+
 // Trash item types are exclusive: each trashed record is named by exactly one
 // type. Books: book | format. Libraries: library. Wordbooks: wordbook | word |
 // phrase | sentence | passage. Highlights: highlight | underline | strikeout,
@@ -315,44 +354,51 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		}
 		return rows.Err()
 	}
-	if v.IsAdmin {
-		if selected["book"] {
-			// The trashed flag of the book's library decides whether restoring it needs
-			// the client's library choice; a book of a trashed library is only listed
-			// here when it was trashed on its own, because the view already hides the
-			// books of a trashed library.
-			rows, err := s.writer.QueryContext(ctx, `SELECT CAST(b.id AS TEXT), b.title, COALESCE(b.subtitle,''),
-				COALESCE(l.name,''), b.deleted_at,
-				'book', b.id, b.title, '', '', '',
-				b.library_id, l.deleted_at IS NOT NULL
-				FROM books b LEFT JOIN libraries l ON l.id = b.library_id
-				WHERE b.deleted_at IS NOT NULL AND `+visibleBook,
-				v.UserID, admin(v), v.UserID, v.UserID)
-			if err != nil {
-				return nil, err
-			}
-			if err := appendBookRows(rows); err != nil {
-				return nil, err
-			}
-		}
-		// A trashed library hides every book it holds without trashing any of them, so
-		// it is listed as its own item: the name is the title, the slug the subtitle and
-		// there is no restore target.
-		if err := run("library", "", `SELECT CAST(l.id AS TEXT), l.name, l.slug, '', l.deleted_at,
-			'', 0, '', '', '', ''
-			FROM libraries l WHERE l.deleted_at IS NOT NULL`); err != nil {
+	if selected["book"] {
+		// The trashed flag of the book's library decides whether restoring it needs
+		// the client's library choice; a book of a trashed library is only listed
+		// here when it was trashed on its own, because the view already hides the
+		// books of a trashed library.
+		rows, err := s.writer.QueryContext(ctx, `SELECT CAST(b.id AS TEXT), b.title, COALESCE(b.subtitle,''),
+			COALESCE(l.name,''), b.deleted_at,
+			'book', b.id, b.title, '', '', '',
+			b.library_id, l.deleted_at IS NOT NULL
+			FROM books b JOIN libraries l ON l.id = b.library_id
+			WHERE b.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
+			v.UserID, admin(v), v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
+		if err != nil {
 			return nil, err
 		}
-		if err := run("format", "", `SELECT CAST(f.id AS TEXT),
+		if err := appendBookRows(rows); err != nil {
+			return nil, err
+		}
+	}
+	if v.IsAdmin {
+		// A trashed library hides every book it holds without trashing any of them, so
+		// it is listed as its own item: the name is the title, the slug the subtitle and
+		// there is no restore target. Library trash stays administrator-only and
+		// public-library-only.
+		if err := run("library", "", `SELECT CAST(l.id AS TEXT), l.name, l.slug, '', l.deleted_at,
+			'', 0, '', '', '', ''
+			FROM libraries l WHERE l.deleted_at IS NOT NULL AND l.kind = 'public'`); err != nil {
+			return nil, err
+		}
+	}
+	if selected["format"] {
+		rows, err := s.writer.QueryContext(ctx, `SELECT CAST(f.id AS TEXT),
 			COALESCE(NULLIF(f.original_filename, ''), b.title || '.' || f.format),
 			upper(f.format),
 			COALESCE(l.name, ''),
 			f.deleted_at,
 			'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 			FROM book_files f JOIN active_books b ON b.id = f.book_id
-			LEFT JOIN libraries l ON l.id = b.library_id
-			WHERE f.deleted_at IS NOT NULL AND `+visibleBook,
-			v.UserID, admin(v), v.UserID, v.UserID); err != nil {
+			JOIN libraries l ON l.id = b.library_id
+			WHERE f.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
+			v.UserID, admin(v), v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if err := appendRows(rows, "format", ""); err != nil {
 			return nil, err
 		}
 	}
@@ -776,29 +822,37 @@ func keepBookLibrary(ctx context.Context, tx *sql.Tx, v catalog.Viewer, bookID, 
 func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restore bool, choice LibraryChoice) error {
 	switch refFamilies[ref.Type] {
 	case familyBook:
-		if !v.IsAdmin {
-			return catalog.ErrForbidden
-		}
 		id, err := positiveID(ref.ID)
 		if err != nil {
 			return err
 		}
 		var libraryID int64
 		var libraryTrashed bool
-		err = tx.QueryRowContext(ctx, `SELECT b.library_id, l.deleted_at IS NOT NULL FROM books b
-			LEFT JOIN libraries l ON l.id = b.library_id
+		var kind, storedRole string
+		var personalOwner sql.NullInt64
+		err = tx.QueryRowContext(ctx, `SELECT b.library_id, l.deleted_at IS NOT NULL, l.kind, l.personal_owner_id,
+			COALESCE((SELECT la.role FROM library_access la
+				WHERE la.library_id = b.library_id AND la.user_id = ?), '')
+			FROM books b JOIN libraries l ON l.id = b.library_id
 			WHERE b.id=? AND b.deleted_at IS NOT NULL AND `+visibleBook,
-			id, v.UserID, admin(v), v.UserID, v.UserID).Scan(&libraryID, &libraryTrashed)
+			v.UserID, id, v.UserID, admin(v), v.UserID, v.UserID).
+			Scan(&libraryID, &libraryTrashed, &kind, &personalOwner, &storedRole)
 		if errors.Is(err, sql.ErrNoRows) {
 			return catalog.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
+		if err := authorizeBookAction(v, kind, personalOwner, storedRole, restore); err != nil {
+			return err
+		}
 		if restore {
-			// Books are admin-gated above, so only an administrator ever reaches the
-			// library decision and the catalog helpers can trust the viewer.
+			// Only an administrator may resolve a trashed public library, because the
+			// library choice belongs to the admin-only library trash.
 			if libraryTrashed {
+				if !v.IsAdmin {
+					return catalog.ErrForbidden
+				}
 				switch choice.Action {
 				case LibraryActionRestore:
 					if err := catalog.RestoreLibraryTx(ctx, tx, v, libraryID, time.Now().UTC().UnixMilli()); err != nil {
@@ -870,23 +924,34 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 		}
 		return catalog.PurgeLibraryTx(ctx, tx, v, id)
 	case familyFile:
-		if !v.IsAdmin {
-			return catalog.ErrForbidden
-		}
 		id, err := positiveID(ref.ID)
 		if err != nil {
 			return err
 		}
 		var bookID int64
-		err = tx.QueryRowContext(ctx, `SELECT f.book_id FROM book_files f
+		var fileTrashed bool
+		var kind, storedRole string
+		var personalOwner sql.NullInt64
+		err = tx.QueryRowContext(ctx, `SELECT f.book_id, f.deleted_at IS NOT NULL, l.kind, l.personal_owner_id,
+			COALESCE((SELECT la.role FROM library_access la
+				WHERE la.library_id = b.library_id AND la.user_id = ?), '')
+			FROM book_files f
 			JOIN active_books b ON b.id = f.book_id
-			WHERE f.id = ? AND f.deleted_at IS NOT NULL AND `+visibleBook,
-			id, v.UserID, admin(v), v.UserID, v.UserID).Scan(&bookID)
+			JOIN libraries l ON l.id = b.library_id
+			WHERE f.id = ? AND `+visibleBook,
+			v.UserID, id, v.UserID, admin(v), v.UserID, v.UserID).
+			Scan(&bookID, &fileTrashed, &kind, &personalOwner, &storedRole)
 		if errors.Is(err, sql.ErrNoRows) {
 			return catalog.ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if err := authorizeBookAction(v, kind, personalOwner, storedRole, restore); err != nil {
+			return err
+		}
+		if !fileTrashed {
+			return catalog.ErrNotFound
 		}
 		if restore {
 			if err := changed(tx.ExecContext(ctx, `UPDATE book_files SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`, id)); err != nil {

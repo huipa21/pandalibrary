@@ -700,9 +700,7 @@ func TestAttachmentRejectsMovedTargetBeforeResolvingDuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.options.Catalog.UpdateBook(ctx, admin, 1, catalog.BookPatch{
-		LibraryID: catalog.Optional[int64]{Set: true, Value: pointer(int64(2), true)},
-	}); err != nil {
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET library_id = 2 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.service.Start(ctx); err != nil {

@@ -6,6 +6,7 @@
 	import { listAllLibraries, moveBook } from '#lib/catalog/api.js';
 	import { filterControlClass } from '#lib/catalog/filter-styles.js';
 	import type { Book, Library } from '#lib/catalog/types.js';
+	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
@@ -37,7 +38,12 @@
 		try {
 			const items = await listAllLibraries(request.signal);
 			if (request.signal.aborted) return;
-			libraries = items.filter((library) => library.id !== book.library_id);
+			// The viewer-scoped list contains live public libraries plus only the viewer's own personal shelf.
+			const fromPersonalShelf = book.visibility === 'private';
+			libraries = items.filter((library) => {
+				if (library.id === book.library_id) return false;
+				return library.personal === true ? !fromPersonalShelf : library.can_upload === true;
+			});
 		} catch (cause) {
 			if (request.signal.aborted) return;
 			console.error('Could not load destination libraries', cause);
@@ -63,7 +69,7 @@
 			const updated = await moveBook(book.id, libraryId);
 			onMoved(updated);
 			close();
-			pushToast({ kind: 'success', message: m['bv7.move_success']({ library: library.name }) });
+			pushToast({ kind: 'success', message: m['bv7.move_success']({ library: libraryDisplayName(library) }) });
 			notifyBooksChanged();
 			window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
 		} catch (cause) {
@@ -89,7 +95,7 @@
 		<span>{m['bv7.move_destination']()}</span>
 		<select id="bv7-move-destination" class={filterControlClass} bind:value={destination} disabled={loading || busy || offline}>
 			<option value="">{m['bv7.move_choose']()}</option>
-			{#each libraries as library (library.id)}<option value={String(library.id)}>{library.name}</option>{/each}
+			{#each libraries as library (library.id)}<option value={String(library.id)}>{libraryDisplayName(library)}</option>{/each}
 		</select>
 	</label>
 	{#if error}

@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { deleteBook } from '#lib/catalog/api.js';
+	import { deleteBook, hideBook, unhideBook } from '#lib/catalog/api.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import { readerFormat } from '#lib/reader/types.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import BookCover from '../BookCover.svelte';
 	import Icon from '../Icon.svelte';
 	import { getBookContext } from '../book-context.svelte.js';
@@ -15,7 +17,7 @@
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
 	import { detailsVisibleIdentifiers } from '../identifiers.js';
 	import { readTarget } from '../read.js';
-	import BookVisibilityButton from '../details/BookVisibilityButton.svelte';
+	import MoveBookButton from '../details/MoveBookButton.svelte';
 	import DetailsHero from '../details/DetailsHero.svelte';
 	import DetailsPanel from '../details/DetailsPanel.svelte';
 	import EditionsCard from '../details/EditionsCard.svelte';
@@ -45,6 +47,8 @@
 	let readError = $state('');
 	let deleteBusy = $state(false);
 	let deleteError = $state('');
+	let hideBusy = $state(false);
+	let hideError = $state('');
 	const detailsReady = $derived(details !== null && !detailsLoading && !detailsError);
 	const readable = $derived(book?.files.some((file) => readerFormat(file.format) !== null) ?? false);
 
@@ -52,6 +56,7 @@
 		bookId;
 		readError = '';
 		deleteError = '';
+		hideError = '';
 	});
 
 	$effect(() => {
@@ -142,7 +147,7 @@
 	}
 
 	async function removeBook() {
-		if (!book || offline || !context.canEditMetadata || deleteBusy) return;
+		if (!book || offline || book.can_delete !== true || deleteBusy) return;
 		const current = $state.snapshot(book);
 		if (!await confirmAction(m['bv6.delete_book_confirm']({ title: current.title }))) return;
 		deleteBusy = true;
@@ -156,6 +161,31 @@
 			if (bookId === current.id) deleteError = m['bv6.delete_book_failure']();
 		} finally {
 			deleteBusy = false;
+		}
+	}
+
+	async function toggleHidden() {
+		if (!book || offline || book.can_hide !== true || hideBusy) return;
+		const current = $state.snapshot(book);
+		const next = current.hidden !== true;
+		hideBusy = true;
+		hideError = '';
+		try {
+			if (next) await hideBook(current.id);
+			else await unhideBook(current.id);
+			if (bookId === current.id) context.book = { ...current, hidden: next };
+			pushToast({
+				kind: 'success',
+				message: next ? m['bv6.hide_success']() : m['bv6.unhide_success']()
+			});
+			notifyBooksChanged();
+			// A hidden book has no visible detail route, so keep the reader on the shelf.
+			if (next) await goto(`/library/${current.library_id}`);
+		} catch (cause) {
+			console.error('Could not change the book hidden state', cause);
+			if (bookId === current.id) hideError = m['bv6.hide_failure']();
+		} finally {
+			hideBusy = false;
 		}
 	}
 </script>
@@ -187,9 +217,34 @@
 						<ShelfPopover bookId={book.id} variant="plain-icon" placement="down" memberIds={shelves.memberIds} />
 					{/if}
 					{#key book.id}
-						<BookVisibilityButton {book} {offline} onUpdate={(updated) => { context.book = updated; }} />
+						<MoveBookButton
+							{book}
+							{offline}
+							onMoved={(updated) => {
+								context.book = updated;
+								if (page.url.searchParams.has('include_hidden')) {
+									void goto(`/books/${updated.id}`, { replaceState: true });
+								} else {
+									void context.reload();
+								}
+							}}
+						/>
 					{/key}
-					{#if context.canEditMetadata && !offline}
+					{#if book.can_hide === true && !offline}
+						<button
+							type="button"
+							class="shell-icon-button size-10"
+							aria-label={book.hidden ? m['bv6.unhide_book']() : m['bv6.hide_book']()}
+							title={book.hidden ? m['bv6.unhide_book']() : m['bv6.hide_book']()}
+							disabled={hideBusy}
+							aria-busy={hideBusy}
+							onclick={() => void toggleHidden()}
+							data-testid="hide-book"
+						>
+							<Icon name={book.hidden ? 'eye' : 'eye-off'} class="size-5 shrink-0" />
+						</button>
+					{/if}
+					{#if book.can_delete === true && !offline}
 						<button
 							type="button"
 							class="shell-icon-button size-10 text-red-700 disabled:opacity-60"
@@ -203,13 +258,14 @@
 						</button>
 					{/if}
 				</div>
+				{#if hideError}<AppMessage kind="error" message={hideError} />{/if}
 				{#if deleteError}<AppMessage kind="error" message={deleteError} />{/if}
 			</aside>
 
 			<div class="min-w-0 space-y-6">
 				<DetailsHero {book} details={detailsReady ? details : null} {offline} />
 				<OverviewCard description={book.description} />
-				<ReviewsCard bookId={book.id} {offline} isAdmin={context.canEditMetadata} />
+				<ReviewsCard bookId={book.id} {offline} isAdmin={book.can_edit === true} />
 			</div>
 
 			<aside class="grid min-w-0 content-start gap-6 md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">

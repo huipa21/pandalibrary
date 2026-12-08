@@ -45,6 +45,7 @@ func (s *Service) ReadingRecentBook(ctx context.Context, viewer Viewer, bookID i
 	if viewer.IsAdmin {
 		admin = 1
 	}
+	hidden := hiddenFlag(viewer)
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	result := RecentBookResponse{
@@ -56,6 +57,7 @@ func (s *Service) ReadingRecentBook(ctx context.Context, viewer Viewer, bookID i
 	var latest sql.NullFloat64
 	err = s.reader.QueryRowContext(ctx, recentBookQuery,
 		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
+		sql.Named("include_hidden", hidden),
 		sql.Named("book_id", bookID), sql.Named("days", string(daysJSON)), sql.Named("weeks", string(weeksJSON)),
 	).Scan(&result.BookID, &result.Title, &authorsJSON, &result.CoverURL,
 		&result.ActiveSeconds, &result.SessionCount, &lastSession, &latest, &weeklyJSON, &progressJSON)

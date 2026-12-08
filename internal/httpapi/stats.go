@@ -45,7 +45,7 @@ func (h *statsHTTP) reading(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.service.Reading(r.Context(), stats.Viewer{
-		UserID: user.ID, IsAdmin: user.Role == "admin",
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
 	}, year, values.Get("timezone"))
 	if err != nil {
 		if errors.Is(err, stats.ErrInvalid) {
@@ -78,7 +78,7 @@ func (h *statsHTTP) recent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.service.ReadingRecent(r.Context(), stats.Viewer{
-		UserID: user.ID, IsAdmin: user.Role == "admin",
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
 	}, stats.ReadingPeriod{
 		Unit: stats.ReadingPeriodUnit(values.Get("unit")), Anchor: values.Get("anchor"),
 	}, values.Get("timezone"))
@@ -115,7 +115,7 @@ func (h *statsHTTP) recentBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.service.ReadingRecentBook(r.Context(), stats.Viewer{
-		UserID: user.ID, IsAdmin: user.Role == "admin",
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
 	}, bookID, stats.ReadingPeriod{
 		Unit: stats.ReadingPeriodUnit(values.Get("unit")), Anchor: values.Get("anchor"),
 	}, values.Get("timezone"))
@@ -147,7 +147,7 @@ func (h *statsHTTP) books(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.service.Books(r.Context(), stats.Viewer{
-		UserID: user.ID, IsAdmin: user.Role == "admin",
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
 	}, values.Get("timezone"))
 	if err != nil {
 		if errors.Is(err, stats.ErrInvalid) {
@@ -192,7 +192,9 @@ func (h *statsHTTP) history(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, h.logger, http.StatusBadRequest, "Exactly one year (YYYY or all), timezone, and limit, and at most one cursor are required.")
 		return
 	}
-	viewer := stats.Viewer{UserID: user.ID, IsAdmin: user.Role == "admin"}
+	viewer := stats.Viewer{
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
+	}
 	var result stats.HistoryResponse
 	if all {
 		result, err = h.service.HistoryAll(r.Context(), viewer, values.Get("timezone"), limit, values.Get("cursor"))
@@ -238,7 +240,7 @@ func (h *statsHTTP) get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	result, err := h.service.Get(r.Context(), stats.Viewer{
-		UserID: user.ID, IsAdmin: user.Role == "admin",
+		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
 	}, values.Get("from"), values.Get("to"), values.Get("timezone"))
 	if err != nil {
 		if errors.Is(err, stats.ErrInvalid) {

@@ -1,4 +1,5 @@
-export type ShelfKind = 'private' | 'shared';
+/** Collections are always personal; shared collections are not supported. */
+export type ShelfKind = 'private';
 export type ShelfMode = 'manual' | 'automatic';
 
 export interface SystemShelf {
@@ -48,7 +49,6 @@ export interface Shelf {
 
 export interface ShelfInput {
 	readonly icon?: string;
-	readonly kind: ShelfKind;
 	readonly name: string;
 	readonly description: string | null;
 	readonly mode?: ShelfMode;

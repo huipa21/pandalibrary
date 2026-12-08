@@ -129,8 +129,8 @@ func TestFavoritesSystemShelf(t *testing.T) {
 			t.Fatal("admin shelf list exposed another user's favorites")
 		}
 	}
-	if len(page.Items) != 2 || page.Items[1].ID != custom.ID || page.Items[0].SystemKey == nil || *page.Items[0].OwnerID != 1 {
-		t.Fatalf("admin list = %+v, want own favorites then reader's custom shelf", page.Items)
+	if len(page.Items) != 1 || page.Items[0].SystemKey == nil || page.Items[0].OwnerID == nil || *page.Items[0].OwnerID != 1 {
+		t.Fatalf("admin list = %+v, want only own favorites", page.Items)
 	}
 
 	for _, key := range []string{"", "Favorites", "recent", "1"} {
@@ -221,10 +221,6 @@ func TestUnshelvedSystemShelf(t *testing.T) {
 	assertUnshelved(admin, []int64{102, 101, 104})
 
 	if err := fixture.service.PutShelfBook(ctx, reader, favoritesID(t, fixture.service, reader), 104, nil); err != nil {
-		t.Fatal(err)
-	}
-	shared := createTestShelf(t, fixture.service, admin, "shared", "Shared")
-	if err := fixture.service.PutShelfBook(ctx, admin, shared.ID, 104, nil); err != nil {
 		t.Fatal(err)
 	}
 	createAutomaticShelf(t, fixture.service, reader, "Auto", rules("all", condition("title", "contains", `"tie"`)))
@@ -446,17 +442,16 @@ func TestAutomaticShelfRuleEvaluation(t *testing.T) {
 	if got := shelfBookIDs(t, fixture.service, reader, unread.ID, 100); !reflect.DeepEqual(got, []int64{101, 104}) {
 		t.Fatalf("reader unread books = %v", got)
 	}
-	adminView, err := fixture.service.GetShelf(ctx, admin, readerShelf.ID)
-	if err != nil || adminView.VisibleBookCount != 3 {
-		t.Fatalf("admin view of reader automatic shelf = %+v, %v", adminView, err)
+	if _, err := fixture.service.GetShelf(ctx, admin, readerShelf.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin view of reader automatic shelf = %v, want not found", err)
 	}
 
 	first, err := fixture.service.ListShelfBooks(ctx, reader, readerShelf.ID, PageOptions{Limit: 1})
 	if err != nil || first.NextCursor == nil {
 		t.Fatalf("first automatic page = %+v, %v", first, err)
 	}
-	if _, err := fixture.service.ListShelfBooks(ctx, admin, readerShelf.ID, PageOptions{Cursor: *first.NextCursor}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("cross-viewer automatic cursor = %v, want invalid", err)
+	if _, err := fixture.service.ListShelfBooks(ctx, admin, readerShelf.ID, PageOptions{Cursor: *first.NextCursor}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-viewer automatic cursor = %v, want not found", err)
 	}
 	if _, err := fixture.service.ListShelfBooks(ctx, reader, unread.ID, PageOptions{Cursor: *first.NextCursor}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cross-shelf automatic cursor = %v, want invalid", err)

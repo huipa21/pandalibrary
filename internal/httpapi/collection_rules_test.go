@@ -13,7 +13,7 @@ func TestCollectionHTTPGroupsAndManualProvenance(t *testing.T) {
 	fixture := newShelfHTTPFixture(t)
 	groups := `[{"id":"visible","name":"Visible books","rules":{"match":"all","conditions":[{"field":"author_id","op":"eq","value":1}]}},{"id":"secret","name":"Other library","rules":{"match":"any","conditions":[{"field":"title","op":"contains","value":"Secret"}]}}]`
 	response := fixture.request(http.MethodPost, "/api/v1/shelves", strings.NewReader(
-		`{"kind":"shared","name":"Collection","rule_groups":`+groups+`}`), fixture.admin, nil)
+		`{"kind":"private","name":"Collection","rule_groups":`+groups+`}`), fixture.admin, nil)
 	expectShelfStatus(t, response, http.StatusCreated)
 	var result struct {
 		Shelf catalog.Shelf `json:"shelf"`
@@ -22,14 +22,9 @@ func TestCollectionHTTPGroupsAndManualProvenance(t *testing.T) {
 		t.Fatalf("collection create = %s, %v", response.Body.String(), err)
 	}
 	id := result.Shelf.ID
-	response = fixture.request(http.MethodGet, shelfHTTPPath(id)+"/books", nil, fixture.reader, nil)
-	expectShelfStatus(t, response, http.StatusOK)
-	var page catalog.Page[catalog.Book]
-	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.Items[0].ID != 101 {
-		t.Fatalf("reader shared collection = %s, %v", response.Body.String(), err)
-	}
+	expectShelfStatus(t, fixture.request(http.MethodGet, shelfHTTPPath(id)+"/books", nil, fixture.reader, nil), http.StatusNotFound)
 	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(id),
-		strings.NewReader(`{"rule_groups":[],"remove_rule_books":true}`), fixture.reader, nil), http.StatusForbidden)
+		strings.NewReader(`{"rule_groups":[],"remove_rule_books":true}`), fixture.reader, nil), http.StatusNotFound)
 	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(id, 101), nil, fixture.admin, nil), http.StatusOK)
 	response = fixture.request(http.MethodPatch, shelfHTTPPath(id),
 		strings.NewReader(`{"rule_groups":[],"remove_rule_books":true}`), fixture.admin, nil)

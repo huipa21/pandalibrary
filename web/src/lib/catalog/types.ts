@@ -11,6 +11,14 @@ export interface Library {
 	readonly visible_book_count: number;
 	readonly created_at: string;
 	readonly updated_at: string;
+	/** Library kind reported by the viewer-scoped DTO; `personal` marks a private shelf. */
+	readonly kind?: string;
+	readonly personal?: boolean;
+	/** Viewer's effective role in this library (`owner`, `editor` or `reader`). */
+	readonly viewer_role?: string;
+	readonly can_manage_members?: boolean;
+	readonly can_upload?: boolean;
+	readonly can_purge?: boolean;
 }
 
 export interface Author {
@@ -74,6 +82,13 @@ export interface Book {
 	readonly owner_id: number | null;
 	readonly visibility: 'public' | 'private' | 'library';
 	readonly can_manage_visibility: boolean;
+	/** Viewer capabilities resolved by the book detail endpoint. */
+	readonly can_edit?: boolean;
+	readonly can_delete?: boolean;
+	readonly can_move?: boolean;
+	readonly can_hide?: boolean;
+	/** Whether the viewer hid this personal-shelf book. */
+	readonly hidden?: boolean;
 	readonly title: string;
 	readonly sort_title: string;
 	readonly subtitle: string | null;
@@ -111,9 +126,22 @@ export type EntityKind = 'authors' | 'series' | 'tags';
 export type BookSort = 'title' | 'added' | 'series';
 export type BulkAction = 'move-library' | 'delete-library' | 'move-collection' | 'remove-collection' | 'hide';
 
+/** Viewer capabilities the library page derives from the library DTO for book browsing. */
+export interface LibraryBookPermissions {
+	readonly canSelect: boolean;
+	readonly canEdit: boolean;
+	readonly canDelete: boolean;
+	readonly canMove: boolean;
+	readonly canUpload: boolean;
+	/** Hiding is only available on the viewer's own personal shelf. */
+	readonly canHide: boolean;
+}
+
 export interface BookFilters {
 	readonly library_id?: number;
 	readonly author_id?: number;
 	readonly series_id?: number;
 	readonly tag_id?: number;
+	/** Only valid for the viewer's own personal library while it is unlocked. */
+	readonly include_hidden?: boolean;
 }

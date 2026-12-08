@@ -6,16 +6,16 @@
 	import { deleteLibrary, listAllAdminLibraries } from '#lib/admin/api.js';
 	import { adminErrorKey } from '#lib/admin/form.js';
 	import { dangerButton, secondaryButton, inputClass, warningBox } from '#lib/admin/ui.js';
-	import type { Library } from '#lib/catalog/types.js';
+	import type { LibraryDetail } from './types.js';
 	import { translate } from '#lib/paging/translate.js';
 
 	let { library, onclose, ondeleted }: {
-		library: Library | null;
+		library: LibraryDetail | null;
 		onclose: () => void;
-		ondeleted: (library: Library) => void | Promise<void>;
+		ondeleted: (library: LibraryDetail) => void | Promise<void>;
 	} = $props();
 
-	let targets = $state<Library[]>([]);
+	let targets = $state<LibraryDetail[]>([]);
 	let destination = $state('');
 	let loading = $state(true);
 	let busy = $state(false);
@@ -33,7 +33,7 @@
 		loading = true;
 		void listAllAdminLibraries(controller.signal).then((libraries) => {
 			if (controller.signal.aborted) return;
-			targets = libraries.filter((item) => item.id !== current.id);
+			targets = libraries.filter((item) => item.id !== current.id && !item.personal);
 			loaded = true;
 		}).catch((cause) => {
 			if (!controller.signal.aborted) error = translate(adminErrorKey(cause, 'load'));

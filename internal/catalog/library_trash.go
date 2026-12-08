@@ -29,7 +29,7 @@ func RestoreLibraryTx(ctx context.Context, tx *sql.Tx, viewer Viewer, id, now in
 	}
 	var name, slug string
 	err := tx.QueryRowContext(ctx,
-		`SELECT name, slug FROM libraries WHERE id = ? AND deleted_at IS NOT NULL`, id).Scan(&name, &slug)
+		`SELECT name, slug FROM libraries WHERE id = ? AND deleted_at IS NOT NULL AND kind = 'public'`, id).Scan(&name, &slug)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -51,7 +51,7 @@ func RestoreLibraryTx(ctx context.Context, tx *sql.Tx, viewer Viewer, id, now in
 	// and CatalogDefaultLibrarySetting starts honouring it again as soon as the row
 	// is live, so a second setting must not be created.
 	result, err := tx.ExecContext(ctx,
-		`UPDATE libraries SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL`, now, id)
+		`UPDATE libraries SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL AND kind = 'public'`, now, id)
 	if err != nil {
 		return fmt.Errorf("restore library: %w", err)
 	}
@@ -88,7 +88,7 @@ func PurgeLibraryTx(ctx context.Context, tx *sql.Tx, viewer Viewer, id int64) er
 	}
 	var trashed int
 	err := tx.QueryRowContext(ctx,
-		`SELECT 1 FROM libraries WHERE id = ? AND deleted_at IS NOT NULL`, id).Scan(&trashed)
+		`SELECT 1 FROM libraries WHERE id = ? AND deleted_at IS NOT NULL AND kind = 'public'`, id).Scan(&trashed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}

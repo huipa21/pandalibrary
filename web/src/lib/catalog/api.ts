@@ -1,4 +1,5 @@
-import { api } from '#lib/api/client.js';
+import { api, toApiError } from '#lib/api/client.js';
+import type { ImportJob } from '#lib/admin/types.js';
 import type { Shelf } from '#lib/shelves/types.js';
 import type {
 	Book,
@@ -51,6 +52,7 @@ export function buildBookQueryPath(
 		const value = filters[key];
 		if (value !== undefined) params.set(key, String(value));
 	}
+	if (filters.include_hidden) params.set('include_hidden', '1');
 	return `${path}?${params.toString()}`;
 }
 
@@ -87,14 +89,19 @@ export async function listBooks(
 	return api.request(buildBooksPath(filters, sort, options));
 }
 
-export async function getBook(id: number): Promise<Book> {
-	const response = await api.request<{ book: Book }>(`/books/${id}`);
+export async function getBook(
+	id: number,
+	{ includeHidden = false, signal }: { includeHidden?: boolean; signal?: AbortSignal } = {}
+): Promise<Book> {
+	const path = includeHidden ? `/books/${id}?include_hidden=1` : `/books/${id}`;
+	const response = await api.request<{ book: Book }>(path, signal === undefined ? {} : { signal });
 	return response.book;
 }
 
+/** Moves one book to another library; the server picks the personal->public rules. */
 export async function moveBook(bookId: number, libraryId: number, signal?: AbortSignal): Promise<Book> {
-	const response = await api.request<{ book: Book }>(`/books/${bookId}`, {
-		method: 'PATCH',
+	const response = await api.request<{ book: Book }>(`/books/${bookId}/move`, {
+		method: 'POST',
 		body: { library_id: libraryId },
 		...(signal === undefined ? {} : { signal })
 	});
@@ -155,6 +162,87 @@ export async function deleteBooks(bookIds: readonly number[], signal?: AbortSign
 		}
 		try {
 			await deleteBook(id, signal);
+			succeeded.push(id);
+		} catch {
+			failed.push(id);
+		}
+	}
+	return { succeeded, failed };
+}
+
+/** Hides one book on the viewer's personal shelf. Public-library books are rejected by the server. */
+export async function hideBook(bookId: number, signal?: AbortSignal): Promise<void> {
+	await api.request<{ hidden: boolean }>(`/books/${bookId}/hidden`, {
+		method: 'PUT',
+		...(signal === undefined ? {} : { signal })
+	});
+}
+
+/** Unhides one book on the viewer's personal shelf. */
+export async function unhideBook(bookId: number, signal?: AbortSignal): Promise<void> {
+	await api.request<{ hidden: boolean }>(`/books/${bookId}/hidden`, {
+		method: 'DELETE',
+		...(signal === undefined ? {} : { signal })
+	});
+}
+
+export interface PersonalShelfInfo {
+	readonly library: Library;
+	/** Whether this browser session unlocked the private shelf. */
+	readonly unlocked: boolean;
+}
+
+/** Reads the viewer's personal library and its session unlock state. */
+export async function personalShelfInfo(signal?: AbortSignal): Promise<PersonalShelfInfo> {
+	const response = await api.request<PersonalShelfInfo>(
+		'/me/private-shelf',
+		signal === undefined ? {} : { signal }
+	);
+	if (!response?.library || typeof response.unlocked !== 'boolean') {
+		throw new Error('The server returned invalid private-shelf data.');
+	}
+	return response;
+}
+
+export async function unlockPersonalShelf(password: string): Promise<void> {
+	const response = await api.request<{ unlocked: boolean }>('/me/private-shelf/unlock', {
+		method: 'POST',
+		body: { password }
+	});
+	if (response?.unlocked !== true) throw new Error('The server did not unlock the private shelf.');
+}
+
+export async function lockPersonalShelf(): Promise<void> {
+	await api.request('/me/private-shelf/lock', { method: 'POST' });
+}
+
+/**
+ * Queues one file into the viewer's private shelf. The body is a FormData so the
+ * browser generates the multipart boundary; the JSON client is not used.
+ */
+export async function uploadPersonalShelfBook(
+	file: File,
+	{ fetcher = fetch, signal }: { fetcher?: typeof fetch; signal?: AbortSignal } = {}
+): Promise<ImportJob> {
+	const form = new FormData();
+	form.append('file', file, file.name);
+	const response = await fetcher('/api/v1/me/private-shelf/uploads', { method: 'POST', body: form, signal });
+	if (!response.ok) throw await toApiError(response);
+	return ((await response.json()) as { job: ImportJob }).job;
+}
+
+/** Hides each personal-shelf book with its own request so one failure never aborts the batch. */
+export async function hideBooks(bookIds: readonly number[], signal?: AbortSignal): Promise<BulkBookOutcome> {
+	const succeeded: number[] = [];
+	const failed: number[] = [];
+	const ids = uniqueBookIDs(bookIds);
+	for (const [index, id] of ids.entries()) {
+		if (signal?.aborted) {
+			failed.push(...ids.slice(index));
+			break;
+		}
+		try {
+			await hideBook(id, signal);
 			succeeded.push(id);
 		} catch {
 			failed.push(id);

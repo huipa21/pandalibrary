@@ -10,7 +10,10 @@ describe('settings routes', () => {
 		expect(settingsTabFromPath('/settings/storage')).toBe('storage');
 		expect(settingsTabFromPath('/settings/conflicts')).toBe('conflicts');
 		expect(settingsTabFromPath('/settings/app-passwords')).toBe('app-passwords');
-		expect(settingsTabFromPath('/settings/books')).toBe('books');
+	});
+
+	it('treats the retired books tab as an unknown path', () => {
+		expect(settingsTabFromPath('/settings/books')).toBeNull();
 	});
 
 	it('rejects unknown tabs and unrelated pages', () => {

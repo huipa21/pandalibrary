@@ -127,11 +127,14 @@ func (s *Service) importBook(ctx context.Context, row sqlc.ImportJob, input mani
 				return err
 			}
 			if row.Source == "upload" {
+				// API "public" maps to the internal 'library' visibility (members and
+				// administrators); personal-shelf uploads stay 'private'.
 				visibility := input.Visibility
-				if visibility == "" {
+				switch visibility {
+				case "", "public":
 					visibility = "library"
-				}
-				if visibility != "public" && visibility != "private" && visibility != "library" {
+				case "private", "library":
+				default:
 					return catalog.ErrInvalid
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE books SET owner_id = ?, visibility = ? WHERE id = ?`,

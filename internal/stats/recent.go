@@ -74,6 +74,7 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 	if viewer.IsAdmin {
 		admin = 1
 	}
+	hidden := hiddenFlag(viewer)
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	result := RecentResponse{
@@ -89,6 +90,7 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
 		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
+		sql.Named("include_hidden", hidden),
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
 	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON)
 	if err != nil {

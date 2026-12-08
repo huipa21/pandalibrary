@@ -65,8 +65,7 @@ describe('book shelf membership', () => {
 		const store = create();
 		await settle();
 		expect(store.canRemove(shelf(1))).toBe(true);
-		expect(store.canRemove(shelf(2, 'Other private', { owner_id: 2 }))).toBe(role === 'admin');
-		expect(store.canRemove(shelf(3, 'Shared', { kind: 'shared', owner_id: null }))).toBe(role === 'admin');
+		expect(store.canRemove(shelf(2, 'Other private', { owner_id: 2 }))).toBe(false);
 		expect(store.canRemove(shelf(4, 'Automatic', { mode: 'automatic' }))).toBe(true);
 		expect(store.canRemove(shelf(5, 'Unshelved', { system_key: 'unshelved' }))).toBe(false);
 		expect(store.canRemove(shelf(6, 'Favorites', { system_key: 'favorites' }))).toBe(true);
@@ -218,7 +217,7 @@ describe('book shelf membership', () => {
 	it('rejects unauthorized removal without a DELETE', async () => {
 		const store = create();
 		await settle();
-		await expect(store.remove(shelf(2, 'Shared', { kind: 'shared' }))).rejects.toThrow(translate('shelves.error.forbidden'));
+		await expect(store.remove(shelf(2, 'Other shelf', { owner_id: 2 }))).rejects.toThrow(translate('shelves.error.forbidden'));
 		expect(removeBookFromShelf).not.toHaveBeenCalled();
 	});
 });

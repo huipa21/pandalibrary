@@ -177,17 +177,60 @@ func (s *Service) QueueUpload(ctx context.Context, viewer catalog.Viewer, librar
 	if len(visibilityOption) == 1 {
 		visibility = visibilityOption[0]
 	}
-	if visibility != "public" && visibility != "private" {
-		return Job{}, catalog.ErrInvalid
-	}
 	if !viewer.IsAdmin || viewer.UserID < 1 {
 		return Job{}, catalog.ErrForbidden
+	}
+	return s.queueUpload(ctx, viewer, libraryID, bookID, name, staged, visibility, true)
+}
+
+// QueueBookUpload queues a file attachment for an existing book. Administrators
+// and library editors/owners may add files; a personal library's owner is its
+// only editor. The public /api/v1/uploads route stays administrator-only.
+func (s *Service) QueueBookUpload(ctx context.Context, viewer catalog.Viewer, libraryID, bookID int64, name string, staged blobstore.StagedBook) (Job, error) {
+	if viewer.UserID < 1 {
+		return Job{}, catalog.ErrForbidden
+	}
+	if bookID < 1 {
+		return Job{}, catalog.ErrInvalid
+	}
+	if err := s.options.Catalog.RequireLibraryRole(ctx, viewer, libraryID, catalog.LibraryRoleEditor); err != nil {
+		return Job{}, err
+	}
+	return s.queueUpload(ctx, viewer, libraryID, bookID, name, staged, "public", false)
+}
+
+// QueuePersonalUpload uploads a new book directly into the viewer's private
+// shelf. Every authenticated account may use it; the target library is resolved
+// from the viewer and the book is always created as private.
+func (s *Service) QueuePersonalUpload(ctx context.Context, viewer catalog.Viewer, name string, staged blobstore.StagedBook) (Job, error) {
+	if viewer.UserID < 1 {
+		return Job{}, catalog.ErrForbidden
+	}
+	library, err := s.options.Catalog.PersonalLibrary(ctx, viewer)
+	if err != nil {
+		return Job{}, err
+	}
+	return s.queueUpload(ctx, viewer, library.ID, 0, name, staged, "private", false)
+}
+
+func (s *Service) queueUpload(ctx context.Context, viewer catalog.Viewer, libraryID, bookID int64, name string, staged blobstore.StagedBook, visibility string, direct bool) (Job, error) {
+	if visibility != "public" && visibility != "private" {
+		return Job{}, catalog.ErrInvalid
 	}
 	if !ValidFilename(name) || libraryID < 1 || bookID < 0 || !blobstore.ValidHash(staged.SHA256) || staged.Size <= 0 {
 		return Job{}, catalog.ErrInvalid
 	}
-	if _, err := s.options.Catalog.GetLibrary(ctx, viewer, libraryID); err != nil {
+	library, err := s.options.Catalog.GetLibrary(ctx, viewer, libraryID)
+	if err != nil {
 		return Job{}, err
+	}
+	// The administrator direct-upload route only feeds public libraries with
+	// shared ('library') visibility. Personal books go through the private-shelf
+	// endpoint, and attachment uploads keep their existing book's visibility.
+	if direct {
+		if library.Kind == "personal" || visibility == "private" {
+			return Job{}, catalog.ErrInvalid
+		}
 	}
 	if bookID != 0 {
 		book, err := s.options.Catalog.GetBook(ctx, viewer, bookID)
@@ -207,15 +250,28 @@ func (s *Service) enqueue(ctx context.Context, source string, libraryID, userID 
 
 func (s *Service) History(ctx context.Context, viewer catalog.Viewer, before int64, limit int, search string) (catalog.Page[Job], error) {
 	page := catalog.Page[Job]{Items: []Job{}}
-	if !viewer.IsAdmin || viewer.UserID < 1 {
+	if viewer.UserID < 1 {
 		return page, catalog.ErrForbidden
+	}
+	if !viewer.IsAdmin {
+		allowed, err := s.options.Catalog.CanUploadPublicLibrary(ctx, viewer)
+		if err != nil {
+			return page, err
+		}
+		if !allowed {
+			return page, catalog.ErrForbidden
+		}
 	}
 	search = strings.TrimSpace(search)
 	if before < 0 || limit < 1 || limit > 100 || len(search) > 256 || !utf8.ValidString(search) {
 		return page, catalog.ErrInvalid
 	}
+	scopeUser := int64(0)
+	if !viewer.IsAdmin {
+		scopeUser = viewer.UserID
+	}
 	rows, err := sqlc.New(s.options.Reader).ImportHistory(ctx, sqlc.ImportHistoryParams{
-		BeforeID: before, Search: search, PageLimit: int64(limit + 1),
+		UserID: scopeUser, BeforeID: before, Search: search, PageLimit: int64(limit + 1),
 	})
 	if err != nil {
 		return page, err

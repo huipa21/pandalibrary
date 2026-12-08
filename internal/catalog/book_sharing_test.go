@@ -11,8 +11,12 @@ import (
 func TestBookSharingVisibilityRoots(t *testing.T) {
 	f := newCatalogFixture(t)
 	ctx := context.Background()
-	if _, err := f.db.Writer.Exec(`UPDATE books SET owner_id = 2, visibility = 'private' WHERE id = 101;
-		UPDATE books SET owner_id = 3, visibility = 'public' WHERE id IN (102,103)`); err != nil {
+	personal2, err := f.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.Exec(`UPDATE books SET library_id = ?, owner_id = 2, visibility = 'private' WHERE id = 101`,
+		personal2); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
@@ -20,8 +24,8 @@ func TestBookSharingVisibilityRoots(t *testing.T) {
 		viewer  Viewer
 		visible map[int64]bool
 	}{
-		{"owner", Viewer{UserID: 2}, map[int64]bool{101: true, 103: true, 104: true}},
-		{"nonowner", Viewer{UserID: 4}, map[int64]bool{102: true, 103: true}},
+		{"owner", Viewer{UserID: 2}, map[int64]bool{101: true, 104: true}},
+		{"nonowner", Viewer{UserID: 4}, map[int64]bool{}},
 		{"admin-nonowner", Viewer{UserID: 1, IsAdmin: true}, map[int64]bool{102: true, 104: true}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -49,88 +53,85 @@ func TestBookSharingVisibilityRoots(t *testing.T) {
 	}
 }
 
-func TestOwnerOnlySharingUpdates(t *testing.T) {
+func TestVisibilityMappingAndRetiredToggle(t *testing.T) {
 	f := newCatalogFixture(t)
 	ctx := context.Background()
-	legacy, err := f.service.GetBook(ctx, Viewer{UserID: 2}, 101)
-	if err != nil || legacy.Visibility != "library" || legacy.OwnerID != nil || legacy.CanManageVisibility {
-		t.Fatalf("legacy=%+v err=%v", legacy, err)
-	}
-	if _, err := f.db.Writer.Exec(`UPDATE books SET owner_id=2,visibility='public' WHERE id=101`); err != nil {
-		t.Fatal(err)
+	reader := Viewer{UserID: 2}
+	admin := Viewer{UserID: 1, IsAdmin: true}
+
+	// Public-library books are internally 'library' but exposed as "public".
+	legacy, err := f.service.GetBook(ctx, reader, 101)
+	if err != nil || legacy.Visibility != "public" || legacy.OwnerID != nil || legacy.CanManageVisibility {
+		t.Fatalf("public book=%+v err=%v", legacy, err)
 	}
 	for _, visibility := range []string{"", "library", "PUBLIC"} {
-		if _, err := f.service.SetVisibility(ctx, Viewer{UserID: 2}, 101, visibility); !errors.Is(err, ErrInvalid) {
-			t.Fatalf("invalid visibility: %v", err)
+		if _, err := f.service.SetVisibility(ctx, reader, 101, visibility); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid visibility %q: %v", visibility, err)
 		}
 	}
-	for _, viewer := range []Viewer{{UserID: 4}, {UserID: 1, IsAdmin: true}} {
-		if _, err := f.service.SetVisibility(ctx, viewer, 101, "private"); !errors.Is(err, ErrForbidden) {
-			t.Fatalf("non-owner update: %v", err)
+	// A public-library book cannot become private through the toggle.
+	if _, err := f.service.SetVisibility(ctx, admin, 101, "private"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("admin made public book private: %v", err)
+	}
+	// Readers cannot rename a public book's visibility; editors and admins can.
+	if _, err := f.service.SetVisibility(ctx, reader, 101, "public"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("reader toggled public book: %v", err)
+	}
+	claimed, err := f.service.SetVisibility(ctx, admin, 101, "public")
+	if err != nil || claimed.OwnerID == nil || *claimed.OwnerID != admin.UserID || claimed.Visibility != "public" ||
+		claimed.CanManageVisibility {
+		t.Fatalf("admin claim=%+v err=%v", claimed, err)
+	}
+
+	// Personal books are always private and only their owner may see them.
+	personal, err := f.service.EnsurePersonalLibrary(ctx, reader.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.Exec(`INSERT INTO books (id,library_id,title,sort_title,owner_id,visibility,added_by,created_at,updated_at)
+		VALUES (150,?, 'Mine','mine',2,'private',2,1,1)`, personal); err != nil {
+		t.Fatal(err)
+	}
+	book, err := f.service.GetBook(ctx, reader, 150)
+	if err != nil || book.Visibility != "private" {
+		t.Fatalf("personal book=%+v err=%v", book, err)
+	}
+	if _, err := f.service.SetVisibility(ctx, reader, 150, "public"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("personal book published through toggle: %v", err)
+	}
+	if got, err := f.service.SetVisibility(ctx, reader, 150, "private"); err != nil || got.Visibility != "private" {
+		t.Fatalf("personal private no-op=%+v err=%v", got, err)
+	}
+	for _, viewer := range []Viewer{admin, {UserID: 3}} {
+		if _, err := f.service.GetBook(ctx, viewer, 150); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("viewer %d read personal book: %v", viewer.UserID, err)
 		}
-	}
-	book, err := f.service.SetVisibility(ctx, Viewer{UserID: 2}, 101, "private")
-	if err != nil || book.Visibility != "private" || !book.CanManageVisibility || book.OwnerID == nil || *book.OwnerID != 2 {
-		t.Fatalf("owner update=%+v err=%v", book, err)
-	}
-	if _, err := f.service.GetBook(ctx, Viewer{UserID: 1, IsAdmin: true}, 101); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("admin read private: %v", err)
-	}
-	if _, err := f.service.SetVisibility(ctx, Viewer{UserID: 2}, 101, "public"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.service.GetBook(ctx, Viewer{UserID: 4}, 101); err != nil {
-		t.Fatal(err)
 	}
 }
 
 func TestAdminClaimsOwnerlessBook(t *testing.T) {
-	for _, visibility := range []string{"private", "public"} {
-		t.Run(visibility, func(t *testing.T) {
-			f := newCatalogFixture(t)
-			ctx := context.Background()
-			admin := Viewer{UserID: 1, IsAdmin: true}
-			reader := Viewer{UserID: 2}
+	f := newCatalogFixture(t)
+	ctx := context.Background()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	reader := Viewer{UserID: 2}
 
-			legacy, err := f.service.GetBook(ctx, admin, 101)
-			if err != nil || legacy.OwnerID != nil || legacy.Visibility != "library" || !legacy.CanManageVisibility {
-				t.Fatalf("admin legacy=%+v err=%v", legacy, err)
-			}
-			readerBook, err := f.service.GetBook(ctx, reader, 101)
-			if err != nil || readerBook.CanManageVisibility {
-				t.Fatalf("reader legacy=%+v err=%v", readerBook, err)
-			}
-			if _, err := f.service.SetVisibility(ctx, reader, 101, visibility); !errors.Is(err, ErrForbidden) {
-				t.Fatalf("reader claimed ownerless book: %v", err)
-			}
-
-			claimed, err := f.service.SetVisibility(ctx, admin, 101, visibility)
-			if err != nil || claimed.OwnerID == nil || *claimed.OwnerID != admin.UserID ||
-				claimed.Visibility != visibility || !claimed.CanManageVisibility {
-				t.Fatalf("claimed=%+v err=%v", claimed, err)
-			}
-			_, err = f.service.GetBook(ctx, reader, 101)
-			if visibility == "private" && !errors.Is(err, ErrNotFound) {
-				t.Fatalf("reader saw private book: %v", err)
-			}
-			if visibility == "public" && err != nil {
-				t.Fatalf("reader could not see public book: %v", err)
-			}
-			if _, err := f.service.SetVisibility(ctx, admin, 101, "public"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.service.GetBook(ctx, reader, 101); err != nil {
-				t.Fatalf("reader could not see republished book: %v", err)
-			}
-			otherAdmin := Viewer{UserID: 3, IsAdmin: true}
-			otherBook, err := f.service.GetBook(ctx, otherAdmin, 101)
-			if err != nil || otherBook.CanManageVisibility {
-				t.Fatalf("other admin book=%+v err=%v", otherBook, err)
-			}
-			if _, err := f.service.SetVisibility(ctx, otherAdmin, 101, "private"); !errors.Is(err, ErrForbidden) {
-				t.Fatalf("other admin changed claimed book: %v", err)
-			}
-		})
+	legacy, err := f.service.GetBook(ctx, admin, 101)
+	if err != nil || legacy.OwnerID != nil || legacy.Visibility != "public" || legacy.CanManageVisibility {
+		t.Fatalf("admin legacy=%+v err=%v", legacy, err)
+	}
+	if _, err := f.service.SetVisibility(ctx, reader, 101, "public"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("reader claimed ownerless book: %v", err)
+	}
+	claimed, err := f.service.SetVisibility(ctx, admin, 101, "public")
+	if err != nil || claimed.OwnerID == nil || *claimed.OwnerID != admin.UserID || claimed.Visibility != "public" {
+		t.Fatalf("claimed=%+v err=%v", claimed, err)
+	}
+	if _, err := f.service.GetBook(ctx, reader, 101); err != nil {
+		t.Fatalf("reader could not see public book: %v", err)
+	}
+	otherAdmin := Viewer{UserID: 3, IsAdmin: true}
+	if _, err := f.service.SetVisibility(ctx, otherAdmin, 101, "private"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("other admin changed public book: %v", err)
 	}
 }
 
@@ -148,7 +149,7 @@ func TestConcurrentAdminClaimsHaveOneOwner(t *testing.T) {
 	}
 	close(start)
 	first, second := <-results, <-results
-	if !((first == nil && errors.Is(second, ErrForbidden)) || (second == nil && errors.Is(first, ErrForbidden))) {
+	if first != nil || second != nil {
 		t.Fatalf("claims returned %v and %v", first, second)
 	}
 	book, err := f.service.GetBook(ctx, Viewer{UserID: 2}, 101)

@@ -151,18 +151,29 @@ func (q *Queries) BookheapAssignFinish(ctx context.Context, arg BookheapAssignFi
 
 const bookheapAssignMarkChanged = `-- name: BookheapAssignMarkChanged :exec
 UPDATE bookheap_items SET error = ?1, updated_at = ?2
-WHERE id = ?3 AND (status IN ('ready', 'failed')
+WHERE id = ?3
+  AND (added_by = ?4
+    OR (CAST(?5 AS INTEGER) = 1 AND added_by IS NULL))
+  AND (status IN ('ready', 'failed')
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL))
 `
 
 type BookheapAssignMarkChangedParams struct {
-	Error     sql.NullString
-	UpdatedAt int64
-	ID        int64
+	Error         sql.NullString
+	UpdatedAt     int64
+	ID            int64
+	UploaderID    sql.NullInt64
+	IncludeLegacy int64
 }
 
 func (q *Queries) BookheapAssignMarkChanged(ctx context.Context, arg BookheapAssignMarkChangedParams) error {
-	_, err := q.db.ExecContext(ctx, bookheapAssignMarkChanged, arg.Error, arg.UpdatedAt, arg.ID)
+	_, err := q.db.ExecContext(ctx, bookheapAssignMarkChanged,
+		arg.Error,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.UploaderID,
+		arg.IncludeLegacy,
+	)
 	return err
 }
 
@@ -171,21 +182,25 @@ const bookheapAssignQueue = `-- name: BookheapAssignQueue :execrows
 UPDATE bookheap_items SET status = 'queued', error = NULL, duplicate_of_book_id = NULL,
     duplicate_of_item_id = NULL, target_library_id = ?1,
     target_shelf_ids = ?2, import_job_id = ?3,
-    visibility = COALESCE(?4, visibility),
-    updated_at = ?5
-WHERE id = ?6 AND (status IN ('ready', 'failed')
+    visibility = 'library',
+    updated_at = ?4
+WHERE id = ?5
+  AND (added_by = ?6
+    OR (CAST(?7 AS INTEGER) = 1 AND added_by IS NULL))
+  AND (status IN ('ready', 'failed')
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL
         AND (target_library_id IS NULL OR target_library_id != ?1)))
-  AND size_bytes = ?7 AND mtime_ns = ?8
+  AND size_bytes = ?8 AND mtime_ns = ?9
 `
 
 type BookheapAssignQueueParams struct {
 	TargetLibraryID sql.NullInt64
 	TargetShelfIds  string
 	ImportJobID     sql.NullInt64
-	Visibility      sql.NullString
 	UpdatedAt       int64
 	ID              int64
+	UploaderID      sql.NullInt64
+	IncludeLegacy   int64
 	SizeBytes       int64
 	MtimeNs         int64
 }
@@ -197,9 +212,10 @@ func (q *Queries) BookheapAssignQueue(ctx context.Context, arg BookheapAssignQue
 		arg.TargetLibraryID,
 		arg.TargetShelfIds,
 		arg.ImportJobID,
-		arg.Visibility,
 		arg.UpdatedAt,
 		arg.ID,
+		arg.UploaderID,
+		arg.IncludeLegacy,
 		arg.SizeBytes,
 		arg.MtimeNs,
 	)

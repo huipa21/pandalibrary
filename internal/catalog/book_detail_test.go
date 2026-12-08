@@ -86,7 +86,7 @@ func TestListBookShelves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, err := fixture.service.CreateShelf(ctx, admin, ShelfInput{Kind: "shared", Name: "Beta"})
+	adminShelf, err := fixture.service.CreateShelf(ctx, admin, ShelfInput{Kind: "private", Name: "Beta"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +106,8 @@ func TestListBookShelves(t *testing.T) {
 	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
 		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES
-		(?, 101, 0, 2, 1), (?, 101, 0, 1, 1), (?, 102, 1, 1, 1), (?, 101, 0, 3, 1), (?, 101, 0, 2, 1)`,
-		mine.ID, shared.ID, shared.ID, foreign.ID, favorites); err != nil {
+		(?, 101, 0, 2, 1), (?, 102, 1, 2, 1), (?, 101, 0, 1, 1), (?, 102, 1, 1, 1), (?, 101, 0, 3, 1), (?, 101, 0, 2, 1)`,
+		mine.ID, mine.ID, adminShelf.ID, adminShelf.ID, foreign.ID, favorites); err != nil {
 		t.Fatal(err)
 	}
 	ids := func(shelves []Shelf) []int64 {
@@ -121,7 +121,7 @@ func TestListBookShelves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := ids(shelves), []int64{shared.ID, favorites, mine.ID}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(shelves), []int64{favorites, mine.ID}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("reader shelves = %v, want %v", got, want)
 	}
 	for _, shelf := range shelves {
@@ -133,15 +133,21 @@ func TestListBookShelves(t *testing.T) {
 			t.Errorf("shelf %+v differs from GetShelf %+v", shelf, listed)
 		}
 	}
-	if shelves[0].VisibleBookCount != 1 {
-		t.Errorf("shared shelf count = %d, want hidden book excluded", shelves[0].VisibleBookCount)
+	if shelves[1].VisibleBookCount != 1 {
+		t.Errorf("reader private shelf count = %d, want hidden book excluded", shelves[1].VisibleBookCount)
 	}
 	shelves, err = fixture.service.ListBookShelves(ctx, admin, 101)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := ids(shelves), []int64{foreign.ID, shared.ID, mine.ID}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(shelves), []int64{adminShelf.ID}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("admin shelves = %v, want %v", got, want)
+	}
+	if shelves[0].VisibleBookCount != 2 {
+		t.Errorf("admin private shelf count = %d, want own visibility", shelves[0].VisibleBookCount)
+	}
+	if _, err := fixture.service.GetShelf(ctx, admin, mine.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin reading reader's private shelf = %v, want not found", err)
 	}
 	shelves, err = fixture.service.ListBookShelves(ctx, reader, 104)
 	if err != nil || shelves == nil || len(shelves) != 0 {

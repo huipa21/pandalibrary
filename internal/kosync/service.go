@@ -106,6 +106,13 @@ type queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+func hiddenFlag(viewer reading.Viewer) int64 {
+	if viewer.PrivateShelfUnlocked {
+		return 1
+	}
+	return 0
+}
+
 func visibleFile(ctx context.Context, database queryer, viewer reading.Viewer, document string) (file, error) {
 	var result file
 	err := database.QueryRowContext(ctx, `
@@ -113,8 +120,9 @@ func visibleFile(ctx context.Context, database queryer, viewer reading.Viewer, d
 		WHERE f.koreader_md5 = ?
 		AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND
 			(? OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = b.library_id AND a.user_id = ?))))
-		AND NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = f.book_id AND h.user_id = ?)
-		ORDER BY f.id LIMIT 1`, document, viewer.UserID, viewer.IsAdmin, viewer.UserID, viewer.UserID).
+		AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = f.book_id AND h.user_id = ?))
+		ORDER BY f.id LIMIT 1`, document, viewer.UserID, viewer.IsAdmin, viewer.UserID,
+		hiddenFlag(viewer), viewer.UserID).
 		Scan(&result.id, &result.bookID, &result.format)
 	return result, err
 }
@@ -239,7 +247,7 @@ func (s *Service) Get(ctx context.Context, viewer reading.Viewer, document strin
 		admin = 1
 	}
 	progress, err := sqlc.New(tx).ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-		UserID: viewer.UserID, BookID: target.bookID, IsAdmin: admin,
+		UserID: viewer.UserID, BookID: target.bookID, IsAdmin: admin, IncludeHidden: hiddenFlag(viewer),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return raw, nil

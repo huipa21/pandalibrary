@@ -22,7 +22,8 @@ SELECT j.id, j.source, j.library_id, j.user_id, j.original_name, j.sha256,
 FROM import_jobs j
 LEFT JOIN users u ON u.id = j.user_id
 LEFT JOIN books b ON b.id = j.book_id
-WHERE (CAST(sqlc.arg(before_id) AS INTEGER) = 0 OR j.id < sqlc.arg(before_id))
+WHERE (CAST(sqlc.arg(user_id) AS INTEGER) = 0 OR j.user_id = sqlc.arg(user_id))
+  AND (CAST(sqlc.arg(before_id) AS INTEGER) = 0 OR j.id < sqlc.arg(before_id))
   AND (CAST(sqlc.arg(search) AS TEXT) = ''
     OR instr(lower(COALESCE(b.title, j.original_name)), lower(sqlc.arg(search))) > 0
     OR instr(lower(j.original_name), lower(sqlc.arg(search))) > 0

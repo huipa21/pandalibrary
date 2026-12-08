@@ -5,7 +5,7 @@ test.use({ serviceWorkers: 'block' });
 type Layout = { version: number; sections: Array<{ id: string }> };
 type Shelf = {
 	id: number;
-	kind: 'private' | 'shared';
+	kind: 'private';
 	owner_id: number | null;
 	name: string;
 	description: string | null;

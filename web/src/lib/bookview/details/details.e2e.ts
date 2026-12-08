@@ -64,7 +64,7 @@ const shelf = (id: number, name: string, extra: Partial<Shelf> = {}): Shelf => (
 });
 const shelves = [
 	shelf(41, 'My shelf'),
-	shelf(42, 'Shared shelf', { kind: 'shared', owner_id: null, created_by: 2 }),
+	shelf(42, 'Other shelf', { owner_id: 2, created_by: 2 }),
 	shelf(43, 'Owned shelf'),
 	shelf(44, 'Favorites', { system_key: 'favorites' })
 ];
@@ -406,7 +406,7 @@ test('downloads are file-specific and only available in Files', async ({ page })
 	await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Files', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Add File', exact: true })).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link', { name: 'Fiction', exact: true })).toHaveAttribute('href', '/library/1');
-	await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link')).toHaveText(['Owned shelf', 'Shared shelf']);
+	await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
 	await page.getByRole('button', { name: 'Select library.epub', exact: true }).click();
 	const requested = page.waitForRequest((request) =>
 		request.url().endsWith(book.files[0].download_url));
@@ -684,7 +684,7 @@ test('renders details, reading statistics, editions and related books responsive
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/books/21/files');
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
-	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Shared shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
 	const trigger = page.getByRole('button', { name: 'Add to Collection', exact: true });
 	await trigger.click();
 	const picker = page.getByRole('dialog', { name: 'Add to Collection' });
@@ -697,7 +697,7 @@ test('renders details, reading statistics, editions and related books responsive
 	expect(pickerBox.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
 	await option.click();
 	await expect(picker).toHaveCount(0);
-	await expect(tags.getByRole('link')).toHaveText(['My shelf', 'Owned shelf', 'Shared shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['My shelf', 'Owned shelf', 'Other shelf']);
 	expect(state.shelfAdds).toBe(1);
 });
 
@@ -749,7 +749,7 @@ test('keeps metadata in Details and library and collection tags in Files', async
 	await expect(library.getByRole('link', { name: 'Fiction', exact: true })).toHaveAttribute('href', '/library/1');
 	await expect(library.locator('svg')).toHaveCount(1);
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
-	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Shared shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
 	await expect(tags.getByRole('link').first().locator('svg')).toHaveCount(1);
 	for (const width of [1440, 390, 360]) {
 		await page.setViewportSize({ width, height: 900 });
@@ -971,9 +971,9 @@ test('manages shelf tags on the real tab with permissions, confirmation, keyboar
 	const state = await setup(page);
 	await page.goto('/books/21/files');
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
-	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Shared shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
 	await expect(tags.getByRole('link', { name: 'Owned shelf' })).toHaveAttribute('href', '/shelves/43');
-	await expect(page.getByRole('button', { name: 'Remove Manual Membership in Shared shelf', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Remove Manual Membership in Other shelf', exact: true })).toHaveCount(0);
 	const remove = page.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true });
 
 	await tags.getByRole('link', { name: 'Owned shelf' }).focus();
@@ -994,7 +994,7 @@ test('manages shelf tags on the real tab with permissions, confirmation, keyboar
 	state.failShelfDelete = false;
 	await confirmInApp(page, () => remove.click());
 	await expect(page.getByRole('status').filter({ hasText: 'Manual membership removed from Owned shelf' })).toBeVisible();
-	await expect(tags.getByRole('link')).toHaveText(['Shared shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['Other shelf']);
 	expect(state.shelfDeletes).toEqual(['/shelves/43/books/21', '/shelves/43/books/21']);
 });
 

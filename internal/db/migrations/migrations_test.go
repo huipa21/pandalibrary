@@ -196,12 +196,11 @@ func TestShelfModesMigrationPreservesDataAndProvisionsFavorites(t *testing.T) {
 				t.Fatalf("%s: user %d favorites count = %d, want 1", label, userID, count)
 			}
 		}
-		var sharedMode string
-		if err := databases.Writer.QueryRowContext(ctx, "SELECT mode FROM shelves WHERE id = 6").Scan(&sharedMode); err != nil {
-			t.Fatal(err)
-		}
-		if sharedMode != "manual" {
-			t.Fatalf("%s: shared shelf mode = %q, want manual", label, sharedMode)
+		// Shared collections are removed by the library-roles migration; that data
+		// deletion is irreversible, so no shared shelf survives a rollback either.
+		var sharedCount int
+		if err := databases.Writer.QueryRowContext(ctx, "SELECT count(*) FROM shelves WHERE kind = 'shared'").Scan(&sharedCount); err != nil || sharedCount != 0 {
+			t.Fatalf("%s: shared shelf count = %d, %v, want 0", label, sharedCount, err)
 		}
 	}
 	assertState("after upgrade")
@@ -229,8 +228,8 @@ func TestShelfModesMigrationPreservesDataAndProvisionsFavorites(t *testing.T) {
 	if err := databases.Writer.QueryRowContext(ctx, "SELECT count(*) FROM shelves").Scan(&shelves); err != nil {
 		t.Fatal(err)
 	}
-	if shelves != 2 {
-		t.Fatalf("shelves after down = %d, want the 2 original shelves", shelves)
+	if shelves != 1 {
+		t.Fatalf("shelves after down = %d, want only the surviving private shelf (shared deletion is irreversible)", shelves)
 	}
 	if err := runner.Up(ctx); err != nil {
 		t.Fatal(err)
@@ -711,7 +710,7 @@ func newTestRunner(t *testing.T, writer *sql.DB, path string, files fs.FS, optio
 	return runner
 }
 
-const embeddedLatest = 40
+const embeddedLatest = 41
 
 // embeddedPrefixFS returns the embedded migrations up to and including version max, with a matching sum.
 func embeddedPrefixFS(t *testing.T, max int) fstest.MapFS {

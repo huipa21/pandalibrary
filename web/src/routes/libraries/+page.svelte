@@ -16,6 +16,7 @@
 	import EntityManagementCover from '#lib/EntityManagementCover.svelte';
 	import { entityIcon } from '#lib/navigation-icons.js';
 	import LibraryCreateDialog from '#lib/libraries/LibraryCreateDialog.svelte';
+	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
 	import { viewMode, setViewMode } from '#lib/catalog/view-mode.svelte.js';
 	import ViewToggle from '#lib/catalog/ViewToggle.svelte';
@@ -125,12 +126,12 @@
 				<li class={viewMode.mode === 'grid' ? 'min-w-0 space-y-3' : 'flex items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4'}>
 					<EntityManagementCover
 						href={`/libraries/${library.id}`}
-						name={library.name}
+						name={libraryDisplayName(library)}
 						icon={entityIcon(library.icon, `library:${library.id}`)}
 						mode={viewMode.mode}
 					/>
 					<div class={viewMode.mode === 'grid' ? 'min-w-0' : 'min-w-0 flex-1'}>
-						<h2 class="font-semibold break-words">{library.name}</h2>
+						<h2 class="font-semibold break-words">{libraryDisplayName(library)}</h2>
 						<p class="text-sm text-slate-600">{m['catalog.library.book_count']({ count: library.visible_book_count })}</p>
 						<p class="break-words text-sm text-slate-500">{library.slug}</p>
 					</div>

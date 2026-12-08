@@ -90,10 +90,10 @@ func TestShelfCRUDAndPermissions(t *testing.T) {
 		*private.Description != description || private.VisibleBookCount != 0 {
 		t.Fatalf("private shelf = %+v, %v", private, err)
 	}
-	shared := createTestShelf(t, fixture.service, admin, "shared", "Favorites")
+	shared := createTestShelf(t, fixture.service, admin, "private", "Admin shelf")
 	otherPrivate := createTestShelf(t, fixture.service, other, "private", "favorites")
-	if shared.OwnerID != nil || shared.CreatedBy == nil || *shared.CreatedBy != 1 {
-		t.Fatalf("shared shelf = %+v", shared)
+	if shared.OwnerID == nil || *shared.OwnerID != 1 || shared.CreatedBy == nil || *shared.CreatedBy != 1 {
+		t.Fatalf("admin shelf = %+v", shared)
 	}
 	for _, test := range []struct {
 		name   string
@@ -102,8 +102,8 @@ func TestShelfCRUDAndPermissions(t *testing.T) {
 		want   error
 	}{
 		{"duplicate private", reader, ShelfInput{Kind: "private", Name: "FAVORITES"}, ErrConflict},
-		{"duplicate shared", admin, ShelfInput{Kind: "shared", Name: "favorites"}, ErrConflict},
-		{"reader shared", reader, ShelfInput{Kind: "shared", Name: "Public"}, ErrForbidden},
+		{"shared rejected", admin, ShelfInput{Kind: "shared", Name: "favorites"}, ErrInvalid},
+		{"reader shared", reader, ShelfInput{Kind: "shared", Name: "Public"}, ErrInvalid},
 		{"invalid kind", reader, ShelfInput{Kind: "other", Name: "Name"}, ErrInvalid},
 		{"empty name", reader, ShelfInput{Kind: "private", Name: "   "}, ErrInvalid},
 		{"control in name", reader, ShelfInput{Kind: "private", Name: "bad\nname"}, ErrInvalid},
@@ -122,9 +122,9 @@ func TestShelfCRUDAndPermissions(t *testing.T) {
 		viewer Viewer
 		want   []int64
 	}{
-		{reader, []int64{private.ID, shared.ID}},
-		{other, []int64{shared.ID, otherPrivate.ID}},
-		{admin, []int64{private.ID, shared.ID, otherPrivate.ID}},
+		{reader, []int64{private.ID}},
+		{other, []int64{otherPrivate.ID}},
+		{admin, []int64{shared.ID}},
 	} {
 		page, err := fixture.service.ListShelves(ctx, test.viewer, PageOptions{})
 		if err != nil {
@@ -148,19 +148,25 @@ func TestShelfCRUDAndPermissions(t *testing.T) {
 	if _, err := fixture.service.GetShelf(ctx, other, private.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other user's private shelf = %v", err)
 	}
-	if _, err := fixture.service.GetShelf(ctx, admin, private.ID); err != nil {
-		t.Fatalf("admin cannot read private shelf: %v", err)
+	if _, err := fixture.service.GetShelf(ctx, admin, private.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin reading another user's private shelf = %v, want not found", err)
+	}
+	if _, err := fixture.service.GetShelf(ctx, admin, shared.ID); err != nil {
+		t.Fatalf("admin reading own shelf: %v", err)
+	}
+	if _, err := fixture.service.GetShelf(ctx, reader, shared.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reader reading admin's private shelf = %v, want not found", err)
 	}
 	if _, err := fixture.service.UpdateShelf(ctx, reader, shared.ID, ShelfPatch{
 		Name: Optional[string]{Set: true, Value: ptrString("Forbidden")},
-	}); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader updating shared shelf = %v", err)
+	}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reader updating admin's private shelf = %v, want not found", err)
 	}
 	if err := fixture.service.DeleteShelf(ctx, reader, otherPrivate.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reader deleting another private shelf = %v", err)
 	}
-	if err := fixture.service.DeleteShelf(ctx, reader, shared.ID); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader deleting shared shelf = %v", err)
+	if err := fixture.service.DeleteShelf(ctx, reader, shared.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reader deleting admin's private shelf = %v, want not found", err)
 	}
 	updated, err := fixture.service.UpdateShelf(ctx, reader, private.ID, ShelfPatch{
 		Name: Optional[string]{Set: true, Value: ptrString(" Renamed ")}, Description: Optional[string]{Set: true},
@@ -184,14 +190,22 @@ func TestShelfCRUDAndPermissions(t *testing.T) {
 	}
 	if _, err := fixture.service.UpdateShelf(ctx, admin, otherPrivate.ID, ShelfPatch{
 		Description: Optional[string]{Set: true, Value: ptrString("admin updated")},
+	}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin update another private shelf = %v, want not found", err)
+	}
+	if _, err := fixture.service.UpdateShelf(ctx, admin, shared.ID, ShelfPatch{
+		Description: Optional[string]{Set: true, Value: ptrString("admin updated own")},
 	}); err != nil {
-		t.Fatalf("admin update another private shelf: %v", err)
+		t.Fatalf("admin update own private shelf: %v", err)
+	}
+	if err := fixture.service.DeleteShelf(ctx, admin, otherPrivate.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin deleting another private shelf = %v, want not found", err)
 	}
 	for _, test := range []struct {
 		viewer Viewer
 		id     int64
 	}{
-		{reader, private.ID}, {admin, otherPrivate.ID}, {admin, shared.ID},
+		{reader, private.ID}, {admin, shared.ID},
 	} {
 		if err := fixture.service.DeleteShelf(ctx, test.viewer, test.id); err != nil {
 			t.Fatal(err)
@@ -245,7 +259,6 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		want   []int64
 	}{
 		{reader, 2, []int64{101, 104}},
-		{admin, 3, []int64{101, 102, 104}},
 	} {
 		got, err := fixture.service.GetShelf(ctx, test.viewer, shelf.ID)
 		if err != nil || got.VisibleBookCount != test.count {
@@ -258,6 +271,23 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		if ids := shelfBookIDs(t, fixture.service, test.viewer, shelf.ID, 1); !reflect.DeepEqual(ids, test.want) {
 			t.Fatalf("viewer %d books = %v, want %v", test.viewer.UserID, ids, test.want)
 		}
+	}
+	// Visibility predicates still apply to the viewer's own collections: admin sees
+	// the hidden-for-reader book but never another user's shelf.
+	adminShelf := createTestShelf(t, fixture.service, admin, "private", "Admin ordered")
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at)
+		SELECT ?, book_id, position, added_by, added_at FROM shelf_books WHERE shelf_id = ?`, adminShelf.ID, shelf.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := fixture.service.GetShelf(ctx, admin, adminShelf.ID); err != nil || got.VisibleBookCount != 3 {
+		t.Fatalf("admin own shelf count = %+v, %v", got, err)
+	}
+	if ids := shelfBookIDs(t, fixture.service, admin, adminShelf.ID, 1); !reflect.DeepEqual(ids, []int64{101, 102, 104}) {
+		t.Fatalf("admin own shelf books = %v, want [101 102 104]", ids)
+	}
+	if _, err := fixture.service.GetShelf(ctx, reader, adminShelf.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reader reading admin's private shelf = %v, want not found", err)
 	}
 	first, err := fixture.service.ListShelfBooks(ctx, reader, shelf.ID, PageOptions{Limit: 1})
 	if err != nil || first.NextCursor == nil || len(first.Items) != 1 {
@@ -340,19 +370,24 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 	if err != nil || first.NextCursor == nil {
 		t.Fatalf("page before visibility change = %+v, %v", first, err)
 	}
-	if err := fixture.service.SetHidden(ctx, reader, 105, true); err != nil {
+	// Hiding is personal-shelf only, so emulate a legacy public hidden row
+	// directly to exercise shelf cursor visibility invalidation.
+	if _, err := fixture.db.Writer.ExecContext(ctx,
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 105, 2, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.service.ListShelfBooks(ctx, reader, shelf.ID, PageOptions{Cursor: *first.NextCursor}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cursor survived visibility change: %v", err)
 	}
-	if err := fixture.service.SetHidden(ctx, reader, 102, false); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx,
+		`DELETE FROM book_hidden WHERE user_id = 2 AND book_id = 102`); err != nil {
 		t.Fatal(err)
 	}
 	if err := fixture.service.SetAccess(ctx, admin, 20, reader.UserID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.service.SetHidden(ctx, reader, 105, false); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx,
+		`DELETE FROM book_hidden WHERE user_id = 2 AND book_id = 105`); err != nil {
 		t.Fatal(err)
 	}
 	if ids := shelfBookIDs(t, fixture.service, reader, shelf.ID, 2); !reflect.DeepEqual(ids, []int64{105, 102, 103, 104}) {
@@ -361,21 +396,26 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 	if got, err := fixture.service.GetShelf(ctx, reader, shelf.ID); err != nil || got.VisibleBookCount != 4 {
 		t.Fatalf("count after visibility changes = %+v, %v", got, err)
 	}
-	shared := createTestShelf(t, fixture.service, admin, "shared", "Shared")
-	if _, err := fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at)
-		SELECT ?, book_id, position, added_by, added_at FROM shelf_books WHERE shelf_id = ?`, shared.ID, shelf.ID); err != nil {
-		t.Fatal(err)
-	}
 	for _, test := range []struct {
 		viewer Viewer
 		want   int64
 	}{
 		{admin, 3}, {reader, 4}, {other, 1}, {Viewer{UserID: 4}, 0},
 	} {
-		got, err := fixture.service.GetShelf(ctx, test.viewer, shared.ID)
+		owned := createTestShelf(t, fixture.service, test.viewer, "private", "Counts")
+		if _, err := fixture.db.Writer.ExecContext(ctx, `
+			INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at)
+			SELECT ?, book_id, position, added_by, added_at FROM shelf_books WHERE shelf_id = ?`, owned.ID, shelf.ID); err != nil {
+			t.Fatal(err)
+		}
+		got, err := fixture.service.GetShelf(ctx, test.viewer, owned.ID)
 		if err != nil || got.VisibleBookCount != test.want {
-			t.Fatalf("shared shelf viewer %d = %+v, %v, want %d", test.viewer.UserID, got, err, test.want)
+			t.Fatalf("private shelf viewer %d = %+v, %v, want %d", test.viewer.UserID, got, err, test.want)
+		}
+		if test.viewer.UserID != admin.UserID {
+			if _, err := fixture.service.GetShelf(ctx, admin, owned.ID); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("admin reading viewer %d private shelf = %v, want not found", test.viewer.UserID, err)
+			}
 		}
 		jsonShelf, err := json.Marshal(got)
 		if err != nil || strings.Contains(string(jsonShelf), `"book_count":`) ||

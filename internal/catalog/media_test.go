@@ -121,6 +121,14 @@ func TestOpenBookFileVersionCacheAndInvalidation(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	reader := Viewer{UserID: 2}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, reader.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.Exec(`UPDATE books SET library_id = ?, owner_id = 2, visibility = 'private' WHERE id = 101`,
+		personal); err != nil {
+		t.Fatal(err)
+	}
 	var version string
 	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT sha256 FROM book_files WHERE id = 201`).Scan(&version); err != nil {
 		t.Fatal(err)

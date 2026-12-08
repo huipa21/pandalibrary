@@ -193,27 +193,55 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	if _, err := fixture.service.GetBook(ctx, reader, 103); err != nil {
 		t.Fatalf("reader cannot see granted book: %v", err)
 	}
+
+	// Only personal-shelf books may be hidden.
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, reader.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.Exec(`INSERT INTO books (id,library_id,title,sort_title,owner_id,visibility,created_at,updated_at)
+		VALUES (150,?, 'Mine','mine',2,'private',1,1)`, personal); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
-		if err := fixture.service.SetHidden(ctx, reader, 103, true); err != nil {
-			t.Fatalf("hide book: %v", err)
+		if err := fixture.service.SetHidden(ctx, reader, 150, true); err != nil {
+			t.Fatalf("hide personal book: %v", err)
 		}
 	}
-	if _, err := fixture.service.GetBook(ctx, reader, 103); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("reader sees hidden book: %v", err)
+	if _, err := fixture.service.GetBook(ctx, reader, 150); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reader sees hidden personal book: %v", err)
 	}
 	hidden, err := fixture.service.ListHiddenBooks(ctx, reader, PageOptions{})
-	if err != nil || len(hidden.Items) != 2 || hidden.Items[1].ID != 103 ||
-		!hidden.Items[1].HiddenAt.Equal(time.UnixMilli(123456789).UTC()) {
+	if err != nil || len(hidden.Items) != 1 || hidden.Items[0].ID != 150 ||
+		!hidden.Items[0].HiddenAt.Equal(time.UnixMilli(123456789).UTC()) {
 		t.Fatalf("hidden books = %+v, %v", hidden, err)
 	}
-	if _, err := fixture.service.GetBook(ctx, other, 103); err != nil {
-		t.Fatalf("another user's hide affected visibility: %v", err)
+	if _, err := fixture.service.GetBook(ctx, other, 150); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another user read personal book: %v", err)
 	}
 	for range 2 {
-		if err := fixture.service.SetHidden(ctx, reader, 103, false); err != nil {
-			t.Fatalf("unhide book: %v", err)
+		if err := fixture.service.SetHidden(ctx, reader, 150, false); err != nil {
+			t.Fatalf("unhide personal book: %v", err)
 		}
-		if err := fixture.service.SetAccess(ctx, admin, 20, 2, false); err != nil {
+	}
+	if _, err := fixture.service.GetBook(ctx, reader, 150); err != nil {
+		t.Fatalf("reader cannot see unhidden personal book: %v", err)
+	}
+	if err := fixture.service.SetHidden(ctx, reader, 103, true); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("hid public library book: %v", err)
+	}
+	if _, err := fixture.service.GetBook(ctx, admin, 150); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin bypassed personal shelf: %v", err)
+	}
+	if err := fixture.service.DeleteBook(ctx, admin, 150); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin deleted personal book: %v", err)
+	}
+	title := "Forbidden"
+	if _, err := fixture.service.UpdateBook(ctx, admin, 150, BookPatch{Title: Optional[string]{Set: true, Value: &title}}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin edited personal book: %v", err)
+	}
+	for range 2 {
+		if err := fixture.service.RemoveAccess(ctx, admin, 20, 2); err != nil {
 			t.Fatalf("revoke access: %v", err)
 		}
 	}
@@ -222,29 +250,6 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	}
 	if err := fixture.service.SetHidden(ctx, reader, 103, true); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("hide invisible book = %v", err)
-	}
-	if err := fixture.service.SetHidden(ctx, reader, 103, false); err != nil {
-		t.Fatalf("unhide invisible book = %v", err)
-	}
-	if _, err := fixture.service.GetBook(ctx, admin, 103); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("admin bypassed own hide list: %v", err)
-	}
-	if err := fixture.service.DeleteBook(ctx, admin, 103); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("admin deleted own hidden book: %v", err)
-	}
-	title := "Forbidden"
-	if _, err := fixture.service.UpdateBook(ctx, admin, 103, BookPatch{Title: Optional[string]{Set: true, Value: &title}}); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("admin edited own hidden book: %v", err)
-	}
-	adminHidden, err := fixture.service.ListHiddenBooks(ctx, admin, PageOptions{})
-	if err != nil || len(adminHidden.Items) != 1 || adminHidden.Items[0].ID != 103 {
-		t.Fatalf("admin hidden books = %+v, %v", adminHidden, err)
-	}
-	if err := fixture.service.SetHidden(ctx, admin, 103, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.service.GetBook(ctx, admin, 103); err != nil {
-		t.Fatalf("admin cannot see unhidden book: %v", err)
 	}
 	if err := fixture.service.SetAccess(ctx, reader, 10, 3, true); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("non-admin grant = %v", err)
@@ -261,5 +266,174 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	}
 	if err := fixture.service.SetAccess(ctx, admin, 10, 1, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("grant to admin = %v", err)
+	}
+}
+
+func TestLibraryMembershipRolesAndOwnerInvariant(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	other := Viewer{UserID: 3}
+	ungranted := Viewer{UserID: 4}
+	if err := fixture.service.SetMemberRole(ctx, admin, 10, 4, LibraryRoleOwner); err != nil {
+		t.Fatalf("assign owner: %v", err)
+	}
+	if err := fixture.service.SetMemberRole(ctx, admin, 10, 3, LibraryRoleEditor); err != nil {
+		t.Fatalf("assign editor: %v", err)
+	}
+	if err := fixture.service.SetMemberRole(ctx, admin, 10, 2, LibraryRoleReader); err != nil {
+		t.Fatalf("assign reader: %v", err)
+	}
+	page, err := fixture.service.ListAccess(ctx, admin, 10, PageOptions{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles := make(map[int64]string, len(page.Items))
+	for _, item := range page.Items {
+		roles[item.UserID] = item.Role
+	}
+	if roles[2] != "reader" || roles[3] != "editor" || roles[4] != "owner" {
+		t.Fatalf("initial roles = %v", roles)
+	}
+	// Assigning a new owner demotes the previous owner to editor in one transaction.
+	if err := fixture.service.SetMemberRole(ctx, admin, 10, 3, LibraryRoleOwner); err != nil {
+		t.Fatalf("replace owner: %v", err)
+	}
+	var owners int
+	var previous string
+	if err := fixture.db.Reader.QueryRowContext(ctx,
+		`SELECT count(*) FROM library_access WHERE library_id = 10 AND role = 'owner'`).Scan(&owners); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.db.Reader.QueryRowContext(ctx,
+		`SELECT role FROM library_access WHERE library_id = 10 AND user_id = 4`).Scan(&previous); err != nil {
+		t.Fatal(err)
+	}
+	if owners != 1 || previous != "editor" {
+		t.Fatalf("owner invariant: owners=%d previous=%s", owners, previous)
+	}
+	// An owner may manage editor and reader memberships.
+	if err := fixture.service.SetMemberRole(ctx, other, 10, 2, LibraryRoleEditor); err != nil {
+		t.Fatalf("owner assigns editor: %v", err)
+	}
+	if err := fixture.service.SetMemberRole(ctx, other, 10, 4, LibraryRoleReader); err != nil {
+		t.Fatalf("owner assigns reader: %v", err)
+	}
+	// An owner cannot assign or remove the owner role.
+	if err := fixture.service.SetMemberRole(ctx, other, 10, 4, LibraryRoleOwner); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("owner assigns owner = %v", err)
+	}
+	if err := fixture.service.RemoveAccess(ctx, other, 10, 3); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("owner removes owner = %v", err)
+	}
+	if err := fixture.service.RemoveAccess(ctx, other, 10, 2); err != nil {
+		t.Fatalf("owner removes editor: %v", err)
+	}
+	// Membership listing requires owner rank; a mere editor is forbidden.
+	if _, err := fixture.service.ListAccess(ctx, ungranted, 10, PageOptions{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("editor lists members = %v", err)
+	}
+	if _, err := fixture.service.ListAccess(ctx, Viewer{UserID: 4}, 20, PageOptions{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("non-member lists members = %v", err)
+	}
+	// Administrators cannot grant membership to another administrator.
+	if err := fixture.service.SetMemberRole(ctx, admin, 10, 1, LibraryRoleReader); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("admin member = %v", err)
+	}
+	if err := fixture.service.SetMemberRole(ctx, admin, 10, 4, LibraryRole("bogus")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid role = %v", err)
+	}
+	// Administrators can leave a public library ownerless and keep managing it.
+	if err := fixture.service.RemoveAccess(ctx, admin, 10, 3); err != nil {
+		t.Fatalf("remove owner: %v", err)
+	}
+	if err := fixture.db.Reader.QueryRowContext(ctx,
+		`SELECT count(*) FROM library_access WHERE library_id = 10 AND role = 'owner'`).Scan(&owners); err != nil || owners != 0 {
+		t.Fatalf("ownerless count = %d, %v", owners, err)
+	}
+	if err := fixture.service.SetMemberRole(ctx, admin, 10, 4, LibraryRoleReader); err != nil {
+		t.Fatalf("admin manages ownerless library: %v", err)
+	}
+}
+
+func TestPersonalLibrariesRejectMembershipAndAdminCRUD(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	reader := Viewer{UserID: 2}
+	personalID, err := fixture.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := fixture.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil || again != personalID {
+		t.Fatalf("personal library provisioning is not idempotent: %d, %v", again, err)
+	}
+	var role string
+	if err := fixture.db.Reader.QueryRowContext(ctx,
+		`SELECT role FROM library_access WHERE library_id = ? AND user_id = 2`, personalID).Scan(&role); err != nil || role != "owner" {
+		t.Fatalf("personal owner access = %s, %v", role, err)
+	}
+	name := "Renamed"
+	for _, test := range []struct {
+		name string
+		run  func() error
+	}{
+		{"update", func() error {
+			_, err := fixture.service.UpdateLibrary(ctx, admin, personalID, LibraryPatch{Name: Optional[string]{Set: true, Value: &name}})
+			return err
+		}},
+		{"delete", func() error { return fixture.service.DeleteLibrary(ctx, admin, personalID) }},
+		{"list access", func() error {
+			_, err := fixture.service.ListAccess(ctx, admin, personalID, PageOptions{})
+			return err
+		}},
+		{"set access", func() error { return fixture.service.SetMemberRole(ctx, admin, personalID, 3, LibraryRoleReader) }},
+		{"remove access", func() error { return fixture.service.RemoveAccess(ctx, admin, personalID, 3) }},
+		{"owner members", func() error {
+			_, err := fixture.service.ListAccess(ctx, reader, personalID, PageOptions{})
+			return err
+		}},
+		{"owner set member", func() error { return fixture.service.SetMemberRole(ctx, reader, personalID, 3, LibraryRoleReader) }},
+	} {
+		if err := test.run(); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s personal library = %v, want not found", test.name, err)
+		}
+	}
+	// The provisioning admin's own personal library is visible to them but still
+	// cannot be changed through the admin CRUD endpoints.
+	adminPersonal, err := fixture.service.EnsurePersonalLibrary(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.service.UpdateLibrary(ctx, admin, adminPersonal, LibraryPatch{Name: Optional[string]{Set: true, Value: &name}}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin updates own personal library = %v", err)
+	}
+	if err := fixture.service.DeleteLibrary(ctx, admin, adminPersonal); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin deletes own personal library = %v", err)
+	}
+	// Admin listing hides other users' personal libraries.
+	adminPage, err := fixture.service.ListLibraries(ctx, admin, PageOptions{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range adminPage.Items {
+		if item.ID == personalID {
+			t.Fatalf("admin list exposes another user's personal library: %+v", item)
+		}
+	}
+	// The personal owner still sees their own library.
+	readerPage, err := fixture.service.ListLibraries(ctx, reader, PageOptions{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range readerPage.Items {
+		if item.ID == personalID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("personal owner cannot list their own library")
 	}
 }

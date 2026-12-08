@@ -51,6 +51,7 @@
 
 	const activeTab = $derived(bookTabFromPath(page.url.pathname));
 	const tabs = $derived(visibleBookTabs(canEditMetadata));
+	const hiddenQuery = $derived(page.url.searchParams.get('include_hidden') === '1' ? '?include_hidden=1' : '');
 	const backHref = $derived(origin?.href ?? '/');
 	const backName = $derived.by(() => {
 		const label = origin?.label ?? originLabel(backHref);
@@ -81,7 +82,7 @@
 
 	function openNeighbor(id: number | null) {
 		if (id === null) return;
-		void goto(bookTabPath(id, activeTab) + (activeTab === 'metadata' ? page.url.search : ''), { replace: true, reset: false });
+		void goto(bookTabPath(id, activeTab) + (activeTab === 'metadata' ? page.url.search : hiddenQuery), { replace: true, reset: false });
 	}
 
 	function typingTarget(target: EventTarget | null): boolean {
@@ -126,7 +127,7 @@
 							'flex items-center whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600',
 							active ? 'border-emerald-600 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-900'
 						]}
-						href={bookTabPath(bookId, tab)}
+						href={`${bookTabPath(bookId, tab)}${hiddenQuery}`}
 						aria-current={active ? 'page' : undefined}
 						data-sveltekit-replacestate
 						data-sveltekit-reset="false"

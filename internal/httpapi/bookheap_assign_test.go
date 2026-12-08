@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"io"
 	"log/slog"
 	"net/http"
@@ -94,7 +95,7 @@ func TestBookheapAssignHTTP(t *testing.T) {
 		}
 		ids = append(ids, int64(decodeBody[map[string]map[string]any](t, response)["item"]["id"].(float64)))
 	}
-	shared, err := f.catalog.CreateShelf(ctx, admin, catalog.ShelfInput{Kind: "shared", Name: "Shared"})
+	adminShelf, err := f.catalog.CreateShelf(ctx, admin, catalog.ShelfInput{Kind: "private", Name: "Admin"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,7 @@ func TestBookheapAssignHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	idList := strconv.FormatInt(ids[0], 10) + "," + strconv.FormatInt(ids[1], 10)
-	sharedID, theirsID := strconv.FormatInt(shared.ID, 10), strconv.FormatInt(theirs.ID, 10)
+	sharedID, theirsID := strconv.FormatInt(adminShelf.ID, 10), strconv.FormatInt(theirs.ID, 10)
 
 	for _, test := range []struct {
 		name    string
@@ -122,7 +123,7 @@ func TestBookheapAssignHTTP(t *testing.T) {
 		{"duplicate ids", `{"ids":[1,1],"library_id":10}`, f.admin, nil, 400, 0},
 		{"missing library", `{"ids":[1],"library_id":99}`, f.admin, nil, 404, 0},
 		{"missing shelf", `{"ids":[1],"library_id":10,"shelf_ids":[` + sharedID + `,9999]}`, f.admin, nil, 404, 9999},
-		{"other private shelf", `{"ids":[1],"library_id":10,"shelf_ids":[` + theirsID + `]}`, f.admin, nil, 400, float64(theirs.ID)},
+		{"other private shelf", `{"ids":[1],"library_id":10,"shelf_ids":[` + theirsID + `]}`, f.admin, nil, 404, float64(theirs.ID)},
 		{"bad visibility", `{"ids":[1],"library_id":10,"visibility":"library"}`, f.admin, nil, 400, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -164,7 +165,7 @@ func TestBookheapAssignHTTP(t *testing.T) {
 		entries, err := os.ReadDir(f.dir)
 		var items, members int
 		if err == nil {
-			err = f.db.Reader.QueryRow(`SELECT (SELECT count(*) FROM bookheap_items), (SELECT count(*) FROM shelf_books WHERE shelf_id = ?)`, shared.ID).Scan(&items, &members)
+			err = f.db.Reader.QueryRow(`SELECT (SELECT count(*) FROM bookheap_items), (SELECT count(*) FROM shelf_books WHERE shelf_id = ?)`, adminShelf.ID).Scan(&items, &members)
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -183,6 +184,48 @@ func TestBookheapAssignHTTP(t *testing.T) {
 	}
 }
 
+func TestBookheapAssignHTTPRoleFiltering(t *testing.T) {
+	f := newBookheapAssignHTTPFixture(t)
+	for _, statement := range []string{
+		`UPDATE library_access SET role = 'editor' WHERE library_id = 10 AND user_id = 2`,
+		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (20, 2, 1, 'reader')`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at)
+			VALUES (40, 'Private Shelf', 'private-2', 'personal', 2, 1, 1)`,
+		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (40, 2, 1, 'owner')`,
+	} {
+		if _, err := f.db.Writer.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upload := func(cookie *http.Cookie, name string) int64 {
+		t.Helper()
+		response := f.heapUploadAs(t, cookie, uploadPart{name: "file", filename: name, data: heapEPUB(t, name)})
+		if response.StatusCode != http.StatusCreated {
+			t.Fatalf("upload %s: %d", name, response.StatusCode)
+		}
+		return int64(decodeBody[map[string]map[string]any](t, response)["item"]["id"].(float64))
+	}
+	managed := upload(f.reader, "managed.epub")
+	readerOnly := upload(f.reader, "reader-only.epub")
+	personal := upload(f.reader, "personal.epub")
+	adminOwned := upload(f.admin, "admin.epub")
+
+	accepted := f.assign(`{"ids":[`+strconv.FormatInt(managed, 10)+`],"library_id":10}`, f.reader, nil)
+	if accepted.StatusCode != http.StatusAccepted {
+		t.Fatalf("managed library %d %s", accepted.StatusCode, accepted.Body)
+	}
+	if rejected := f.assign(`{"ids":[`+strconv.FormatInt(readerOnly, 10)+`],"library_id":20}`, f.reader, nil); rejected.StatusCode != http.StatusForbidden {
+		t.Fatalf("reader-only library %d", rejected.StatusCode)
+	}
+	if rejected := f.assign(`{"ids":[`+strconv.FormatInt(personal, 10)+`],"library_id":40}`, f.reader, nil); rejected.StatusCode != http.StatusBadRequest {
+		t.Fatalf("personal library %d", rejected.StatusCode)
+	}
+	results := decodeBody[map[string][]map[string]any](t, f.assign(`{"ids":[`+strconv.FormatInt(adminOwned, 10)+`],"library_id":10}`, f.reader, nil))["results"]
+	if len(results) != 1 || results[0]["error"] != bookheap.AssignNotFound {
+		t.Fatalf("admin-owned item %v", results)
+	}
+}
+
 func TestBookheapAssignVisibilityHTTP(t *testing.T) {
 	f := newBookheapAssignHTTPFixture(t)
 	ctx := context.Background()
@@ -191,29 +234,36 @@ func TestBookheapAssignVisibilityHTTP(t *testing.T) {
 		t.Fatalf("upload %d", response.StatusCode)
 	}
 	itemID := int64(decodeBody[map[string]map[string]any](t, response)["item"]["id"].(float64))
-	results := decodeBody[map[string][]map[string]any](t, f.assign(`{"ids":[`+strconv.FormatInt(itemID, 10)+`],"library_id":10,"visibility":"private"}`, f.admin, nil))["results"]
+	if rejected := f.assign(`{"ids":[`+strconv.FormatInt(itemID, 10)+`],"library_id":10,"visibility":"private"}`, f.admin, nil); rejected.StatusCode != http.StatusBadRequest {
+		t.Fatalf("private assignment %d", rejected.StatusCode)
+	}
+	results := decodeBody[map[string][]map[string]any](t, f.assign(`{"ids":[`+strconv.FormatInt(itemID, 10)+`],"library_id":10}`, f.admin, nil))["results"]
 	if len(results) != 1 || results[0]["ok"] != true || results[0]["import_job_id"] == nil {
 		t.Fatalf("results %v", results)
 	}
 	var visibility string
-	if err := f.db.Reader.QueryRow(`SELECT visibility FROM bookheap_items WHERE id = ?`, itemID).Scan(&visibility); err != nil || visibility != "private" {
+	if err := f.db.Reader.QueryRow(`SELECT visibility FROM bookheap_items WHERE id = ?`, itemID).Scan(&visibility); err != nil || visibility != "library" {
 		t.Fatalf("item visibility %q, %v", visibility, err)
 	}
 	if err := f.importer.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(20 * time.Second)
-	var owner int64
 	for {
-		err := f.db.Reader.QueryRow(`SELECT owner_id FROM books WHERE visibility = 'private'`).Scan(&owner)
-		if err == nil && owner == 1 {
+		var owner sql.NullInt64
+		var imported string
+		err := f.db.Reader.QueryRow(`SELECT owner_id, visibility FROM books`).Scan(&owner, &imported)
+		if err == nil {
+			if owner.Valid || imported != "library" {
+				t.Fatalf("imported book owner=%+v visibility=%q", owner, imported)
+			}
 			break
 		}
-		if err != nil && err.Error() != "sql: no rows in result set" {
+		if err.Error() != "sql: no rows in result set" {
 			t.Fatal(err)
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("import did not produce a private book: owner=%d err=%v", owner, err)
+			t.Fatalf("import did not produce a shared book: %v", err)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

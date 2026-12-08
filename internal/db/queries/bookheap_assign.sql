@@ -5,16 +5,22 @@
 UPDATE bookheap_items SET status = 'queued', error = NULL, duplicate_of_book_id = NULL,
     duplicate_of_item_id = NULL, target_library_id = sqlc.arg(target_library_id),
     target_shelf_ids = sqlc.arg(target_shelf_ids), import_job_id = sqlc.arg(import_job_id),
-    visibility = COALESCE(sqlc.narg(visibility), visibility),
+    visibility = 'library',
     updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id) AND (status IN ('ready', 'failed')
+WHERE id = sqlc.arg(id)
+  AND (added_by = sqlc.arg(uploader_id)
+    OR (CAST(sqlc.arg(include_legacy) AS INTEGER) = 1 AND added_by IS NULL))
+  AND (status IN ('ready', 'failed')
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL
         AND (target_library_id IS NULL OR target_library_id != sqlc.arg(target_library_id))))
   AND size_bytes = sqlc.arg(size_bytes) AND mtime_ns = sqlc.arg(mtime_ns);
 
 -- name: BookheapAssignMarkChanged :exec
 UPDATE bookheap_items SET error = sqlc.arg(error), updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id) AND (status IN ('ready', 'failed')
+WHERE id = sqlc.arg(id)
+  AND (added_by = sqlc.arg(uploader_id)
+    OR (CAST(sqlc.arg(include_legacy) AS INTEGER) = 1 AND added_by IS NULL))
+  AND (status IN ('ready', 'failed')
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL));
 
 -- name: BookheapAssignStarted :execrows

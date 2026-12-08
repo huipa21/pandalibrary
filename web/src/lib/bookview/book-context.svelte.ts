@@ -4,8 +4,6 @@ import * as m from '#lib/paraglide/messages.js';
 import { catalogErrorMessage } from '#lib/catalog/errors.js';
 import { getBook } from '#lib/catalog/api.js';
 import type { Book } from '#lib/catalog/types.js';
-import { getSessionViewer } from '#lib/shelves/api.js';
-import { isAdministrator } from '#lib/shelves/form.js';
 import { currentAccount, offlineAvailable } from '#lib/sync/client.js';
 import { downloadedBooks, OfflineStorageError } from '#lib/sync/db.js';
 import { cachedBookForDisplay, loadBook as loadOfflineBook, loadCover } from '#lib/sync/library.js';
@@ -39,13 +37,15 @@ export class BookContext {
 	error = $state('');
 
 	#rawID: string | null = null;
+	#includeHidden = false;
 	#requestVersion = 0;
 	#objectUrl: string | null = null;
 
-	/** Loads the book for a route ID. Calling it again with the same ID does nothing. */
-	load(rawID: string): Promise<void> {
-		if (rawID === this.#rawID) return Promise.resolve();
+	/** Loads the book for a route ID. Calling it again with the same ID and query does nothing. */
+	load(rawID: string, includeHidden = false): Promise<void> {
+		if (rawID === this.#rawID && includeHidden === this.#includeHidden) return Promise.resolve();
 		this.#rawID = rawID;
+		this.#includeHidden = includeHidden;
 		return this.#fetch(rawID, false);
 	}
 
@@ -96,6 +96,24 @@ export class BookContext {
 		this.metadataAccessKnown = false;
 	}
 
+	/**
+	 * Reads the book online. Hidden personal-shelf books need `include_hidden=1`,
+	 * which only works while the shelf is unlocked; falling back to the plain
+	 * request keeps a moved or re-locked book readable.
+	 */
+	async #fetchOnline(id: number): Promise<Book> {
+		if (!this.#includeHidden) return getBook(id);
+		try {
+			return await getBook(id, { includeHidden: true });
+		} catch (cause) {
+			if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
+				this.#includeHidden = false;
+				return getBook(id);
+			}
+			throw cause;
+		}
+	}
+
 	async #fetch(rawID: string, quiet: boolean) {
 		const request = ++this.#requestVersion;
 		if (!quiet) this.#clear();
@@ -134,7 +152,7 @@ export class BookContext {
 		try {
 			const loaded = offlineAvailable()
 				? await loadOfflineBook(currentAccount(), parsedID)
-				: { book: await getBook(parsedID), offline: false };
+				: { book: await this.#fetchOnline(parsedID), offline: false };
 			if (request !== this.#requestVersion) return;
 			let coverSource: string | null = null;
 			let objectUrl: string | null = null;
@@ -173,22 +191,8 @@ export class BookContext {
 			this.offline = loaded.offline;
 			this.coverError = coverError;
 			this.savedFileIds = savedFileIds;
-			if (loaded.offline) {
-				this.canEditMetadata = false;
-				this.metadataAccessKnown = true;
-			} else {
-				// Only hides the entry point; the API enforces authorization.
-				void getSessionViewer().then(
-					(viewer) => {
-						if (request !== this.#requestVersion) return;
-						this.canEditMetadata = isAdministrator(viewer);
-						this.metadataAccessKnown = true;
-					},
-					() => {
-						if (request === this.#requestVersion) this.metadataAccessKnown = true;
-					}
-				);
-			}
+			this.canEditMetadata = !loaded.offline && loaded.book.can_edit === true;
+			this.metadataAccessKnown = true;
 		} catch (cause) {
 			if (request !== this.#requestVersion) return;
 			this.#clear();

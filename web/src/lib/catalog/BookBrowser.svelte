@@ -10,7 +10,7 @@
 	import { listAllEntities, listBooks, type BulkBookOutcome } from './api.js';
 	import { controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
 	import { allowsCatalogFilters, bookFiltersFromSearch, bookPageOptions, hasNextPage, selectedSort, setCatalogFilter } from './query.js';
-	import type { Book, BookFilters, BookSort, BulkAction, CatalogEntity, EntityKind } from './types.js';
+	import type { Book, BookFilters, BookSort, BulkAction, CatalogEntity, EntityKind, LibraryBookPermissions } from './types.js';
 	import BookCard from './BookCard.svelte';
 	import BulkBookActions from './BulkBookActions.svelte';
 	import ClearFiltersButton from './ClearFiltersButton.svelte';
@@ -36,7 +36,10 @@
 		refreshKey = 0,
 		selectionEnabled = false,
 		bulkShelf,
-		showCoverSize = false
+		showCoverSize = false,
+		permissions,
+		includeHidden = false,
+		toolbarActions
 	}: {
 		scope: BookFilters;
 		showHeading?: boolean;
@@ -45,12 +48,18 @@
 		bookErrorMessage?: (cause: unknown, more: boolean) => string;
 		bookActions?: Snippet<[Book]>;
 		refreshKey?: number;
-		/** Offers multi-select; every viewer may hide books, while move and delete need administrator rights. */
+		/** Offers multi-select; the effective permission comes from `permissions` or the viewer role. */
 		selectionEnabled?: boolean;
 		/** Collection context: id is used for bulk move/remove; canManage reflects the viewer's collection permission. */
 		bulkShelf?: { id: number; canManage: boolean };
 		/** Shows the one-button cover-size cycle control. */
 		showCoverSize?: boolean;
+		/** Parent-resolved library permissions; omitted for admin/system pages that keep the viewer fallback. */
+		permissions?: LibraryBookPermissions;
+		/** Requests hidden personal-shelf books and appends the detail query to book links. */
+		includeHidden?: boolean;
+		/** Extra toolbar controls, rendered beside the selection toggle. */
+		toolbarActions?: Snippet;
 	} = $props();
 	const filtersKey = 'pandalibrary.books.filters';
 	const settingKeys = ['author_id', 'series_id', 'tag_id', 'sort'] as const;
@@ -74,7 +83,13 @@
 	let selecting = $state(false);
 	let selectedIDs = $state<number[]>([]);
 	let bulkError = $state('');
-	const canManageBooks = $derived(selectionEnabled && (bulkShelf ? bulkShelf.canManage : adminCanManage));
+	const fallbackManage = $derived(bulkShelf ? bulkShelf.canManage : adminCanManage);
+	const canSelect = $derived(selectionEnabled && (permissions ? permissions.canSelect : fallbackManage));
+	const canMove = $derived(permissions ? permissions.canMove : fallbackManage);
+	const canDelete = $derived(permissions ? permissions.canDelete : bulkShelf ? false : adminCanManage);
+	const canRemove = $derived(bulkShelf?.canManage ?? false);
+	const canHide = $derived(permissions?.canHide ?? false);
+	const detailQuery = $derived(includeHidden ? '?include_hidden=1' : '');
 	const selectedBooks = $derived(books.filter((book) => selectedIDs.includes(book.id)));
 	const showBulkBar = $derived(selecting && selectedBooks.length > 0);
 	const selectedAuthor = $derived(page.url.searchParams.get('author_id') ?? '');
@@ -94,7 +109,7 @@
 
 	onMount(() => {
 		if (filterable) void loadFilterOptions();
-		if (selectionEnabled && !bulkShelf) void loadSelectionAccess();
+		if (selectionEnabled && !bulkShelf && !permissions) void loadSelectionAccess();
 		void restoreSettings();
 		const changed = () => { reloadVersion += 1; };
 		window.addEventListener(BOOKS_CHANGED_EVENT, changed);
@@ -164,6 +179,7 @@
 		const currentScope = scope;
 		const refresh = reloadVersion;
 		refreshKey;
+		includeHidden;
 		const fetch = fetchBooks;
 		void loadFirstPage(search, currentScope, refresh, fetch);
 	});
@@ -207,7 +223,7 @@
 		staleMore = false;
 		try {
 			const params = new URLSearchParams(search);
-			const effectiveFilters = bookFiltersFromSearch(filters, params);
+			const effectiveFilters = withHidden(bookFiltersFromSearch(filters, params));
 			const effectiveSort: BookSort = selectedSort(params, effectiveFilters.series_id);
 			const result = await fetch(effectiveFilters, effectiveSort);
 			if (request !== requestVersion) return;
@@ -222,6 +238,10 @@
 		}
 	}
 
+	function withHidden(filters: BookFilters): BookFilters {
+		return includeHidden ? { ...filters, include_hidden: true } : filters;
+	}
+
 	async function loadMore() {
 		if (!nextCursor || loadingMore) return;
 		const request = requestVersion;
@@ -231,7 +251,7 @@
 		staleMore = false;
 		try {
 			const params = new URLSearchParams(page.url.searchParams.toString());
-			const effectiveFilters = bookFiltersFromSearch(scope, params);
+			const effectiveFilters = withHidden(bookFiltersFromSearch(scope, params));
 			const effectiveSort = selectedSort(params, effectiveFilters.series_id);
 			const result = await fetchBooks(effectiveFilters, effectiveSort, bookPageOptions(cursor));
 			if (request !== requestVersion) return;
@@ -434,7 +454,7 @@
 					disabled={!selectedAuthor && !selectedSeries && !selectedTag && sort === 'title'}
 				/>
 			{/if}
-			{#if selectionEnabled}
+			{#if selectionEnabled && canSelect}
 				<button
 					bind:this={selectionToggle}
 					type="button"
@@ -447,6 +467,7 @@
 					<Icon name="check" class={controlIconClass} />
 				</button>
 			{/if}
+			{@render toolbarActions?.()}
 			</div>
 			{#if showBulkBar}
 				<div class="absolute inset-0 z-10 flex items-center bg-[var(--shell-surface)]" data-testid="selection-toolbar-overlay">
@@ -455,8 +476,10 @@
 						excludeLibraryId={bulkShelf ? undefined : scope.library_id}
 						shelfID={bulkShelf?.id}
 						disabled={loading || loadingMore}
-						canManage={canManageBooks}
-						canHide={selectionEnabled}
+						{canMove}
+						{canDelete}
+						{canRemove}
+						{canHide}
 						onexit={exitSelection}
 						onfinished={finishBulk}
 					/>
@@ -492,6 +515,7 @@
 					selectable={selecting}
 					selected={selectedIDs.includes(book.id)}
 					selectionLabel={m['catalog.books.select']({ title: book.title })}
+					{detailQuery}
 					onselect={(selected) => toggleBook(book.id, selected)}
 				/>
 			{/each}

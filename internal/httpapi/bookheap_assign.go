@@ -12,14 +12,14 @@ import (
 	"pandalibrary/internal/catalog"
 )
 
-// BookheapAssignMount exposes bulk assignment of heap items to a library and shelves.
+// BookheapAssignMount exposes bulk assignment of heap items to a public library
+// and shelves. The service enforces uploader ownership and per-library roles.
 func BookheapAssignMount(service *bookheap.Service, authentication *auth.Service, logger *slog.Logger) Mount {
 	handler := &bookheapHTTP{service: service, catalog: &catalogHTTP{logger: logger}}
 	return func(router chi.Router, cookieProtection Middleware) {
-		router.Group(func(admin chi.Router) {
-			admin.Use(SessionMiddleware(authentication, logger))
-			admin.Use(RequireRole("admin", logger))
-			admin.With(cookieProtection).Post("/api/v1/admin/bookheap/assign", handler.catalog.withViewer(handler.assign))
+		router.Group(func(secured chi.Router) {
+			secured.Use(SessionMiddleware(authentication, logger))
+			secured.With(cookieProtection).Post("/api/v1/admin/bookheap/assign", handler.catalog.withViewer(handler.assign))
 		})
 	}
 }

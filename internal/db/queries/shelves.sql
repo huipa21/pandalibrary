@@ -1,8 +1,7 @@
 -- name: ShelfList :many
 SELECT s.* FROM shelves s
-WHERE (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR s.kind = 'shared'
-    OR (s.kind = 'private' AND s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER)))
-AND (s.system_key IS NULL OR s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER))
+WHERE s.kind = 'private'
+AND s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER)
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR (CASE WHEN s.system_key IS NULL THEN 1 ELSE 0 END) > CAST(sqlc.arg(after_rank) AS INTEGER)
     OR ((CASE WHEN s.system_key IS NULL THEN 1 ELSE 0 END) = CAST(sqlc.arg(after_rank) AS INTEGER)
@@ -15,15 +14,14 @@ LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 -- name: ShelfGet :one
 SELECT s.* FROM shelves s
 WHERE s.id = sqlc.arg(shelf_id)
-AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR s.kind = 'shared'
-    OR (s.kind = 'private' AND s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER)))
-AND (s.system_key IS NULL OR s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER));
+AND s.kind = 'private'
+AND s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER);
 
 -- name: ShelfNameTaken :one
 SELECT count(*) FROM shelves
 WHERE kind = sqlc.arg(kind) AND name = sqlc.arg(name) COLLATE NOCASE
 AND id != sqlc.arg(exclude_id) AND system_key IS NULL
-AND (kind = 'shared' OR owner_id = sqlc.narg(owner_id));
+AND owner_id = sqlc.narg(owner_id);
 
 -- name: ShelfCreate :one
 INSERT INTO shelves (kind, owner_id, name, description, created_by, created_at, updated_at, mode, rules, rule_groups, icon)
@@ -91,9 +89,8 @@ DELETE FROM shelf_books WHERE shelf_id = ? AND book_id = ?;
 
 -- name: ShelfListContainingBook :many
 SELECT s.* FROM shelves s
-WHERE (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR s.kind = 'shared'
-    OR (s.kind = 'private' AND s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER)))
-AND (s.system_key IS NULL OR s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER))
+WHERE s.kind = 'private'
+AND s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER)
 AND EXISTS (
     SELECT 1 FROM shelf_books sb WHERE sb.shelf_id = s.id AND sb.book_id = sqlc.arg(book_id)
 )

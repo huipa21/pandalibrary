@@ -39,10 +39,19 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- name: AuthGetSession :one
 SELECT users.id, users.username, users.display_name, users.email, users.role, users.locale, users.disabled,
-       users.must_change_password, sessions.expires_at, sessions.last_seen_at
+       users.must_change_password, sessions.expires_at, sessions.last_seen_at,
+       sessions.private_shelf_unlocked
 FROM sessions
 JOIN users ON users.id = sessions.user_id
 WHERE sessions.token_hash = ?;
+
+-- name: AuthSetSessionPrivateShelfUnlocked :exec
+UPDATE sessions
+SET private_shelf_unlocked = sqlc.arg(private_shelf_unlocked)
+WHERE token_hash = sqlc.arg(token_hash);
+
+-- name: AuthLockUserSessions :exec
+UPDATE sessions SET private_shelf_unlocked = 0 WHERE user_id = ?;
 
 -- name: AuthTouchSession :exec
 UPDATE sessions

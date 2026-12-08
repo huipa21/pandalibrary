@@ -11,6 +11,11 @@ async function authenticate(page: Page, role = 'user', locale = 'en') {
 	await page.route('**/api/v1/auth/me', (route) =>
 		route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role, locale } } })
 	);
+	await page.route('**/api/v1/me/capabilities', (route) =>
+		route.fulfill({ json: {
+			can_upload_public: role === 'admin', personal_library_id: null, private_shelf_unlocked: false
+		} })
+	);
 	await page.route('**/api/v1/me/profile**', (route) =>
 		route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', email: '', role, locale } } })
 	);

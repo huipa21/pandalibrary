@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"pandalibrary/internal/covers"
@@ -21,11 +22,21 @@ func (s *Service) updateBook(ctx context.Context, viewer Viewer, id int64, patch
 }
 
 func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, id int64, patch BookPatch, sources map[string]MetadataSource, cover *covers.Result, manual BookPatch) (Book, error) {
-	if err := checkAdmin(viewer); err != nil {
+	if err := checkViewer(viewer); err != nil {
 		return Book{}, err
 	}
 	if id < 1 {
 		return Book{}, invalid("book ID is invalid")
+	}
+	if patch.LibraryID.Set || manual.LibraryID.Set {
+		return Book{}, invalid("use the move endpoint to change a book's library")
+	}
+	book, err := s.GetBook(ctx, viewer, id)
+	if err != nil {
+		return Book{}, err
+	}
+	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+		return Book{}, err
 	}
 	patch, fields, err := normalizeBookPatch(patch, cover != nil)
 	if err != nil {
@@ -67,6 +78,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 		}
 	}
 	var result Book
+	var addedBy sql.NullInt64
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
 		row, err := visibleBook(ctx, queries, viewer, id)
@@ -74,23 +86,6 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 			return err
 		}
 		now := s.now().UnixMilli()
-		if patch.LibraryID.Set {
-			if _, err := libraryInTx(ctx, queries, viewer, *patch.LibraryID.Value); err != nil {
-				return err
-			}
-			if row.LibraryID != *patch.LibraryID.Value {
-				duplicate, err := queries.CatalogMoveFileConflict(ctx, sqlc.CatalogMoveFileConflictParams{
-					BookID: id, LibraryID: *patch.LibraryID.Value,
-				})
-				if err != nil {
-					return fmt.Errorf("check destination files: %w", err)
-				}
-				if duplicate {
-					return conflict("destination library already contains this book's file")
-				}
-			}
-			row.LibraryID = *patch.LibraryID.Value
-		}
 		if patch.Title.Set {
 			row.Title = *patch.Title.Value
 			row.SortTitle = SortTitle(row.Title)
@@ -226,13 +221,15 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 		if err != nil {
 			return err
 		}
+		addedBy = updated.AddedBy
 		result, err = hydrateBook(ctx, queries, viewer, updated, false)
 		return err
 	})
-	if err == nil {
-		s.invalidateFileCache()
+	if err != nil {
+		return Book{}, err
 	}
-	return result, err
+	s.invalidateFileCache()
+	return s.applyBookPermissions(ctx, viewer, result, addedBy)
 }
 
 func setManualSource(ctx context.Context, queries *sqlc.Queries, viewer Viewer, bookID int64, field string, now int64) error {
@@ -350,13 +347,20 @@ func writeRatings(ctx context.Context, queries *sqlc.Queries, bookID int64, rati
 
 // DeleteBook removes a visible book, its dependent data, and its search documents.
 func (s *Service) DeleteBook(ctx context.Context, viewer Viewer, id int64) error {
-	if err := checkAdmin(viewer); err != nil {
+	if err := checkViewer(viewer); err != nil {
 		return err
 	}
 	if id < 1 {
 		return invalid("book ID is invalid")
 	}
-	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
+	book, err := s.GetBook(ctx, viewer, id)
+	if err != nil {
+		return err
+	}
+	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+		return err
+	}
+	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
 		if _, err := visibleBook(ctx, queries, viewer, id); err != nil {
 			return err
@@ -392,14 +396,21 @@ func (s *Service) DeleteBook(ctx context.Context, viewer Viewer, id int64) error
 // DeleteBookFile moves one of a visible book's files to Trash. The last active
 // file cannot be removed on its own; the book must be deleted instead.
 func (s *Service) DeleteBookFile(ctx context.Context, viewer Viewer, bookID, fileID int64) error {
-	if err := checkAdmin(viewer); err != nil {
+	if err := checkViewer(viewer); err != nil {
 		return err
 	}
 	if bookID < 1 || fileID < 1 {
 		return invalid("book or file ID is invalid")
 	}
+	book, err := s.GetBook(ctx, viewer, bookID)
+	if err != nil {
+		return err
+	}
+	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+		return err
+	}
 	now := s.now().UnixMilli()
-	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
+	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		if _, err := visibleBook(ctx, sqlc.New(tx), viewer, bookID); err != nil {
 			return err
 		}
@@ -437,4 +448,150 @@ func (s *Service) DeleteBookFile(ctx context.Context, viewer Viewer, bookID, fil
 		s.invalidateFileCache()
 	}
 	return err
+}
+
+// MoveBook moves a book between the viewer's personal shelf and a public
+// library. Personal-to-public requires the source personal owner and an editor
+// role in the destination; public-to-personal requires that the actor uploaded
+// the book (or is an administrator) and targets the actor's own personal shelf.
+// The move preserves the book ID, files, annotations, and reading data.
+func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID, destinationLibraryID int64) (Book, error) {
+	if err := checkViewer(viewer); err != nil {
+		return Book{}, err
+	}
+	if bookID < 1 || destinationLibraryID < 1 {
+		return Book{}, invalid("book and destination library IDs must be positive")
+	}
+	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
+		queries := sqlc.New(tx)
+		// The owner may move a hidden personal-shelf book; every other book must
+		// still be visible (trashed and invisible books are rejected).
+		row, err := queries.CatalogGetBookIncludingHidden(ctx, sqlc.CatalogGetBookIncludingHiddenParams{
+			BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		})
+		if err != nil {
+			return notFound(fmt.Errorf("get book for move: %w", err))
+		}
+		source, err := libraryIdentityInTx(ctx, queries, row.LibraryID)
+		if err != nil {
+			return err
+		}
+		personalOwner := source.Kind == "personal" && source.PersonalOwnerID.Valid && source.PersonalOwnerID.Int64 == viewer.UserID
+		if !personalOwner {
+			if row, err = visibleBook(ctx, queries, viewer, bookID); err != nil {
+				return err
+			}
+		}
+		if row.LibraryID == destinationLibraryID {
+			return invalid("book is already in the destination library")
+		}
+		target, err := libraryIdentityInTx(ctx, queries, destinationLibraryID)
+		if err != nil {
+			return err
+		}
+		now := s.now().UnixMilli()
+		if source.Kind == "personal" {
+			if !source.PersonalOwnerID.Valid || source.PersonalOwnerID.Int64 != viewer.UserID {
+				return ErrForbidden
+			}
+			if target.Kind != "public" {
+				return invalid("books can only move from the personal shelf to a public library")
+			}
+			if err := requireLibraryRoleInTx(ctx, queries, viewer, destinationLibraryID, target, LibraryRoleEditor); err != nil {
+				return err
+			}
+			if err := checkMoveConflict(ctx, queries, bookID, destinationLibraryID); err != nil {
+				return err
+			}
+			if err := queries.CatalogMoveBookToPublic(ctx, sqlc.CatalogMoveBookToPublicParams{
+				LibraryID: destinationLibraryID, UpdatedAt: now, BookID: bookID,
+			}); err != nil {
+				return fmt.Errorf("move book to public library: %w", err)
+			}
+			if err := queries.CatalogDeleteBookHidden(ctx, bookID); err != nil {
+				return fmt.Errorf("clear hidden state: %w", err)
+			}
+			return nil
+		}
+		// A public book can only move to the actor's own personal shelf.
+		if target.Kind != "personal" || !target.PersonalOwnerID.Valid || target.PersonalOwnerID.Int64 != viewer.UserID {
+			return invalid("public books can only move to your own personal shelf")
+		}
+		if !viewer.IsAdmin && (!row.AddedBy.Valid || row.AddedBy.Int64 != viewer.UserID) {
+			return ErrForbidden
+		}
+		if err := checkMoveConflict(ctx, queries, bookID, destinationLibraryID); err != nil {
+			return err
+		}
+		if err := queries.CatalogMoveBookToPersonal(ctx, sqlc.CatalogMoveBookToPersonalParams{
+			LibraryID: destinationLibraryID, OwnerID: sql.NullInt64{Int64: viewer.UserID, Valid: true},
+			UpdatedAt: now, BookID: bookID,
+		}); err != nil {
+			return fmt.Errorf("move book to personal shelf: %w", err)
+		}
+		if err := queries.CatalogDeleteBookHidden(ctx, bookID); err != nil {
+			return fmt.Errorf("clear hidden state: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Book{}, err
+	}
+	s.invalidateFileCache()
+	return s.GetBook(ctx, viewer, bookID)
+}
+
+func libraryIdentityInTx(ctx context.Context, queries *sqlc.Queries, libraryID int64) (sqlc.CatalogLibraryIdentityRow, error) {
+	identity, err := queries.CatalogLibraryIdentity(ctx, libraryID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sqlc.CatalogLibraryIdentityRow{}, ErrNotFound
+	}
+	if err != nil {
+		return sqlc.CatalogLibraryIdentityRow{}, fmt.Errorf("read library identity: %w", err)
+	}
+	return identity, nil
+}
+
+func requireLibraryRoleInTx(ctx context.Context, queries *sqlc.Queries, viewer Viewer, libraryID int64,
+	identity sqlc.CatalogLibraryIdentityRow, minimum LibraryRole) error {
+	if !minimum.Valid() {
+		return invalid("minimum library role is invalid")
+	}
+	role := LibraryRole("")
+	switch {
+	case identity.Kind == "personal":
+		if identity.PersonalOwnerID.Valid && identity.PersonalOwnerID.Int64 == viewer.UserID {
+			role = LibraryRoleOwner
+		}
+	case viewer.IsAdmin:
+		role = LibraryRoleOwner
+	default:
+		found, err := queries.CatalogLibraryRole(ctx, sqlc.CatalogLibraryRoleParams{
+			LibraryID: libraryID, UserID: viewer.UserID,
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read library role: %w", err)
+		}
+		role = LibraryRole(found)
+	}
+	if role.Rank() < minimum.Rank() {
+		return ErrForbidden
+	}
+	return nil
+}
+
+func checkMoveConflict(ctx context.Context, queries *sqlc.Queries, bookID, destinationLibraryID int64) error {
+	duplicate, err := queries.CatalogMoveFileConflict(ctx, sqlc.CatalogMoveFileConflictParams{
+		BookID: bookID, LibraryID: destinationLibraryID,
+	})
+	if err != nil {
+		return fmt.Errorf("check destination files: %w", err)
+	}
+	if duplicate {
+		return conflict("destination library already contains this book's file")
+	}
+	return nil
 }

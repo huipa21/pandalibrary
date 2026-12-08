@@ -46,6 +46,10 @@ type Scan struct {
 	Skipped    int64      `json:"skipped"`
 	InProgress int64      `json:"in_progress"`
 	Error      *string    `json:"error"`
+
+	// addedBy stamps newly indexed rows with the scanning administrator so every
+	// scanned item has an owner. It is not part of the scan response.
+	addedBy int64
 }
 
 func (scan *Scan) snapshot() Scan {
@@ -76,7 +80,7 @@ func (s *Service) StartScan(viewer catalog.Viewer) (scan Scan, started bool, err
 		return s.scan.snapshot(), false, nil
 	}
 	s.nextID++
-	s.scan = &Scan{ID: s.nextID, Status: ScanRunning, StartedAt: s.now().UTC()}
+	s.scan = &Scan{ID: s.nextID, Status: ScanRunning, StartedAt: s.now().UTC(), addedBy: viewer.UserID}
 	current := s.scan
 	s.wg.Add(1)
 	go func() {
@@ -136,6 +140,7 @@ type scanWalk struct {
 	root    *os.Root
 	tree    fs.FS
 	seen    map[string]bool
+	addedBy int64
 	entries int
 }
 
@@ -147,7 +152,7 @@ func (s *Service) scanHeap(ctx context.Context, scan *Scan) (returnErr error) {
 		return fmt.Errorf("open bookheap: %w", err)
 	}
 	defer func() { returnErr = errors.Join(returnErr, root.Close()) }()
-	walk := &scanWalk{service: s, root: root, tree: root.FS(), seen: map[string]bool{}}
+	walk := &scanWalk{service: s, root: root, tree: root.FS(), seen: map[string]bool{}, addedBy: scan.addedBy}
 	if err := walk.dir(ctx, ".", 0); err != nil {
 		return err
 	}
@@ -199,7 +204,7 @@ func (w *scanWalk) dir(ctx context.Context, dir string, depth int) error {
 			s.count(func(scan *Scan) *int64 { return &scan.Skipped })
 		default:
 			w.seen[rel] = true
-			if err := s.scanFile(ctx, w.root, rel); err != nil {
+			if err := s.scanFile(ctx, w.root, rel, w.addedBy); err != nil {
 				return err
 			}
 		}
@@ -209,7 +214,7 @@ func (w *scanWalk) dir(ctx context.Context, dir string, depth int) error {
 
 // scanFile indexes one regular heap file. Only cancellation and database or
 // storage failures are returned; per-file problems are recorded on the row.
-func (s *Service) scanFile(ctx context.Context, root *os.Root, rel string) error {
+func (s *Service) scanFile(ctx context.Context, root *os.Root, rel string, addedBy int64) error {
 	info, err := lstatRegular(root, rel)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -256,11 +261,15 @@ func (s *Service) scanFile(ctx context.Context, root *os.Root, rel string) error
 			status = StatusInvalid
 		} else {
 			beforeID := int64(math.MaxInt64)
+			uploader := addedBy
 			if found {
 				beforeID = existing.ID
+				if existing.AddedBy.Valid {
+					uploader = existing.AddedBy.Int64
+				}
 			}
 			var duplicate *DuplicateError
-			if err := duplicateOf(ctx, queries, sha, beforeID); errors.As(err, &duplicate) {
+			if err := duplicateOf(ctx, queries, sha, beforeID, nullID(uploader), 1); errors.As(err, &duplicate) {
 				status = StatusDuplicate
 				duplicateBook, duplicateItem = duplicate.BookID, duplicate.ItemID
 			} else if err != nil {
@@ -269,6 +278,9 @@ func (s *Service) scanFile(ctx context.Context, root *os.Root, rel string) error
 		}
 		stamp := s.now().UnixMilli()
 		params := insertParams(result, rel, size, mtime, sha, "scan", status, stamp)
+		if !found {
+			params.AddedBy = nullID(addedBy)
+		}
 		params.DuplicateOfBookID = nullID(duplicateBook)
 		params.DuplicateOfItemID = nullID(duplicateItem)
 		if !found {

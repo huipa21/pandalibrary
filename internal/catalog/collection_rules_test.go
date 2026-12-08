@@ -149,66 +149,68 @@ func TestCollectionRemoveRuleProvenance(t *testing.T) {
 	}
 }
 
-func TestSharedCollectionViewerPermissionsAndRetention(t *testing.T) {
+func TestPersonalCollectionPermissionsAndRetention(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
-	admin, reader, other := Viewer{UserID: 1, IsAdmin: true}, Viewer{UserID: 2}, Viewer{UserID: 3}
+	owner, reader, other := Viewer{UserID: 1, IsAdmin: true}, Viewer{UserID: 2}, Viewer{UserID: 3}
 	groups := []RuleGroup{testRuleGroup("all-books", "all", condition("author_id", "eq", `1`))}
-	collection, err := fixture.service.CreateShelf(ctx, admin, ShelfInput{Kind: "shared", Name: "Shared rules", RuleGroups: groups})
+	collection, err := fixture.service.CreateShelf(ctx, owner, ShelfInput{Kind: "private", Name: "Personal rules", RuleGroups: groups})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, admin, collection.ID, 101, 102, 104)
-	assertCollectionBooks(t, fixture, reader, collection.ID, 101, 104)
-	assertCollectionBooks(t, fixture, other, collection.ID, 103)
-	assertCollectionBooks(t, fixture, Viewer{UserID: 4}, collection.ID)
-	for _, operation := range []func() error{
-		func() error {
-			_, err := fixture.service.UpdateShelf(ctx, reader, collection.ID, ShelfPatch{RuleGroups: Optional[[]RuleGroup]{Set: true, Value: &groups}})
-			return err
-		},
-		func() error { return fixture.service.PutShelfBook(ctx, reader, collection.ID, 101, nil) },
-		func() error { return fixture.service.RemoveShelfBook(ctx, reader, collection.ID, 101) },
-	} {
-		if err := operation(); !errors.Is(err, ErrForbidden) {
-			t.Fatalf("reader shared write = %v, want forbidden", err)
+	assertCollectionBooks(t, fixture, owner, collection.ID, 101, 102, 104)
+	for _, viewer := range []Viewer{reader, other} {
+		if _, err := fixture.service.GetShelf(ctx, viewer, collection.ID); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("viewer %d reading personal collection = %v, want not found", viewer.UserID, err)
+		}
+		if _, err := fixture.service.ListShelfBooks(ctx, viewer, collection.ID, PageOptions{Limit: 10}); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("viewer %d listing personal collection = %v, want not found", viewer.UserID, err)
+		}
+		for _, operation := range []func() error{
+			func() error {
+				_, err := fixture.service.UpdateShelf(ctx, viewer, collection.ID, ShelfPatch{RuleGroups: Optional[[]RuleGroup]{Set: true, Value: &groups}})
+				return err
+			},
+			func() error { return fixture.service.PutShelfBook(ctx, viewer, collection.ID, 101, nil) },
+			func() error { return fixture.service.RemoveShelfBook(ctx, viewer, collection.ID, 101) },
+		} {
+			if err := operation(); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("viewer %d personal collection write = %v, want not found", viewer.UserID, err)
+			}
 		}
 	}
 	groups = []RuleGroup{testRuleGroup("read", "all", condition("reading_status", "eq", `"finished"`))}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES (1, 101, 'finished', 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fixture.service.UpdateShelf(ctx, admin, collection.ID, ShelfPatch{
+	if _, err := fixture.service.UpdateShelf(ctx, owner, collection.ID, ShelfPatch{
 		RuleGroups: Optional[[]RuleGroup]{Set: true, Value: &groups}, RemoveRuleBooks: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, admin, collection.ID, 101)
-	assertCollectionBooks(t, fixture, reader, collection.ID)
+	assertCollectionBooks(t, fixture, owner, collection.ID, 101)
 	groups = []RuleGroup{}
-	if _, err := fixture.service.UpdateShelf(ctx, admin, collection.ID, ShelfPatch{
+	if _, err := fixture.service.UpdateShelf(ctx, owner, collection.ID, ShelfPatch{
 		RuleGroups: Optional[[]RuleGroup]{Set: true, Value: &groups},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, reader, collection.ID, 101)
-	assertCollectionBooks(t, fixture, other, collection.ID)
+	assertCollectionBooks(t, fixture, owner, collection.ID, 101)
 
-	// Retention must not materialize the acting manager's hidden books into shared
-	// manual membership, even when another account could otherwise see them.
+	// Retention must not materialize the owner's hidden books into manual membership.
 	groups = []RuleGroup{testRuleGroup("broad", "all", condition("author_id", "eq", `1`))}
-	retained, err := fixture.service.CreateShelf(ctx, admin, ShelfInput{Kind: "shared", Name: "Retained visible", RuleGroups: groups})
+	retained, err := fixture.service.CreateShelf(ctx, owner, ShelfInput{Kind: "private", Name: "Retained visible", RuleGroups: groups})
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertCollectionBooks(t, fixture, owner, retained.ID, 101, 102, 104)
 	groups = []RuleGroup{}
-	if _, err := fixture.service.UpdateShelf(ctx, admin, retained.ID, ShelfPatch{
+	if _, err := fixture.service.UpdateShelf(ctx, owner, retained.ID, ShelfPatch{
 		RuleGroups: Optional[[]RuleGroup]{Set: true, Value: &groups},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, reader, retained.ID, 101, 104)
-	assertCollectionBooks(t, fixture, other, retained.ID)
+	assertCollectionBooks(t, fixture, owner, retained.ID, 101, 102, 104)
 }
 
 func TestCollectionRuleGroupValidationAndLegacyCompatibility(t *testing.T) {
