@@ -15,7 +15,7 @@
 	import { initializeViewMode } from '#lib/catalog/view-mode.svelte.js';
 	import { prefetchDashboardSettings } from '#lib/dashboard/storage.js';
 	import { forgetDisplayOverrides, loadUserDisplayOverrides } from '#lib/display/user.js';
-	import { loadDisplaySettings, refreshDisplayContext } from '#lib/display/preferences.svelte.js';
+	import { refreshDisplayContext } from '#lib/display/preferences.svelte.js';
 	import ShelfNavigation from '#lib/shelves/ShelfNavigation.svelte';
 	import { activateOffline, deactivateOffline, offlineStatus, rememberedViewer, syncNow } from '#lib/sync/client.js';
 	import {
@@ -90,7 +90,6 @@
 	onMount(() => {
 		const disposeBookDisplay = initializeBookDisplay();
 		const disposeViewMode = initializeViewMode();
-		void loadDisplaySettings();
 		refreshDisplayContext();
 		const accountChanged = () => {
 			viewer = null;
@@ -398,11 +397,8 @@
 		open={settingsOpen}
 		tab={settingsTab}
 		viewer={viewer}
-		languageMode={languageMode}
 		onclose={closeSettings}
 		ontab={changeSettingsTab}
-		onlocale={changeLocale}
-		onsystem={resetLocale}
 		onviewer={updateSettingsViewer}
 	/>
 {/if}

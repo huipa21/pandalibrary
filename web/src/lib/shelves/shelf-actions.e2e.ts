@@ -54,11 +54,6 @@ async function mockApi(page: Page, options: {
 	await page.route((url) => url.pathname.startsWith('/api/v1/'), async (route) => {
 		const request = route.request();
 		const path = new URL(request.url()).pathname.slice('/api/v1'.length);
-		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto',
-			date_format: { kind: 'preset', id: 'medium' },
-			time_format: { kind: 'preset', id: 'short' }
-		} });
 
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: {

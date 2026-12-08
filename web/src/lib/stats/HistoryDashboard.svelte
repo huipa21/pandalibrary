@@ -9,7 +9,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { formatCalendar, statsErrorKey } from './api.js';
-	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import {
 		createHistoryCache, formatHistoryDuration,
 		type HistoryRow, type HistorySummary, type HistoryYearSelection
@@ -77,7 +77,6 @@
 	});
 
 	async function initialize() {
-		await loadDisplaySettings();
 		loading = true;
 		error = null;
 		const current = new AbortController();

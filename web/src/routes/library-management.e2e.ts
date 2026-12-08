@@ -28,11 +28,6 @@ async function mockManagement(page: Page, role = 'admin') {
 		const request = route.request();
 		const url = new URL(request.url());
 		const path = url.pathname.slice('/api/v1'.length);
-		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto',
-			date_format: { kind: 'preset', id: 'medium' },
-			time_format: { kind: 'preset', id: 'short' }
-		} });
 		if (path === '/book-cover') return route.fulfill({ json: {
 			version: 1,
 			phone: { size: 120, spacing: 8 },

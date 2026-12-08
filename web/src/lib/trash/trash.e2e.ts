@@ -58,11 +58,13 @@ async function setup(page: Page, options: { timeZone?: string; role?: string } =
 		const url = new URL(request.url());
 		const path = url.pathname.replace('/api/v1', '');
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
-		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: options.timeZone ?? 'auto',
-			date_format: { kind: 'preset', id: 'iso' },
-			time_format: { kind: 'preset', id: '24h_seconds' }
-		} });
+		if (path === '/me/settings') return route.fulfill({ json: { settings: options.timeZone ? [{
+			key: 'display.preferences.v1', value: {
+				version: 1, time_zone: options.timeZone,
+				date_format: { kind: 'preset', id: 'iso' },
+				time_format: { kind: 'preset', id: '24h_seconds' }
+			}, updated_at: 0, rev: 1
+		}] : [] } });
 		if (path === '/auth/me') return route.fulfill({ json: {
 			user: { id: 1, username: 'reader', display_name: 'Reader', role: options.role ?? 'admin', locale: 'en' }
 		} });

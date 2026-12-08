@@ -31,10 +31,10 @@ describe('display datetime presets', () => {
 	});
 
 	it('uses the default date and time presets', () => {
-		expect(formatDateTime('2026-11-21T11:06:00Z', { locale: 'en-US', timeZone: 'UTC' }))
-			.toBe('2026-11-21 11:06:00');
-		expect(DEFAULT_DATE_FORMAT).toEqual({ kind: 'preset', id: 'iso' });
-		expect(DEFAULT_TIME_FORMAT).toEqual({ kind: 'preset', id: '24h_seconds' });
+		expect(formatDateTime('2016-11-27T16:40:25Z', { locale: 'en-US', timeZone: 'UTC' }))
+			.toBe('Nov 27, 2016 4:40:25 PM');
+		expect(DEFAULT_DATE_FORMAT).toEqual({ kind: 'preset', id: 'auto' });
+		expect(DEFAULT_TIME_FORMAT).toEqual({ kind: 'preset', id: 'auto' });
 	});
 
 	it('renders the exact option examples', () => {
@@ -100,6 +100,34 @@ describe('display datetime presets', () => {
 		expect(formatTimeOnly('2026-03-08T07:00:00Z', {
 			locale: 'en-US', timeZone: 'America/New_York', time: presetTime('12h')
 		})).toBe('3:00 AM');
+	});
+});
+
+describe('automatic formats', () => {
+	it('follows the caller locale for the auto date and time presets', () => {
+		expect(formatDateTime('2016-11-27T16:40:25Z', {
+			locale: 'en', timeZone: 'UTC', date: presetDate('auto'), time: presetTime('auto')
+		})).toBe('Nov 27, 2016 4:40:25 PM');
+		expect(formatDateTime('2016-11-27T16:40:25Z', {
+			locale: 'zh', timeZone: 'UTC', date: presetDate('auto'), time: presetTime('auto')
+		})).toBe('2016年11月27日 16:40:25');
+		expect(formatTimeOnly('2016-11-27T16:40:25Z', {
+			locale: 'zh-CN', timeZone: 'UTC', time: presetTime('auto')
+		})).toBe('16:40:25');
+	});
+
+	it('pins date-only auto values to UTC', () => {
+		expect(formatDateOnly('2016-11-27', {
+			locale: 'en', timeZone: 'Pacific/Kiritimati', date: presetDate('auto')
+		})).toBe('Nov 27, 2016');
+		expect(formatDateOnly('2016-11-27', {
+			locale: 'en', timeZone: 'America/Adak', date: presetDate('auto')
+		})).toBe('Nov 27, 2016');
+	});
+
+	it('recognizes auto as a valid preset id', () => {
+		expect(isDateFormat(presetDate('auto'))).toBe(true);
+		expect(isTimeFormat(presetTime('auto'))).toBe(true);
 	});
 });
 

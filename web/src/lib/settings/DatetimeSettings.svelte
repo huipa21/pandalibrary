@@ -1,26 +1,17 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
-	import type { LanguageMode } from '#lib/shell/locale-preference.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		DATE_PRESETS,
-		DEFAULT_DATE_FORMAT,
-		DEFAULT_TIME_FORMAT,
 		TIME_PRESET_OPTIONS,
 		datePresetExample,
 		timePresetExample,
 		type DatePreset,
 		type TimePreset
 	} from '#lib/display/datetime.js';
-	import {
-		editableTimeZone,
-		type DisplayOverrides
-	} from '#lib/display/model.js';
-	import {
-		displayPreferences,
-		previewDisplay
-	} from '#lib/display/preferences.svelte.js';
+	import { AUTO, editableTimeZone, type DisplayOverrides } from '#lib/display/model.js';
+	import { displayPreferences, previewDisplay } from '#lib/display/preferences.svelte.js';
 	import {
 		loadUserDisplayOverrides,
 		saveUserDisplayOverrides
@@ -31,49 +22,56 @@
 
 	interface Props {
 		account: number;
-		mode: LanguageMode;
-		onlocale: (locale: Locale) => void | Promise<void>;
-		onsystem: () => void | Promise<void>;
 	}
 
-	let { account, mode, onlocale, onsystem }: Props = $props();
+	let { account }: Props = $props();
 
-	const defaults = {
-		timeZone: editableTimeZone(null),
-		date: DEFAULT_DATE_FORMAT.kind === 'preset' ? DEFAULT_DATE_FORMAT.id : ('iso' as DatePreset),
-		time: DEFAULT_TIME_FORMAT.kind === 'preset' ? DEFAULT_TIME_FORMAT.id : ('24h_seconds' as TimePreset)
-	};
-	let timeZone = $state(defaults.timeZone);
-	let datePreset = $state<DatePreset>(defaults.date);
-	let timePreset = $state<TimePreset>(defaults.time);
-	let language = $state<string>(untrack(() => mode === 'system' ? 'system' : getLocale()));
-	$effect(() => {
-		language = mode === 'system' ? 'system' : getLocale();
+	const autoDate = AUTO as DatePreset;
+	const autoTime = AUTO as TimePreset;
+	let timeZone = $state<string>(AUTO);
+	let datePreset = $state<DatePreset>(autoDate);
+	let timePreset = $state<TimePreset>(autoTime);
+	let saved = $state<{ timeZone: string; date: DatePreset; time: TimePreset }>({
+		timeZone: AUTO,
+		date: autoDate,
+		time: autoTime
 	});
-	let saved = $state({ ...defaults });
 	let loading = $state(true);
 	let busy = $state(false);
 	let error = $state('');
 	let notice = $state('');
-	let zoneChoices = $state(timeZoneOptions(defaults.timeZone, defaults.timeZone));
-	const dirty = $derived(timeZone !== saved.timeZone || datePreset !== saved.date || timePreset !== saved.time);
+	const browserZone = editableTimeZone(null);
+	let zoneChoices = $state<string[]>(
+		timeZoneOptions(browserZone, browserZone).filter((zone) => zone !== AUTO)
+	);
+	const dirty = $derived(
+		timeZone !== saved.timeZone || datePreset !== saved.date || timePreset !== saved.time
+	);
 
-	const dateOptions = DATE_PRESETS.map((id) => ({ id, label: datePresetExample(id) }));
-	const timeOptions = TIME_PRESET_OPTIONS.map((id) => ({ id, label: timePresetExample(id) }));
-	const languageOptions = $derived([
-		{ value: 'system', label: m['common.language_system']() },
-		{ value: 'en', label: m['common.language_english']() },
-		{ value: 'zh', label: m['common.language_chinese']() }
+	const dateOptions = $derived([
+		{ id: autoDate, label: m['settings.datetime.automatic']() },
+		...(DATE_PRESETS as readonly string[])
+			.filter((id) => id !== AUTO)
+			.map((id) => ({ id: id as DatePreset, label: datePresetExample(id as DatePreset) }))
 	]);
-	const zoneOptions = $derived(zoneChoices.map((zone) => ({
-		value: zone,
-		label: zone,
-		hint: `UTC${timeZoneOffset(zone)}`
-	})));
+	const timeOptions = $derived([
+		{ id: autoTime, label: m['settings.datetime.automatic']() },
+		...(TIME_PRESET_OPTIONS as readonly string[])
+			.filter((id) => id !== AUTO)
+			.map((id) => ({ id: id as TimePreset, label: timePresetExample(id as TimePreset) }))
+	]);
+	const zoneOptions = $derived([
+		{ value: AUTO, label: m['settings.datetime.automatic'](), hint: editableTimeZone(null) },
+		...zoneChoices.map((zone) => ({
+			value: zone,
+			label: zone,
+			hint: `UTC${timeZoneOffset(zone)}`
+		}))
+	]);
 
 	const preview = $derived(previewDisplay({
 		locale: getLocale(),
-		timeZone,
+		timeZone: editableTimeZone(timeZone),
 		date: { kind: 'preset', id: datePreset },
 		time: { kind: 'preset', id: timePreset }
 	}));
@@ -81,43 +79,28 @@
 	onMount(async () => {
 		await loadUserDisplayOverrides(account);
 		const overrides = displayPreferences.overrides;
-		timeZone = editableTimeZone(overrides.time_zone);
-		datePreset = presetDate(overrides) ?? defaults.date;
-		timePreset = presetTime(overrides) ?? defaults.time;
-		zoneChoices = timeZoneOptions(timeZone, editableTimeZone(null));
+		const currentBrowserZone = editableTimeZone(null);
+		timeZone = overrides?.time_zone ?? AUTO;
+		datePreset = presetDate(overrides) ?? autoDate;
+		timePreset = presetTime(overrides) ?? autoTime;
+		zoneChoices = timeZoneOptions(editableTimeZone(overrides?.time_zone), currentBrowserZone)
+			.filter((zone) => zone !== AUTO);
 		saved = { timeZone, date: datePreset, time: timePreset };
 		loading = false;
 	});
 
 	function presetDate(overrides: DisplayOverrides): DatePreset | null {
-		const date = overrides.date_format;
-		return date?.kind === 'preset' && DATE_PRESETS.includes(date.id) ? date.id : null;
+		const date = overrides?.date_format;
+		return date?.kind === 'preset' && (DATE_PRESETS as readonly string[]).includes(date.id)
+			? (date.id as DatePreset)
+			: null;
 	}
 
 	function presetTime(overrides: DisplayOverrides): TimePreset | null {
-		const time = overrides.time_format;
+		const time = overrides?.time_format;
 		if (time?.kind !== 'preset') return null;
+		if (time.id === 'short') return '24h';
 		return (TIME_PRESET_OPTIONS as readonly string[]).includes(time.id) ? (time.id as TimePreset) : null;
-	}
-
-	async function changeLanguage(value: string) {
-		error = '';
-		if (value === 'system') {
-			language = 'system';
-			try {
-				await onsystem();
-			} catch {
-				error = m['settings.datetime.language_error']();
-			}
-			return;
-		}
-		const next: Locale = value === 'zh' ? 'zh' : 'en';
-		language = next;
-		try {
-			await onlocale(next);
-		} catch {
-			error = m['settings.datetime.language_error']();
-		}
 	}
 
 	async function save(event: SubmitEvent) {
@@ -127,12 +110,13 @@
 		notice = '';
 		busy = true;
 		try {
-			const result = await saveUserDisplayOverrides(account, {
+			const nextOverrides: DisplayOverrides = {
 				version: 1,
-				time_zone: timeZone,
-				date_format: { kind: 'preset', id: datePreset },
-				time_format: { kind: 'preset', id: timePreset }
-			});
+				time_zone: timeZone === AUTO ? null : timeZone,
+				date_format: (datePreset as string) === AUTO ? null : { kind: 'preset', id: datePreset },
+				time_format: (timePreset as string) === AUTO ? null : { kind: 'preset', id: timePreset }
+			};
+			const result = await saveUserDisplayOverrides(account, nextOverrides);
 			saved = { timeZone, date: datePreset, time: timePreset };
 			notice = result === 'queued' ? m['settings.display.queued']() : m['settings.display.saved']();
 		} catch {
@@ -166,14 +150,6 @@
 					value={timeZone}
 					options={zoneOptions}
 					onchange={(value) => (timeZone = value)}
-					disabled={busy}
-				/>
-				<SearchableSelect
-					id="settings-language"
-					label={m['auth.profile.locale']()}
-					value={language}
-					options={languageOptions}
-					onchange={changeLanguage}
 					disabled={busy}
 				/>
 			</div>

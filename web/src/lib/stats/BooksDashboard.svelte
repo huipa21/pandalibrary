@@ -9,7 +9,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { formatSize } from '#lib/bookview/format.js';
 	import { statsErrorKey } from './api.js';
-	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { addedLabel, addedTimeline, bucketData, fetchBookStats, formatBookShare, formatCount, languageLabel, publicationTimeline, topTwenty } from './book-api.js';
 	import type { BookStatsResponse, RankedBook } from './book-types.js';
 	import StatsCard from './StatsCard.svelte';
@@ -46,7 +46,6 @@
 	onDestroy(() => controller?.abort());
 
 	async function load() {
-		await loadDisplaySettings();
 		controller?.abort();
 		const current = new AbortController();
 		controller = current;

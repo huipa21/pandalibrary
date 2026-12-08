@@ -10,7 +10,7 @@
 	import DialogCloseButton from '#lib/shell/DialogCloseButton.svelte';
 	import RecentTimeline from './RecentTimeline.svelte';
 	import { formatCalendar, formatDuration, localDateString, statsErrorKey } from './api.js';
-	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import {
 		formatDeltaPercent, formatPercent, formatProgressPerHour, progressPoints,
 		relativeLastRead, weekDeltaPercent
@@ -67,7 +67,6 @@
 	});
 
 	async function load() {
-		await loadDisplaySettings();
 		controller?.abort();
 		const current = new AbortController();
 		controller = current;

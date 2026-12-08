@@ -120,9 +120,9 @@
 	{#if saveError}<AppMessage kind="error" inline message={saveError} />{/if}
 
 	{#if status === 'loading'}
-		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.general.loading']()}</p>
+		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.loading']()}</p>
 	{:else if status === 'error'}
-		<AppMessage kind="error" inline message={loadError} action={{ label: m['admin.general.retry'](), onclick: load }} />
+		<AppMessage kind="error" inline message={loadError} action={{ label: m['admin.retry'](), onclick: load }} />
 	{:else}
 		<section class={panelClass} aria-labelledby="appearance-cover-heading">
 			<div class="space-y-1">
@@ -178,7 +178,7 @@
 
 			<div class="flex flex-wrap items-center gap-3">
 				<button type="button" class={primaryButton} disabled={saving || !dirty || !valid} onclick={save}>
-					{saving ? m['admin.general.saving']() : m['admin.appearance.save']()}
+					{saving ? m['admin.saving']() : m['admin.appearance.save']()}
 				</button>
 				{#if dirty}
 					<button type="button" class={secondaryButton} disabled={saving} onclick={discard}>{m['admin.appearance.discard']()}</button>

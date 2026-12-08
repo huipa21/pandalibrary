@@ -39,7 +39,7 @@ describe('book view formatting', () => {
 
 	it('formats calendar dates without shifting date-only values', () => {
 		expect(parseDate('2024-02-29').toISOString()).toBe('2024-02-29T00:00:00.000Z');
-		expect(formatDate('2026-11-07', 'en')).toBe('2026-11-07');
+		expect(formatDate('2026-11-07', 'en')).toBe('Nov 7, 2026');
 		expect(formatDate('2026-11-07', 'zh')).toContain('2026');
 		expect(() => formatDate('invalid')).toThrow(RangeError);
 		expect(() => formatDate('2026-02-31')).toThrow(RangeError);
@@ -47,9 +47,9 @@ describe('book view formatting', () => {
 	});
 
 	it('formats publication dates without a time or timezone day shift', () => {
-		expect(formatPublicationDate('2026-11-07', 'en')).toBe('2026-11-07');
-		expect(formatPublicationDate('2026-11-07T00:30:00+14:00', 'en')).toBe('2026-11-07');
-		expect(formatPublicationDate('2026-11-07T23:30:00-12:00', 'en')).toBe('2026-11-07');
+		expect(formatPublicationDate('2026-11-07', 'en')).toBe('Nov 7, 2026');
+		expect(formatPublicationDate('2026-11-07T00:30:00+14:00', 'en')).toBe('Nov 7, 2026');
+		expect(formatPublicationDate('2026-11-07T23:30:00-12:00', 'en')).toBe('Nov 7, 2026');
 		expect(formatPublicationDate('2024-02-29T12:00:00Z', 'zh')).toBe(formatDate('2024-02-29', 'zh'));
 	});
 

@@ -204,10 +204,6 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure stats: %w", err)
 	}
-	displayService, err := display.NewService(databases.Writer, databases.Reader)
-	if err != nil {
-		return nil, fmt.Errorf("configure display settings: %w", err)
-	}
 	coverService, err := display.NewCoverService(databases.Writer, databases.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("configure book cover defaults: %w", err)
@@ -263,7 +259,6 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.BackupMount(backups, authentication, logger),
 			httpapi.AuthMount(authentication, logger),
 			httpapi.AdminUsersMount(authentication, logger),
-			httpapi.DisplayMount(displayService, authentication, logger),
 			httpapi.BookCoverMount(coverService, authentication, logger),
 			httpapi.CatalogMount(catalogService, authentication, logger),
 			httpapi.MetadataMount(metadataService, authentication, logger),

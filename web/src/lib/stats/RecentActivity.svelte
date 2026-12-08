@@ -9,7 +9,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { formatCalendar, formatDuration, localDateString, statsErrorKey } from './api.js';
-	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { currentPeriod, formatPeriodRange, type Period, type PeriodUnit } from './periods.js';
 	import {
 		deltaPercent, formatDeltaPercent, formatPercent, formatProgress, formatProgressGain,
@@ -27,7 +27,7 @@
 		| { status: 'error'; error: unknown };
 
 	let unit = $state<PeriodUnit>('month');
-	/** Empty until display settings resolve, so the first request and the selects share one anchor. */
+	/** Empty until the first period is resolved, so the first request and the selects share one anchor. */
 	let anchor = $state<string>('');
 	let sort = $state<RecentSort>('recent');
 	let result = $state<LoadState>({ status: 'loading' });
@@ -65,7 +65,6 @@
 
 	/** Resolves the stored viewer zone before anchoring, so a cold cache cannot pick the wrong period. */
 	async function start() {
-		await loadDisplaySettings();
 		const period = currentPeriod('month', new Date(), timeZone);
 		unit = period.unit;
 		anchor = period.anchor;
@@ -73,7 +72,6 @@
 	}
 
 	async function load(period: Period) {
-		await loadDisplaySettings();
 		controller?.abort();
 		const current = new AbortController();
 		controller = current;

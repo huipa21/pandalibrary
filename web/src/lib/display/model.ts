@@ -1,6 +1,6 @@
 import {
-	DATE_PRESETS,
-	TIME_PRESETS,
+	DEFAULT_DATE_FORMAT,
+	DEFAULT_TIME_FORMAT,
 	isDateFormat,
 	isTimeFormat,
 	type DateFormatSpec,
@@ -9,13 +9,6 @@ import {
 
 export const AUTO = 'auto' as const;
 export const DISPLAY_SETTINGS_KEY = 'display.preferences.v1';
-
-export interface DisplaySettings {
-	readonly version: 1;
-	readonly time_zone: string;
-	readonly date_format: DateFormatSpec;
-	readonly time_format: TimeFormatSpec;
-}
 
 export interface DisplayOverrides {
 	readonly version: 1;
@@ -29,13 +22,6 @@ export interface ResolvedDisplay {
 	readonly dateFormat: DateFormatSpec;
 	readonly timeFormat: TimeFormatSpec;
 }
-
-export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
-	version: 1,
-	time_zone: AUTO,
-	date_format: { kind: 'preset', id: 'iso' },
-	time_format: { kind: 'preset', id: '24h_seconds' }
-};
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -53,11 +39,6 @@ export function isTimeZone(value: unknown): value is string {
 	}
 }
 
-export function isDisplaySettings(value: unknown): value is DisplaySettings {
-	if (!isRecord(value) || value.version !== 1) return false;
-	return isTimeZone(value.time_zone) && isDateFormat(value.date_format) && isTimeFormat(value.time_format);
-}
-
 export function isDisplayOverrides(value: unknown): value is DisplayOverrides {
 	if (!isRecord(value) || value.version !== 1) return false;
 	const field = (key: string): unknown => value[key];
@@ -71,17 +52,6 @@ export function isDisplayOverrides(value: unknown): value is DisplayOverrides {
 		return false;
 	}
 	return true;
-}
-
-/** Returns validated settings, or defaults when the payload is invalid. */
-export function normalizeDisplaySettings(value: unknown): DisplaySettings {
-	return isDisplaySettings(value) ? value : DEFAULT_DISPLAY_SETTINGS;
-}
-
-/** Throws on an invalid server response so callers can keep a known-good cache. */
-export function parseDisplaySettings(value: unknown): DisplaySettings {
-	if (!isDisplaySettings(value)) throw new Error('Invalid display settings response.');
-	return value;
 }
 
 /** Parses a synced user preference row. Invalid rows are ignored. */
@@ -117,15 +87,11 @@ export function resolveTimeZone(preference: string, fallback: string): string {
 	return isTimeZone(preference) ? preference : isTimeZone(fallback) && fallback !== AUTO ? fallback : 'UTC';
 }
 
-export function resolveDisplay(
-	settings: DisplaySettings,
-	overrides: DisplayOverrides,
-	browserZone: string
-): ResolvedDisplay {
+export function resolveDisplay(overrides: DisplayOverrides, browserZone: string): ResolvedDisplay {
 	return {
-		timeZone: resolveTimeZone(overrides.time_zone ?? settings.time_zone, browserZone),
-		dateFormat: overrides.date_format ?? settings.date_format,
-		timeFormat: overrides.time_format ?? settings.time_format
+		timeZone: resolveTimeZone(overrides.time_zone ?? AUTO, browserZone),
+		dateFormat: overrides.date_format ?? DEFAULT_DATE_FORMAT,
+		timeFormat: overrides.time_format ?? DEFAULT_TIME_FORMAT
 	};
 }
 
@@ -147,5 +113,3 @@ export function formatValidationError(error: string | undefined): string {
 			return 'Pattern is invalid.';
 	}
 }
-
-export { DATE_PRESETS, TIME_PRESETS };

@@ -24,7 +24,7 @@
 		type RangeIssue
 	} from '#lib/stats/api.js';
 	import type { Bar, DateRange, StatsResponse } from '#lib/stats/types.js';
-	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 
 	let { view = 'all' }: { view?: 'all' | 'books' | 'reading' | 'history' } = $props();
 	const title = $derived(view === 'books' ? m['organize.books']() : view === 'history' ? m['organize.history']() : m['stats.title']());
@@ -67,7 +67,6 @@
 	onDestroy(() => controller?.abort());
 
 	async function initialize() {
-		await loadDisplaySettings();
 		const range = rangeEndingToday(DEFAULT_RANGE_DAYS, new Date(), displayPreferences.timeZone);
 		from = range.from;
 		to = range.to;

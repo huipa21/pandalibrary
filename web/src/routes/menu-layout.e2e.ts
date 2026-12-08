@@ -27,11 +27,6 @@ async function mockApi(page: Page, state: MockState) {
 		const request = route.request();
 		const url = new URL(request.url());
 		const path = url.pathname.replace('/api/v1', '');
-		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto',
-			date_format: { kind: 'preset', id: 'medium' },
-			time_format: { kind: 'preset', id: 'short' }
-		} });
 		if (path === '/book-cover' || path === '/admin/book-cover') return route.fulfill({ json: coverDefaults });
 
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
@@ -106,7 +101,6 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/search', heading: 'Search', description: 'Find books by title, author, series, tag, or other details.' },
 		{ path: '/stats', heading: 'Reading Stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
-		{ path: '/admin/general', heading: 'General', description: 'Site-wide defaults for visitors. Signed-in users can override these in their own settings.' },
 		{ path: '/admin/appearance', heading: 'Appearance' },
 	];
 	for (const destination of destinations) {
@@ -122,7 +116,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		if (destination.path === '/shelves') {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' })
 				.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
-		} else if (['/admin/general', '/admin/appearance'].includes(destination.path)) {
+		} else if (destination.path === '/admin/appearance') {
 			await expect(page.getByRole('navigation', { name: 'Administration sections' })
 				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
 		} else if (['/', '/notes', '/shelves/11'].includes(destination.path)) {

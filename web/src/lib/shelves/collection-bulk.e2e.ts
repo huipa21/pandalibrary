@@ -109,14 +109,6 @@ async function mockCollectionPage(page: Page, options: CollectionPageOptions = {
 		const method = request.method();
 		requests.push({ method, pathname, search: url.search });
 
-		if (path === '/display') {
-			return route.fulfill({ json: {
-				version: 1,
-				time_zone: 'auto',
-				date_format: { kind: 'preset', id: 'medium' },
-				time_format: { kind: 'preset', id: 'short' }
-			} });
-		}
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') {
 			return route.fulfill({ json: { user: {

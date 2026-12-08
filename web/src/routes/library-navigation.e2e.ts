@@ -31,11 +31,6 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 		const url = new URL(route.request().url());
 		requests.push(url);
 		const path = url.pathname.replace('/api/v1', '');
-		if (path === '/display') return route.fulfill({ json: {
-			version: 1, time_zone: 'auto',
-			date_format: { kind: 'preset', id: 'medium' },
-			time_format: { kind: 'preset', id: 'short' }
-		} });
 		if (path === '/book-cover') return route.fulfill({ json: {
 			version: 1,
 			phone: { size: 120, spacing: 8 },

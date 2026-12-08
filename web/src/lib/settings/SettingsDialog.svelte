@@ -1,8 +1,6 @@
 <script lang="ts">
 	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { Locale } from '#lib/paraglide/runtime.js';
-	import type { LanguageMode } from '#lib/shell/locale-preference.js';
 	import type { SettingsTab } from './tabs.js';
 	import ProfileSettings from './ProfileSettings.svelte';
 	import type { ProfileUser } from './types.js';
@@ -15,15 +13,12 @@
 		open: boolean;
 		tab: SettingsTab;
 		viewer: ProfileUser;
-		languageMode: LanguageMode;
 		onclose: () => void;
 		ontab: (tab: SettingsTab) => void;
-		onlocale: (locale: Locale) => void | Promise<void>;
-		onsystem: () => void | Promise<void>;
 		onviewer: (user: ProfileUser) => void;
 	}
 
-	let { open, tab, viewer, languageMode, onclose, ontab, onlocale, onsystem, onviewer }: Props = $props();
+	let { open, tab, viewer, onclose, ontab, onviewer }: Props = $props();
 	let panelElement = $state<HTMLDivElement | null>(null);
 
 	$effect(() => {
@@ -101,7 +96,7 @@
 		{#if tab === 'profile'}
 			<ProfileSettings {viewer} onupdated={onviewer} />
 		{:else if tab === 'datetime'}
-			<DatetimeSettings account={viewer.id} mode={languageMode} {onlocale} {onsystem} />
+			<DatetimeSettings account={viewer.id} />
 		{:else if tab === 'storage'}
 			<StorageSettings />
 		{:else if tab === 'conflicts'}

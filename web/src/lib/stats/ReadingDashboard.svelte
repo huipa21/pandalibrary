@@ -8,7 +8,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
 	import { statsErrorKey } from './api.js';
-	import { displayPreferences, loadDisplaySettings } from '#lib/display/preferences.svelte.js';
+	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import type { ReadingStats } from './reading-types.js';
 	import { defaultReadingMonth } from './reading-habits.js';
 	import YearSelect from './YearSelect.svelte';
@@ -38,7 +38,6 @@
 	onDestroy(() => controller.abort());
 
 	async function load(year: number) {
-		await loadDisplaySettings();
 		if (results[year]?.status === 'loading' || results[year]?.status === 'ready') return;
 		results[year] = { status: 'loading' };
 		try {

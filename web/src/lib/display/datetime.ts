@@ -6,8 +6,9 @@
  * here so every screen uses the same date, time, and time-zone semantics.
  */
 
-export const DATE_PRESETS = ['iso', 'short', 'medium', 'long', 'full', 'zh'] as const;
+export const DATE_PRESETS = ['auto', 'iso', 'short', 'medium', 'long', 'full', 'zh'] as const;
 export const TIME_PRESETS = [
+	'auto',
 	'short',
 	'12h',
 	'12h_seconds',
@@ -48,8 +49,8 @@ export interface DateTimeFormatOptions {
 	readonly time?: TimeFormatSpec;
 }
 
-export const DEFAULT_DATE_FORMAT: DateFormatSpec = { kind: 'preset', id: 'iso' };
-export const DEFAULT_TIME_FORMAT: TimeFormatSpec = { kind: 'preset', id: '24h_seconds' };
+export const DEFAULT_DATE_FORMAT: DateFormatSpec = { kind: 'preset', id: 'auto' };
+export const DEFAULT_TIME_FORMAT: TimeFormatSpec = { kind: 'preset', id: 'auto' };
 
 interface PresetDefinition {
 	readonly pattern: string;
@@ -57,6 +58,7 @@ interface PresetDefinition {
 }
 
 const DATE_PRESET_DEFINITIONS: Record<DatePreset, PresetDefinition> = {
+	auto: { pattern: '', locale: 'en-US' },
 	iso: { pattern: 'yyyy-mm-dd', locale: 'en-US' },
 	short: { pattern: 'yyyy/mm/dd', locale: 'en-US' },
 	medium: { pattern: 'mm/dd/yyyy', locale: 'en-US' },
@@ -66,6 +68,7 @@ const DATE_PRESET_DEFINITIONS: Record<DatePreset, PresetDefinition> = {
 };
 
 const TIME_PRESET_DEFINITIONS: Record<TimePreset, PresetDefinition> = {
+	auto: { pattern: '', locale: 'en-US' },
 	short: { pattern: 'HH:mm', locale: 'en-US' },
 	'12h': { pattern: 'h:mm AM/PM', locale: 'en-US' },
 	'12h_seconds': { pattern: 'h:mm:ss AM/PM', locale: 'en-US' },
@@ -91,7 +94,9 @@ interface FormatterSet {
 	readonly hour24: Intl.DateTimeFormat;
 }
 
-const formatterCache = new Map<string, FormatterSet>();
+type CachedFormatter = FormatterSet | Intl.DateTimeFormat;
+
+const formatterCache = new Map<string, CachedFormatter>();
 
 function localeTag(locale: string): string {
 	if (locale === 'en') return 'en-US';
@@ -102,7 +107,7 @@ function localeTag(locale: string): string {
 function formatterSet(locale: string, timeZone: string | undefined): FormatterSet {
 	const key = `${localeTag(locale)}|${timeZone ?? ''}`;
 	const cached = formatterCache.get(key);
-	if (cached) return cached;
+	if (cached && !(cached instanceof Intl.DateTimeFormat)) return cached;
 	const base: Intl.DateTimeFormatOptions = {
 		timeZone,
 		year: 'numeric',
@@ -130,6 +135,22 @@ function formatterSet(locale: string, timeZone: string | undefined): FormatterSe
 	};
 	formatterCache.set(key, set);
 	return set;
+}
+
+/** `auto` follows the caller's locale rather than a preset's fixed locale. */
+function autoFormatter(
+	locale: string,
+	timeZone: string | undefined,
+	kind: 'date' | 'time'
+): Intl.DateTimeFormat {
+	const key = `${localeTag(locale)}|${timeZone ?? ''}|auto-${kind}`;
+	const cached = formatterCache.get(key);
+	if (cached instanceof Intl.DateTimeFormat) return cached;
+	const formatter = new Intl.DateTimeFormat(localeTag(locale), kind === 'date'
+		? { timeZone, dateStyle: 'medium' }
+		: { timeZone, timeStyle: 'medium' });
+	formatterCache.set(key, formatter);
+	return formatter;
 }
 
 function part(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
@@ -259,6 +280,12 @@ function datePart(
 	if (format.kind === 'custom') {
 		return { text: customPattern(format.pattern, date, locale, zone, 'date'), dateOnly: parsed.dateOnly };
 	}
+	if (format.id === 'auto') {
+		return {
+			text: autoFormatter(locale, zone, 'date').format(date),
+			dateOnly: parsed.dateOnly
+		};
+	}
 	const preset = DATE_PRESET_DEFINITIONS[format.id];
 	return {
 		text: customPattern(preset.pattern, date, preset.locale, zone, 'date'),
@@ -276,6 +303,7 @@ function timePart(
 	const date = requireDate(parsed.date);
 	const zone = parsed.dateOnly ? 'UTC' : timeZone;
 	if (format.kind === 'custom') return customPattern(format.pattern, date, locale, zone, 'time');
+	if (format.id === 'auto') return autoFormatter(locale, zone, 'time').format(date);
 	const preset = TIME_PRESET_DEFINITIONS[format.id];
 	return customPattern(preset.pattern, date, preset.locale, zone, 'time');
 }
