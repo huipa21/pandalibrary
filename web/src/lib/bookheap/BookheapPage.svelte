@@ -219,7 +219,6 @@
 				placeholder={m['bh4.filter.search_placeholder']()}
 				bind:value={searchText}
 				oninput={onSearchInput}
-				clear={query.q !== '' && searchText.trim() === query.q}
 				onclear={clearSearch}
 			/>
 			<ScanControl controller={scan} />

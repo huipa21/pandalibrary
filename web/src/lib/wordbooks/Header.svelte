@@ -28,7 +28,7 @@
 		<option value="lexical">{m['wordbooks.category_lexical']()}</option>
 		<option value="passages">{m['wordbooks.category_passages']()}</option>
 	</select>
-	<SearchField bind:value={keyword} class="min-w-52 flex-1 sm:max-w-sm" label={inside || category !== 'wordbooks' ? m['wordbooks.search_entries']() : m['wordbooks.search_wordbooks']()} onsearch={() => {}} />
+	<SearchField bind:value={keyword} class="min-w-52 flex-1 sm:max-w-sm" label={inside || category !== 'wordbooks' ? m['wordbooks.search_entries']() : m['wordbooks.search_wordbooks']()} onsearch={() => {}} onclear={() => (keyword = '')} />
 	{#if inside}
 		<select class={filterControlClass} aria-label={m['wordbooks.sort']()} value={sort} onchange={(event) => onchange(view, event.currentTarget.value as EntrySort)}>
 			<option value="chronological">{m['wordbooks.sort_created_desc']()}</option>

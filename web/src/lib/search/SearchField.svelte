@@ -14,7 +14,6 @@
 		disabled = false,
 		onsearch,
 		onclear,
-		clear = false,
 		...attributes
 	}: Omit<HTMLInputAttributes, 'value' | 'type' | 'class'> & {
 		value?: string;
@@ -25,12 +24,11 @@
 		disabled?: boolean;
 		/** Called on Enter; when omitted the surrounding form submits natively. */
 		onsearch?: () => void;
-		/** Clears the field; the trailing X inside the field appears while `clear` is true. */
+		/** Clears the field; the trailing X inside the field appears while the field has text. */
 		onclear?: () => unknown;
-		clear?: boolean;
 	} = $props();
 
-	const clearing = $derived(clear && Boolean(onclear) && value !== '');
+	const clearing = $derived(Boolean(onclear) && value !== '');
 
 	async function runClear() {
 		value = '';

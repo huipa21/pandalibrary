@@ -56,6 +56,16 @@
 		if (!destroyed) poller.start();
 	}
 
+	function clearSearch() {
+		query = '';
+		if (activeQuery === '') return;
+		activeQuery = '';
+		poller.stop();
+		void history.reset(fetchImports).then(() => {
+			if (history.hasActive) startPolling();
+		});
+	}
+
 	function search(event: SubmitEvent) {
 		event.preventDefault();
 		activeQuery = query.trim();
@@ -119,6 +129,7 @@
 					label={m['admin.imports.search']()}
 					placeholder={m['admin.imports.search_placeholder']()}
 					bind:value={query}
+					onclear={clearSearch}
 				/>
 			</form>
 			{#if history.status === 'ready'}

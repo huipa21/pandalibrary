@@ -110,7 +110,6 @@
 			placeholder={m['bv9.search_placeholder']()}
 			bind:value={draft}
 			oninput={onInput}
-			clear={draft.trim() !== '' && draft.trim() === query}
 			onclear={searchNow}
 		/>
 	</form>

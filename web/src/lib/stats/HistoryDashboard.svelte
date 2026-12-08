@@ -201,6 +201,7 @@
 					label={m['history.search']()}
 					placeholder={m['history.search']()}
 					bind:value={search}
+					onclear={() => (search = '')}
 				/>
 				<YearSelect year={year} label={m['history.year']()} class="history-year" allLabel={m['history.all']()}
 					onchange={(value) => { year = value; changeYear(); }} />

@@ -39,8 +39,6 @@
 		});
 	});
 
-	const showClear = $derived(activeQuery !== '' && normalizeSearchInput(draft) === activeQuery);
-
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		const next = normalizeSearchInput(draft);
@@ -53,6 +51,13 @@
 	}
 
 	async function clear() {
+		if (activeQuery === '') {
+			// Typed but not committed: just clear the draft without navigating.
+			draft = '';
+			await tick();
+			input?.focus({ preventScroll: true });
+			return;
+		}
 		const destination = returnPage ?? { href: '/', x: 0, y: 0 };
 		await goto(destination.href, { reset: false });
 		await tick();
@@ -79,7 +84,6 @@
 		placeholder={m['search.placeholder']()}
 		bind:value={draft}
 		bind:input
-		clear={showClear}
 		onclear={clear}
 	/>
 </form>

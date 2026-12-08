@@ -342,6 +342,7 @@
 					placeholder={m['admin.dictionaries.search_placeholder']()}
 					bind:value={query}
 					disabled={status !== 'ready'}
+					onclear={() => { query = ''; activeQuery = ''; }}
 				/>
 			</form>
 			<div class="ml-auto flex items-center gap-2">

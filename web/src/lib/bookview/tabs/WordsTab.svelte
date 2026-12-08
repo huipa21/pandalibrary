@@ -69,6 +69,17 @@
 		void pager.reset((cursor, signal) => page(id, cursor, next, signal));
 	}
 
+	function clearSearch() {
+		const id = bookId;
+		query = '';
+		if (id === null || deleting) return;
+		appliedQuery = '';
+		selectedIDs = [];
+		deleteError = false;
+		detail = null;
+		void pager.reset((cursor, signal) => page(id, cursor, '', signal));
+	}
+
 	function select(id: number, checked: boolean) {
 		selectedIDs = checked ? [...selectedIDs, id] : selectedIDs.filter((value) => value !== id);
 	}
@@ -123,6 +134,7 @@
 				placeholder={m['bv4.words.search_placeholder']()}
 				bind:value={query}
 				disabled={deleting}
+				onclear={clearSearch}
 			/>
 		</form>
 		<div class="ml-auto flex items-center gap-2">

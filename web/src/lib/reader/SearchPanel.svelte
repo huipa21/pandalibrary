@@ -26,7 +26,6 @@
 			placeholder={m['reader.search.label']()}
 			bind:value={query}
 			disabled={search.navigating}
-			clear
 			clearLabel={m['reader.search.clear']()}
 			onclear={() => search.clear()}
 			oninput={(event) => search.setQuery(event.currentTarget.value)}

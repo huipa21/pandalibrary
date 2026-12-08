@@ -220,8 +220,7 @@
 				<SearchField
 					id="trash-search" name="search" label={m['trash.search']()} placeholder={m['trash.search']()}
 					class="min-w-40 flex-1" bind:value={draft} {disabled}
-					clear={trash.search !== '' && draft.trim() === trash.search}
-					onclear={() => { draft = ''; search(); }}
+				onclear={() => { draft = ''; search(); }}
 				/>
 				<HeaderMenu menuId="trash-filter-menu" popup="dialog" label={m['trash.filter']()}>
 					{#snippet trigger({ expanded, controls, popup, toggle, onkeydown })}

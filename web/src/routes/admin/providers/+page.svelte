@@ -230,6 +230,7 @@
 					placeholder={m['admin.providers.search_placeholder']()}
 					bind:value={query}
 					disabled={busy}
+					onclear={() => { query = ''; activeQuery = ''; }}
 				/>
 			</form>
 			<div class="ml-auto flex flex-wrap items-center gap-2">

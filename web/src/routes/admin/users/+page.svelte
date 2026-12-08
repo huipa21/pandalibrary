@@ -50,6 +50,13 @@
 		void users.reset((cursor, signal) => listAdminUsers({ cursor, signal, q }));
 	}
 
+	function clearSearch() {
+		if (busy) return;
+		query = '';
+		selectedIDs = [];
+		void users.reset((cursor, signal) => listAdminUsers({ cursor, signal }));
+	}
+
 	function select(id: number, checked: boolean) {
 		selectedIDs = checked ? [...selectedIDs, id] : selectedIDs.filter((value) => value !== id);
 	}
@@ -225,6 +232,7 @@
 					placeholder={m['admin.users.selector.search_placeholder']()}
 					bind:value={query}
 					disabled={busy}
+					onclear={clearSearch}
 				/>
 			</form>
 			{#if selected.length > 0}
