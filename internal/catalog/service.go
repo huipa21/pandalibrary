@@ -126,6 +126,13 @@ func adminFlag(viewer Viewer) int64 {
 	return 0
 }
 
+func hiddenFlag(includeHidden bool) int64 {
+	if includeHidden {
+		return 1
+	}
+	return 0
+}
+
 func notFound(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound

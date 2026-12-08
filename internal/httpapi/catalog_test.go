@@ -507,12 +507,13 @@ func TestCatalogHTTPMutationsAndValidation(t *testing.T) {
 	if revoked.Code != http.StatusOK || !strings.Contains(revoked.Body.String(), `"revoked":true`) {
 		t.Fatalf("revoke = %d %s", revoked.Code, revoked.Body.String())
 	}
-	hidden := fixture.request(http.MethodGet, "/api/v1/admin/users/1/hidden-books", nil, fixture.admin, nil)
-	if hidden.Code != http.StatusOK || !strings.Contains(hidden.Body.String(), `"book_id":103`) ||
-		strings.Contains(hidden.Body.String(), "Secret") {
-		t.Fatalf("admin hide list = %d %s", hidden.Code, hidden.Body.String())
+	hidden := fixture.request(http.MethodGet, "/api/v1/hidden-books", nil, fixture.admin, nil)
+	if hidden.Code != http.StatusOK || !strings.Contains(hidden.Body.String(), `"id":103`) ||
+		!strings.Contains(hidden.Body.String(), `"title":"Secret"`) ||
+		strings.Contains(hidden.Body.String(), "hidden_by") {
+		t.Fatalf("hidden book list = %d %s", hidden.Code, hidden.Body.String())
 	}
-	unhide := fixture.request(http.MethodDelete, "/api/v1/admin/users/1/hidden-books/103", nil, fixture.admin, nil)
+	unhide := fixture.request(http.MethodDelete, "/api/v1/books/103/hidden", nil, fixture.admin, nil)
 	if unhide.Code != http.StatusOK || !strings.Contains(unhide.Body.String(), `"hidden":false`) {
 		t.Fatalf("unhide = %d %s", unhide.Code, unhide.Body.String())
 	}
@@ -570,9 +571,9 @@ func TestCatalogHTTPVisibilityChangesAndWriteProtection(t *testing.T) {
 	coverURL := "/api/v1/books/101/cover"
 	initialFile := fixture.request(http.MethodGet, fileURL, nil, fixture.reader, nil)
 	initialCover := fixture.request(http.MethodGet, coverURL, nil, fixture.reader, nil)
-	hideURL := "/api/v1/admin/users/2/hidden-books/101"
+	hideURL := "/api/v1/books/101/hidden"
 	for range 2 {
-		response := fixture.request(http.MethodPut, hideURL, nil, fixture.admin, nil)
+		response := fixture.request(http.MethodPut, hideURL, nil, fixture.reader, nil)
 		if response.Code != http.StatusOK {
 			t.Fatalf("hide = %d %s", response.Code, response.Body.String())
 		}
@@ -588,9 +589,10 @@ func TestCatalogHTTPVisibilityChangesAndWriteProtection(t *testing.T) {
 			map[string]string{"If-None-Match": test.etag}), http.StatusNotFound)
 	}
 	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/authors/1", nil, fixture.reader, nil), http.StatusNotFound)
-	if response := fixture.request(http.MethodDelete, hideURL, nil, fixture.admin, nil); response.Code != http.StatusOK {
+	if response := fixture.request(http.MethodDelete, hideURL, nil, fixture.reader, nil); response.Code != http.StatusOK {
 		t.Fatalf("unhide = %d %s", response.Code, response.Body.String())
 	}
+	requireProblem(t, fixture.request(http.MethodPut, "/api/v1/books/103/hidden", nil, fixture.reader, nil), http.StatusNotFound)
 	grantURL := "/api/v1/admin/libraries/10/access/2"
 	if response := fixture.request(http.MethodDelete, grantURL, nil, fixture.admin, nil); response.Code != http.StatusOK {
 		t.Fatalf("revoke = %d %s", response.Code, response.Body.String())
@@ -604,7 +606,7 @@ func TestCatalogHTTPVisibilityChangesAndWriteProtection(t *testing.T) {
 		t.Fatalf("restored file = %d %s", response.Code, response.Body.String())
 	}
 	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/books/103", nil, fixture.admin, nil), http.StatusNotFound)
-	if response := fixture.request(http.MethodDelete, "/api/v1/admin/users/1/hidden-books/103", nil, fixture.admin, nil); response.Code != http.StatusOK {
+	if response := fixture.request(http.MethodDelete, "/api/v1/books/103/hidden", nil, fixture.admin, nil); response.Code != http.StatusOK {
 		t.Fatalf("unhide admin = %d %s", response.Code, response.Body.String())
 	}
 	if response := fixture.request(http.MethodGet, "/api/v1/books/103", nil, fixture.admin, nil); response.Code != http.StatusOK {
@@ -619,14 +621,16 @@ func TestCatalogHTTPVisibilityChangesAndWriteProtection(t *testing.T) {
 		{http.MethodDelete, "/api/v1/admin/libraries/30"},
 		{http.MethodPut, grantURL},
 		{http.MethodDelete, grantURL},
-		{http.MethodPut, hideURL},
-		{http.MethodDelete, hideURL},
 		{http.MethodPatch, "/api/v1/books/101"},
 		{http.MethodDelete, "/api/v1/books/101"},
 		{http.MethodPut, coverURL},
 	} {
 		requireProblem(t, fixture.request(test.method, test.target, nil, fixture.reader, nil), http.StatusForbidden)
 		requireProblem(t, fixture.request(test.method, test.target, nil, fixture.admin,
+			map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
+	}
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		requireProblem(t, fixture.request(method, hideURL, nil, fixture.reader,
 			map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
 	}
 }

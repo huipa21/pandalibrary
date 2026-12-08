@@ -134,11 +134,10 @@ type AccessEntry struct {
 	GrantedAt time.Time `json:"granted_at"`
 }
 
-// HiddenEntry is an administrator-visible hide-list entry; HiddenBy may be null.
-type HiddenEntry struct {
-	BookID    int64     `json:"book_id"`
-	HiddenBy  *int64    `json:"hidden_by"`
-	CreatedAt time.Time `json:"created_at"`
+// HiddenBook is one of the viewer's own hidden books and when it was hidden.
+type HiddenBook struct {
+	Book
+	HiddenAt time.Time `json:"hidden_at"`
 }
 
 // BookFilters controls catalog book browsing.

@@ -45,7 +45,7 @@
 		bookErrorMessage?: (cause: unknown, more: boolean) => string;
 		bookActions?: Snippet<[Book]>;
 		refreshKey?: number;
-		/** Offers multi-select and bulk move/delete controls when the viewer is an administrator. */
+		/** Offers multi-select; every viewer may hide books, while move and delete need administrator rights. */
 		selectionEnabled?: boolean;
 		/** Collection context: id is used for bulk move/remove; canManage reflects the viewer's collection permission. */
 		bulkShelf?: { id: number; canManage: boolean };
@@ -114,7 +114,7 @@
 	}
 
 	$effect(() => {
-		if (!canManageBooks) {
+		if (!selectionEnabled) {
 			selecting = false;
 			selectedIDs = [];
 		}
@@ -319,6 +319,14 @@
 						: m['catalog.selection.delete_success']({ count: succeededCount })
 				});
 			}
+		} else if (action === 'hide') {
+			if (succeededCount > 0) books = books.filter((book) => !succeeded.has(book.id));
+			if (failed > 0) {
+				bulkError = m['catalog.selection.hide_partial']({ hidden: succeededCount, failed });
+			} else {
+				clearBulkError();
+				pushToast({ kind: 'success', message: m['catalog.selection.hide_success']({ count: succeededCount }) });
+			}
 		} else {
 			if (failed === 0) {
 				if (succeededCount > 0) reloadVersion += 1;
@@ -426,7 +434,7 @@
 					disabled={!selectedAuthor && !selectedSeries && !selectedTag && sort === 'title'}
 				/>
 			{/if}
-			{#if canManageBooks}
+			{#if selectionEnabled}
 				<button
 					bind:this={selectionToggle}
 					type="button"
@@ -447,6 +455,8 @@
 						excludeLibraryId={bulkShelf ? undefined : scope.library_id}
 						shelfID={bulkShelf?.id}
 						disabled={loading || loadingMore}
+						canManage={canManageBooks}
+						canHide={selectionEnabled}
 						onexit={exitSelection}
 						onfinished={finishBulk}
 					/>
@@ -479,7 +489,7 @@
 					{book}
 					mode={viewMode.mode}
 					actions={bookActions ? actions : undefined}
-					selectable={canManageBooks && selecting}
+					selectable={selecting}
 					selected={selectedIDs.includes(book.id)}
 					selectionLabel={m['catalog.books.select']({ title: book.title })}
 					onselect={(selected) => toggleBook(book.id, selected)}

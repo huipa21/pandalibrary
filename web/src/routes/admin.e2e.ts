@@ -307,45 +307,6 @@ test('manages libraries and access grants with conflicts', async ({ page }) => {
 	expect(requests).toContain('PUT /api/v1/admin/libraries/1/access/9');
 });
 
-test('hides and unhides a book for a user', async ({ page }) => {
-	await authenticate(page);
-	let hidden = [{ book_id: 30, hidden_by: 1, created_at: stamp }];
-	await page.route('**/api/v1/admin/users/**', async (route) => {
-		const request = route.request();
-		const url = new URL(request.url());
-		if (url.pathname === '/api/v1/admin/users/404/hidden-books') return problem(route, 404);
-		if (url.pathname === '/api/v1/admin/users/5/hidden-books') return route.fulfill({ json: { items: hidden, next_cursor: null } });
-		if (url.pathname === '/api/v1/admin/users/5/hidden-books/41' && request.method() === 'PUT') {
-			hidden = [{ book_id: 41, hidden_by: 1, created_at: stamp }, ...hidden];
-			return route.fulfill({ json: { hidden: true } });
-		}
-		if (url.pathname === '/api/v1/admin/users/5/hidden-books/30' && request.method() === 'DELETE') {
-			hidden = hidden.filter((item) => item.book_id !== 30);
-			return route.fulfill({ json: { hidden: false } });
-		}
-		return problem(route, 404);
-	});
-
-	await page.goto('/admin/hidden-books');
-	await page.getByLabel('User ID').selectOption('404');
-	await page.getByRole('button', { name: 'Show hidden books' }).click();
-	await expect(page.getByText('No user has this ID.')).toBeVisible();
-
-	await page.getByLabel('User ID').selectOption('5');
-	await page.getByRole('button', { name: 'Show hidden books' }).click();
-	await expect(page.getByRole('heading', { name: 'Books hidden from user #5' })).toBeVisible();
-	await expect(page.getByRole('cell', { name: '30', exact: true })).toBeVisible();
-
-	await page.getByLabel('Book ID').fill('41');
-	await confirmInApp(page, () => page.getByRole('button', { name: 'Hide book', exact: true }).click());
-	await expect(page.getByText('Book #41 is now hidden from user #5.')).toBeVisible();
-	await expect(page.getByRole('cell', { name: '41', exact: true })).toBeVisible();
-
-	await confirmInApp(page, () => page.getByRole('button', { name: 'Unhide book #30' }).click());
-	await expect(page.getByText('Book #30 is visible to user #5 again.')).toBeVisible();
-	await expect(page.getByRole('cell', { name: '30', exact: true })).toHaveCount(0);
-});
-
 test('shows compact import history, search, deleted titles, and live status updates', async ({ page }) => {
 	await authenticate(page);
 	await page.clock.install();

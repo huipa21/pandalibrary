@@ -199,7 +199,7 @@ func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, r
 	}
 	items := make([]Book, 0, len(rows))
 	for _, row := range rows {
-		book, err := hydrateBook(ctx, queries, viewer, row)
+		book, err := hydrateBook(ctx, queries, viewer, row, false)
 		if err != nil {
 			return Page[Book]{}, err
 		}
@@ -237,7 +237,7 @@ func (s *Service) GetBook(ctx context.Context, viewer Viewer, id int64) (Book, e
 		if err != nil {
 			return Book{}, err
 		}
-		return hydrateBook(ctx, queries, viewer, row)
+		return hydrateBook(ctx, queries, viewer, row, false)
 	})
 }
 
@@ -251,7 +251,9 @@ func visibleBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id i
 	return row, nil
 }
 
-func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.ActiveBook) (Book, error) {
+// hydrateBook builds the Book DTO for a row. includeHidden lets the hidden-book
+// list read the associations of a book the viewer has hidden.
+func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.ActiveBook, includeHidden bool) (Book, error) {
 	book := Book{
 		ID: row.ID, LibraryID: row.LibraryID, Title: row.Title, SortTitle: row.SortTitle,
 		OwnerID: intPointer(row.OwnerID), Visibility: row.Visibility,
@@ -274,6 +276,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	}
 	authors, err := queries.CatalogBookAuthors(ctx, sqlc.CatalogBookAuthorsParams{
 		BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(includeHidden),
 	})
 	if err != nil {
 		return Book{}, fmt.Errorf("load book authors: %w", err)
@@ -286,6 +289,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	if row.SeriesID.Valid {
 		series, err := queries.CatalogBookSeries(ctx, sqlc.CatalogBookSeriesParams{
 			BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IncludeHidden: hiddenFlag(includeHidden),
 		})
 		if err != nil {
 			return Book{}, fmt.Errorf("load book series: %w", err)
@@ -297,6 +301,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	}
 	tags, err := queries.CatalogBookTags(ctx, sqlc.CatalogBookTagsParams{
 		BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(includeHidden),
 	})
 	if err != nil {
 		return Book{}, fmt.Errorf("load book tags: %w", err)
@@ -306,6 +311,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	}
 	identifiers, err := queries.CatalogBookIdentifiers(ctx, sqlc.CatalogBookIdentifiersParams{
 		BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(includeHidden),
 	})
 	if err != nil {
 		return Book{}, fmt.Errorf("load book identifiers: %w", err)
@@ -315,6 +321,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	}
 	terms, err := queries.CatalogBookTerms(ctx, sqlc.CatalogBookTermsParams{
 		BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(includeHidden),
 	})
 	if err != nil {
 		return Book{}, fmt.Errorf("load book genres and moods: %w", err)
@@ -329,6 +336,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	}
 	ratings, err := queries.CatalogBookRatings(ctx, sqlc.CatalogBookRatingsParams{
 		BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(includeHidden),
 	})
 	if err != nil {
 		return Book{}, fmt.Errorf("load book ratings: %w", err)
@@ -340,6 +348,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	}
 	files, err := queries.CatalogBookFiles(ctx, sqlc.CatalogBookFilesParams{
 		BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(includeHidden),
 	})
 	if err != nil {
 		return Book{}, fmt.Errorf("load book files: %w", err)
@@ -358,6 +367,7 @@ func hydrateBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row 
 	}
 	sources, err := queries.CatalogBookFieldSources(ctx, sqlc.CatalogBookFieldSourcesParams{
 		BookID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(includeHidden),
 	})
 	if err != nil {
 		return Book{}, fmt.Errorf("load book field sources: %w", err)

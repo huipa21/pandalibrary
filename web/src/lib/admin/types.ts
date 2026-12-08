@@ -30,13 +30,6 @@ export interface AccessEntry {
 	readonly granted_at: string;
 }
 
-/** C1 hide-list entry; deliberately carries no book metadata. */
-export interface HiddenEntry {
-	readonly book_id: number;
-	readonly hidden_by: number | null;
-	readonly created_at: string;
-}
-
 /** Omitted fields are unchanged; an empty icon restores the automatic icon. */
 export interface LibraryPatch {
 	readonly name?: string;

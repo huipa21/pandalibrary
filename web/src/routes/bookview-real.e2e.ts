@@ -394,7 +394,6 @@ test('book view works end to end against the real server', async ({ page, browse
 		expect(created.status(), await created.text()).toBe(201);
 		const { user } = await created.json() as { user: { id: number } };
 		expect((await page.request.put(`/api/v1/admin/libraries/${data.libraryID}/access/${user.id}`, { data: {} })).ok()).toBe(true);
-		expect((await page.request.put(`/api/v1/admin/users/${user.id}/hidden-books/${data.cjk.id}`, { data: {} })).ok()).toBe(true);
 		const context = await browser.newContext();
 		try {
 			const reader = await context.newPage();
@@ -403,6 +402,8 @@ test('book view works end to end against the real server', async ({ page, browse
 			await reader.getByLabel('Password', { exact: true }).fill('bv-reader-password');
 			await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
 			await expect(reader).toHaveURL('/');
+			// The reader hides the book for themself; hiding is self-service and needs no administrator session.
+			expect((await reader.request.put(`/api/v1/books/${data.cjk.id}/hidden`, { data: {} })).ok()).toBe(true);
 			await reader.goto(`/books/${data.covered.id}`);
 			await expect(reader.getByRole('heading', { name: data.covered.title, level: 1 })).toBeVisible();
 			await expect(reader.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);

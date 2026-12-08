@@ -128,10 +128,10 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 			}
 			return ids, page.NextCursor, err
 		default:
-			page, err := fixture.service.ListHidden(ctx, admin, 2, options)
+			page, err := fixture.service.ListHiddenBooks(ctx, Viewer{UserID: 2}, options)
 			ids := make([]int64, 0, len(page.Items))
 			for _, item := range page.Items {
-				ids = append(ids, item.BookID)
+				ids = append(ids, item.ID)
 			}
 			return ids, page.NextCursor, err
 		}

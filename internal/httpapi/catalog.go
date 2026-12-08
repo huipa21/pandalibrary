@@ -37,6 +37,9 @@ func CatalogMount(service *catalog.Service, authentication *auth.Service, logger
 			secured.Get("/api/v1/books/count", handler.withViewer(handler.countBooks))
 			secured.Get("/api/v1/books/{id}", handler.withViewer(handler.getBook))
 			secured.With(cookieProtection).Put("/api/v1/books/{id}/visibility", handler.withViewer(handler.setVisibility))
+			secured.Get("/api/v1/hidden-books", handler.withViewer(handler.listHiddenBooks))
+			secured.With(cookieProtection).Put("/api/v1/books/{id}/hidden", handler.withViewer(handler.setHidden(true)))
+			secured.With(cookieProtection).Delete("/api/v1/books/{id}/hidden", handler.withViewer(handler.setHidden(false)))
 			secured.Get("/api/v1/books/{id}/files/{fileID}", handler.withViewer(handler.serveBookFile))
 			secured.Head("/api/v1/books/{id}/files/{fileID}", handler.withViewer(handler.serveBookFile))
 			secured.Get("/api/v1/books/{id}/cover", handler.withViewer(handler.serveCover))
@@ -54,9 +57,6 @@ func CatalogMount(service *catalog.Service, authentication *auth.Service, logger
 				admin.Get("/api/v1/admin/libraries/{id}/access", handler.withViewer(handler.listAccess))
 				admin.With(cookieProtection).Put("/api/v1/admin/libraries/{id}/access/{userID}", handler.withViewer(handler.setAccess(true)))
 				admin.With(cookieProtection).Delete("/api/v1/admin/libraries/{id}/access/{userID}", handler.withViewer(handler.setAccess(false)))
-				admin.Get("/api/v1/admin/users/{userID}/hidden-books", handler.withViewer(handler.listHidden))
-				admin.With(cookieProtection).Put("/api/v1/admin/users/{userID}/hidden-books/{bookID}", handler.withViewer(handler.setHidden(true)))
-				admin.With(cookieProtection).Delete("/api/v1/admin/users/{userID}/hidden-books/{bookID}", handler.withViewer(handler.setHidden(false)))
 				admin.With(cookieProtection).Patch("/api/v1/books/{id}", handler.withViewer(handler.updateBook))
 				admin.With(cookieProtection).Delete("/api/v1/books/{id}", handler.withViewer(handler.deleteBook))
 				admin.With(cookieProtection).Delete("/api/v1/books/{id}/files/{fileID}", handler.withViewer(handler.deleteBookFile))
@@ -356,11 +356,7 @@ func (h *catalogHTTP) setAccess(grant bool) catalogHandler {
 	}
 }
 
-func (h *catalogHTTP) listHidden(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	id, ok := h.pathID(w, r, "userID")
-	if !ok {
-		return
-	}
+func (h *catalogHTTP) listHiddenBooks(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
 	values, ok := h.query(w, r, "limit", "cursor")
 	if !ok {
 		return
@@ -369,7 +365,7 @@ func (h *catalogHTTP) listHidden(w http.ResponseWriter, r *http.Request, viewer 
 	if !ok {
 		return
 	}
-	result, err := h.service.ListHidden(r.Context(), viewer, id, page)
+	result, err := h.service.ListHiddenBooks(r.Context(), viewer, page)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -379,15 +375,11 @@ func (h *catalogHTTP) listHidden(w http.ResponseWriter, r *http.Request, viewer 
 
 func (h *catalogHTTP) setHidden(hidden bool) catalogHandler {
 	return func(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-		userID, ok := h.pathID(w, r, "userID")
+		bookID, ok := h.pathID(w, r, "id")
 		if !ok {
 			return
 		}
-		bookID, ok := h.pathID(w, r, "bookID")
-		if !ok {
-			return
-		}
-		if err := h.service.SetHidden(r.Context(), viewer, userID, bookID, hidden); err != nil {
+		if err := h.service.SetHidden(r.Context(), viewer, bookID, hidden); err != nil {
 			h.writeError(w, r, err)
 			return
 		}

@@ -13,6 +13,7 @@
 	import LanguageMenu from './LanguageMenu.svelte';
 	import Sidebar from './Sidebar.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
+	import type { SettingsTab } from '#lib/settings/tabs.js';
 	import { focusableWithin, nextTrappedFocus } from './focus.js';
 
 	interface Props {
@@ -20,7 +21,7 @@
 		viewer: { username: string; display_name: string; role: string } | null;
 		onlogout: () => void;
 		onlocale: (locale: Locale) => void | Promise<void>;
-		onsettings?: (tab?: 'profile' | 'datetime' | 'storage' | 'conflicts' | 'app-passwords') => void;
+		onsettings?: (tab?: SettingsTab) => void;
 		children: Snippet;
 		/** Sidebar SHELVES slot; see `Sidebar.svelte`. */
 		shelves?: Snippet;

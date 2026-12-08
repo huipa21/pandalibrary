@@ -226,7 +226,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 		if err != nil {
 			return err
 		}
-		result, err = hydrateBook(ctx, queries, viewer, updated)
+		result, err = hydrateBook(ctx, queries, viewer, updated, false)
 		return err
 	})
 	if err == nil {
@@ -246,7 +246,7 @@ func setManualSource(ctx context.Context, queries *sqlc.Queries, viewer Viewer, 
 
 func replaceAuthors(ctx context.Context, queries *sqlc.Queries, viewer Viewer, bookID, now int64, authors []AuthorInput) error {
 	old, err := queries.CatalogBookAuthors(ctx, sqlc.CatalogBookAuthorsParams{
-		BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: 0,
 	})
 	if err != nil {
 		return fmt.Errorf("load existing authors: %w", err)

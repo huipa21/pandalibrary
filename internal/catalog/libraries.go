@@ -362,74 +362,81 @@ func (s *Service) SetAccess(ctx context.Context, viewer Viewer, libraryID, userI
 	return err
 }
 
-// ListHidden returns hide-list configuration without exposing book metadata.
-func (s *Service) ListHidden(ctx context.Context, viewer Viewer, userID int64, options PageOptions) (Page[HiddenEntry], error) {
-	if err := checkAdmin(viewer); err != nil {
-		return Page[HiddenEntry]{}, err
+// ListHiddenBooks returns the viewer's own hidden books with their hide times.
+func (s *Service) ListHiddenBooks(ctx context.Context, viewer Viewer, options PageOptions) (Page[HiddenBook], error) {
+	if err := checkViewer(viewer); err != nil {
+		return Page[HiddenBook]{}, err
 	}
-	if userID < 1 {
-		return Page[HiddenEntry]{}, invalid("user ID is invalid")
-	}
-	scope := fmt.Sprintf("%s:%d", viewerScope(viewer), userID)
+	scope := viewerScope(viewer)
 	limit, after, err := parsePage(options, "hidden_books", scope, "")
 	if err != nil {
-		return Page[HiddenEntry]{}, err
+		return Page[HiddenBook]{}, err
 	}
-	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Page[HiddenEntry], error) {
-		if _, err := queries.CatalogUserRole(ctx, userID); err != nil {
-			return Page[HiddenEntry]{}, notFound(fmt.Errorf("get hide-list user: %w", err))
-		}
+	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Page[HiddenBook], error) {
 		rows, err := queries.CatalogListHiddenBooks(ctx, sqlc.CatalogListHiddenBooksParams{
-			UserID: userID, AfterID: after.ID, PageSize: int64(limit + 1),
+			UserID: viewer.UserID, IsAdmin: adminFlag(viewer), AfterID: after.ID, PageSize: int64(limit + 1),
 		})
 		if err != nil {
-			return Page[HiddenEntry]{}, fmt.Errorf("list hidden books: %w", err)
+			return Page[HiddenBook]{}, fmt.Errorf("list hidden books: %w", err)
 		}
 		rows, next, err := paginate(rows, limit, func(row sqlc.CatalogListHiddenBooksRow) cursor {
 			return cursor{Version: 1, Kind: "hidden_books", Scope: scope, ID: row.BookID}
 		})
 		if err != nil {
-			return Page[HiddenEntry]{}, err
+			return Page[HiddenBook]{}, err
 		}
-		items := make([]HiddenEntry, 0, len(rows))
+		items := make([]HiddenBook, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, HiddenEntry{
-				BookID: row.BookID, HiddenBy: intPointer(row.HiddenBy), CreatedAt: utcMillis(row.CreatedAt),
+			bookRow, err := queries.CatalogVisibleBookForHidden(ctx, sqlc.CatalogVisibleBookForHiddenParams{
+				BookID: row.BookID, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
 			})
+			if err != nil {
+				return Page[HiddenBook]{}, notFound(fmt.Errorf("get hidden book: %w", err))
+			}
+			book, err := hydrateBook(ctx, queries, viewer, bookRow, true)
+			if err != nil {
+				return Page[HiddenBook]{}, err
+			}
+			items = append(items, HiddenBook{Book: book, HiddenAt: utcMillis(row.HiddenAt)})
 		}
-		return Page[HiddenEntry]{Items: items, NextCursor: next}, nil
+		return Page[HiddenBook]{Items: items, NextCursor: next}, nil
 	})
 }
 
-// SetHidden adds or removes a user's hide-list entry without reading book metadata.
-func (s *Service) SetHidden(ctx context.Context, viewer Viewer, userID, bookID int64, hidden bool) error {
-	if err := checkAdmin(viewer); err != nil {
+// SetHidden hides or unhides a book for the viewer's own account. Hiding requires
+// visibility so an invisible book is not disclosed; unhiding is idempotent.
+func (s *Service) SetHidden(ctx context.Context, viewer Viewer, bookID int64, hidden bool) error {
+	if err := checkViewer(viewer); err != nil {
 		return err
 	}
-	if userID < 1 || bookID < 1 {
-		return invalid("user and book IDs must be positive")
+	if bookID < 1 {
+		return invalid("book ID is invalid")
 	}
 	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		if _, err := queries.CatalogUserRole(ctx, userID); err != nil {
-			return notFound(fmt.Errorf("get hide-list user: %w", err))
-		}
-		count, err := queries.CatalogBookExists(ctx, bookID)
-		if err != nil {
-			return fmt.Errorf("check hide-list book: %w", err)
-		}
-		if count == 0 {
-			return ErrNotFound
-		}
 		if hidden {
+			if _, err := queries.CatalogVisibleBookForHidden(ctx, sqlc.CatalogVisibleBookForHiddenParams{
+				BookID: bookID, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
+			}); err != nil {
+				return notFound(fmt.Errorf("get hidden book: %w", err))
+			}
 			if err := queries.CatalogHideBook(ctx, sqlc.CatalogHideBookParams{
-				UserID: userID, BookID: bookID,
+				UserID: viewer.UserID, BookID: bookID,
 				HiddenBy: sql.NullInt64{Int64: viewer.UserID, Valid: true}, CreatedAt: s.now().UnixMilli(),
 			}); err != nil {
 				return fmt.Errorf("hide book: %w", err)
 			}
-		} else if err := queries.CatalogUnhideBook(ctx, sqlc.CatalogUnhideBookParams{
-			UserID: userID, BookID: bookID,
+			return nil
+		}
+		count, err := queries.CatalogBookRowExists(ctx, bookID)
+		if err != nil {
+			return fmt.Errorf("check unhidden book: %w", err)
+		}
+		if count == 0 {
+			return ErrNotFound
+		}
+		if err := queries.CatalogUnhideBook(ctx, sqlc.CatalogUnhideBookParams{
+			UserID: viewer.UserID, BookID: bookID,
 		}); err != nil {
 			return fmt.Errorf("unhide book: %w", err)
 		}

@@ -60,6 +60,7 @@ async function mockApi(page: Page, state: MockState) {
 			id: 1, name: 'Fiction', slug: 'fiction', created_at: timestamp, updated_at: timestamp
 		} } });
 		if (path === '/books/count') return route.fulfill({ json: { count: 0 } });
+		if (path === '/hidden-books') return route.fulfill({ json: { items: [], next_cursor: null } });
 		if (['/libraries', '/books', '/authors', '/series', '/tags'].includes(path) ||
 			path.startsWith('/dashboard/sections/')) {
 			return route.fulfill({ json: { items: [], next_cursor: null } });
@@ -287,6 +288,9 @@ test('account settings opens a tabbed dialog without replacing the current page'
 	await expect(page).toHaveURL('/settings/datetime');
 	await expect(dialog.getByRole('combobox', { name: 'Timezone', exact: true })).toBeVisible();
 	await expect(dialog.getByRole('combobox', { name: 'Language', exact: true })).toBeVisible();
+	await dialog.getByRole('tab', { name: 'Books', exact: true }).click();
+	await expect(page).toHaveURL('/settings/books');
+	await expect(dialog.getByTestId('hidden-books-empty')).toHaveText('You have not hidden any books.');
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(page).toHaveURL('/books');

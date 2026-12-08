@@ -52,7 +52,8 @@ owner, normally the account that uploaded them. The choice applies to the
 imported books, and the assign dialog remembers the library you used last.
 Existing books and books discovered in folders retain library-based access
 unless an administrator changes their visibility.
-Per-reader hidden-book restrictions still apply to public books.
+Hiding is personal: each reader can hide books from their own view, and that
+filter changes nothing about who else can see a book.
 
 The owner can change a book's visibility from its **Details** tab using the
 eye icon among the actions below **Read** or **Resume**, then confirming the
@@ -78,8 +79,9 @@ are logical groups and can include books from different libraries.
 Identical files imported into different libraries create separate books.
 Duplicate detection applies within the selected destination library. A move
 is rejected if that library already contains one of the book's files.
-Library-based access follows the destination; private ownership, public sharing
-and per-reader hidden-book restrictions remain unchanged.
+Library-based access follows the destination; private ownership and public
+sharing stay unchanged, and a reader's own hidden books stay hidden from that
+reader.
 
 On disk, immutable content-addressed files and covers are shared between library
 copies, rather than duplicated into per-library folders. Moving a book does not
@@ -118,12 +120,15 @@ library through the assignment API.
 |---|---|
 | **Users** | Search accounts by category; select numbered rows for single-account editing or bulk enable, disable, revoke and delete actions. Server CLI help is at the bottom |
 | **Appearance** | Set the server-wide default cover size and spacing for phone, tablet, small-screen desktop and large-screen desktop layouts |
-| **Hidden books** | Hide specific books from one reader. Hidden books disappear from that reader's lists, search and downloads |
 | **Uploads** | Upload books and view processing history, including failures and their reasons |
 | **Metadata providers** | Configure the nine built-in online sources, which are defined in server code; the page only offers enabled-state, priority and credential settings, with no controls to add or remove sources. Amazon, Open Library, Goodreads and Google Books are enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and Hardcover need an API token and start disabled. Select a source to enable or disable it, change its priority or API token, and set its base URL (NeoDB only). See [Metadata providers](#metadata-providers) |
 | **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization and search index checks |
 | **Backup** | Create and download encrypted full database-and-media `.tar.gz.age` backups with a passphrase; stage a server-saved or uploaded backup for restoration on restart |
+
+Hiding books is personal, not an admin task: each reader hides books from their
+own view and unhides them in **Settings → Books**. Administrators do not manage
+other readers' hidden books.
 
 Resetting a password or disabling an account signs the user out everywhere and
 revokes their app passwords.

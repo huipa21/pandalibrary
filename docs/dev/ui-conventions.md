@@ -33,8 +33,7 @@ Exempt:
 - Popovers and menus that dismiss on outside-click/Escape without a visible X (shelf popover, format menu, wordbook
   menu, mark toolbar, text box editor, insert layer).
 - Panel-level (non-dialog) dismiss buttons, which stay text buttons because they dismiss an inline panel rather than
-  a dialog: "Close access" in `web/src/routes/admin/libraries/+page.svelte` and "Choose another user" in
-  `web/src/routes/admin/hidden-books/+page.svelte`.
+  a dialog: "Close access" in `web/src/routes/admin/libraries/+page.svelte`.
 
 Reference implementation: `web/src/lib/bookheap/UploadDialog.svelte` (header X + confirm-on-busy close guard). Its
 header X is a bare inline `<svg>` and is an explicit exemption from the forbidden bare-`<svg>` rule above, because the

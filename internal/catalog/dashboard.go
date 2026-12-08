@@ -115,7 +115,7 @@ func (s *Service) ListDashboardBooks(ctx context.Context, viewer Viewer, section
 			if err != nil {
 				return Page[Book]{}, err
 			}
-			book, err := hydrateBook(ctx, queries, viewer, row)
+			book, err := hydrateBook(ctx, queries, viewer, row, false)
 			if err != nil {
 				return Page[Book]{}, err
 			}

@@ -4,7 +4,6 @@ import {
 	buildAccessPath,
 	buildAdminLibrariesPath,
 	buildAdminUsersPath,
-	buildHiddenBooksPath,
 	buildImportsPath,
 	checkAllSources,
 	checkSource,
@@ -20,7 +19,6 @@ import {
 	fetchMetadataSettings,
 	grantLibraryAccess,
 	listDictionaryProviders,
-	hideBook,
 	listAllAdminLibraries,
 	listImports,
 	listAdminUsers,
@@ -33,7 +31,6 @@ import {
 	runMaintenanceJob,
 	saveMetadataSettings,
 	testDictionaryProvider,
-	unhideBook,
 	updateDictionaryProvider,
 	updateLibrary,
 	updateUser,
@@ -87,7 +84,6 @@ describe('admin paths', () => {
 		expect(buildAccessPath(3).startsWith('/admin/libraries/3/access?')).toBe(true);
 		expect(params.get('cursor')).toBe(cursor);
 		expect(params.get('limit')).toBe('100');
-		expect(buildHiddenBooksPath(5).startsWith('/admin/users/5/hidden-books?')).toBe(true);
 		expect(buildImportsPath({ cursor: '40' })).toBe('/imports?limit=50&cursor=40');
 		expect(buildImportsPath({ cursor: '40', q: ' Dune ' })).toBe('/imports?limit=50&cursor=40&q=Dune');
 	});
@@ -121,12 +117,6 @@ describe('library and access requests', () => {
 		request.mockResolvedValue({ revoked: true });
 		await revokeLibraryAccess(4, 7);
 		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4/access/7', { method: 'DELETE' });
-		request.mockResolvedValue({ hidden: true });
-		await hideBook(7, 30);
-		expect(request).toHaveBeenLastCalledWith('/admin/users/7/hidden-books/30', { method: 'PUT' });
-		request.mockResolvedValue({ hidden: false });
-		await unhideBook(7, 30);
-		expect(request).toHaveBeenLastCalledWith('/admin/users/7/hidden-books/30', { method: 'DELETE' });
 	});
 
 	describe('account requests', () => {

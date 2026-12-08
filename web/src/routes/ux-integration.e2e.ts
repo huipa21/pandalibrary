@@ -124,10 +124,6 @@ test('real accounts lifecycle, selectors, denied access and self credential reti
 		await selectAdminUser(page, id);
 		await page.getByRole('button', { name: 'Grant access', exact: true }).click();
 		await expect(page.getByText(`User #${id} can now see “UX Grants”.`)).toBeVisible();
-		await page.goto('/admin/hidden-books');
-		await selectAdminUser(page, id);
-		await page.getByRole('button', { name: 'Show hidden books' }).click();
-		await expect(page.getByRole('heading', { name: `Books hidden from user #${id}` })).toBeVisible();
 		await page.goto('/admin/users');
 		await page.screenshot({ path: info.outputPath('admin-users-en.png'), fullPage: true });
 		await confirmInApp(page, () => row.getByRole('checkbox').check());

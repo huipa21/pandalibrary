@@ -494,9 +494,6 @@ export type AdminAction =
 	| 'load_access'
 	| 'grant'
 	| 'revoke'
-	| 'load_hidden'
-	| 'hide'
-	| 'unhide'
 	| 'upload'
 	| 'load_libraries'
 	| 'save_provider'
@@ -525,14 +522,10 @@ export function adminErrorKey(error: unknown, action: AdminAction): string {
 				case 'grant':
 				case 'revoke':
 					return 'admin.error.grant_not_found';
-				case 'load_hidden':
 				case 'update':
 				case 'reset':
 				case 'delete':
 					return 'admin.error.user_not_found';
-				case 'hide':
-				case 'unhide':
-					return 'admin.error.hide_not_found';
 				case 'upload':
 					return 'admin.error.upload_library_missing';
 				case 'save_provider':

@@ -120,7 +120,6 @@ func TestCoverPublicationRollbackAndConcurrentUploads(t *testing.T) {
 func TestOpenBookFileVersionCacheAndInvalidation(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
-	admin := Viewer{UserID: 1, IsAdmin: true}
 	reader := Viewer{UserID: 2}
 	var version string
 	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT sha256 FROM book_files WHERE id = 201`).Scan(&version); err != nil {
@@ -150,7 +149,7 @@ func TestOpenBookFileVersionCacheAndInvalidation(t *testing.T) {
 	}
 	_ = second.File.Close()
 
-	if err := fixture.service.SetHidden(ctx, admin, reader.UserID, 101, true); err != nil {
+	if err := fixture.service.SetHidden(ctx, reader, 101, true); err != nil {
 		t.Fatalf("SetHidden: %v", err)
 	}
 	if _, ok := fixture.service.getCachedBookFile(key); ok {

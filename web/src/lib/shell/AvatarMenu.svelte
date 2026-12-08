@@ -3,12 +3,13 @@
 	import HeaderMenu from './HeaderMenu.svelte';
 	import { initials } from './initials.js';
 	import Icon from '#lib/bookview/Icon.svelte';
+	import type { SettingsTab } from '#lib/settings/tabs.js';
 
 	interface Props {
 		pathname: string;
 		viewer: { username: string; display_name: string; role?: string };
 		onlogout: () => void;
-		onsettings?: (tab?: 'profile' | 'datetime' | 'storage' | 'conflicts' | 'app-passwords') => void;
+		onsettings?: (tab?: SettingsTab) => void;
 	}
 
 	let { pathname, viewer, onlogout, onsettings }: Props = $props();

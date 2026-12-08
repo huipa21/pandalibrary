@@ -11,12 +11,13 @@
 	import { deleteBooks, listAllLibraries, moveBooks, type BulkBookOutcome } from './api.js';
 	import { loadCollectionTargets } from '#lib/shelves/addable.js';
 	import { moveBooksToShelf, removeBooksFromShelf } from '#lib/shelves/api.js';
+	import { hideBooks } from '#lib/settings/hidden-books-api.js';
 	import { shelfErrorKey } from '#lib/shelves/form.js';
 	import { translate } from '#lib/paging/translate.js';
 	import type { Book, BulkAction } from './types.js';
 	import { notifyBooksChanged } from './events.js';
 
-	type Dialog = 'move' | 'remove' | 'delete';
+	type Dialog = 'move' | 'remove' | 'delete' | 'hide';
 	type Target = { id: number; name: string };
 
 	let {
@@ -25,6 +26,8 @@
 		shelfID,
 		onexit,
 		disabled = false,
+		canManage = false,
+		canHide = false,
 		onfinished
 	}: {
 		selected: readonly Book[];
@@ -32,6 +35,10 @@
 		shelfID?: number;
 		onexit: () => void;
 		disabled?: boolean;
+		/** Administrator or collection-manager permission for the move, remove and delete actions. */
+		canManage?: boolean;
+		/** Every viewer may hide books from their own lists; the action never needs admin rights. */
+		canHide?: boolean;
 		onfinished: (action: BulkAction, outcome: BulkBookOutcome) => void;
 	} = $props();
 
@@ -101,6 +108,12 @@
 		error = '';
 	}
 
+	function openHide() {
+		if (disabled || count === 0) return;
+		dialog = 'hide';
+		error = '';
+	}
+
 	function close() {
 		if (busy) return;
 		dialog = null;
@@ -109,13 +122,12 @@
 
 	function finish(action: BulkAction, outcome: BulkBookOutcome) {
 		if (outcome.succeeded.length > 0) {
+			// A hide removes books from every list, so it refreshes catalog data in both modes.
+			if (action === 'hide' || mode === 'library') notifyBooksChanged();
 			if (mode === 'collection') {
 				window.dispatchEvent(new Event('pandalibrary-shelves-changed'));
-			} else {
-				notifyBooksChanged();
-				if (action === 'move-library') {
-					window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
-				}
+			} else if (action === 'move-library') {
+				window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
 			}
 		}
 		dialog = null;
@@ -175,22 +187,42 @@
 			busy = false;
 		}
 	}
+
+	async function submitHide() {
+		if (busy || count === 0) return;
+		const request = beginRequest();
+		busy = true;
+		error = '';
+		try {
+			finish('hide', await hideBooks(ids, request.signal));
+		} finally {
+			busy = false;
+		}
+	}
 </script>
 
 <div class="flex flex-wrap items-center gap-2" role="group" aria-label={mode === 'library' ? m['catalog.selection.actions']() : m['shelves.bulk.actions']()} data-testid="selection-bulk-bar">
 	<span class="text-sm text-slate-600" aria-live="polite" data-testid="selection-count">{m['catalog.books.selected']({ count })}</span>
-	<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
-		<Icon name="move" class={controlIconClass} />
-		<span>{mode === 'library' ? m['catalog.selection.move']() : m['shelves.bulk.move']()}</span>
-	</button>
-	{#if mode === 'library'}
-		<button type="button" class={`${controlButtonClass} text-red-800`} {disabled} onclick={openDelete} data-testid="selection-delete">
-			<Icon name="trash" class={controlIconClass} />
-			<span>{m['catalog.selection.delete']()}</span>
+	{#if canManage}
+		<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
+			<Icon name="move" class={controlIconClass} />
+			<span>{mode === 'library' ? m['catalog.selection.move']() : m['shelves.bulk.move']()}</span>
 		</button>
-	{:else}
-		<button type="button" class={controlButtonClass} {disabled} onclick={openRemove} data-testid="selection-remove">
-			<span>{m['shelves.bulk.remove']()}</span>
+		{#if mode === 'library'}
+			<button type="button" class={`${controlButtonClass} text-red-800`} {disabled} onclick={openDelete} data-testid="selection-delete">
+				<Icon name="trash" class={controlIconClass} />
+				<span>{m['catalog.selection.delete']()}</span>
+			</button>
+		{:else}
+			<button type="button" class={controlButtonClass} {disabled} onclick={openRemove} data-testid="selection-remove">
+				<span>{m['shelves.bulk.remove']()}</span>
+			</button>
+		{/if}
+	{/if}
+	{#if canHide}
+		<button type="button" class={controlButtonClass} {disabled} onclick={openHide} data-testid="selection-hide">
+			<Icon name="eye-off" class={controlIconClass} />
+			<span>{m['catalog.selection.hide']()}</span>
 		</button>
 	{/if}
 	<button
@@ -243,6 +275,18 @@
 			</button>
 		</div>
 	</form>
+</HeapDialog>
+
+<HeapDialog open={dialog === 'hide'} id="catalog-bulk-hide" title={m['catalog.selection.hide_title']({ count })} busy={busy} initialFocus="#catalog-bulk-hide-cancel" onclose={close}>
+	<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.hide_description']({ count })}</p>
+	<p class="mt-1 text-sm text-slate-700">{m['catalog.selection.hide_confirm']({ count })}</p>
+	{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
+	<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
+		<button id="catalog-bulk-hide-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+		<button type="button" class={primaryButton} disabled={busy} onclick={submitHide}>
+			{m['catalog.selection.hide']()}
+		</button>
+	</div>
 </HeapDialog>
 
 {#if mode === 'library'}

@@ -65,7 +65,13 @@ longer a sidebar menu item. You can:
 
 - switch between grid and list view with the view button;
 - filter by author, series or tag and change the sort order;
-- clear filters with the clear-filters button.
+- clear filters with the clear-filters button;
+- select books to show the selection bar, then **Hide** them.
+
+Hidden books are not deleted: they disappear from your lists, search, downloads,
+statistics and shelf counts for your account only, and other readers still see
+them. Unhide them in **Settings → Books**, which lists your hidden books with a
+switch.
 
 Libraries and collections, including Favorites and Uncollected, use the same
 left-aligned filters, sort and view controls. Use the sidebar to switch between them.
@@ -755,3 +761,5 @@ Open Settings from **Account menu → Profile**.
 - **App passwords:** passwords for reading apps and devices. See
   [Reading apps and devices](./devices.md).
 - **Offline storage:** see and remove books saved on this device.
+- **Books:** your hidden books, each with a switch to unhide it again. Hiding
+  books is personal and never deletes them; see [Browsing books](#browsing-books).

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestLibraryCRUDAndDefaultGuard(t *testing.T) {
@@ -193,22 +194,23 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 		t.Fatalf("reader cannot see granted book: %v", err)
 	}
 	for range 2 {
-		if err := fixture.service.SetHidden(ctx, admin, 2, 103, true); err != nil {
+		if err := fixture.service.SetHidden(ctx, reader, 103, true); err != nil {
 			t.Fatalf("hide book: %v", err)
 		}
 	}
 	if _, err := fixture.service.GetBook(ctx, reader, 103); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reader sees hidden book: %v", err)
 	}
-	hidden, err := fixture.service.ListHidden(ctx, admin, 2, PageOptions{})
-	if err != nil || len(hidden.Items) != 2 || hidden.Items[1].HiddenBy == nil || *hidden.Items[1].HiddenBy != 1 {
-		t.Fatalf("hide configuration = %+v, %v", hidden, err)
+	hidden, err := fixture.service.ListHiddenBooks(ctx, reader, PageOptions{})
+	if err != nil || len(hidden.Items) != 2 || hidden.Items[1].ID != 103 ||
+		!hidden.Items[1].HiddenAt.Equal(time.UnixMilli(123456789).UTC()) {
+		t.Fatalf("hidden books = %+v, %v", hidden, err)
 	}
 	if _, err := fixture.service.GetBook(ctx, other, 103); err != nil {
 		t.Fatalf("another user's hide affected visibility: %v", err)
 	}
 	for range 2 {
-		if err := fixture.service.SetHidden(ctx, admin, 2, 103, false); err != nil {
+		if err := fixture.service.SetHidden(ctx, reader, 103, false); err != nil {
 			t.Fatalf("unhide book: %v", err)
 		}
 		if err := fixture.service.SetAccess(ctx, admin, 20, 2, false); err != nil {
@@ -217,6 +219,12 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	}
 	if _, err := fixture.service.GetBook(ctx, reader, 103); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reader sees revoked book: %v", err)
+	}
+	if err := fixture.service.SetHidden(ctx, reader, 103, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("hide invisible book = %v", err)
+	}
+	if err := fixture.service.SetHidden(ctx, reader, 103, false); err != nil {
+		t.Fatalf("unhide invisible book = %v", err)
 	}
 	if _, err := fixture.service.GetBook(ctx, admin, 103); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("admin bypassed own hide list: %v", err)
@@ -228,29 +236,24 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	if _, err := fixture.service.UpdateBook(ctx, admin, 103, BookPatch{Title: Optional[string]{Set: true, Value: &title}}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("admin edited own hidden book: %v", err)
 	}
-	adminHidden, err := fixture.service.ListHidden(ctx, admin, 1, PageOptions{})
-	if err != nil || len(adminHidden.Items) != 1 || adminHidden.Items[0].BookID != 103 {
-		t.Fatalf("admin hide configuration = %+v, %v", adminHidden, err)
+	adminHidden, err := fixture.service.ListHiddenBooks(ctx, admin, PageOptions{})
+	if err != nil || len(adminHidden.Items) != 1 || adminHidden.Items[0].ID != 103 {
+		t.Fatalf("admin hidden books = %+v, %v", adminHidden, err)
 	}
-	if err := fixture.service.SetHidden(ctx, admin, 1, 103, false); err != nil {
+	if err := fixture.service.SetHidden(ctx, admin, 103, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.service.GetBook(ctx, admin, 103); err != nil {
 		t.Fatalf("admin cannot see unhidden book: %v", err)
 	}
-	for _, operation := range []func() error{
-		func() error { return fixture.service.SetAccess(ctx, reader, 10, 3, true) },
-		func() error { return fixture.service.SetHidden(ctx, reader, 3, 101, true) },
-	} {
-		if err := operation(); !errors.Is(err, ErrForbidden) {
-			t.Fatalf("non-admin operation = %v", err)
-		}
+	if err := fixture.service.SetAccess(ctx, reader, 10, 3, true); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("non-admin grant = %v", err)
 	}
 	for _, operation := range []func() error{
 		func() error { return fixture.service.SetAccess(ctx, admin, 999, 2, true) },
 		func() error { return fixture.service.SetAccess(ctx, admin, 10, 999, true) },
-		func() error { return fixture.service.SetHidden(ctx, admin, 999, 101, true) },
-		func() error { return fixture.service.SetHidden(ctx, admin, 2, 999, false) },
+		func() error { return fixture.service.SetHidden(ctx, admin, 999, true) },
+		func() error { return fixture.service.SetHidden(ctx, admin, 999, false) },
 	} {
 		if err := operation(); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("missing resource operation = %v", err)

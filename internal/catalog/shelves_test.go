@@ -340,19 +340,19 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 	if err != nil || first.NextCursor == nil {
 		t.Fatalf("page before visibility change = %+v, %v", first, err)
 	}
-	if err := fixture.service.SetHidden(ctx, admin, reader.UserID, 105, true); err != nil {
+	if err := fixture.service.SetHidden(ctx, reader, 105, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.service.ListShelfBooks(ctx, reader, shelf.ID, PageOptions{Cursor: *first.NextCursor}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cursor survived visibility change: %v", err)
 	}
-	if err := fixture.service.SetHidden(ctx, admin, reader.UserID, 102, false); err != nil {
+	if err := fixture.service.SetHidden(ctx, reader, 102, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := fixture.service.SetAccess(ctx, admin, 20, reader.UserID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.service.SetHidden(ctx, admin, reader.UserID, 105, false); err != nil {
+	if err := fixture.service.SetHidden(ctx, reader, 105, false); err != nil {
 		t.Fatal(err)
 	}
 	if ids := shelfBookIDs(t, fixture.service, reader, shelf.ID, 2); !reflect.DeepEqual(ids, []int64{105, 102, 103, 104}) {

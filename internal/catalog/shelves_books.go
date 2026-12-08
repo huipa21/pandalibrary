@@ -149,7 +149,7 @@ func listManualShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer Vie
 		if err != nil {
 			return Page[Book]{}, err
 		}
-		book, err := hydrateBook(ctx, queries, viewer, row)
+		book, err := hydrateBook(ctx, queries, viewer, row, false)
 		if err != nil {
 			return Page[Book]{}, err
 		}
@@ -184,7 +184,7 @@ func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows [
 	}
 	items := make([]Book, 0, len(rows))
 	for _, row := range rows {
-		book, err := hydrateBook(ctx, queries, viewer, row)
+		book, err := hydrateBook(ctx, queries, viewer, row, false)
 		if err != nil {
 			return Page[Book]{}, err
 		}

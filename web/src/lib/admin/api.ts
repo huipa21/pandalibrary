@@ -10,7 +10,6 @@ import type {
 	DictionaryProviderInput,
 	DictionaryProviderList,
 	DictionaryProviderPatch,
-	HiddenEntry,
 	ImportJob,
 	Library,
 	LibraryPatch,
@@ -46,10 +45,6 @@ export function buildAdminLibrariesPath(options: PageOptions = {}): string {
 
 export function buildAccessPath(libraryID: number, options: PageOptions = {}): string {
 	return buildPagePath(`/admin/libraries/${libraryID}/access`, options);
-}
-
-export function buildHiddenBooksPath(userID: number, options: PageOptions = {}): string {
-	return buildPagePath(`/admin/users/${userID}/hidden-books`, options);
 }
 
 export function buildImportsPath(options: ImportRequestOptions = {}): string {
@@ -159,18 +154,6 @@ export async function grantLibraryAccess(libraryID: number, userID: number): Pro
 
 export async function revokeLibraryAccess(libraryID: number, userID: number): Promise<void> {
 	await api.request<{ revoked: boolean }>(`/admin/libraries/${libraryID}/access/${userID}`, { method: 'DELETE' });
-}
-
-export async function listHiddenBooks(userID: number, options: RequestOptions = {}): Promise<Page<HiddenEntry>> {
-	return api.request(buildHiddenBooksPath(userID, options), { signal: options.signal });
-}
-
-export async function hideBook(userID: number, bookID: number): Promise<void> {
-	await api.request<{ hidden: boolean }>(`/admin/users/${userID}/hidden-books/${bookID}`, { method: 'PUT' });
-}
-
-export async function unhideBook(userID: number, bookID: number): Promise<void> {
-	await api.request<{ hidden: boolean }>(`/admin/users/${userID}/hidden-books/${bookID}`, { method: 'DELETE' });
 }
 
 export async function listImports(options: ImportRequestOptions = {}): Promise<Page<ImportJob>> {
