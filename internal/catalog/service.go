@@ -45,6 +45,7 @@ type Service struct {
 	writer      *sql.DB
 	reader      *sql.DB
 	blobs       *blobstore.Store
+	quota       Quota
 	now         func() time.Time
 	fileCacheMu sync.RWMutex
 	fileCache   map[bookFileCacheKey]cachedBookFile

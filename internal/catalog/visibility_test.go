@@ -58,6 +58,7 @@ func newCatalogFixture(t *testing.T) catalogFixture {
 		t.Fatal(err)
 	}
 	service.now = func() time.Time { return time.UnixMilli(123456789) }
+	service.SetQuota(&recordingQuota{})
 	statements := []string{
 		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
 			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1),

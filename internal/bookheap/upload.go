@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"path"
 	"strconv"
 
 	"pandalibrary/internal/catalog"
@@ -32,12 +33,13 @@ type Pending struct {
 	size    int64
 	sha256  string
 	userID  int64
+	scope   Scope
 }
 
 // Receive validates the file name and streams reader into a temp file while
 // hashing it. Content larger than the size limit returns ErrTooLarge.
-func (s *Service) Receive(ctx context.Context, viewer catalog.Viewer, name string, reader io.Reader) (_ *Pending, returnErr error) {
-	if err := s.checkUpload(ctx, viewer); err != nil {
+func (s *Service) Receive(ctx context.Context, viewer catalog.Viewer, scope Scope, name string, reader io.Reader) (_ *Pending, returnErr error) {
+	if err := s.checkScope(ctx, viewer, scope); err != nil {
 		return nil, err
 	}
 	if s.isStopped() {
@@ -55,7 +57,7 @@ func (s *Service) Receive(ctx context.Context, viewer catalog.Viewer, name strin
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, err
 	}
-	pending := &Pending{service: s, temp: ".upload-" + hex.EncodeToString(random[:]) + ".part", name: name, userID: viewer.UserID}
+	pending := &Pending{service: s, temp: ".upload-" + hex.EncodeToString(random[:]) + ".part", name: name, userID: viewer.UserID, scope: scope}
 	file, err := root.OpenFile(pending.temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
 	if err != nil {
 		return nil, fmt.Errorf("create upload temp file: %w", err)
@@ -104,30 +106,47 @@ func (p *Pending) Discard() (returnErr error) {
 }
 
 // Upload receives and commits one file.
-func (s *Service) Upload(ctx context.Context, viewer catalog.Viewer, name string, reader io.Reader) (Item, error) {
-	pending, err := s.Receive(ctx, viewer, name, reader)
+func (s *Service) Upload(ctx context.Context, viewer catalog.Viewer, scope Scope, name string, reader io.Reader) (Item, error) {
+	pending, err := s.Receive(ctx, viewer, scope, name, reader)
 	if err != nil {
 		return Item{}, err
 	}
-	return s.Commit(ctx, viewer, pending)
+	return s.Commit(ctx, viewer, scope, pending)
 }
 
 // Commit rejects duplicates and unsupported content, extracts metadata and the
 // cover, moves the file to a unique visible name and inserts its row. The temp
 // file is always removed; on failure no heap file is left behind.
-func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pending) (_ Item, returnErr error) {
+func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, scope Scope, pending *Pending) (_ Item, returnErr error) {
 	defer func() { returnErr = errors.Join(returnErr, pending.Discard()) }()
-	if err := s.checkUpload(ctx, viewer); err != nil {
+	if err := s.checkScope(ctx, viewer, scope); err != nil {
 		return Item{}, err
 	}
-	if pending == nil || pending.temp == "" || pending.service != s {
+	if pending == nil || pending.temp == "" || pending.service != s || pending.scope != scope {
 		return Item{}, fmt.Errorf("%w: the upload is not pending", catalog.ErrInvalid)
 	}
 	if s.isStopped() {
 		return Item{}, ErrStopped
 	}
-	uploaderID, includeLegacy := uploaderScope(viewer)
-	if err := duplicateOf(ctx, sqlc.New(s.reader), pending.sha256, math.MaxInt64, uploaderID, includeLegacy); err != nil {
+	visibility, err := scopeVisibility(scope)
+	if err != nil {
+		return Item{}, err
+	}
+	var personalLibraryID int64
+	if scope == ScopePersonal {
+		if s.catalog == nil {
+			return Item{}, errors.New("personal bookheap uploads are not configured")
+		}
+		if s.quota == nil {
+			return Item{}, errors.New("private shelf quota is not configured")
+		}
+		personalLibraryID, err = s.catalog.EnsurePersonalLibrary(ctx, viewer.UserID)
+		if err != nil {
+			return Item{}, err
+		}
+	}
+	uploaderID, includeLegacy := uploaderScope(viewer, scope)
+	if err := duplicateOf(ctx, sqlc.New(s.reader), pending.sha256, math.MaxInt64, visibility, uploaderID, includeLegacy); err != nil {
 		return Item{}, err
 	}
 	root, err := os.OpenRoot(s.dir)
@@ -135,6 +154,7 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 		return Item{}, fmt.Errorf("open bookheap: %w", err)
 	}
 	defer func() { returnErr = errors.Join(returnErr, root.Close()) }()
+	prefix := scopePrefix(scope, viewer.UserID)
 	file, err := root.Open(pending.temp)
 	if err != nil {
 		return Item{}, fmt.Errorf("open upload temp file: %w", err)
@@ -153,11 +173,16 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 	final := ""
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		if err := duplicateOf(ctx, queries, pending.sha256, math.MaxInt64, uploaderID, includeLegacy); err != nil {
+		if err := duplicateOf(ctx, queries, pending.sha256, math.MaxInt64, visibility, uploaderID, includeLegacy); err != nil {
 			return err
 		}
+		if scope == ScopePersonal {
+			if err := s.quota.CheckPersonal(ctx, tx, viewer.UserID, personalLibraryID, 0, 1, pending.size); err != nil {
+				return err
+			}
+		}
 		var err error
-		final, err = s.placeUpload(ctx, root, queries, pending.temp, "."+result.format, sanitizeStem(pending.name))
+		final, err = s.placeUpload(ctx, root, queries, pending.temp, prefix, "."+result.format, sanitizeStem(pending.name))
 		if err != nil {
 			return err
 		}
@@ -166,11 +191,8 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 			return err
 		}
 		now := s.now().UnixMilli()
-		params := insertParams(result, final, info.Size(), info.ModTime().UnixNano(), pending.sha256, "upload", StatusReady, now)
+		params := insertParams(result, final, info.Size(), info.ModTime().UnixNano(), pending.sha256, "upload", StatusReady, visibility, now)
 		params.AddedBy = nullID(pending.userID)
-		// The API "public" is stored internally as 'library': visible to members
-		// and administrators, but not user-owned.
-		params.Visibility = "library"
 		row, err = queries.BookheapInsert(ctx, params)
 		if err != nil {
 			return fmt.Errorf("insert bookheap item: %w", err)
@@ -190,12 +212,21 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, pending *Pe
 }
 
 // placeUpload links (or, where links are unsupported, renames) the temp file to
-// the first free candidate name without ever replacing an existing file.
-func (s *Service) placeUpload(ctx context.Context, root *os.Root, queries *sqlc.Queries, temp, extension, stem string) (string, error) {
+// the first free candidate name without ever replacing an existing file. A
+// non-empty prefix places the file in that directory (private uploads).
+func (s *Service) placeUpload(ctx context.Context, root *os.Root, queries *sqlc.Queries, temp, prefix, extension, stem string) (string, error) {
+	if prefix != "" {
+		if err := root.MkdirAll(native(prefix), 0o750); err != nil {
+			return "", fmt.Errorf("create upload directory: %w", err)
+		}
+	}
 	for attempt := 1; attempt <= maxNameCandidates; attempt++ {
 		candidate := stem + extension
 		if attempt > 1 {
 			candidate = stem + " (" + strconv.Itoa(attempt) + ")" + extension
+		}
+		if prefix != "" {
+			candidate = path.Join(prefix, candidate)
 		}
 		if _, err := queries.BookheapByPath(ctx, candidate); err == nil {
 			continue
@@ -224,9 +255,9 @@ func (s *Service) placeUpload(ctx context.Context, root *os.Root, queries *sqlc.
 
 // duplicateOf checks only unassigned heap items: assigned files may be destined
 // for a different library, whose duplicates are checked by the importer.
-func duplicateOf(ctx context.Context, queries *sqlc.Queries, sha string, beforeID int64, uploaderID sql.NullInt64, includeLegacy int64) error {
+func duplicateOf(ctx context.Context, queries *sqlc.Queries, sha string, beforeID int64, visibility string, uploaderID sql.NullInt64, includeLegacy int64) error {
 	itemID, err := queries.BookheapDuplicateItem(ctx, sqlc.BookheapDuplicateItemParams{
-		Sha256: text(sha), BeforeID: beforeID, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+		Sha256: text(sha), BeforeID: beforeID, Visibility: visibility, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
 	})
 	if err == nil {
 		return &DuplicateError{ItemID: itemID}
@@ -237,7 +268,7 @@ func duplicateOf(ctx context.Context, queries *sqlc.Queries, sha string, beforeI
 	return nil
 }
 
-func insertParams(result analysis, rel string, size, mtime int64, sha, source, status string, now int64) sqlc.BookheapInsertParams {
+func insertParams(result analysis, rel string, size, mtime int64, sha, source, status, visibility string, now int64) sqlc.BookheapInsertParams {
 	authors := result.authors
 	if authors == nil {
 		authors = []string{}
@@ -248,7 +279,7 @@ func insertParams(result analysis, rel string, size, mtime int64, sha, source, s
 		Title: result.title, Authors: string(encoded), Language: text(result.language), Series: text(result.series),
 		CoverSha256: text(result.cover), Source: source, Status: status, Error: text(result.problem),
 		CreatedAt: now, UpdatedAt: now,
-		Visibility: "library",
+		Visibility: visibility,
 	}
 	if result.seriesIndex != nil {
 		params.SeriesIndex = sql.NullFloat64{Float64: *result.seriesIndex, Valid: true}

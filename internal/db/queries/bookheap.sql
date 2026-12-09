@@ -9,6 +9,7 @@ RETURNING *;
 -- name: BookheapGet :one
 SELECT * FROM bookheap_items
 WHERE id = sqlc.arg(id)
+  AND visibility = sqlc.arg(visibility)
   AND (added_by = sqlc.arg(uploader_id)
     OR (CAST(sqlc.arg(include_legacy) AS INTEGER) = 1 AND added_by IS NULL));
 
@@ -17,7 +18,8 @@ SELECT * FROM bookheap_items WHERE rel_path = ?;
 
 -- name: BookheapScanEntries :many
 SELECT id, rel_path, size_bytes, mtime_ns, status FROM bookheap_items
-WHERE id > sqlc.arg(after_id) ORDER BY id LIMIT sqlc.arg(page_limit);
+WHERE id > sqlc.arg(after_id) AND visibility = 'library' AND rel_path NOT GLOB 'private/*'
+ORDER BY id LIMIT sqlc.arg(page_limit);
 
 -- name: BookheapUpdateScanned :execrows
 UPDATE bookheap_items SET file_name = ?, size_bytes = ?, mtime_ns = ?, sha256 = ?, format = ?, title = ?,
@@ -26,11 +28,14 @@ UPDATE bookheap_items SET file_name = ?, size_bytes = ?, mtime_ns = ?, sha256 = 
 WHERE id = sqlc.arg(id) AND status NOT IN ('queued', 'importing');
 
 -- name: BookheapDeleteIdle :execrows
-DELETE FROM bookheap_items WHERE id = ? AND status NOT IN ('queued', 'importing');
+DELETE FROM bookheap_items
+WHERE id = sqlc.arg(id) AND visibility = sqlc.arg(visibility)
+  AND status NOT IN ('queued', 'importing');
 
 -- name: BookheapDuplicateItem :one
 SELECT id FROM bookheap_items
 WHERE sha256 = sqlc.arg(sha256) AND id < sqlc.arg(before_id)
+  AND visibility = sqlc.arg(visibility)
   AND (added_by = sqlc.arg(uploader_id)
     OR (CAST(sqlc.arg(include_legacy) AS INTEGER) = 1 AND added_by IS NULL))
   AND status NOT IN ('queued', 'importing')
@@ -38,7 +43,8 @@ ORDER BY id LIMIT 1;
 
 -- name: BookheapList :many
 SELECT * FROM bookheap_items
-WHERE (added_by = sqlc.arg(uploader_id)
+WHERE visibility = sqlc.arg(visibility)
+  AND (added_by = sqlc.arg(uploader_id)
     OR (CAST(sqlc.arg(include_legacy) AS INTEGER) = 1 AND added_by IS NULL))
   AND (CAST(sqlc.arg(status) AS TEXT) = '' OR status = sqlc.arg(status))
   AND (CAST(sqlc.arg(query) AS TEXT) = ''
@@ -54,7 +60,8 @@ LIMIT sqlc.arg(page_limit);
 
 -- name: BookheapCount :one
 SELECT count(*) FROM bookheap_items
-WHERE (added_by = sqlc.arg(uploader_id)
+WHERE visibility = sqlc.arg(visibility)
+  AND (added_by = sqlc.arg(uploader_id)
     OR (CAST(sqlc.arg(include_legacy) AS INTEGER) = 1 AND added_by IS NULL))
   AND (CAST(sqlc.arg(status) AS TEXT) = '' OR status = sqlc.arg(status))
   AND (CAST(sqlc.arg(query) AS TEXT) = ''

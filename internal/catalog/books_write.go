@@ -516,6 +516,17 @@ func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID, destinati
 		if err := checkMoveConflict(ctx, queries, bookID, destinationLibraryID); err != nil {
 			return err
 		}
+		if s.quota == nil {
+			return errors.New("private shelf quota is not configured")
+		}
+		var files, bytes int64
+		if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(size_bytes), 0) FROM book_files WHERE book_id = ?`, bookID).
+			Scan(&files, &bytes); err != nil {
+			return fmt.Errorf("measure moving book: %w", err)
+		}
+		if err := s.quota.CheckPersonal(ctx, tx, viewer.UserID, destinationLibraryID, 1, files, bytes); err != nil {
+			return err
+		}
 		if err := queries.CatalogMoveBookToPersonal(ctx, sqlc.CatalogMoveBookToPersonalParams{
 			LibraryID: destinationLibraryID, OwnerID: sql.NullInt64{Int64: viewer.UserID, Valid: true},
 			UpdatedAt: now, BookID: bookID,

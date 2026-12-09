@@ -28,6 +28,8 @@ export function bulkErrorKey(kind: BulkKind, code: string | null): string {
 			return kind === 'delete' ? 'bh4.result.busy' : 'bh4.result.failed';
 		case 'not_assignable':
 			return kind === 'assign' ? 'bh4.result.not_assignable' : 'bh4.result.failed';
+		case 'quota':
+			return kind === 'assign' ? 'bh4.result.quota' : 'bh4.result.failed';
 		default:
 			return 'bh4.result.failed';
 	}
@@ -59,6 +61,9 @@ export type HeapAction = 'load' | 'more' | 'scan' | 'delete' | 'assign' | 'load_
 /** Maps a failed request to a localized message key without echoing server text. */
 export function heapErrorKey(error: unknown, action: HeapAction): string {
 	if (action === 'assign' && error instanceof ApiError) {
+		if (error.problem?.code === 'quota_exceeded' || error.status === 409 || error.status === 413) {
+			return 'bh4.assign.error_quota';
+		}
 		if (error.status === 404) return 'bh4.assign.error_missing';
 		if (error.status === 400 || error.status === 422) return 'bh4.assign.error_invalid';
 	}

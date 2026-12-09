@@ -6,6 +6,14 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import BookheapCount from './BookheapCount.svelte';
 	import BookheapDialog from './BookheapDialog.svelte';
+	import type { HeapMode } from './api.js';
+
+	interface Props {
+		mode?: HeapMode;
+		testid?: string;
+	}
+
+	let { mode = 'public', testid = 'bh4-nav-button' }: Props = $props();
 
 	let open = $state(false);
 
@@ -21,13 +29,13 @@
 	type="button"
 	class="{iconControlClass} relative transition-colors"
 	aria-haspopup="dialog"
-	aria-label={m['bh4.nav.open']()}
-	title={m['bh4.nav.bookheap']()}
-	data-testid="bh4-nav-button"
+	aria-label={mode === 'personal' ? m['catalog.private_shelf.heap']() : m['bh4.nav.open']()}
+	title={mode === 'personal' ? m['catalog.private_shelf.heap']() : m['bh4.nav.bookheap']()}
+	data-testid={testid}
 	aria-describedby="bh4-nav-count-desc"
 	onclick={() => (open = true)}
 >
 	<Icon name="inbox" class={controlIconClass} />
-	<BookheapCount />
+	<BookheapCount {mode} />
 </button>
-<BookheapDialog {open} onclose={() => (open = false)} />
+<BookheapDialog {open} {mode} onclose={() => (open = false)} />

@@ -33,7 +33,6 @@ func ImportMount(service *importer.Service, catalogService *catalog.Service, aut
 				admin.With(cookieProtection).Post("/api/v1/uploads", handler.catalog.withViewer(handler.upload(false)))
 			})
 			secured.With(cookieProtection).Post("/api/v1/books/{id}/files", handler.catalog.withViewer(handler.upload(true)))
-			secured.With(cookieProtection).Post("/api/v1/me/private-shelf/uploads", handler.catalog.withViewer(handler.uploadPersonal))
 			secured.Get("/api/v1/imports", handler.catalog.withViewer(handler.history))
 		})
 	}
@@ -186,67 +185,6 @@ func (h *importHTTP) upload(attachment bool) catalogHandler {
 	}
 }
 
-// uploadPersonal accepts a single file part and queues it into the viewer's
-// private shelf. It intentionally has no library_id or visibility fields.
-func (h *importHTTP) uploadPersonal(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	reader, err := r.MultipartReader()
-	if err != nil {
-		h.multipartError(w, r, err)
-		return
-	}
-	var staged blobstore.StagedBook
-	queued := false
-	defer func() {
-		if !queued && staged.Token != "" {
-			if err := h.service.Discard(staged); err != nil {
-				h.catalog.logger.Error("discard personal upload", "request_id", RequestID(r), "error", err)
-			}
-		}
-	}()
-	fileName := ""
-	for {
-		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			h.multipartError(w, r, err)
-			return
-		}
-		disposition, params, err := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
-		if err != nil || disposition != "form-data" || params["name"] != "file" || fileName != "" ||
-			!importer.ValidFilename(params["filename"]) {
-			h.multipartError(w, r, catalog.ErrInvalid)
-			return
-		}
-		fileName = params["filename"]
-		staged, err = h.service.Stage(r.Context(), multipartInput{Reader: part})
-		if err != nil {
-			h.writeError(w, r, err)
-			return
-		}
-		if err := part.Close(); err != nil {
-			h.multipartError(w, r, err)
-			return
-		}
-	}
-	if fileName == "" {
-		h.multipartError(w, r, catalog.ErrInvalid)
-		return
-	}
-	if _, err := io.Copy(io.Discard, r.Body); err != nil {
-		h.multipartError(w, r, err)
-		return
-	}
-	job, err := h.service.QueuePersonalUpload(r.Context(), viewer, fileName, staged)
-	if err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	queued = true
-	h.catalog.writeJSON(w, http.StatusAccepted, map[string]importer.Job{"job": job})
-}
-
 type multipartInput struct{ io.Reader }
 
 func (input multipartInput) Read(buffer []byte) (int, error) {
@@ -262,6 +200,9 @@ func (h *importHTTP) multipartError(w http.ResponseWriter, r *http.Request, err 
 }
 
 func (h *importHTTP) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	if writeQuotaProblem(w, h.catalog.logger, err) {
+		return
+	}
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):

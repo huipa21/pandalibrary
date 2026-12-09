@@ -32,14 +32,22 @@
 	import { heapErrorKey, type BulkOutcome } from './results.js';
 	import { ScanController } from './scan.svelte.js';
 	import { HeapSelection, MAX_SELECTION } from './selection.svelte.js';
+	import { listHeapItems, listPersonalHeapItems, type HeapMode } from './api.js';
 	import type { HeapItem } from './types.js';
 
 	const SEARCH_DEBOUNCE_MS = 300;
 	const VIEW_KEY = 'pandalibrary.bookheap.view';
 
+	interface Props {
+		mode?: HeapMode;
+	}
+
+	let { mode = 'public' }: Props = $props();
+
 	const list = new HeapList();
 	const selection = new HeapSelection();
 	const scan = new ScanController({ onfinish: () => notifyBookheapChanged() });
+	const lister = $derived(mode === 'personal' ? listPersonalHeapItems : listHeapItems);
 
 	let query = $state<HeapQuery>({ ...EMPTY_HEAP_QUERY });
 	const queryKey = $derived(heapQueryKey(query));
@@ -75,7 +83,7 @@
 			capNotice = '';
 			notice = '';
 			if (searchTimer === null && searchText.trim() !== current.q) searchText = current.q;
-			void list.reset((cursor, signal) => fetchHeapPage(current, cursor, signal));
+			void list.reset((cursor, signal) => fetchHeapPage(current, cursor, signal, lister));
 		});
 	});
 
@@ -91,7 +99,7 @@
 			console.error('Could not load Bookheap view preference', cause);
 			viewError = m['bc5.view.load_error']();
 		}
-		void scan.attach();
+		if (mode !== 'personal') void scan.attach();
 		const changed = () => void refreshList();
 		window.addEventListener(BOOKHEAP_CHANGED_EVENT, changed);
 		window.addEventListener(BOOKHEAP_PROGRESS_EVENT, changed);
@@ -193,7 +201,11 @@
 
 	function assigned(outcome: BulkOutcome) {
 		selection.remove(outcome.succeeded);
-		if (outcome.succeeded.length > 0) notice = m['bh4.assign.queued']({ count: outcome.succeeded.length });
+		if (outcome.succeeded.length > 0) {
+			notice = mode === 'personal'
+				? m['catalog.private_shelf.assign_queued']({ count: outcome.succeeded.length })
+				: m['bh4.assign.queued']({ count: outcome.succeeded.length });
+		}
 		notifyBookheapChanged();
 	}
 
@@ -221,13 +233,17 @@
 				oninput={onSearchInput}
 				onclear={clearSearch}
 			/>
-			<ScanControl controller={scan} />
+			{#if mode !== 'personal'}
+				<ScanControl controller={scan} />
+			{/if}
 			<ViewToggle {view} onchange={changeView} />
 			{#if filtered}
 				<ClearFiltersButton label={m['bh4.filter.clear']()} onclick={clearFilters} />
 			{/if}
 		</form>
-		<ScanStatus controller={scan} />
+		{#if mode !== 'personal'}
+			<ScanStatus controller={scan} />
+		{/if}
 	</div>
 
 	{#if viewError}<AppMessage kind="error" message={viewError} />{/if}
@@ -241,7 +257,9 @@
 		<section class="space-y-3 rounded-lg border border-dashed border-slate-300 bg-white p-6" aria-labelledby="bh4-empty-heading">
 			<h2 id="bh4-empty-heading" class="text-lg font-semibold">{m['bh4.empty.title']()}</h2>
 			<p class="text-slate-700">{m['bh4.empty.upload']()}</p>
-			<p class="text-slate-700">{m['bh4.empty.scan']()}</p>
+			{#if mode !== 'personal'}
+				<p class="text-slate-700">{m['bh4.empty.scan']()}</p>
+			{/if}
 		</section>
 	{:else if list.empty}
 		<div class="space-y-3 card p-6">
@@ -312,5 +330,5 @@
 	</div>
 {/if}
 
-<AssignDialog open={assignOpen} items={dialogItems} onclose={() => (assignOpen = false)} onassigned={assigned} />
-<DeleteDialog open={deleteOpen} items={dialogItems} onclose={() => (deleteOpen = false)} ondeleted={deleted} />
+<AssignDialog open={assignOpen} items={dialogItems} {mode} onclose={() => (assignOpen = false)} onassigned={assigned} />
+<DeleteDialog open={deleteOpen} items={dialogItems} {mode} onclose={() => (deleteOpen = false)} ondeleted={deleted} />

@@ -61,7 +61,10 @@ describe('independent collection rules', () => {
 		expect(zh['shelves.title']).toBe('合集');
 		expect(en['bd5.remove_confirm']).toContain('{shelf}');
 		// The personal shelf is a distinct catalog concept; collection copy still never says "shelf".
+		// Storage-page and private-shelf quota messages legitimately name the private shelf.
 		const personalShelfKey = (key: string) => key.startsWith('catalog.private_shelf.') ||
+			key.startsWith('admin.storage.') ||
+			key === 'bh3.error_quota' || key === 'bh4.assign.error_quota' || key === 'bh4.result.quota' ||
 			key === 'bv6.move_to_personal' || key.startsWith('bv6.move_personal');
 		expect(Object.entries(en).some(([key, value]) => !personalShelfKey(key) &&
 			/\bshel(?:f|ves)\b/i.test(value.replace(/\{[^}]+\}/g, '')))).toBe(false);

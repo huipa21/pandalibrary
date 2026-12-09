@@ -132,8 +132,26 @@ select the button again to collapse it.
 ### Private shelf
 
 Every account has one private shelf. Its books are yours alone and remain
-invisible to administrators. Use the upload icon on the shelf to import a book
-file into it.
+invisible to administrators. The upload icon on the shelf (**Upload to Private
+Shelf**) opens the **Upload Books** dialog for your Private Bookheap. Select one
+or more files at once, watch each file's progress, read a failure reason, and
+retry the files that failed. There is no separate single-file upload dialog.
+
+Files you have not yet assigned to a shelf wait in the Private Bookheap and
+already count toward your private-shelf quota, as do books and files in the
+Trash. Use **Staged Uploads** on the shelf to open the **Private Bookheap** and
+review staged and failed items; delete a staged item to free its space. The shelf
+toolbar shows your book and size usage against the limits.
+
+To assign files, select them in the Private Bookheap and choose **Assign…**.
+The **Add to Collections** dialog lists only your own collections and has no
+library picker: assigned books are imported directly into your private shelf,
+and their staged rows disappear once the import finishes.
+
+If the private shelf is full, the app reports which limit was reached. Delete
+books, empty the Trash, or remove staged items, then retry the upload or
+assignment. Uploads into a public library do not count toward the private
+quota, and an administrator's private shelf is exempt.
 
 Only private-shelf books can be hidden. Select books to show the selection bar,
 then **Hide**; hiding is personal and never affects a public-library book.

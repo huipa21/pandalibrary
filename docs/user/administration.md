@@ -136,16 +136,54 @@ Existing library copies are checked only after a destination library is chosen.
 An item found to duplicate a book in one library can be reassigned to a different
 library through the assignment API.
 
+## Storage
+
+**Admin → Storage** (`/admin/storage`) reports how much space the server uses and sets the
+private-shelf quota.
+
+**Site Storage** totals the site's Libraries, Books, Files, Logical size,
+Physical size and Staging size, then shows a Trash subtotal for books, files and
+bytes. The **Libraries** table repeats the figures for each library with Books,
+Files, Logical Size, Trash and Types. **Types** is the format distribution: each
+format's file count and size. Private shelves appear as **Private Shelf ·
+username** and show only the owner's username and usage; the table never shows
+their book titles, file names or covers. The **Staging** card separates the
+public heap from **Private Heap**, which lists each account's staged item count
+and size.
+
+### Logical and physical sizes
+
+Logical size counts a file once in every library that references it, so a file
+shared by several libraries is counted in each one. Physical size counts each
+`(sha256, format)` pair once across the whole server. **Disk** shows the space
+the data directories actually occupy; when that scan takes longer than ten
+seconds, the report shows **—** rather than an incomplete figure.
+
+### Private-shelf quota
+
+**Private Shelf Quota** sets **Max Books** (default 100), **Max Files** (default
+unlimited) and **Max Size** (default 1 GiB) for non-administrator private
+shelves. Enter **0** to make a limit unlimited. Public-library uploads do not
+count toward the private quota, and an administrator's own private shelf is
+exempt. Unassigned private Bookheap items count toward the file and size limits.
+
+Books and files in the Trash continue to count toward the quota — book count,
+file count and bytes — until the Trash is emptied or the items are deleted
+permanently. The quota card keeps **Save** and **Discard** for unsaved changes.
+**Refresh** reloads the storage report and the saved limits; confirm the current
+values before saving.
+
 ## Admin pages
 
 | Page | What it does |
 |---|---|
 | **Users** | Search accounts by category; select numbered rows for single-account editing or bulk enable, disable, revoke and delete actions. Server CLI help is at the bottom |
 | **Appearance** | Set the server-wide default cover size and spacing for phone, tablet, small-screen desktop and large-screen desktop layouts |
-| **Uploads** | Upload books and view processing history, including failures and their reasons |
+| **Uploads** | Upload books into public libraries and view processing history, including failures and their reasons. Administrators see public-library import tasks only; a private-shelf task is visible only to its owner |
 | **Metadata providers** | Configure the nine built-in online sources, which are defined in server code; the page only offers enabled-state, priority and credential settings, with no controls to add or remove sources. Amazon, Open Library, Goodreads and Google Books are enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and Hardcover need an API token and start disabled. Select a source to enable or disable it, change its priority or API token, and set its base URL (NeoDB only). See [Metadata providers](#metadata-providers) |
 | **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization and search index checks |
+| **Storage** | See site and per-library storage totals and format distribution, and set the private-shelf quota; see [Storage](#storage) |
 | **Backup** | Create and download encrypted full database-and-media `.tar.gz.age` backups with a passphrase; stage a server-saved or uploaded backup for restoration on restart |
 
 Hiding books is personal, not an admin task: each reader hides personal-shelf

@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/client.js';
 import type { HeapItem } from './types.js';
+import { PERSONAL_HEAP_FILES_PATH } from './api.js';
 import {
 	MAX_UPLOAD_BYTES,
 	UploadQueue,
 	classifyUploadError,
 	filesFromDataTransfer,
 	formatBytes,
+	isRetryableError,
+	personalUploadQueue,
 	uploadPercent,
+	uploadQueue,
 	type Uploader,
 	type UploadQueueOptions
 } from './upload-queue.svelte.js';
@@ -292,7 +296,80 @@ describe('UploadQueue uploading', () => {
 	});
 });
 
+describe('personal upload queue', () => {
+	class FakeXHR {
+		static instances: FakeXHR[] = [];
+		method = '';
+		url = '';
+		body: FormData | null = null;
+		aborted = false;
+		withCredentials = false;
+		status = 0;
+		statusText = '';
+		responseText = '';
+		headers: Record<string, string> = {};
+		upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null };
+		onload: (() => void) | null = null;
+		onerror: (() => void) | null = null;
+		onabort: (() => void) | null = null;
+		ontimeout: (() => void) | null = null;
+
+		constructor() {
+			FakeXHR.instances.push(this);
+		}
+		open(method: string, url: string) {
+			this.method = method;
+			this.url = url;
+		}
+		send(body: FormData) {
+			this.body = body;
+		}
+		abort() {
+			this.aborted = true;
+			this.onabort?.();
+		}
+		getResponseHeader(name: string) {
+			return this.headers[name.toLowerCase()] ?? null;
+		}
+		respond(status: number, body: string) {
+			this.status = status;
+			this.statusText = 'status';
+			this.responseText = body;
+			this.headers['content-type'] = 'application/json';
+			this.onload?.();
+		}
+	}
+
+	it('uploads through the personal endpoint on its own queue', async () => {
+		expect(personalUploadQueue).not.toBe(uploadQueue);
+		FakeXHR.instances = [];
+		personalUploadQueue.clear();
+		vi.stubGlobal('XMLHttpRequest', FakeXHR as unknown as typeof XMLHttpRequest);
+		try {
+			personalUploadQueue.add([file('mine.epub')]);
+			const run = personalUploadQueue.start();
+			const request = FakeXHR.instances.at(-1);
+			expect(request?.url).toBe(PERSONAL_HEAP_FILES_PATH);
+			expect(request?.body && [...request.body.keys()]).toEqual(['file']);
+			request?.respond(201, JSON.stringify({ item: item(7, 'Mine') }));
+			await run;
+			expect(personalUploadQueue.rows[0]).toMatchObject({ status: 'done', error: null });
+		} finally {
+			personalUploadQueue.clear();
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
 describe('upload helpers', () => {
+	it('classifies quota problems separately from duplicates and size limits', () => {
+		expect(classifyUploadError(problem(409, { code: 'quota_exceeded' }))).toEqual({ kind: 'quota', duplicateOf: null, stop: false });
+		expect(classifyUploadError(problem(413, { code: 'quota_exceeded' })).kind).toBe('quota');
+		expect(classifyUploadError(problem(409)).kind).toBe('duplicate');
+		expect(classifyUploadError(problem(413)).kind).toBe('too_large');
+		expect(isRetryableError('quota')).toBe(false);
+	});
+
 	it('classifies 409 without a reference and other statuses', () => {
 		expect(classifyUploadError(problem(409))).toEqual({ kind: 'duplicate', duplicateOf: null, stop: false });
 		expect(classifyUploadError(problem(409, { duplicate_of_book_id: 'x' })).kind).toBe('duplicate');

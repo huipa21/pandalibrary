@@ -1,5 +1,4 @@
-import { api, toApiError } from '#lib/api/client.js';
-import type { ImportJob } from '#lib/admin/types.js';
+import { api } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
 import type {
 	Book,
@@ -216,19 +215,39 @@ export async function lockPersonalShelf(): Promise<void> {
 	await api.request('/me/private-shelf/lock', { method: 'POST' });
 }
 
-/**
- * Queues one file into the viewer's private shelf. The body is a FormData so the
- * browser generates the multipart boundary; the JSON client is not used.
- */
-export async function uploadPersonalShelfBook(
-	file: File,
-	{ fetcher = fetch, signal }: { fetcher?: typeof fetch; signal?: AbortSignal } = {}
-): Promise<ImportJob> {
-	const form = new FormData();
-	form.append('file', file, file.name);
-	const response = await fetcher('/api/v1/me/private-shelf/uploads', { method: 'POST', body: form, signal });
-	if (!response.ok) throw await toApiError(response);
-	return ((await response.json()) as { job: ImportJob }).job;
+/** Storage counters for the viewer's private shelf; trashed and staging files count toward totals. */
+export interface PersonalShelfUsage {
+	readonly books: number;
+	readonly files: number;
+	readonly bytes: number;
+	readonly trashed_books: number;
+	readonly trashed_files: number;
+	readonly trashed_bytes: number;
+	readonly staging_files: number;
+	readonly staging_bytes: number;
+	readonly total_files: number;
+	readonly total_bytes: number;
+}
+
+/** Configured private-shelf quotas; `0` means unlimited. */
+export interface PersonalShelfLimits {
+	readonly version: number;
+	readonly max_books: number;
+	readonly max_files: number;
+	readonly max_bytes: number;
+}
+
+export interface PersonalShelfStorage {
+	readonly usage: PersonalShelfUsage;
+	readonly limits: PersonalShelfLimits;
+}
+
+/** Reads private-shelf usage and quota limits. */
+export async function personalShelfStorage(signal?: AbortSignal): Promise<PersonalShelfStorage> {
+	return api.request<PersonalShelfStorage>(
+		'/me/private-shelf/storage',
+		signal === undefined ? {} : { signal }
+	);
 }
 
 /** Hides each personal-shelf book with its own request so one failure never aborts the batch. */

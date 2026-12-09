@@ -13,11 +13,11 @@ import (
 func TestAssignmentStoresSharedLibraryBooks(t *testing.T) {
 	f := newAssignFixture(t)
 	ctx := context.Background()
-	pending, err := f.service.Receive(ctx, admin, "shared.epub", bytes.NewReader(testEPUB(t, "shared")))
+	pending, err := f.service.Receive(ctx, admin, ScopePublic, "shared.epub", bytes.NewReader(testEPUB(t, "shared")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := f.service.Commit(ctx, admin, pending)
+	item, err := f.service.Commit(ctx, admin, ScopePublic, pending)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,10 +25,10 @@ func TestAssignmentStoresSharedLibraryBooks(t *testing.T) {
 	if err := f.db.Reader.QueryRow(`SELECT visibility FROM bookheap_items WHERE id=?`, item.ID).Scan(&uploaded); err != nil || uploaded != "library" {
 		t.Fatalf("upload visibility=%q err=%v", uploaded, err)
 	}
-	if _, err := f.service.Assign(ctx, admin, []int64{item.ID}, 1, nil, "private"); !errors.Is(err, catalog.ErrInvalid) {
+	if _, err := f.service.Assign(ctx, admin, ScopePublic, []int64{item.ID}, 1, nil, "private"); !errors.Is(err, catalog.ErrInvalid) {
 		t.Fatalf("private assignment: %v", err)
 	}
-	result, err := f.service.Assign(ctx, admin, []int64{item.ID}, 1, nil, "")
+	result, err := f.service.Assign(ctx, admin, ScopePublic, []int64{item.ID}, 1, nil, "")
 	if err != nil || !result[0].OK {
 		t.Fatalf("assign result=%+v err=%v", result, err)
 	}

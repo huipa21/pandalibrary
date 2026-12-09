@@ -3,8 +3,14 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { BoundedPoller } from '#lib/admin/poller.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
-	import { listHeapItems } from './api.js';
+	import { listHeapItems, listPersonalHeapItems, type HeapMode } from './api.js';
 	import { BOOKHEAP_CHANGED_EVENT, BOOKHEAP_PROGRESS_EVENT } from './events.js';
+
+	interface Props {
+		mode?: HeapMode;
+	}
+
+	let { mode = 'public' }: Props = $props();
 
 	/**
 	 * Total Bookheap items, independent of the dialog's search and status filters.
@@ -13,6 +19,7 @@
 	let count = $state<number | null>(null);
 	let version = 0;
 	let controller: AbortController | null = null;
+	const lister = $derived(mode === 'personal' ? listPersonalHeapItems : listHeapItems);
 	const poller = new BoundedPoller(() => load(true), { intervalMs: 3000, maxTicks: 200 });
 
 	async function load(progress = false): Promise<boolean> {
@@ -22,10 +29,10 @@
 		controller = request;
 		try {
 			// Read in lifecycle order so a queued -> importing transition cannot escape both checks.
-			const queued = await listHeapItems({ limit: 1, status: 'queued', signal: request.signal });
-			const importing = await listHeapItems({ limit: 1, status: 'importing', signal: request.signal });
+			const queued = await lister({ limit: 1, status: 'queued', signal: request.signal });
+			const importing = await lister({ limit: 1, status: 'importing', signal: request.signal });
 			// Read the total last so a completed import cannot leave a stale count when polling stops.
-			const page = await listHeapItems({ limit: 1, signal: request.signal });
+			const page = await lister({ limit: 1, signal: request.signal });
 			if (current !== version) return false;
 			const previous = count;
 			count = page.total;
@@ -66,6 +73,6 @@
 </script>
 
 {#if count !== null && count > 0}
-	<span class="shell-count-badge" data-testid="bh4-nav-count" title={m['bh4.nav.total_count']({ count })} aria-hidden="true">{count > 99 ? '99+' : count}</span>
+	<span class="shell-count-badge" data-testid="bh4-nav-count" title={mode === 'personal' ? m['catalog.private_shelf.heap_title']() : m['bh4.nav.total_count']({ count })} aria-hidden="true">{count > 99 ? '99+' : count}</span>
 	<span id="bh4-nav-count-desc" class="sr-only">{m['bh4.nav.total_count']({ count })}</span>
 {/if}

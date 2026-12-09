@@ -7,12 +7,13 @@
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import type { Library } from '#lib/admin/types.js';
 	import type { Shelf } from '#lib/shelves/types.js';
-	import { assignHeapItems, MAX_ASSIGN_SHELVES } from './api.js';
+	import { getSessionViewer, listAllShelves } from '#lib/shelves/api.js';
+	import { assignHeapItems, assignPersonalHeapItems, MAX_ASSIGN_SHELVES, type HeapMode } from './api.js';
 	import HeapDialog from './HeapDialog.svelte';
 	import BulkResults from './BulkResults.svelte';
 	import { heapErrorKey, summarizeResults, type BulkOutcome } from './results.js';
 	import { partitionAssignable } from './selection.svelte.js';
-	import { loadAssignTargets, shelfLabel } from './targets.js';
+	import { loadAssignTargets, shelfLabel, writableCollections } from './targets.js';
 	import type { HeapItem } from './types.js';
 	import { rememberLastAssignLibraryId, resolveAssignLibraryId } from './assign-library.js';
 
@@ -23,9 +24,11 @@
 		onclose: () => void;
 		/** Called after the server accepted the request, with per-item outcomes. */
 		onassigned: (outcome: BulkOutcome, shelfIds: number[]) => void;
+		/** Personal assignments import into the viewer's own library, so no library picker is shown. */
+		mode?: HeapMode;
 	}
 
-	let { open, items, onclose, onassigned }: Props = $props();
+	let { open, items, onclose, onassigned, mode = 'public' }: Props = $props();
 
 	let targetsStatus = $state<'loading' | 'ready' | 'error'>('loading');
 	let targetsError = $state('');
@@ -62,6 +65,15 @@
 		targetsStatus = 'loading';
 		targetsError = '';
 		try {
+			if (mode === 'personal') {
+				const [allShelves, viewer] = await Promise.all([listAllShelves(current.signal), getSessionViewer()]);
+				if (current.signal.aborted) return;
+				// Personal assignments only pick collections; Favorites sorts first and the server caps at 20.
+				shelves = writableCollections(allShelves, viewer).slice(0, MAX_ASSIGN_SHELVES);
+				libraries = [];
+				targetsStatus = 'ready';
+				return;
+			}
 			const targets = await loadAssignTargets(current.signal);
 			if (current.signal.aborted) return;
 			libraries = targets.libraries;
@@ -84,11 +96,14 @@
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (submitting || targetsStatus !== 'ready') return;
-		const library = Number(libraryId);
-		if (!Number.isInteger(library) || library <= 0) {
-			libraryError = m['bh4.assign.library_required']();
-			document.getElementById('bh4-assign-library')?.focus();
-			return;
+		let library: number | null = null;
+		if (mode !== 'personal') {
+			library = Number(libraryId);
+			if (!Number.isInteger(library) || library <= 0) {
+				libraryError = m['bh4.assign.library_required']();
+				document.getElementById('bh4-assign-library')?.focus();
+				return;
+			}
 		}
 		libraryError = '';
 		const ids = partition.assignable.map((item) => item.id);
@@ -97,8 +112,10 @@
 		submitting = true;
 		error = '';
 		try {
-			const results = await assignHeapItems({ ids, library_id: library, shelf_ids: sentShelves });
-			rememberLastAssignLibraryId(library);
+			const results = mode === 'personal'
+				? await assignPersonalHeapItems({ ids, shelf_ids: sentShelves })
+				: await assignHeapItems({ ids, library_id: library as number, shelf_ids: sentShelves });
+			if (library !== null) rememberLastAssignLibraryId(library);
 			const summary = summarizeResults('assign', ids, results, (id) => titles.get(id) ?? `#${id}`);
 			onassigned(summary, sentShelves);
 			if (summary.failures.length === 0) onclose();
@@ -115,7 +132,14 @@
 	}
 </script>
 
-<HeapDialog {open} id="bh4-assign" title={m['bh4.assign.title']()} busy={submitting} {onclose} initialFocus="#bh4-assign-library">
+<HeapDialog
+	{open}
+	id="bh4-assign"
+	title={mode === 'personal' ? m['catalog.private_shelf.assign_title']() : m['bh4.assign.title']()}
+	busy={submitting}
+	{onclose}
+	initialFocus={mode === 'personal' ? '#bh4-assign-shelves' : '#bh4-assign-library'}
+>
 	{#if outcome}
 		<BulkResults kind="assign" {outcome} />
 		<div class="mt-6 flex justify-end">
@@ -143,37 +167,46 @@
 		{/if}
 
 		<form class="mt-4 space-y-4" onsubmit={submit} novalidate>
-			<div class="grid gap-1">
-				<label for="bh4-assign-library" class="text-sm font-medium">{m['bh4.assign.library']()}</label>
-				<select
-					id="bh4-assign-library"
-					class={inputClass}
-					bind:value={libraryId}
-					required
-					disabled={submitting}
-					aria-disabled={targetsStatus !== 'ready' ? 'true' : undefined}
-					aria-busy={targetsStatus === 'loading' ? 'true' : undefined}
-					aria-invalid={libraryError ? 'true' : undefined}
-					aria-describedby={libraryError ? 'bh4-assign-library-error' : undefined}
-				>
-					<option value="">{m['bh4.assign.library_choose']()}</option>
-					{#each libraries as library (library.id)}
-						<option value={String(library.id)}>{library.name}</option>
-					{/each}
-				</select>
-				{#if libraryError}
-					<p id="bh4-assign-library-error" class="text-sm text-red-800">{libraryError}</p>
-				{/if}
-				{#if targetsStatus === 'ready' && libraries.length === 0}
-					<p class="text-sm text-slate-600">{m['bh4.assign.no_libraries']()}</p>
-				{/if}
-			</div>
+			{#if mode !== 'personal'}
+				<div class="grid gap-1">
+					<label for="bh4-assign-library" class="text-sm font-medium">{m['bh4.assign.library']()}</label>
+					<select
+						id="bh4-assign-library"
+						class={inputClass}
+						bind:value={libraryId}
+						required
+						disabled={submitting}
+						aria-disabled={targetsStatus !== 'ready' ? 'true' : undefined}
+						aria-busy={targetsStatus === 'loading' ? 'true' : undefined}
+						aria-invalid={libraryError ? 'true' : undefined}
+						aria-describedby={libraryError ? 'bh4-assign-library-error' : undefined}
+					>
+						<option value="">{m['bh4.assign.library_choose']()}</option>
+						{#each libraries as library (library.id)}
+							<option value={String(library.id)}>{library.name}</option>
+						{/each}
+					</select>
+					{#if libraryError}
+						<p id="bh4-assign-library-error" class="text-sm text-red-800">{libraryError}</p>
+					{/if}
+					{#if targetsStatus === 'ready' && libraries.length === 0}
+						<p class="text-sm text-slate-600">{m['bh4.assign.no_libraries']()}</p>
+					{/if}
+				</div>
+			{/if}
 
-			<fieldset class="space-y-2" disabled={submitting || targetsStatus !== 'ready'}>
+			<fieldset
+				id="bh4-assign-shelves"
+				class="space-y-2"
+				tabindex="-1"
+				disabled={submitting || targetsStatus !== 'ready'}
+			>
 				<legend class="text-sm font-medium">{m['bh4.assign.shelves']()}</legend>
 				<p class="text-xs text-slate-600">{m['bh4.assign.shelves_help']({ max: MAX_ASSIGN_SHELVES })}</p>
 				{#if targetsStatus === 'ready' && shelves.length === 0}
-					<p class="text-sm text-slate-600">{m['bh4.assign.no_shelves']()}</p>
+					<p class="text-sm text-slate-600">
+						{mode === 'personal' ? m['catalog.private_shelf.assign_no_collections']() : m['bh4.assign.no_shelves']()}
+					</p>
 				{:else}
 					<ul class="max-h-48 space-y-1 overflow-y-auto rounded-md border border-slate-200 p-2">
 						{#each shelves as shelf (shelf.id)}
@@ -199,8 +232,10 @@
 				<button
 					type="submit"
 					class={primaryButton}
-					disabled={submitting || targetsStatus !== 'ready' || libraries.length === 0 || partition.assignable.length === 0}
-				>{submitting ? m['bh4.assign.submitting']() : m['bh4.assign.submit']({ count: partition.assignable.length })}</button>
+					disabled={submitting || targetsStatus !== 'ready' || (mode !== 'personal' && libraries.length === 0) || partition.assignable.length === 0}
+				>{submitting
+					? (mode === 'personal' ? m['catalog.private_shelf.assign_submitting']() : m['bh4.assign.submitting']())
+					: (mode === 'personal' ? m['catalog.private_shelf.assign_submit']({ count: partition.assignable.length }) : m['bh4.assign.submit']({ count: partition.assignable.length }))}</button>
 			</div>
 		</form>
 	{/if}

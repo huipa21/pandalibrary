@@ -1,6 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from '#lib/api/client.js';
-import { BOOKHEAP_FILES_PATH, apiErrorFromResponse, assignHeapItems, uploadHeapFile, type UploadRequest } from './api.js';
+import {
+	BOOKHEAP_FILES_PATH,
+	PERSONAL_HEAP_API,
+	PERSONAL_HEAP_FILES_PATH,
+	apiErrorFromResponse,
+	assignHeapItems,
+	assignPersonalHeapItems,
+	deletePersonalHeapItems,
+	getPersonalHeapItem,
+	listPersonalHeapItems,
+	personalHeapThumbnailUrl,
+	uploadHeapFile,
+	uploadPersonalHeapFile,
+	type UploadRequest
+} from './api.js';
 import { BOOKHEAP_CHANGED_EVENT, notifyBookheapChanged } from './events.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -116,6 +130,47 @@ describe('assignHeapItems', () => {
 			method: 'POST',
 			body: { ids: [4], library_id: 2, shelf_ids: [6, 7], visibility: 'public' }
 		});
+	});
+});
+
+describe('personal Bookheap API', () => {
+	it('uploads to the personal heap endpoint', async () => {
+		const { request, createRequest } = setup();
+		const pending = uploadPersonalHeapFile(new File(['x'], 'mine.epub'), { createRequest });
+		expect(request).toMatchObject({ method: 'POST', url: PERSONAL_HEAP_FILES_PATH, withCredentials: true });
+		expect(PERSONAL_HEAP_FILES_PATH).toBe(`${PERSONAL_HEAP_API}/files`);
+		expect([...request.body!.keys()]).toEqual(['file']);
+		request.respond(201, JSON.stringify({ item: { id: 3 } }));
+		await expect(pending).resolves.toMatchObject({ id: 3 });
+	});
+
+	it('lists, reads, deletes and assigns through /me/private-shelf/heap', async () => {
+		const request = vi.spyOn(api, 'request')
+			.mockResolvedValueOnce({ items: [], next_cursor: null, total: 0 })
+			.mockResolvedValueOnce({ item: { id: 3 } })
+			.mockResolvedValueOnce({ results: [{ id: 3, ok: true, error: null }] })
+			.mockResolvedValueOnce({ results: [{ id: 3, ok: false, error: 'quota' }] });
+
+		await listPersonalHeapItems({ status: 'ready', limit: 25, cursor: 'next' });
+		await getPersonalHeapItem(3);
+		await deletePersonalHeapItems([3]);
+		await expect(assignPersonalHeapItems({ ids: [3], shelf_ids: [7] })).resolves.toEqual([
+			{ id: 3, ok: false, error: 'quota' }
+		]);
+
+		expect(request.mock.calls).toEqual([
+			['/me/private-shelf/heap/items?status=ready&limit=25&cursor=next', { signal: undefined }],
+			['/me/private-shelf/heap/items/3', { signal: undefined }],
+			['/me/private-shelf/heap/items/delete', { method: 'POST', body: { ids: [3] } }],
+			['/me/private-shelf/heap/items/assign', { method: 'POST', body: { ids: [3], shelf_ids: [7] } }]
+		]);
+	});
+
+	it('builds personal cover thumbnail URLs like the public heap', () => {
+		expect(personalHeapThumbnailUrl({ has_cover: true, cover_url: '/api/v1/me/private-shelf/heap/items/3/cover' })).toBe(
+			'/api/v1/me/private-shelf/heap/items/3/cover?thumbnail=1'
+		);
+		expect(personalHeapThumbnailUrl({ has_cover: false, cover_url: '/cover' })).toBeNull();
 	});
 });
 

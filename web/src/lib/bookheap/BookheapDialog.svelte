@@ -2,23 +2,26 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import BookheapPage from './BookheapPage.svelte';
 	import HeapDialog from './HeapDialog.svelte';
+	import type { HeapMode } from './api.js';
 
 	interface Props {
 		open: boolean;
 		onclose: () => void;
+		/** `personal` shows the viewer's private staging heap instead of the public one. */
+		mode?: HeapMode;
 	}
 
-	let { open, onclose }: Props = $props();
+	let { open, onclose, mode = 'public' }: Props = $props();
 </script>
 
 <HeapDialog
 	{open}
 	id="bh4-dialog"
-	title={m['bh4.title']()}
+	title={mode === 'personal' ? m['catalog.private_shelf.heap_title']() : m['bh4.title']()}
 	size="heap"
 	{onclose}
 	initialFocus="#bh4-status"
 	closeTestId="bh4-dialog-close"
 >
-	<BookheapPage />
+	<BookheapPage {mode} />
 </HeapDialog>

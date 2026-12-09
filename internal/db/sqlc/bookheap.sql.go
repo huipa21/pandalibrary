@@ -49,17 +49,19 @@ func (q *Queries) BookheapByPath(ctx context.Context, relPath string) (BookheapI
 
 const bookheapCount = `-- name: BookheapCount :one
 SELECT count(*) FROM bookheap_items
-WHERE (added_by = ?1
-    OR (CAST(?2 AS INTEGER) = 1 AND added_by IS NULL))
-  AND (CAST(?3 AS TEXT) = '' OR status = ?3)
-  AND (CAST(?4 AS TEXT) = ''
-    OR instr(lower(title), lower(?4)) > 0
-    OR instr(lower(file_name), lower(?4)) > 0
+WHERE visibility = ?1
+  AND (added_by = ?2
+    OR (CAST(?3 AS INTEGER) = 1 AND added_by IS NULL))
+  AND (CAST(?4 AS TEXT) = '' OR status = ?4)
+  AND (CAST(?5 AS TEXT) = ''
+    OR instr(lower(title), lower(?5)) > 0
+    OR instr(lower(file_name), lower(?5)) > 0
     OR EXISTS (SELECT 1 FROM json_each(bookheap_items.authors) a
-        WHERE instr(lower(a.value), lower(?4)) > 0))
+        WHERE instr(lower(a.value), lower(?5)) > 0))
 `
 
 type BookheapCountParams struct {
+	Visibility    string
 	UploaderID    sql.NullInt64
 	IncludeLegacy int64
 	Status        string
@@ -68,6 +70,7 @@ type BookheapCountParams struct {
 
 func (q *Queries) BookheapCount(ctx context.Context, arg BookheapCountParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, bookheapCount,
+		arg.Visibility,
 		arg.UploaderID,
 		arg.IncludeLegacy,
 		arg.Status,
@@ -79,11 +82,18 @@ func (q *Queries) BookheapCount(ctx context.Context, arg BookheapCountParams) (i
 }
 
 const bookheapDeleteIdle = `-- name: BookheapDeleteIdle :execrows
-DELETE FROM bookheap_items WHERE id = ? AND status NOT IN ('queued', 'importing')
+DELETE FROM bookheap_items
+WHERE id = ?1 AND visibility = ?2
+  AND status NOT IN ('queued', 'importing')
 `
 
-func (q *Queries) BookheapDeleteIdle(ctx context.Context, id int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, bookheapDeleteIdle, id)
+type BookheapDeleteIdleParams struct {
+	ID         int64
+	Visibility string
+}
+
+func (q *Queries) BookheapDeleteIdle(ctx context.Context, arg BookheapDeleteIdleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapDeleteIdle, arg.ID, arg.Visibility)
 	if err != nil {
 		return 0, err
 	}
@@ -93,8 +103,9 @@ func (q *Queries) BookheapDeleteIdle(ctx context.Context, id int64) (int64, erro
 const bookheapDuplicateItem = `-- name: BookheapDuplicateItem :one
 SELECT id FROM bookheap_items
 WHERE sha256 = ?1 AND id < ?2
-  AND (added_by = ?3
-    OR (CAST(?4 AS INTEGER) = 1 AND added_by IS NULL))
+  AND visibility = ?3
+  AND (added_by = ?4
+    OR (CAST(?5 AS INTEGER) = 1 AND added_by IS NULL))
   AND status NOT IN ('queued', 'importing')
 ORDER BY id LIMIT 1
 `
@@ -102,6 +113,7 @@ ORDER BY id LIMIT 1
 type BookheapDuplicateItemParams struct {
 	Sha256        sql.NullString
 	BeforeID      int64
+	Visibility    string
 	UploaderID    sql.NullInt64
 	IncludeLegacy int64
 }
@@ -110,6 +122,7 @@ func (q *Queries) BookheapDuplicateItem(ctx context.Context, arg BookheapDuplica
 	row := q.db.QueryRowContext(ctx, bookheapDuplicateItem,
 		arg.Sha256,
 		arg.BeforeID,
+		arg.Visibility,
 		arg.UploaderID,
 		arg.IncludeLegacy,
 	)
@@ -121,18 +134,25 @@ func (q *Queries) BookheapDuplicateItem(ctx context.Context, arg BookheapDuplica
 const bookheapGet = `-- name: BookheapGet :one
 SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility FROM bookheap_items
 WHERE id = ?1
-  AND (added_by = ?2
-    OR (CAST(?3 AS INTEGER) = 1 AND added_by IS NULL))
+  AND visibility = ?2
+  AND (added_by = ?3
+    OR (CAST(?4 AS INTEGER) = 1 AND added_by IS NULL))
 `
 
 type BookheapGetParams struct {
 	ID            int64
+	Visibility    string
 	UploaderID    sql.NullInt64
 	IncludeLegacy int64
 }
 
 func (q *Queries) BookheapGet(ctx context.Context, arg BookheapGetParams) (BookheapItem, error) {
-	row := q.db.QueryRowContext(ctx, bookheapGet, arg.ID, arg.UploaderID, arg.IncludeLegacy)
+	row := q.db.QueryRowContext(ctx, bookheapGet,
+		arg.ID,
+		arg.Visibility,
+		arg.UploaderID,
+		arg.IncludeLegacy,
+	)
 	var i BookheapItem
 	err := row.Scan(
 		&i.ID,
@@ -254,22 +274,24 @@ func (q *Queries) BookheapInsert(ctx context.Context, arg BookheapInsertParams) 
 
 const bookheapList = `-- name: BookheapList :many
 SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility FROM bookheap_items
-WHERE (added_by = ?1
-    OR (CAST(?2 AS INTEGER) = 1 AND added_by IS NULL))
-  AND (CAST(?3 AS TEXT) = '' OR status = ?3)
-  AND (CAST(?4 AS TEXT) = ''
-    OR instr(lower(title), lower(?4)) > 0
-    OR instr(lower(file_name), lower(?4)) > 0
+WHERE visibility = ?1
+  AND (added_by = ?2
+    OR (CAST(?3 AS INTEGER) = 1 AND added_by IS NULL))
+  AND (CAST(?4 AS TEXT) = '' OR status = ?4)
+  AND (CAST(?5 AS TEXT) = ''
+    OR instr(lower(title), lower(?5)) > 0
+    OR instr(lower(file_name), lower(?5)) > 0
     OR EXISTS (SELECT 1 FROM json_each(bookheap_items.authors) a
-        WHERE instr(lower(a.value), lower(?4)) > 0))
-  AND (CAST(?5 AS INTEGER) = 0
-    OR created_at < ?6
-    OR (created_at = ?6 AND id < ?5))
+        WHERE instr(lower(a.value), lower(?5)) > 0))
+  AND (CAST(?6 AS INTEGER) = 0
+    OR created_at < ?7
+    OR (created_at = ?7 AND id < ?6))
 ORDER BY created_at DESC, id DESC
-LIMIT ?7
+LIMIT ?8
 `
 
 type BookheapListParams struct {
+	Visibility    string
 	UploaderID    sql.NullInt64
 	IncludeLegacy int64
 	Status        string
@@ -281,6 +303,7 @@ type BookheapListParams struct {
 
 func (q *Queries) BookheapList(ctx context.Context, arg BookheapListParams) ([]BookheapItem, error) {
 	rows, err := q.db.QueryContext(ctx, bookheapList,
+		arg.Visibility,
 		arg.UploaderID,
 		arg.IncludeLegacy,
 		arg.Status,
@@ -338,7 +361,8 @@ func (q *Queries) BookheapList(ctx context.Context, arg BookheapListParams) ([]B
 
 const bookheapScanEntries = `-- name: BookheapScanEntries :many
 SELECT id, rel_path, size_bytes, mtime_ns, status FROM bookheap_items
-WHERE id > ?1 ORDER BY id LIMIT ?2
+WHERE id > ?1 AND visibility = 'library' AND rel_path NOT GLOB 'private/*'
+ORDER BY id LIMIT ?2
 `
 
 type BookheapScanEntriesParams struct {

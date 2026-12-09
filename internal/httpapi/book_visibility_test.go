@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,6 +14,27 @@ import (
 
 	"pandalibrary/internal/catalog"
 )
+
+// allowQuota permits every move so HTTP tests can focus on authorization.
+type allowQuota struct{}
+
+func (allowQuota) CheckPersonal(context.Context, *sql.Tx, int64, int64, int64, int64, int64) error {
+	return nil
+}
+
+// denyQuota rejects every private-shelf check as a quota failure. It also
+// implements QuotaExceeded so writeQuotaProblem can map the resource.
+type denyQuota struct{ resource string }
+
+func (q denyQuota) Error() string { return "quota exceeded: " + q.resource }
+
+func (q denyQuota) QuotaExceeded() (string, int64, int64, int64) {
+	return q.resource, 10, 9, 1
+}
+
+func (q denyQuota) CheckPersonal(context.Context, *sql.Tx, int64, int64, int64, int64, int64) error {
+	return q
+}
 
 func TestBookVisibilityHTTP(t *testing.T) {
 	f := newCatalogHTTPFixture(t)
@@ -303,52 +325,6 @@ func TestPrivateShelfHTTPAndIncludeHidden(t *testing.T) {
 	requireProblem(t, f.request(http.MethodGet, fmt.Sprintf("/api/v1/books?library_id=%d&include_hidden=1", personal), nil, f.reader, nil), http.StatusForbidden)
 }
 
-func TestPrivateShelfUploadHTTP(t *testing.T) {
-	f, service, _ := importFixture(t, 1<<20)
-	ctx := context.Background()
-	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	parts := []uploadPart{{name: "file", filename: "Mine.fb2", data: `<FictionBook><description><title-info><book-title>Mine</book-title></title-info></description></FictionBook>`}}
-	body, kind := multipartBody(t, parts...)
-	response := f.request(http.MethodPost, "/api/v1/me/private-shelf/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": kind})
-	if response.Code != http.StatusAccepted {
-		t.Fatalf("personal upload = %d %s", response.Code, response.Body.String())
-	}
-	if err := service.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		var libraryID, owner int64
-		var visibility string
-		err := f.db.Reader.QueryRow(`SELECT b.library_id, b.owner_id, b.visibility FROM books b WHERE b.title = 'Mine'`).
-			Scan(&libraryID, &owner, &visibility)
-		if err == nil {
-			if libraryID != personal || owner != 2 || visibility != "private" {
-				t.Fatalf("library=%d owner=%d visibility=%s", libraryID, owner, visibility)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal(err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	for _, part := range []uploadPart{
-		{name: "library_id", data: "10"},
-		{name: "visibility", data: "public"},
-	} {
-		parts := []uploadPart{part, {name: "file", filename: "Mine.fb2", data: `<FictionBook><description><title-info/></description></FictionBook>`}}
-		body, kind := multipartBody(t, parts...)
-		response := f.request(http.MethodPost, "/api/v1/me/private-shelf/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": kind})
-		if response.Code != http.StatusBadRequest {
-			t.Fatalf("personal upload accepted %s: %d %s", part.name, response.Code, response.Body.String())
-		}
-	}
-}
-
 func TestBookFileUploadPermissionHTTP(t *testing.T) {
 	f, _, _ := importFixture(t, 1<<20)
 	ctx := context.Background()
@@ -383,6 +359,7 @@ func TestBookFileUploadPermissionHTTP(t *testing.T) {
 func TestBookMoveHTTP(t *testing.T) {
 	f := newCatalogHTTPFixture(t)
 	ctx := context.Background()
+	f.service.SetQuota(allowQuota{})
 	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -425,4 +402,46 @@ func TestBookMoveHTTP(t *testing.T) {
 	}
 	requireProblem(t, f.request(http.MethodPost, "/api/v1/books/101/move", strings.NewReader(`{"library_id":10}`),
 		f.reader, map[string]string{"Sec-Fetch-Site": "cross-site", "Content-Type": "application/json"}), http.StatusForbidden)
+}
+
+func TestBookMoveQuotaHTTP(t *testing.T) {
+	for _, test := range []struct {
+		resource string
+		status   int
+	}{
+		{"books", http.StatusConflict},
+		{"files", http.StatusRequestEntityTooLarge},
+		{"bytes", http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(test.resource, func(t *testing.T) {
+			f := newCatalogHTTPFixture(t)
+			ctx := context.Background()
+			f.service.SetQuota(denyQuota{resource: test.resource})
+			personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET added_by = 2 WHERE id = 101`); err != nil {
+				t.Fatal(err)
+			}
+			response := f.request(http.MethodPost, "/api/v1/books/101/move",
+				strings.NewReader(fmt.Sprintf(`{"library_id":%d}`, personal)), f.reader,
+				map[string]string{"Content-Type": "application/json"})
+			if response.Code != test.status {
+				t.Fatalf("move = %d %s", response.Code, response.Body.String())
+			}
+			var problem map[string]any
+			if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+				t.Fatal(err)
+			}
+			if problem["code"] != "quota_exceeded" || problem["resource"] != test.resource ||
+				problem["limit"] != float64(10) || problem["used"] != float64(9) || problem["requested"] != float64(1) {
+				t.Fatalf("problem = %v", problem)
+			}
+			var libraryID int64
+			if err := f.db.Reader.QueryRow(`SELECT library_id FROM books WHERE id = 101`).Scan(&libraryID); err != nil || libraryID != 10 {
+				t.Fatalf("book library = %d, %v", libraryID, err)
+			}
+		})
+	}
 }

@@ -36,6 +36,7 @@ import (
 	"pandalibrary/internal/reading"
 	"pandalibrary/internal/search"
 	"pandalibrary/internal/stats"
+	"pandalibrary/internal/storage"
 	"pandalibrary/internal/trash"
 	"pandalibrary/internal/wordbooks"
 	"pandalibrary/internal/words"
@@ -161,6 +162,10 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure blob storage: %w", err)
 	}
+	storageService, err := storage.NewService(databases.Writer, databases.Reader, cfg.DataDir)
+	if err != nil {
+		return nil, fmt.Errorf("configure storage reporting: %w", err)
+	}
 	maintenance, err = jobs.NewMaintenance(ctx, databases.Writer, databases.Reader, blobs, cfg.DataDir, cfg.DropDir, logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure maintenance: %w", err)
@@ -176,6 +181,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure catalog: %w", err)
 	}
+	catalogService.SetQuota(storageService)
 	metadataService, err := metadata.NewService(databases.Writer, databases.Reader, catalogService)
 	if err != nil {
 		return nil, fmt.Errorf("configure metadata: %w", err)
@@ -228,7 +234,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		Writer:       databases.Writer, Reader: databases.Reader, Blobs: blobs, Catalog: catalogService,
 		DataDir: cfg.DataDir, DropDir: cfg.DropDir, MaxBytes: cfg.MaxUploadBytes,
 		MetadataOnlyImport: cfg.MetadataOnlyImport, DropPoll: cfg.DropPoll, Logger: logger,
-		Completer: metadataService,
+		Completer: metadataService, Quota: storageService,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure importer: %w", err)
@@ -236,7 +242,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	bookheapService, err = bookheap.New(bookheap.Options{
 		SnapshotGate: snapshotGate,
 		Writer:       databases.Writer, Reader: databases.Reader, Blobs: blobs, Dir: cfg.BookheapDir,
-		MaxBytes: cfg.MaxUploadBytes, Logger: logger, Importer: importService, Catalog: catalogService,
+		MaxBytes: cfg.MaxUploadBytes, Logger: logger, Importer: importService, Catalog: catalogService, Quota: storageService,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure bookheap: %w", err)
@@ -270,7 +276,9 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.WordbookMount(wordbookService, wordLookupService, authentication, logger),
 			httpapi.WordsMount(wordLookupService, authentication, logger),
 			httpapi.TrashMount(trash.NewService(databases.Writer), authentication, logger),
+			httpapi.StorageMount(storageService, authentication, logger),
 			httpapi.ImportMount(importService, catalogService, authentication, logger),
+			httpapi.PersonalBookheapMount(bookheapService, catalogService, authentication, logger),
 			httpapi.BookheapMount(bookheapService, catalogService, authentication, logger),
 			httpapi.BookheapAssignMount(bookheapService, authentication, logger),
 			httpapi.ShelfMount(catalogService, authentication, logger),

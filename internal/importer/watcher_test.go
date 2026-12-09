@@ -96,7 +96,7 @@ func TestWatcherStartupScanAndOutcomes(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, func() bool {
-		rows, err := sqlc.New(f.db.Reader).ImportHistory(context.Background(), sqlc.ImportHistoryParams{PageLimit: 10})
+		rows, err := sqlc.New(f.db.Reader).ImportHistory(context.Background(), sqlc.ImportHistoryParams{IsAdmin: 1, PageLimit: 10})
 		if err != nil || len(rows) != 4 {
 			return false
 		}
@@ -112,7 +112,7 @@ func TestWatcherStartupScanAndOutcomes(t *testing.T) {
 		}
 		return true
 	})
-	rows, err := sqlc.New(f.db.Reader).ImportHistory(context.Background(), sqlc.ImportHistoryParams{PageLimit: 10})
+	rows, err := sqlc.New(f.db.Reader).ImportHistory(context.Background(), sqlc.ImportHistoryParams{IsAdmin: 1, PageLimit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

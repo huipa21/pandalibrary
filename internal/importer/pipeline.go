@@ -120,6 +120,9 @@ func (s *Service) importBook(ctx context.Context, row sqlc.ImportJob, input mani
 		if err != nil || duplicate {
 			return err
 		}
+		if err := s.checkQuota(ctx, tx, row, input); err != nil {
+			return err
+		}
 		bookID := input.BookID
 		if bookID == 0 {
 			bookID, err = createBook(ctx, queries, row, metadata, coverHash)

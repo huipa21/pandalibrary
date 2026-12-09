@@ -185,6 +185,11 @@ func (w *scanWalk) dir(ctx context.Context, dir string, depth int) error {
 		if strings.HasPrefix(name, ".") {
 			continue
 		}
+		// Personal uploads live under private/<userID>/ and are managed by the
+		// personal bookheap API, never indexed into the shared heap.
+		if dir == "." && entry.IsDir() && name == "private" {
+			continue
+		}
 		rel := name
 		if dir != "." {
 			rel = path.Join(dir, name)
@@ -269,7 +274,7 @@ func (s *Service) scanFile(ctx context.Context, root *os.Root, rel string, added
 				}
 			}
 			var duplicate *DuplicateError
-			if err := duplicateOf(ctx, queries, sha, beforeID, nullID(uploader), 1); errors.As(err, &duplicate) {
+			if err := duplicateOf(ctx, queries, sha, beforeID, "library", nullID(uploader), 1); errors.As(err, &duplicate) {
 				status = StatusDuplicate
 				duplicateBook, duplicateItem = duplicate.BookID, duplicate.ItemID
 			} else if err != nil {
@@ -277,7 +282,7 @@ func (s *Service) scanFile(ctx context.Context, root *os.Root, rel string, added
 			}
 		}
 		stamp := s.now().UnixMilli()
-		params := insertParams(result, rel, size, mtime, sha, "scan", status, stamp)
+		params := insertParams(result, rel, size, mtime, sha, "scan", status, "library", stamp)
 		if !found {
 			params.AddedBy = nullID(addedBy)
 		}
@@ -405,7 +410,7 @@ func (s *Service) removeIfMissing(ctx context.Context, root *os.Root, itemID int
 	if _, err := root.Lstat(native(rel)); !errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
-	rows, err := sqlc.New(s.writer).BookheapDeleteIdle(ctx, itemID)
+	rows, err := sqlc.New(s.writer).BookheapDeleteIdle(ctx, sqlc.BookheapDeleteIdleParams{ID: itemID, Visibility: "library"})
 	if err != nil {
 		return false, fmt.Errorf("remove missing bookheap item: %w", err)
 	}

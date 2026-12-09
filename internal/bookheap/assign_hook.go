@@ -43,9 +43,17 @@ func (h assignHook) Imported(ctx context.Context, tx *sql.Tx, job importer.Job, 
 	if err != nil {
 		return fmt.Errorf("find assigned bookheap item: %w", err)
 	}
-	// Assigned books enter a public library as shared 'library' books: public
-	// books are not user-owned, so clear any owner carried over from an upload.
-	if _, err := tx.ExecContext(ctx, `UPDATE books SET owner_id = NULL, visibility = ? WHERE id = ?`,
+	// Assigned books enter either a public library as shared 'library' books or
+	// the owner's personal library as user-owned 'private' books.
+	if row.Visibility == "private" {
+		if job.UserID == nil || *job.UserID < 1 {
+			return fmt.Errorf("bookheap import %d has no owner for a private book", job.ID)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE books SET owner_id = ?, visibility = 'private' WHERE id = ?`,
+			*job.UserID, bookID); err != nil {
+			return fmt.Errorf("persist assigned book visibility: %w", err)
+		}
+	} else if _, err := tx.ExecContext(ctx, `UPDATE books SET owner_id = NULL, visibility = ? WHERE id = ?`,
 		row.Visibility, bookID); err != nil {
 		return fmt.Errorf("persist assigned book visibility: %w", err)
 	}

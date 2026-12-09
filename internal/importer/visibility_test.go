@@ -3,50 +3,10 @@ package importer
 import (
 	"bytes"
 	"context"
-	"errors"
 	"testing"
 
 	"pandalibrary/internal/catalog"
 )
-
-func TestIdenticalPrivateBookInOtherLibraryDoesNotClaimUpload(t *testing.T) {
-	f := newFixture(t)
-	ctx := context.Background()
-	if _, err := f.db.Writer.Exec(`INSERT INTO users (id,username,password_hash,role,created_at,updated_at)
-		VALUES (2,'another-admin','x','admin',1,1)`); err != nil {
-		t.Fatal(err)
-	}
-	data := []byte(`<FictionBook><description><title-info><book-title>Separate owners</book-title></title-info></description></FictionBook>`)
-	if err := f.service.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var ids []int64
-	for _, owner := range []int64{1, 2} {
-		if _, err := f.service.options.Catalog.EnsurePersonalLibrary(ctx, owner); err != nil {
-			t.Fatal(err)
-		}
-		staged, err := f.service.Stage(ctx, bytes.NewReader(data))
-		if err != nil {
-			t.Fatal(err)
-		}
-		job, err := f.service.QueuePersonalUpload(ctx, catalog.Viewer{UserID: owner, IsAdmin: true}, "private.fb2", staged)
-		if err != nil {
-			t.Fatal(err)
-		}
-		row := f.wait(t, job.ID)
-		if row.Status != "imported" {
-			t.Fatalf("library %d import: %+v", owner, row)
-		}
-		ids = append(ids, row.BookID.Int64)
-		var gotOwner int64
-		if err := f.db.Reader.QueryRow(`SELECT owner_id FROM books WHERE id = ?`, row.BookID).Scan(&gotOwner); err != nil || gotOwner != owner {
-			t.Fatalf("owner=%d, want %d: %v", gotOwner, owner, err)
-		}
-	}
-	if _, err := f.service.options.Catalog.GetBook(ctx, admin, ids[1]); !errors.Is(err, catalog.ErrNotFound) {
-		t.Fatalf("other library's private upload exposed: %v", err)
-	}
-}
 
 func TestPrivateDuplicatePreservesSharingAndRedactsHistory(t *testing.T) {
 	f := newFixture(t)

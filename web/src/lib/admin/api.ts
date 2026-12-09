@@ -28,6 +28,7 @@ import type {
 	User,
 	UserPatch
 } from './types.js';
+import type { StorageLimits, StorageReport } from './storage.js';
 
 type RequestOptions = PageOptions & { signal?: AbortSignal };
 export type UserSearchCategory = 'all' | 'username' | 'display_name' | 'role' | 'locale';
@@ -355,4 +356,20 @@ export async function listMaintenanceJobs(signal?: AbortSignal): Promise<Mainten
 
 export async function runMaintenanceJob(name: string): Promise<MaintenanceRun> {
 	return (await api.request<{ run: MaintenanceRun }>(`/admin/maintenance/${encodeURIComponent(name)}`, { method: 'POST' })).run;
+}
+
+/** Reads the site-wide storage report together with the current private shelf limits. */
+export async function fetchStorageReport(signal?: AbortSignal): Promise<{ report: StorageReport; settings: StorageLimits }> {
+	return api.request<{ report: StorageReport; settings: StorageLimits }>('/admin/storage', { signal });
+}
+
+/** Replaces the private shelf limits; the PUT body is the limits object itself, not an envelope. */
+export async function saveStorageSettings(limits: StorageLimits): Promise<StorageLimits> {
+	const body: { [key: string]: JsonValue } = {
+		version: limits.version,
+		max_books: limits.max_books,
+		max_files: limits.max_files,
+		max_bytes: limits.max_bytes
+	};
+	return (await api.request<{ settings: StorageLimits }>('/admin/storage/settings', { method: 'PUT', body })).settings;
 }

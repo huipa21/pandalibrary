@@ -38,7 +38,7 @@ func (h *bookheapHTTP) assign(w http.ResponseWriter, r *http.Request, viewer cat
 		WriteProblemWith(w, h.catalog.logger, http.StatusBadRequest, "visibility must be public or private", nil)
 		return
 	}
-	results, err := h.service.Assign(r.Context(), viewer, body.IDs, body.LibraryID, body.ShelfIDs, body.Visibility)
+	results, err := h.service.Assign(r.Context(), viewer, bookheap.ScopePublic, body.IDs, body.LibraryID, body.ShelfIDs, body.Visibility)
 	var shelf *bookheap.ShelfError
 	if errors.As(err, &shelf) {
 		w.Header().Set("Cache-Control", "no-store")

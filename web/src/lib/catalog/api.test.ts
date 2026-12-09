@@ -3,7 +3,7 @@ import zh from '../../../messages/zh.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
-import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBook, getBookShelves, hideBook, listAllLibraries, lockPersonalShelf, MAX_PAGE_SIZE, moveBook, moveBooks, personalShelfInfo, unhideBook, unlockPersonalShelf, uploadPersonalShelfBook } from './api';
+import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBook, getBookShelves, hideBook, listAllLibraries, lockPersonalShelf, MAX_PAGE_SIZE, moveBook, moveBooks, personalShelfInfo, personalShelfStorage, unhideBook, unlockPersonalShelf } from './api';
 import { allowsCatalogFilters, bookFiltersFromSearch, hasNextPage, selectedSort, setCatalogFilter } from './query';
 
 afterEach(() => vi.restoreAllMocks());
@@ -254,17 +254,21 @@ describe('personal shelf catalog API', () => {
 		]);
 	});
 
-	it('uploads one file as multipart without a library or visibility field', async () => {
-		const job = { id: 8, status: 'pending' };
-		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ job }), { status: 202 }));
-		await expect(uploadPersonalShelfBook(new File(['x'], 'mine.epub'), { fetcher })).resolves.toEqual(job);
-		const [url, init] = fetcher.mock.calls[0];
-		expect(url).toBe('/api/v1/me/private-shelf/uploads');
-		expect([...(init?.body as FormData).keys()]).toEqual(['file']);
-	});
-
-	it('surfaces upload failures with the problem status', async () => {
-		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 400 }));
-		await expect(uploadPersonalShelfBook(new File(['x'], 'mine.epub'), { fetcher })).rejects.toMatchObject({ status: 400 });
+	it('reads private-shelf storage usage and limits', async () => {
+		const storage = {
+			usage: {
+				books: 2, files: 3, bytes: 100, trashed_books: 0, trashed_files: 0, trashed_bytes: 0,
+				staging_files: 1, staging_bytes: 10, total_files: 4, total_bytes: 110
+			},
+			limits: { version: 1, max_books: 5, max_files: 0, max_bytes: 1000 }
+		};
+		const request = vi.spyOn(api, 'request').mockResolvedValue(storage);
+		const controller = new AbortController();
+		await expect(personalShelfStorage()).resolves.toEqual(storage);
+		await personalShelfStorage(controller.signal);
+		expect(request.mock.calls).toEqual([
+			['/me/private-shelf/storage', {}],
+			['/me/private-shelf/storage', { signal: controller.signal }]
+		]);
 	});
 });

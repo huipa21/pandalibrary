@@ -79,16 +79,48 @@ func (s *Service) QueueHooked(ctx context.Context, viewer catalog.Viewer, source
 			return Job{}, catalog.ErrForbidden
 		}
 	}
-	if !ValidFilename(name) || libraryID < 1 || !blobstore.ValidHash(staged.SHA256) || staged.Size <= 0 || !json.Valid(payload) {
-		return Job{}, catalog.ErrInvalid
-	}
-	if s.hook(source) == nil {
-		return Job{}, errors.New("import source has no registered hook")
-	}
-	if _, err := s.options.Catalog.GetLibrary(ctx, viewer, libraryID); err != nil {
+	if err := s.validateHooked(ctx, viewer, source, libraryID, name, staged, payload); err != nil {
 		return Job{}, err
 	}
 	return s.enqueueWith(ctx, source, libraryID, viewer.UserID, name, manifest{Staged: staged, Hook: payload}, inTx)
+}
+
+// QueuePersonalHooked queues a hooked import into the viewer's own personal
+// shelf. It never grants public upload access; the target must be the viewer's
+// personal library.
+func (s *Service) QueuePersonalHooked(ctx context.Context, viewer catalog.Viewer, source string, libraryID int64, name string,
+	staged blobstore.StagedBook, payload json.RawMessage, inTx func(*sql.Tx, Job) error) (Job, error) {
+	if viewer.UserID < 1 {
+		return Job{}, catalog.ErrForbidden
+	}
+	personalID, err := s.options.Catalog.PersonalLibraryID(ctx, viewer)
+	if errors.Is(err, catalog.ErrNotFound) {
+		return Job{}, catalog.ErrForbidden
+	}
+	if err != nil {
+		return Job{}, err
+	}
+	if personalID != libraryID {
+		return Job{}, catalog.ErrForbidden
+	}
+	if err := s.validateHooked(ctx, viewer, source, libraryID, name, staged, payload); err != nil {
+		return Job{}, err
+	}
+	return s.enqueueWith(ctx, source, libraryID, viewer.UserID, name, manifest{Staged: staged, Hook: payload}, inTx)
+}
+
+func (s *Service) validateHooked(ctx context.Context, viewer catalog.Viewer, source string, libraryID int64, name string,
+	staged blobstore.StagedBook, payload json.RawMessage) error {
+	if !ValidFilename(name) || libraryID < 1 || !blobstore.ValidHash(staged.SHA256) || staged.Size <= 0 || !json.Valid(payload) {
+		return catalog.ErrInvalid
+	}
+	if s.hook(source) == nil {
+		return errors.New("import source has no registered hook")
+	}
+	if _, err := s.options.Catalog.GetLibrary(ctx, viewer, libraryID); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) hookStarted(ctx context.Context, row sqlc.ImportJob, input manifest) {

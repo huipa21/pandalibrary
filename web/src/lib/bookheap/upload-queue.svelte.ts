@@ -1,5 +1,5 @@
 import { ApiError } from '#lib/api/client.js';
-import { uploadHeapFile } from './api.js';
+import { uploadHeapFile, uploadPersonalHeapFile } from './api.js';
 import { notifyBookheapChanged } from './events.js';
 import type { HeapItem } from './types.js';
 import { MAX_UPLOAD_BYTES } from './upload-checks.js';
@@ -15,6 +15,7 @@ export type UploadErrorKind =
 	| 'duplicate_item'
 	| 'duplicate'
 	| 'too_large'
+	| 'quota'
 	| 'unsupported'
 	| 'invalid'
 	| 'unauthorized'
@@ -89,6 +90,9 @@ function positiveId(value: unknown): number | null {
 /** Maps an upload failure to a localized error kind; `stop` halts the rest of the queue. */
 export function classifyUploadError(error: unknown): { kind: UploadErrorKind; duplicateOf: number | null; stop: boolean } {
 	if (error instanceof ApiError) {
+		if (error.problem?.code === 'quota_exceeded' && (error.status === 409 || error.status === 413)) {
+			return { kind: 'quota', duplicateOf: null, stop: false };
+		}
 		switch (error.status) {
 			case 409: {
 				const book = positiveId(error.problem?.duplicate_of_book_id);
@@ -379,6 +383,8 @@ export class UploadQueue {
 
 /** Shared queue so the header dialog and the Bookheap page show the same uploads until reload. */
 export const uploadQueue = new UploadQueue();
+/** Private-shelf queue, kept separate so personal uploads never appear in the public Bookheap. */
+export const personalUploadQueue = new UploadQueue({ upload: uploadPersonalHeapFile });
 
 export function uploadPercent(row: Pick<UploadRow, 'loaded' | 'total'>): number {
 	if (row.total <= 0) return 0;

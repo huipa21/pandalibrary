@@ -53,6 +53,7 @@ type Options struct {
 	DropPoll           time.Duration
 	Logger             *slog.Logger
 	Completer          MetadataCompleter
+	Quota              Quota
 }
 
 type Service struct {
@@ -199,20 +200,6 @@ func (s *Service) QueueBookUpload(ctx context.Context, viewer catalog.Viewer, li
 	return s.queueUpload(ctx, viewer, libraryID, bookID, name, staged, "public", false)
 }
 
-// QueuePersonalUpload uploads a new book directly into the viewer's private
-// shelf. Every authenticated account may use it; the target library is resolved
-// from the viewer and the book is always created as private.
-func (s *Service) QueuePersonalUpload(ctx context.Context, viewer catalog.Viewer, name string, staged blobstore.StagedBook) (Job, error) {
-	if viewer.UserID < 1 {
-		return Job{}, catalog.ErrForbidden
-	}
-	library, err := s.options.Catalog.PersonalLibrary(ctx, viewer)
-	if err != nil {
-		return Job{}, err
-	}
-	return s.queueUpload(ctx, viewer, library.ID, 0, name, staged, "private", false)
-}
-
 func (s *Service) queueUpload(ctx context.Context, viewer catalog.Viewer, libraryID, bookID int64, name string, staged blobstore.StagedBook, visibility string, direct bool) (Job, error) {
 	if visibility != "public" && visibility != "private" {
 		return Job{}, catalog.ErrInvalid
@@ -253,25 +240,13 @@ func (s *Service) History(ctx context.Context, viewer catalog.Viewer, before int
 	if viewer.UserID < 1 {
 		return page, catalog.ErrForbidden
 	}
-	if !viewer.IsAdmin {
-		allowed, err := s.options.Catalog.CanUploadPublicLibrary(ctx, viewer)
-		if err != nil {
-			return page, err
-		}
-		if !allowed {
-			return page, catalog.ErrForbidden
-		}
-	}
 	search = strings.TrimSpace(search)
 	if before < 0 || limit < 1 || limit > 100 || len(search) > 256 || !utf8.ValidString(search) {
 		return page, catalog.ErrInvalid
 	}
-	scopeUser := int64(0)
-	if !viewer.IsAdmin {
-		scopeUser = viewer.UserID
-	}
 	rows, err := sqlc.New(s.options.Reader).ImportHistory(ctx, sqlc.ImportHistoryParams{
-		UserID: scopeUser, BeforeID: before, Search: search, PageLimit: int64(limit + 1),
+		IsAdmin: boolFlag(viewer.IsAdmin), UserID: nullID(viewer.UserID), BeforeID: before, Search: search,
+		PageLimit: int64(limit + 1),
 	})
 	if err != nil {
 		return page, err
@@ -433,8 +408,16 @@ func (s *Service) readManifest(id int64) (input manifest, returnErr error) {
 	return input, err
 }
 
-func nullableID(value int64) sql.NullInt64 { return sql.NullInt64{Int64: value, Valid: value != 0} }
-func text(value string) sql.NullString     { return sql.NullString{String: value, Valid: value != ""} }
+func nullableID(value int64) sql.NullInt64 { return nullID(value) }
+func nullID(value int64) sql.NullInt64     { return sql.NullInt64{Int64: value, Valid: value != 0} }
+func boolFlag(value bool) int64 {
+	if value {
+		return 1
+	}
+	return 0
+}
+
+func text(value string) sql.NullString { return sql.NullString{String: value, Valid: value != ""} }
 func optionalText(value *string) sql.NullString {
 	if value == nil {
 		return sql.NullString{}

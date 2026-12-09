@@ -9,10 +9,12 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { heapErrorKey } from './results.js';
+	import type { HeapMode } from './api.js';
 	import {
 		UPLOAD_ACCEPT,
 		filesFromDataTransfer,
 		formatBytes,
+		personalUploadQueue,
 		uploadPercent,
 		uploadQueue,
 		type UploadQueue,
@@ -22,11 +24,14 @@
 	interface Props {
 		open: boolean;
 		onclose: () => void;
-		/** Defaults to the shared queue so every host shows the same uploads. */
+		/** Public uploads use the shared header queue; personal uploads use their own queue. */
+		mode?: HeapMode;
+		/** Overrides the mode's shared queue so every host shows the same uploads. */
 		queue?: UploadQueue;
 	}
 
-	let { open, onclose, queue = uploadQueue }: Props = $props();
+	let { open, onclose, mode = 'public', queue: providedQueue }: Props = $props();
+	const queue = $derived(providedQueue ?? (mode === 'personal' ? personalUploadQueue : uploadQueue));
 
 	let dialogElement = $state<HTMLDialogElement | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
@@ -167,7 +172,7 @@
 			case 'done':
 				return '';
 			case 'error':
-				return translate(`bh3.error_${row.error ?? 'unknown'}`);
+				return row.error === 'quota' ? m['bh3.error_quota']() : translate(`bh3.error_${row.error ?? 'unknown'}`);
 		}
 	}
 </script>

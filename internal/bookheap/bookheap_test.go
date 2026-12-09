@@ -178,7 +178,7 @@ func (f fixture) visibleFiles(t *testing.T) []string {
 func TestUploadStoresMetadataCoverAndUniqueNames(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	item, err := f.service.Upload(ctx, admin, "The Book.epub", bytes.NewReader(testEPUB(t, "a")))
+	item, err := f.service.Upload(ctx, admin, ScopePublic, "The Book.epub", bytes.NewReader(testEPUB(t, "a")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,11 +187,11 @@ func TestUploadStoresMetadataCoverAndUniqueNames(t *testing.T) {
 		item.AddedBy == nil || *item.AddedBy != 1 || item.TargetShelfIDs == nil || item.SHA256 == nil || *item.SHA256 != sum(testEPUB(t, "a")) {
 		t.Fatalf("item: %+v", item)
 	}
-	second, err := f.service.Upload(ctx, admin, "The Book.epub", bytes.NewReader(testEPUB(t, "b")))
+	second, err := f.service.Upload(ctx, admin, ScopePublic, "The Book.epub", bytes.NewReader(testEPUB(t, "b")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	third, err := f.service.Upload(ctx, admin, "CON.epub", bytes.NewReader(testEPUB(t, "c")))
+	third, err := f.service.Upload(ctx, admin, ScopePublic, "CON.epub", bytes.NewReader(testEPUB(t, "c")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestUploadStoresMetadataCoverAndUniqueNames(t *testing.T) {
 		t.Fatalf("names: %q %q", second.RelPath, third.RelPath)
 	}
 	for _, thumbnail := range []bool{false, true} {
-		content, err := f.service.OpenCover(ctx, admin, item.ID, thumbnail)
+		content, err := f.service.OpenCover(ctx, admin, ScopePublic, item.ID, thumbnail)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,14 +213,14 @@ func TestUploadStoresMetadataCoverAndUniqueNames(t *testing.T) {
 	if names := f.visibleFiles(t); len(names) != 3 {
 		t.Fatalf("heap files: %v", names)
 	}
-	got, err := f.service.Get(ctx, admin, item.ID)
+	got, err := f.service.Get(ctx, admin, ScopePublic, item.ID)
 	if err != nil || got.ID != item.ID {
 		t.Fatalf("get: %+v %v", got, err)
 	}
-	if _, err := f.service.Get(ctx, admin, 999); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := f.service.Get(ctx, admin, ScopePublic, 999); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
-	if _, err := f.service.Get(ctx, catalog.Viewer{UserID: 2}, item.ID); !errors.Is(err, catalog.ErrForbidden) {
+	if _, err := f.service.Get(ctx, catalog.Viewer{UserID: 2}, ScopePublic, item.ID); !errors.Is(err, catalog.ErrForbidden) {
 		t.Fatalf("non-admin: %v", err)
 	}
 }
@@ -229,11 +229,11 @@ func TestUploadRejections(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	data := testEPUB(t, "a")
-	if _, err := f.service.Upload(ctx, admin, "first.epub", bytes.NewReader(data)); err != nil {
+	if _, err := f.service.Upload(ctx, admin, ScopePublic, "first.epub", bytes.NewReader(data)); err != nil {
 		t.Fatal(err)
 	}
 	var duplicate *DuplicateError
-	if _, err := f.service.Upload(ctx, admin, "again.epub", bytes.NewReader(data)); !errors.As(err, &duplicate) || duplicate.ItemID == 0 {
+	if _, err := f.service.Upload(ctx, admin, ScopePublic, "again.epub", bytes.NewReader(data)); !errors.As(err, &duplicate) || duplicate.ItemID == 0 {
 		t.Fatalf("item duplicate: %v", err)
 	}
 	library := testEPUB(t, "library")
@@ -248,7 +248,7 @@ func TestUploadRejections(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if item, err := f.service.Upload(ctx, admin, "lib.epub", bytes.NewReader(library)); err != nil || item.Status != StatusReady || item.DuplicateOfBookID != nil {
+	if item, err := f.service.Upload(ctx, admin, ScopePublic, "lib.epub", bytes.NewReader(library)); err != nil || item.Status != StatusReady || item.DuplicateOfBookID != nil {
 		t.Fatalf("library file should wait for a target library: %+v, %v", item, err)
 	}
 	libraryOnly := testEPUB(t, "library-only")
@@ -260,24 +260,24 @@ func TestUploadRejections(t *testing.T) {
 	}
 	// Uploads no longer know a destination, so content already in a library still waits in the
 	// heap; assignment checks the destination library again.
-	if item, err := f.service.Upload(ctx, admin, "lib-again.epub", bytes.NewReader(libraryOnly)); err != nil || item.Status != StatusReady || item.DuplicateOfBookID != nil {
+	if item, err := f.service.Upload(ctx, admin, ScopePublic, "lib-again.epub", bytes.NewReader(libraryOnly)); err != nil || item.Status != StatusReady || item.DuplicateOfBookID != nil {
 		t.Fatalf("library duplicate must wait for assignment: %+v, %v", item, err)
 	}
-	if _, err := f.service.Upload(ctx, admin, "big.epub", bytes.NewReader(make([]byte, 1<<20+1))); !errors.Is(err, ErrTooLarge) {
+	if _, err := f.service.Upload(ctx, admin, ScopePublic, "big.epub", bytes.NewReader(make([]byte, 1<<20+1))); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("too large: %v", err)
 	}
-	if _, err := f.service.Upload(ctx, admin, "bad.epub", strings.NewReader("not a book")); !errors.Is(err, ErrUnsupported) {
+	if _, err := f.service.Upload(ctx, admin, ScopePublic, "bad.epub", strings.NewReader("not a book")); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("unsupported: %v", err)
 	}
-	if _, err := f.service.Upload(ctx, admin, "empty.epub", strings.NewReader("")); !errors.Is(err, catalog.ErrInvalid) {
+	if _, err := f.service.Upload(ctx, admin, ScopePublic, "empty.epub", strings.NewReader("")); !errors.Is(err, catalog.ErrInvalid) {
 		t.Fatalf("empty: %v", err)
 	}
 	for _, name := range []string{"", "../x.epub", "a/b.epub"} {
-		if _, err := f.service.Upload(ctx, admin, name, bytes.NewReader(testEPUB(t, "n"))); !errors.Is(err, catalog.ErrInvalid) {
+		if _, err := f.service.Upload(ctx, admin, ScopePublic, name, bytes.NewReader(testEPUB(t, "n"))); !errors.Is(err, catalog.ErrInvalid) {
 			t.Fatalf("name %q: %v", name, err)
 		}
 	}
-	if _, err := f.service.Upload(ctx, catalog.Viewer{UserID: 2}, "x.epub", bytes.NewReader(data)); !errors.Is(err, catalog.ErrForbidden) {
+	if _, err := f.service.Upload(ctx, catalog.Viewer{UserID: 2}, ScopePublic, "x.epub", bytes.NewReader(data)); !errors.Is(err, catalog.ErrForbidden) {
 		t.Fatalf("non-admin: %v", err)
 	}
 	if names := f.visibleFiles(t); len(names) != 3 || names[0] != "first.epub" || names[1] != "lib-again.epub" || names[2] != "lib.epub" {
@@ -293,7 +293,7 @@ func TestConcurrentIdenticalUploads(t *testing.T) {
 	stored, duplicates := 0, 0
 	for range 6 {
 		wait.Go(func() {
-			_, err := f.service.Upload(context.Background(), admin, "same.epub", bytes.NewReader(data))
+			_, err := f.service.Upload(context.Background(), admin, ScopePublic, "same.epub", bytes.NewReader(data))
 			var duplicate *DuplicateError
 			mu.Lock()
 			defer mu.Unlock()
@@ -341,7 +341,7 @@ func TestScanIndexesHeapAndRemovesMissingFiles(t *testing.T) {
 		scan.Skipped != skipped || scan.Updated != 0 || scan.Removed != 0 || scan.FinishedAt == nil {
 		t.Fatalf("first scan: %+v", scan)
 	}
-	page, err := f.service.List(ctx, admin, ListOptions{})
+	page, err := f.service.List(ctx, admin, ScopePublic, ListOptions{})
 	if err != nil || page.Total != 4 {
 		t.Fatalf("list: %+v %v", page, err)
 	}
@@ -375,7 +375,7 @@ func TestScanIndexesHeapAndRemovesMissingFiles(t *testing.T) {
 	if fourth := f.scan(t); fourth.Removed != 1 || fourth.Updated != 1 || fourth.Unchanged != 3 {
 		t.Fatalf("fourth scan: %+v", fourth)
 	}
-	page, err = f.service.List(ctx, admin, ListOptions{Status: StatusInvalid})
+	page, err = f.service.List(ctx, admin, ScopePublic, ListOptions{Status: StatusInvalid})
 	if err != nil || page.Total != 0 {
 		t.Fatalf("invalid after removal: %+v %v", page, err)
 	}
@@ -413,7 +413,7 @@ func TestScanLifecycle(t *testing.T) {
 	if _, _, err := f.service.StartScan(admin); !errors.Is(err, ErrStopped) {
 		t.Fatalf("start after close: %v", err)
 	}
-	if _, err := f.service.Upload(context.Background(), admin, "x.epub", bytes.NewReader(testEPUB(t, "x"))); !errors.Is(err, ErrStopped) {
+	if _, err := f.service.Upload(context.Background(), admin, ScopePublic, "x.epub", bytes.NewReader(testEPUB(t, "x"))); !errors.Is(err, ErrStopped) {
 		t.Fatalf("upload after close: %v", err)
 	}
 }
@@ -422,14 +422,14 @@ func TestListFiltersAndCursor(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	for index := range 5 {
-		if _, err := f.service.Upload(ctx, admin, "Book "+string(rune('A'+index))+".epub", bytes.NewReader(testEPUB(t, string(rune('a'+index))))); err != nil {
+		if _, err := f.service.Upload(ctx, admin, ScopePublic, "Book "+string(rune('A'+index))+".epub", bytes.NewReader(testEPUB(t, string(rune('a'+index))))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var seen []int64
 	cursor := ""
 	for {
-		page, err := f.service.List(ctx, admin, ListOptions{Limit: 2, Cursor: cursor})
+		page, err := f.service.List(ctx, admin, ScopePublic, ListOptions{Limit: 2, Cursor: cursor})
 		if err != nil || page.Total != 5 {
 			t.Fatalf("page: %+v %v", page, err)
 		}
@@ -444,13 +444,13 @@ func TestListFiltersAndCursor(t *testing.T) {
 	if len(seen) != 5 || seen[0] != 5 || seen[4] != 1 {
 		t.Fatalf("order: %v", seen)
 	}
-	if page, err := f.service.List(ctx, admin, ListOptions{Query: "book c"}); err != nil || page.Total != 1 || page.Items[0].FileName != "Book C.epub" {
+	if page, err := f.service.List(ctx, admin, ScopePublic, ListOptions{Query: "book c"}); err != nil || page.Total != 1 || page.Items[0].FileName != "Book C.epub" {
 		t.Fatalf("query: %+v %v", page, err)
 	}
-	if page, err := f.service.List(ctx, admin, ListOptions{Query: "fixture"}); err != nil || page.Total != 5 {
+	if page, err := f.service.List(ctx, admin, ScopePublic, ListOptions{Query: "fixture"}); err != nil || page.Total != 5 {
 		t.Fatalf("title query: %+v %v", page, err)
 	}
-	first, err := f.service.List(ctx, admin, ListOptions{Limit: 1})
+	first, err := f.service.List(ctx, admin, ScopePublic, ListOptions{Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func TestListFiltersAndCursor(t *testing.T) {
 		{Status: "bogus"}, {Limit: 101}, {Limit: -1}, {Cursor: "!!"}, {Query: strings.Repeat("x", 201)},
 		{Cursor: *first.NextCursor, Status: StatusReady},
 	} {
-		if _, err := f.service.List(ctx, admin, options); !errors.Is(err, catalog.ErrInvalid) {
+		if _, err := f.service.List(ctx, admin, ScopePublic, options); !errors.Is(err, catalog.ErrInvalid) {
 			t.Fatalf("options %+v: %v", options, err)
 		}
 	}
@@ -467,23 +467,23 @@ func TestListFiltersAndCursor(t *testing.T) {
 func TestDelete(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	kept, err := f.service.Upload(ctx, admin, "kept.epub", bytes.NewReader(testEPUB(t, "kept")))
+	kept, err := f.service.Upload(ctx, admin, ScopePublic, "kept.epub", bytes.NewReader(testEPUB(t, "kept")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone, err := f.service.Upload(ctx, admin, "gone.epub", bytes.NewReader(testEPUB(t, "gone")))
+	gone, err := f.service.Upload(ctx, admin, ScopePublic, "gone.epub", bytes.NewReader(testEPUB(t, "gone")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	busy, err := f.service.Upload(ctx, admin, "busy.epub", bytes.NewReader(testEPUB(t, "busy")))
+	busy, err := f.service.Upload(ctx, admin, ScopePublic, "busy.epub", bytes.NewReader(testEPUB(t, "busy")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, err := f.service.Upload(ctx, admin, "changed.epub", bytes.NewReader(testEPUB(t, "changed")))
+	changed, err := f.service.Upload(ctx, admin, ScopePublic, "changed.epub", bytes.NewReader(testEPUB(t, "changed")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	missing, err := f.service.Upload(ctx, admin, "missing.epub", bytes.NewReader(testEPUB(t, "missing")))
+	missing, err := f.service.Upload(ctx, admin, ScopePublic, "missing.epub", bytes.NewReader(testEPUB(t, "missing")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,7 +494,7 @@ func TestDelete(t *testing.T) {
 	if err := os.Remove(filepath.Join(f.heap, "missing.epub")); err != nil {
 		t.Fatal(err)
 	}
-	results, err := f.service.Delete(ctx, admin, []int64{gone.ID, busy.ID, changed.ID, missing.ID, 999})
+	results, err := f.service.Delete(ctx, admin, ScopePublic, []int64{gone.ID, busy.ID, changed.ID, missing.ID, 999})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,13 +512,13 @@ func TestDelete(t *testing.T) {
 	if strings.Join(names, ",") != "busy.epub,changed.epub,kept.epub" {
 		t.Fatalf("heap files: %v", names)
 	}
-	page, err := f.service.List(ctx, admin, ListOptions{})
+	page, err := f.service.List(ctx, admin, ScopePublic, ListOptions{})
 	if err != nil || page.Total != 3 {
 		t.Fatalf("rows: %+v %v", page, err)
 	}
 	_ = kept
 	for _, ids := range [][]int64{nil, {0}, {1, 1}, make([]int64, MaxDeleteIDs+1)} {
-		if _, err := f.service.Delete(ctx, admin, ids); !errors.Is(err, catalog.ErrInvalid) {
+		if _, err := f.service.Delete(ctx, admin, ScopePublic, ids); !errors.Is(err, catalog.ErrInvalid) {
 			t.Fatalf("ids %v: %v", ids, err)
 		}
 	}

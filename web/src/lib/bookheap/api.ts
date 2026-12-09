@@ -2,6 +2,13 @@ import { api, ApiError, type ProblemDetails } from '#lib/api/client.js';
 import type { HeapItem, HeapItemStatus } from './types.js';
 
 export const BOOKHEAP_FILES_PATH = '/api/v1/admin/bookheap/files';
+export const PERSONAL_HEAP_FILES_PATH = '/api/v1/me/private-shelf/heap/files';
+
+/** Which Bookheap an API call targets: the shared public heap or the viewer's private heap. */
+export type HeapMode = 'public' | 'personal';
+
+/** Full personal Bookheap path used by the upload request. */
+export const PERSONAL_HEAP_API = '/api/v1/me/private-shelf/heap';
 
 /** Minimal XMLHttpRequest surface used by `uploadHeapFile`, so tests can supply a fake. */
 export interface UploadRequest {
@@ -68,6 +75,22 @@ function abortError(): DOMException {
  */
 export function uploadHeapFile(
 	file: File,
+	options: UploadHeapFileOptions = {}
+): Promise<HeapItem> {
+	return uploadHeapTo(BOOKHEAP_FILES_PATH, file, options);
+}
+
+/** Uploads one file into the viewer's private Bookheap (`POST /api/v1/me/private-shelf/heap/files`). */
+export function uploadPersonalHeapFile(
+	file: File,
+	options: UploadHeapFileOptions = {}
+): Promise<HeapItem> {
+	return uploadHeapTo(PERSONAL_HEAP_FILES_PATH, file, options);
+}
+
+function uploadHeapTo(
+	path: string,
+	file: File,
 	{ signal, onprogress, createRequest = () => new XMLHttpRequest() as unknown as UploadRequest }: UploadHeapFileOptions = {}
 ): Promise<HeapItem> {
 	return new Promise<HeapItem>((resolve, reject) => {
@@ -82,7 +105,7 @@ export function uploadHeapFile(
 			action();
 		};
 
-		request.open('POST', BOOKHEAP_FILES_PATH);
+		request.open('POST', path);
 		request.withCredentials = true;
 		request.upload.onprogress = (event) => onprogress?.(event.loaded, event.lengthComputable ? event.total : null);
 		request.onload = () =>
@@ -114,6 +137,8 @@ export function uploadHeapFile(
 
 /** Path below `/api/v1` used with the shared JSON client. */
 const BOOKHEAP_API = '/admin/bookheap';
+/** Same, for the viewer's private Bookheap. */
+const PERSONAL_HEAP_JSON = '/me/private-shelf/heap';
 export const HEAP_PAGE_SIZE = 50;
 /** Server limit for bulk delete/assign requests. */
 export const MAX_BULK_IDS = 500;
@@ -170,22 +195,47 @@ export interface HeapAssignInput {
 	readonly shelf_ids: readonly number[];
 }
 
-export function buildHeapItemsPath({ status, q, limit = HEAP_PAGE_SIZE, cursor }: Omit<HeapListOptions, 'signal'> = {}): string {
+/** Personal assignments import into the viewer's own library, so no library or visibility is sent. */
+export interface PersonalHeapAssignInput {
+	readonly ids: readonly number[];
+	readonly shelf_ids: readonly number[];
+}
+
+function heapApiPath(mode: HeapMode): string {
+	return mode === 'personal' ? PERSONAL_HEAP_JSON : BOOKHEAP_API;
+}
+
+export function buildHeapItemsPath(
+	{ status, q, limit = HEAP_PAGE_SIZE, cursor }: Omit<HeapListOptions, 'signal'> = {},
+	mode: HeapMode = 'public'
+): string {
 	const params = new URLSearchParams();
 	if (status) params.set('status', status);
 	const query = q?.trim();
 	if (query) params.set('q', query);
 	params.set('limit', String(Math.max(1, Math.min(limit, 100))));
 	if (cursor !== undefined && cursor !== null) params.set('cursor', cursor);
-	return `${BOOKHEAP_API}/items?${params.toString()}`;
+	return `${heapApiPath(mode)}/items?${params.toString()}`;
 }
 
-export async function listHeapItems(options: HeapListOptions = {}): Promise<HeapPage> {
-	return api.request<HeapPage>(buildHeapItemsPath(options), { signal: options.signal });
+export function buildPersonalHeapItemsPath(options: Omit<HeapListOptions, 'signal'> = {}): string {
+	return buildHeapItemsPath(options, 'personal');
 }
 
-export async function getHeapItem(id: number, signal?: AbortSignal): Promise<HeapItem> {
-	return (await api.request<{ item: HeapItem }>(`${BOOKHEAP_API}/items/${id}`, { signal })).item;
+export async function listHeapItems(options: HeapListOptions = {}, mode: HeapMode = 'public'): Promise<HeapPage> {
+	return api.request<HeapPage>(buildHeapItemsPath(options, mode), { signal: options.signal });
+}
+
+export function listPersonalHeapItems(options: HeapListOptions = {}): Promise<HeapPage> {
+	return listHeapItems(options, 'personal');
+}
+
+export async function getHeapItem(id: number, signal?: AbortSignal, mode: HeapMode = 'public'): Promise<HeapItem> {
+	return (await api.request<{ item: HeapItem }>(`${heapApiPath(mode)}/items/${id}`, { signal })).item;
+}
+
+export function getPersonalHeapItem(id: number, signal?: AbortSignal): Promise<HeapItem> {
+	return getHeapItem(id, signal, 'personal');
 }
 
 /** Starts a scan, or returns the one already running. */
@@ -198,13 +248,17 @@ export async function getHeapScan(signal?: AbortSignal): Promise<HeapScan | null
 	return (await api.request<{ scan: HeapScan | null }>(`${BOOKHEAP_API}/scan`, { signal })).scan;
 }
 
-export async function deleteHeapItems(ids: readonly number[]): Promise<HeapItemResult[]> {
+export async function deleteHeapItems(ids: readonly number[], mode: HeapMode = 'public'): Promise<HeapItemResult[]> {
 	return (
-		await api.request<{ results: HeapItemResult[] }>(`${BOOKHEAP_API}/items/delete`, {
+		await api.request<{ results: HeapItemResult[] }>(`${heapApiPath(mode)}/items/delete`, {
 			method: 'POST',
 			body: { ids: [...ids] }
 		})
 	).results;
+}
+
+export function deletePersonalHeapItems(ids: readonly number[]): Promise<HeapItemResult[]> {
+	return deleteHeapItems(ids, 'personal');
 }
 
 /** Assignments always import as public library books; private sharing is not offered. */
@@ -217,8 +271,23 @@ export async function assignHeapItems({ ids, library_id, shelf_ids }: HeapAssign
 	).results;
 }
 
+/** Imports heap items into the viewer's private shelf; accepts the personal server body only. */
+export async function assignPersonalHeapItems({ ids, shelf_ids }: PersonalHeapAssignInput): Promise<HeapItemResult[]> {
+	return (
+		await api.request<{ results: HeapItemResult[] }>(`${PERSONAL_HEAP_JSON}/items/assign`, {
+			method: 'POST',
+			body: { ids: [...ids], shelf_ids: [...shelf_ids] }
+		})
+	).results;
+}
+
 /** Thumbnail URL for a heap item's cover, or null when it has none. */
 export function heapThumbnailUrl(item: Pick<HeapItem, 'has_cover' | 'cover_url'>): string | null {
 	if (!item.has_cover || !item.cover_url) return null;
 	return `${item.cover_url}${item.cover_url.includes('?') ? '&' : '?'}thumbnail=1`;
+}
+
+/** Personal covers use the same `thumbnail=1` convention as the public Bookheap. */
+export function personalHeapThumbnailUrl(item: Pick<HeapItem, 'has_cover' | 'cover_url'>): string | null {
+	return heapThumbnailUrl(item);
 }

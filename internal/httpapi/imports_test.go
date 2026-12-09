@@ -193,8 +193,64 @@ func TestImportHTTPAcceptedHistoryAndAttachment(t *testing.T) {
 			t.Errorf("%s: %d", target, response.Code)
 		}
 	}
-	if response := f.request(http.MethodGet, "/api/v1/imports", nil, f.reader, nil); response.Code != 403 {
+	if response := f.request(http.MethodGet, "/api/v1/imports", nil, f.reader, nil); response.Code != http.StatusOK {
 		t.Fatal(response.Code)
+	}
+}
+
+func TestPrivateShelfUploadRouteRemoved(t *testing.T) {
+	f, _, _ := importFixture(t, 1<<20)
+	response := f.request(http.MethodPost, "/api/v1/me/private-shelf/uploads", nil, f.reader, nil)
+	if response.Code != http.StatusNotFound && response.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("private-shelf upload route still mounted: %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestImportHistoryPrivacyScoping(t *testing.T) {
+	f, _, _ := importFixture(t, 1<<20)
+	ctx := context.Background()
+	personalTwo, err := f.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	personalThree, err := f.service.EnsurePersonalLibrary(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO import_jobs (id, source, library_id, user_id, original_name, status, created_at) VALUES
+		(1, 'upload', 10, 1, 'public.epub', 'failed', 1000),
+		(2, 'upload', ?, 2, 'mine.epub', 'failed', 2000),
+		(3, 'upload', ?, 3, 'theirs.epub', 'failed', 3000)`, personalTwo, personalThree); err != nil {
+		t.Fatal(err)
+	}
+	names := func(cookie *http.Cookie) []string {
+		t.Helper()
+		response := f.request(http.MethodGet, "/api/v1/imports?limit=50", nil, cookie, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("history %d %s", response.Code, response.Body.String())
+		}
+		var page struct {
+			Items []struct {
+				OriginalName string `json:"original_name"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		var result []string
+		for _, item := range page.Items {
+			result = append(result, item.OriginalName)
+		}
+		return result
+	}
+	if got := names(f.reader); len(got) != 1 || got[0] != "mine.epub" {
+		t.Fatalf("reader history = %v", got)
+	}
+	if got := names(f.other); len(got) != 1 || got[0] != "theirs.epub" {
+		t.Fatalf("other history = %v", got)
+	}
+	if got := names(f.admin); len(got) != 1 || got[0] != "public.epub" {
+		t.Fatalf("admin history = %v", got)
 	}
 }
 

@@ -59,6 +59,7 @@ export const adminNavigation: readonly NavigationItem[] = [
 	{ id: 'admin-providers', href: '/admin/providers', label: m['admin.tabs.providers'], icon: 'globe' },
 	{ id: 'admin-dictionaries', href: '/admin/dictionaries', label: m['admin.tabs.dictionaries'], icon: 'book-open' },
 	{ id: 'admin-maintenance', href: '/admin/maintenance', label: m['admin.tabs.maintenance'], icon: 'sliders' },
+	{ id: 'admin-storage', href: '/admin/storage', label: m['admin.tabs.storage'], icon: 'database' },
 	{ id: 'admin-backup', href: '/admin/backup', label: m['admin.tabs.backup'], icon: 'download' }
 ];
 

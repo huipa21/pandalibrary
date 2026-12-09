@@ -38,6 +38,10 @@ func BookheapMount(service *bookheap.Service, catalogService *catalog.Service, a
 }
 
 func (h *bookheapHTTP) upload(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	h.uploadScope(w, r, viewer, bookheap.ScopePublic)
+}
+
+func (h *bookheapHTTP) uploadScope(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer, scope bookheap.Scope) {
 	reader, err := r.MultipartReader()
 	if err != nil {
 		h.multipartError(w, r, err)
@@ -68,7 +72,7 @@ func (h *bookheapHTTP) upload(w http.ResponseWriter, r *http.Request, viewer cat
 			return
 		}
 		input := &recordingReader{reader: part}
-		pending, err = h.service.Receive(r.Context(), viewer, params["filename"], input)
+		pending, err = h.service.Receive(r.Context(), viewer, scope, params["filename"], input)
 		if input.err != nil {
 			h.multipartError(w, r, input.err)
 			return
@@ -90,7 +94,7 @@ func (h *bookheapHTTP) upload(w http.ResponseWriter, r *http.Request, viewer cat
 		h.multipartError(w, r, err)
 		return
 	}
-	item, err := h.service.Commit(r.Context(), viewer, pending)
+	item, err := h.service.Commit(r.Context(), viewer, scope, pending)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -107,7 +111,7 @@ func (h *bookheapHTTP) list(w http.ResponseWriter, r *http.Request, viewer catal
 	if !ok {
 		return
 	}
-	result, err := h.service.List(r.Context(), viewer, bookheap.ListOptions{
+	result, err := h.service.List(r.Context(), viewer, bookheap.ScopePublic, bookheap.ListOptions{
 		Status: values.Get("status"), Query: values.Get("q"), Limit: page.Limit, Cursor: page.Cursor,
 	})
 	if err != nil {
@@ -122,7 +126,7 @@ func (h *bookheapHTTP) get(w http.ResponseWriter, r *http.Request, viewer catalo
 	if !ok {
 		return
 	}
-	item, err := h.service.Get(r.Context(), viewer, id)
+	item, err := h.service.Get(r.Context(), viewer, bookheap.ScopePublic, id)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -148,7 +152,7 @@ func (h *bookheapHTTP) cover(w http.ResponseWriter, r *http.Request, viewer cata
 		WriteProblem(w, h.catalog.logger, http.StatusBadRequest, "The thumbnail parameter must be 0 or 1.")
 		return
 	}
-	content, err := h.service.OpenCover(r.Context(), viewer, id, thumbnail)
+	content, err := h.service.OpenCover(r.Context(), viewer, bookheap.ScopePublic, id, thumbnail)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -163,7 +167,7 @@ func (h *bookheapHTTP) delete(w http.ResponseWriter, r *http.Request, viewer cat
 	if !h.catalog.decodeJSON(w, r, &body) {
 		return
 	}
-	results, err := h.service.Delete(r.Context(), viewer, body.IDs)
+	results, err := h.service.Delete(r.Context(), viewer, bookheap.ScopePublic, body.IDs)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -224,6 +228,9 @@ func (h *bookheapHTTP) multipartError(w http.ResponseWriter, r *http.Request, er
 
 func (h *bookheapHTTP) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Cache-Control", "no-store")
+	if writeQuotaProblem(w, h.catalog.logger, err) {
+		return
+	}
 	var duplicate *bookheap.DuplicateError
 	switch {
 	case errors.Is(err, bookheap.ErrTooLarge):

@@ -47,6 +47,20 @@ async function mockApi(page: Page, state: MockState) {
 		if (path === '/wordbooks') return route.fulfill({ json: { wordbooks: [] } });
 		if (path === '/admin/bookheap/items') return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
 		if (path === '/admin/bookheap/scan') return route.fulfill({ json: { scan: null } });
+		if (path === '/admin/storage') return route.fulfill({ json: {
+			report: {
+				libraries: [],
+				totals: {
+					libraries: 0, books: 0, files: 0, bytes: 0, physical_bytes: 0,
+					trashed_books: 0, trashed_files: 0, trashed_bytes: 0,
+					staging_files: 0, staging_bytes: 0
+				},
+				public_heap: { items: 0, bytes: 0 },
+				private_heap: [],
+				disk: null
+			},
+			settings: { version: 1, max_books: 100, max_files: 0, max_bytes: 1073741824 }
+		} });
 		if (path === '/admin/users') return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
 		if (path === '/shelves') return route.fulfill({ json: { items: [customShelf], next_cursor: null } });
 		if (path === '/shelves/11') return route.fulfill({ json: { shelf: customShelf } });
@@ -105,6 +119,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/stats', heading: 'Reading Stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
 		{ path: '/admin/appearance', heading: 'Appearance' },
+		{ path: '/admin/storage', heading: 'Storage' },
 	];
 	for (const destination of destinations) {
 		await page.goto(destination.path);

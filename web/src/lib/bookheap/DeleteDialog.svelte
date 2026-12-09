@@ -4,7 +4,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
-	import { deleteHeapItems } from './api.js';
+	import { deleteHeapItems, deletePersonalHeapItems, type HeapMode } from './api.js';
 	import HeapDialog from './HeapDialog.svelte';
 	import BulkResults from './BulkResults.svelte';
 	import { heapErrorKey, summarizeResults, type BulkOutcome } from './results.js';
@@ -16,9 +16,11 @@
 		items: readonly HeapItem[];
 		onclose: () => void;
 		ondeleted: (outcome: BulkOutcome) => void;
+		/** `personal` deletes from the viewer's private heap instead of the public Bookheap. */
+		mode?: HeapMode;
 	}
 
-	let { open, items, onclose, ondeleted }: Props = $props();
+	let { open, items, onclose, ondeleted, mode = 'public' }: Props = $props();
 
 	let submitting = $state(false);
 	let error = $state('');
@@ -39,7 +41,7 @@
 		submitting = true;
 		error = '';
 		try {
-			const results = await deleteHeapItems(ids);
+			const results = mode === 'personal' ? await deletePersonalHeapItems(ids) : await deleteHeapItems(ids);
 			const summary = summarizeResults('delete', ids, results, (id) => titles.get(id) ?? `#${id}`);
 			ondeleted(summary);
 			if (summary.failures.length === 0) onclose();

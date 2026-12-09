@@ -68,6 +68,8 @@ type Options struct {
 	// Importer and Catalog enable assignment; both are optional for heap-only use.
 	Importer *importer.Service
 	Catalog  *catalog.Service
+	// Quota enforces private-shelf limits for personal uploads and assignments.
+	Quota Quota
 }
 
 // Service owns the heap folder, its index rows and the background scan.
@@ -82,6 +84,7 @@ type Service struct {
 	registry     *extract.Registry
 	importer     *importer.Service
 	catalog      *catalog.Service
+	quota        Quota
 
 	// assigned remembers the heap file staged for each job queued by this process so
 	// completion can confirm it removes the same file (os.SameFile).
@@ -136,7 +139,7 @@ func New(options Options) (*Service, error) {
 		snapshotGate: options.SnapshotGate,
 		writer:       options.Writer, reader: options.Reader, blobs: options.Blobs, dir: dir,
 		maxBytes: options.MaxBytes, logger: options.Logger, registry: registry,
-		importer: options.Importer, catalog: options.Catalog,
+		importer: options.Importer, catalog: options.Catalog, quota: options.Quota,
 		ctx: ctx, cancel: cancel, now: time.Now, settle: 10 * time.Second,
 	}
 	if options.Importer != nil {
@@ -204,10 +207,12 @@ func (s *Service) checkUpload(ctx context.Context, viewer catalog.Viewer) error 
 }
 
 // uploaderScope returns the uploader filter for viewer queries and whether that
-// viewer may also see legacy rows with no uploader (administrators only).
-func uploaderScope(viewer catalog.Viewer) (sql.NullInt64, int64) {
+// viewer may also see legacy rows with no uploader. Legacy rows belong to the
+// shared public heap, so only administrators browsing the public scope see them;
+// the personal scope always filters strictly by uploader.
+func uploaderScope(viewer catalog.Viewer, scope Scope) (sql.NullInt64, int64) {
 	includeLegacy := int64(0)
-	if viewer.IsAdmin {
+	if scope == ScopePublic && viewer.IsAdmin {
 		includeLegacy = 1
 	}
 	return nullID(viewer.UserID), includeLegacy
@@ -264,6 +269,9 @@ func itemDTO(row sqlc.BookheapItem) Item {
 	}
 	if item.HasCover {
 		url := "/api/v1/admin/bookheap/items/" + strconv.FormatInt(row.ID, 10) + "/cover"
+		if row.Visibility == "private" {
+			url = "/api/v1/me/private-shelf/heap/items/" + strconv.FormatInt(row.ID, 10) + "/cover"
+		}
 		item.CoverURL = &url
 	}
 	var authors []string

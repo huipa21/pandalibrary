@@ -66,15 +66,19 @@ type listCursor struct {
 	ID      int64  `json:"i"`
 }
 
-func filterKey(viewer catalog.Viewer, status, query string) string {
-	sum := sha256.Sum256([]byte(status + "\x00" + query + "\x00" + strconv.FormatInt(viewer.UserID, 10) + "\x00" + strconv.FormatBool(viewer.IsAdmin)))
+func filterKey(viewer catalog.Viewer, scope Scope, status, query string) string {
+	sum := sha256.Sum256([]byte(status + "\x00" + query + "\x00" + strconv.FormatInt(viewer.UserID, 10) + "\x00" + strconv.FormatBool(viewer.IsAdmin) + "\x00" + string(scope)))
 	return hex.EncodeToString(sum[:8])
 }
 
 // List returns items newest first (created_at, then id, descending).
-func (s *Service) List(ctx context.Context, viewer catalog.Viewer, options ListOptions) (ListPage, error) {
+func (s *Service) List(ctx context.Context, viewer catalog.Viewer, scope Scope, options ListOptions) (ListPage, error) {
 	page := ListPage{Items: []Item{}}
-	if err := s.checkUpload(ctx, viewer); err != nil {
+	if err := s.checkScope(ctx, viewer, scope); err != nil {
+		return page, err
+	}
+	visibility, err := scopeVisibility(scope)
+	if err != nil {
 		return page, err
 	}
 	if options.Status != "" && !validStatuses[options.Status] {
@@ -91,7 +95,7 @@ func (s *Service) List(ctx context.Context, viewer catalog.Viewer, options ListO
 	if limit < 1 || limit > maximumPageSize {
 		return page, fmt.Errorf("%w: limit must be between 1 and 100", catalog.ErrInvalid)
 	}
-	key := filterKey(viewer, options.Status, query)
+	key := filterKey(viewer, scope, options.Status, query)
 	var position listCursor
 	if options.Cursor != "" {
 		var err error
@@ -100,10 +104,10 @@ func (s *Service) List(ctx context.Context, viewer catalog.Viewer, options ListO
 			return page, err
 		}
 	}
-	uploaderID, includeLegacy := uploaderScope(viewer)
+	uploaderID, includeLegacy := uploaderScope(viewer, scope)
 	queries := sqlc.New(s.reader)
 	rows, err := queries.BookheapList(ctx, sqlc.BookheapListParams{
-		UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+		Visibility: visibility, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
 		Status: options.Status, Query: query, CursorID: position.ID, CursorCreated: position.Created, PageLimit: int64(limit + 1),
 	})
 	if err != nil {
@@ -127,7 +131,7 @@ func (s *Service) List(ctx context.Context, viewer catalog.Viewer, options ListO
 		page.Items = append(page.Items, item)
 	}
 	page.Total, err = queries.BookheapCount(ctx, sqlc.BookheapCountParams{
-		UploaderID: uploaderID, IncludeLegacy: includeLegacy, Status: options.Status, Query: query,
+		Visibility: visibility, UploaderID: uploaderID, IncludeLegacy: includeLegacy, Status: options.Status, Query: query,
 	})
 	if err != nil {
 		return page, fmt.Errorf("count bookheap items: %w", err)
@@ -157,11 +161,11 @@ func decodeCursor(token, key string) (listCursor, error) {
 }
 
 // Get returns one item owned by the viewer.
-func (s *Service) Get(ctx context.Context, viewer catalog.Viewer, itemID int64) (Item, error) {
-	if err := s.checkUpload(ctx, viewer); err != nil {
+func (s *Service) Get(ctx context.Context, viewer catalog.Viewer, scope Scope, itemID int64) (Item, error) {
+	if err := s.checkScope(ctx, viewer, scope); err != nil {
 		return Item{}, err
 	}
-	row, err := s.row(ctx, viewer, itemID)
+	row, err := s.row(ctx, viewer, scope, itemID)
 	if err != nil {
 		return Item{}, err
 	}
@@ -183,13 +187,17 @@ func (s *Service) itemForViewer(ctx context.Context, viewer catalog.Viewer, row 
 	return item, err
 }
 
-func (s *Service) row(ctx context.Context, viewer catalog.Viewer, itemID int64) (sqlc.BookheapItem, error) {
+func (s *Service) row(ctx context.Context, viewer catalog.Viewer, scope Scope, itemID int64) (sqlc.BookheapItem, error) {
 	if itemID < 1 {
 		return sqlc.BookheapItem{}, fmt.Errorf("%w: the item ID is invalid", catalog.ErrInvalid)
 	}
-	uploaderID, includeLegacy := uploaderScope(viewer)
+	visibility, err := scopeVisibility(scope)
+	if err != nil {
+		return sqlc.BookheapItem{}, err
+	}
+	uploaderID, includeLegacy := uploaderScope(viewer, scope)
 	row, err := sqlc.New(s.reader).BookheapGet(ctx, sqlc.BookheapGetParams{
-		ID: itemID, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+		ID: itemID, Visibility: visibility, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return row, catalog.ErrNotFound
@@ -201,11 +209,11 @@ func (s *Service) row(ctx context.Context, viewer catalog.Viewer, itemID int64) 
 }
 
 // OpenCover opens an item's normalized cover or its thumbnail as a JPEG.
-func (s *Service) OpenCover(ctx context.Context, viewer catalog.Viewer, itemID int64, thumbnail bool) (catalog.Content, error) {
-	if err := s.checkUpload(ctx, viewer); err != nil {
+func (s *Service) OpenCover(ctx context.Context, viewer catalog.Viewer, scope Scope, itemID int64, thumbnail bool) (catalog.Content, error) {
+	if err := s.checkScope(ctx, viewer, scope); err != nil {
 		return catalog.Content{}, err
 	}
-	row, err := s.row(ctx, viewer, itemID)
+	row, err := s.row(ctx, viewer, scope, itemID)
 	if err != nil {
 		return catalog.Content{}, err
 	}
@@ -235,8 +243,8 @@ type DeleteResult struct {
 
 // Delete removes 1..500 unique items: first the file (only if it still matches
 // the stored size and mtime), then the row. Queued or importing items are busy.
-func (s *Service) Delete(ctx context.Context, viewer catalog.Viewer, ids []int64) ([]DeleteResult, error) {
-	if err := s.checkUpload(ctx, viewer); err != nil {
+func (s *Service) Delete(ctx context.Context, viewer catalog.Viewer, scope Scope, ids []int64) ([]DeleteResult, error) {
+	if err := s.checkScope(ctx, viewer, scope); err != nil {
 		return nil, err
 	}
 	if len(ids) < 1 || len(ids) > MaxDeleteIDs {
@@ -257,7 +265,7 @@ func (s *Service) Delete(ctx context.Context, viewer catalog.Viewer, ids []int64
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		code, err := s.deleteItem(ctx, viewer, itemID, false)
+		code, err := s.deleteItem(ctx, viewer, scope, itemID, false)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -276,19 +284,23 @@ func (s *Service) Delete(ctx context.Context, viewer catalog.Viewer, ids []int64
 
 // deleteItem removes one item's file and row and returns a per-item error code.
 // allowBusy lets assignment remove queued/importing items after a successful import.
-func (s *Service) deleteItem(ctx context.Context, viewer catalog.Viewer, itemID int64, allowBusy bool) (code string, returnErr error) {
+func (s *Service) deleteItem(ctx context.Context, viewer catalog.Viewer, scope Scope, itemID int64, allowBusy bool) (code string, returnErr error) {
 	s.commitMu.Lock()
 	defer s.commitMu.Unlock()
+	visibility, err := scopeVisibility(scope)
+	if err != nil {
+		return "", err
+	}
 	root, err := os.OpenRoot(s.dir)
 	if err != nil {
 		return "", fmt.Errorf("open bookheap: %w", err)
 	}
 	defer func() { returnErr = errors.Join(returnErr, root.Close()) }()
-	uploaderID, includeLegacy := uploaderScope(viewer)
+	uploaderID, includeLegacy := uploaderScope(viewer, scope)
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
 		row, err := queries.BookheapGet(ctx, sqlc.BookheapGetParams{
-			ID: itemID, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
+			ID: itemID, Visibility: visibility, UploaderID: uploaderID, IncludeLegacy: includeLegacy,
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			code = DeleteNotFound

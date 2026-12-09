@@ -591,6 +591,9 @@ func (h *catalogHTTP) writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func (h *catalogHTTP) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	if writeQuotaProblem(w, h.logger, err) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	switch {
 	case errors.Is(err, catalog.ErrInvalid):
