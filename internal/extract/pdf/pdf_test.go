@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"io"
 	"os"
@@ -39,37 +40,100 @@ func TestExtractPDFInfoAndPageCount(t *testing.T) {
 		t.Fatalf("page count = %#v, want 1", metadata.PageCount)
 	}
 	if len(metadata.Cover) != 0 {
-		t.Fatal("PDF page without embedded images must not have a cover")
+		t.Fatal("blank PDF page must not produce a cover")
 	}
 }
 
-func TestExtractPDFUsesFirstPageEmbeddedImageAsCover(t *testing.T) {
-	source := image.NewRGBA(image.Rect(0, 0, 120, 180))
-	for index := range source.Pix {
-		source.Pix[index] = uint8(index % 251)
-	}
-	var encoded bytes.Buffer
-	if err := jpeg.Encode(&encoded, source, &jpeg.Options{Quality: 85}); err != nil {
-		t.Fatal(err)
-	}
-	var document bytes.Buffer
-	if err := api.ImportImages(context.Background(), nil, &document, []io.Reader{bytes.NewReader(encoded.Bytes())}, nil, model.NewStatelessConfiguration()); err != nil {
-		t.Fatalf("create image PDF: %v", err)
-	}
+func TestExtractPDFRendersFirstPageAsCover(t *testing.T) {
+	document := imageCoverPDF(t)
 
-	metadata, err := Extract(context.Background(), bytes.NewReader(document.Bytes()), int64(document.Len()), "scan.pdf")
+	metadata, err := Extract(context.Background(), bytes.NewReader(document), int64(len(document)), "scan.pdf")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(metadata.Cover) == 0 {
-		t.Fatal("PDF embedded first-page image was not extracted as a cover")
+		t.Fatal("PDF first page was not rendered as a cover")
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(metadata.Cover))
 	if err != nil {
-		t.Fatalf("decode extracted cover: %v", err)
+		t.Fatalf("decode cover: %v", err)
+	}
+	if format != "jpeg" || config.Height != 1200 {
+		t.Fatalf("cover = %s %dx%d, want a jpeg 1200 px tall", format, config.Width, config.Height)
+	}
+	ratio := float64(config.Width) / float64(config.Height)
+	if ratio < 0.65 || ratio > 0.68 {
+		t.Fatalf("cover aspect ratio = %f, want the rendered 2:3 page", ratio)
+	}
+}
+
+func TestExtractPDFRendersDesignedCoverInsteadOfEmbeddedImage(t *testing.T) {
+	document := designedCoverPDF()
+
+	metadata, err := Extract(context.Background(), bytes.NewReader(document), int64(len(document)), "designed.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, format, err := image.DecodeConfig(bytes.NewReader(metadata.Cover))
+	if err != nil {
+		t.Fatalf("decode cover: %v", err)
+	}
+	if format != "jpeg" || config.Height != 1200 {
+		t.Fatalf("cover = %s %dx%d, want jpeg 1200 px tall", format, config.Width, config.Height)
+	}
+	ratio := float64(config.Width) / float64(config.Height)
+	if ratio < 0.76 || ratio > 0.79 {
+		t.Fatalf("cover aspect ratio = %f, want the 612x792 page ratio", ratio)
+	}
+	cover, _, err := image.Decode(bytes.NewReader(metadata.Cover))
+	if err != nil {
+		t.Fatalf("decode cover pixels: %v", err)
+	}
+	if red, green, blue := pagePixel(cover, 2, 2); red < 220 || red > 245 || green < 220 || green > 245 || blue < 220 || blue > 245 {
+		t.Fatalf("cover corner = (%d,%d,%d), want the rendered page background", red, green, blue)
+	}
+	dark := 0
+	for y := 0; y < config.Height; y += 2 {
+		for x := 0; x < config.Width; x += 2 {
+			if red, _, _ := pagePixel(cover, x, y); red < 90 {
+				dark++
+			}
+		}
+	}
+	if dark < 100 {
+		t.Fatalf("cover has %d dark pixels, so the page text was not rendered", dark)
+	}
+}
+
+func TestExtractPDFFallsBackToEmbeddedImageWhenPageRendersBlank(t *testing.T) {
+	document := unpaintedImagePDF(t)
+
+	metadata, err := Extract(context.Background(), bytes.NewReader(document), int64(len(document)), "blank.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, format, err := image.DecodeConfig(bytes.NewReader(metadata.Cover))
+	if err != nil {
+		t.Fatalf("decode cover: %v", err)
 	}
 	if format != "jpeg" || config.Width != 120 || config.Height != 180 {
-		t.Fatalf("extracted cover = %s %dx%d, want jpeg 120x180", format, config.Width, config.Height)
+		t.Fatalf("cover = %s %dx%d, want the embedded jpeg 120x180", format, config.Width, config.Height)
+	}
+}
+
+func TestBlankRenderedPage(t *testing.T) {
+	blank := image.NewNRGBA(image.Rect(0, 0, 400, 600))
+	if !blankRenderedPage(blank) {
+		t.Fatal("uniform render must be reported as blank")
+	}
+	painted := image.NewNRGBA(image.Rect(0, 0, 400, 600))
+	for y := 280; y < 320; y++ {
+		for x := 160; x < 240; x++ {
+			painted.SetNRGBA(x, y, color.NRGBA{R: 20, G: 20, B: 20, A: 255})
+		}
+	}
+	if blankRenderedPage(painted) {
+		t.Fatal("render with content must not be reported as blank")
 	}
 }
 
@@ -201,6 +265,85 @@ func makePDF(t *testing.T, info string) []byte {
 	}
 	fmt.Fprintf(&output, " >>\nstartxref\n%d\n%%%%EOF\n", xrefOffset)
 	return output.Bytes()
+}
+
+// imageCoverPDF builds a one-page scan-style PDF whose page is a single
+// embedded JPEG.
+func imageCoverPDF(t *testing.T) []byte {
+	t.Helper()
+	source := image.NewRGBA(image.Rect(0, 0, 120, 180))
+	for index := range source.Pix {
+		source.Pix[index] = uint8(index % 251)
+	}
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, source, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	var document bytes.Buffer
+	if err := api.ImportImages(context.Background(), nil, &document, []io.Reader{bytes.NewReader(encoded.Bytes())}, nil, model.NewStatelessConfiguration()); err != nil {
+		t.Fatalf("create image PDF: %v", err)
+	}
+	return document.Bytes()
+}
+
+// designedCoverPDF builds a cover whose title is vector text over a filled
+// background, like a publisher-designed cover.
+func designedCoverPDF() []byte {
+	content := "q\n0.93 0.93 0.93 rg\n0 0 612 792 re\nf\nQ\n" +
+		"BT\n/F1 48 Tf\n0 0 0 rg\n72 320 Td\n(Designed Cover) Tj\nET\n"
+	return buildPDF(
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(content), content),
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+	)
+}
+
+// unpaintedImagePDF stores a JPEG the page never draws, so rendering page 1
+// produces nothing while the image is still available to the fallback.
+func unpaintedImagePDF(t *testing.T) []byte {
+	t.Helper()
+	source := image.NewRGBA(image.Rect(0, 0, 120, 180))
+	for index := range source.Pix {
+		source.Pix[index] = uint8(index % 251)
+	}
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, source, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	content := "q\nQ\n"
+	image := fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width 120 /Height 180 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n%sendstream", encoded.Len(), encoded.Bytes())
+	return buildPDF(
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(content), content),
+		image,
+	)
+}
+
+func buildPDF(objects ...string) []byte {
+	var output bytes.Buffer
+	output.WriteString("%PDF-1.7\n")
+	offsets := make([]int, len(objects))
+	for index, object := range objects {
+		offsets[index] = output.Len()
+		fmt.Fprintf(&output, "%d 0 obj\n%s\nendobj\n", index+1, object)
+	}
+	xrefOffset := output.Len()
+	fmt.Fprintf(&output, "xref\n0 %d\n", len(objects)+1)
+	output.WriteString("0000000000 65535 f \n")
+	for _, offset := range offsets {
+		fmt.Fprintf(&output, "%010d 00000 n \n", offset)
+	}
+	fmt.Fprintf(&output, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xrefOffset)
+	return output.Bytes()
+}
+
+func pagePixel(img image.Image, x, y int) (uint8, uint8, uint8) {
+	red, green, blue, _ := img.At(x, y).RGBA()
+	return uint8(red >> 8), uint8(green >> 8), uint8(blue >> 8)
 }
 
 func encryptedPDF(t *testing.T) []byte {
