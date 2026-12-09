@@ -30,16 +30,26 @@ func TestNotesExportHTTPAuthenticationSelectionAndAttachments(t *testing.T) {
 			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
 			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(30, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
 		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1)`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES (1, '刘慈欣', '刘慈欣', 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, '书 / One', 'one', 1, 1), (102, 10, 'Hidden', 'hidden', 1, 1),
+			(101, 10, '书 / One', 'one', 1, 1),
 			(103, 20, 'Private', 'private', 1, 1), (104, 10, '书 / Two', 'two', 1, 1)`,
+		// Book 105 is the reader's own hidden personal-shelf book; 102 is a
+		// second hidden personal book so the export selection still proves
+		// hidden books are inaccessible.
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(105, 30, 'Hidden Personal', 'hidden-personal', 2, 'private', 1, 1),
+			(102, 30, 'Hidden Personal Two', 'hidden-personal-two', 2, 'private', 1, 1)`,
 		`INSERT INTO book_authors (book_id, author_id, role, position) VALUES
 			(101, 1, 'author', 0), (104, 1, 'author', 0)`,
-		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1)`,
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES
+			(2, 102, 2, 1), (2, 105, 2, 1)`,
 		`INSERT INTO highlights (id, user_id, book_id, locator, text, body_md, created_at, updated_at, rev) VALUES
-			('00000000-0000-7000-8000-000000000100', 2, 101, '{}', 'Passage', 'Own note', 1, 1, 1)`,
+			('00000000-0000-7000-8000-000000000100', 2, 101, '{}', 'Passage', 'Own note', 1, 1, 1),
+			('00000000-0000-7000-8000-000000000105', 2, 105, '{}', 'Hidden personal passage', '', 1, 1, 2)`,
 	} {
 		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("seed notes export HTTP fixture: %v", err)
@@ -88,11 +98,27 @@ func TestNotesExportHTTPAuthenticationSelectionAndAttachments(t *testing.T) {
 		t.Fatalf("over-limit request = %d, want 400", response.Code)
 	}
 
-	for _, ids := range []string{"102", "103", "101,102"} {
+	for _, ids := range []string{"102", "103", "101,102", "105"} {
 		response := notesExportHTTPRequest(router, "/api/v1/me/notes/export?book_ids="+ids, cookie)
 		if response.Code != http.StatusNotFound {
 			t.Errorf("inaccessible selection %q returned %d, want 404", ids, response.Code)
 		}
+	}
+
+	// A hidden personal-shelf book stays excluded until the session unlocks the
+	// private shelf, and is excluded again after the unlock is cleared.
+	if err := authentication.SetPrivateShelfUnlocked(ctx, token, true); err != nil {
+		t.Fatal(err)
+	}
+	unlocked := notesExportHTTPRequest(router, "/api/v1/me/notes/export?book_ids=105", cookie)
+	if unlocked.Code != http.StatusOK || !strings.Contains(unlocked.Body.String(), "Hidden personal passage") {
+		t.Fatalf("unlocked hidden personal export = %d body %q", unlocked.Code, unlocked.Body.String())
+	}
+	if err := authentication.SetPrivateShelfUnlocked(ctx, token, false); err != nil {
+		t.Fatal(err)
+	}
+	if response := notesExportHTTPRequest(router, "/api/v1/me/notes/export?book_ids=105", cookie); response.Code != http.StatusNotFound {
+		t.Fatalf("re-locked hidden personal export = %d, want 404", response.Code)
 	}
 
 	single := notesExportHTTPRequest(router, "/api/v1/me/notes/export?book_ids=101", cookie)

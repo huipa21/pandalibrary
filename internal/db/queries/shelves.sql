@@ -46,9 +46,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-);
+));
 
 -- name: ShelfVisibleBookIDs :many
 SELECT sb.book_id FROM shelf_books sb
@@ -59,9 +59,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 ORDER BY sb.position, sb.book_id;
 
 -- name: ShelfOrderedMembers :many
@@ -69,9 +69,9 @@ SELECT sb.book_id, sb.position,
     CAST(CASE WHEN (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR (b.visibility = 'library' AND (CAST(sqlc.arg(is_admin) AS INTEGER) = 1 OR EXISTS (
         SELECT 1 FROM library_access la
         WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
-    ))))) AND NOT EXISTS (
+    ))))) AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
         SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-    ) THEN 1 ELSE 0 END AS INTEGER) AS is_visible
+    )) THEN 1 ELSE 0 END AS INTEGER) AS is_visible
 FROM shelf_books sb
 JOIN active_books b ON b.id = sb.book_id
 WHERE sb.shelf_id = sqlc.arg(shelf_id)

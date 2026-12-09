@@ -77,8 +77,9 @@ type booksMatchResult struct {
 }
 
 type booksMatchLibrary struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Personal bool   `json:"personal"`
 }
 
 type booksMatchResponse struct {
@@ -108,6 +109,7 @@ func (h *booksLookupHTTP) byHash(w http.ResponseWriter, r *http.Request) {
 	}
 	row, err := sqlc.New(h.reader).BookBySHA256(r.Context(), sqlc.BookBySHA256Params{
 		Sha256: hash, UserID: viewer.UserID, IsAdmin: lookupAdminFlag(viewer),
+		IncludeHidden: lookupHiddenFlag(viewer),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		// Unknown hashes and invisible books deliberately share the same response.
@@ -162,7 +164,7 @@ func (h *booksLookupHTTP) match(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := sqlc.New(h.reader).MatchBooks(r.Context(), sqlc.MatchBooksParams{
 		UserID: viewer.UserID, IsAdmin: lookupAdminFlag(viewer),
-		Pattern: likePattern(query),
+		IncludeHidden: lookupHiddenFlag(viewer), Pattern: likePattern(query),
 	})
 	if err != nil {
 		h.logger.Error("match books", "request_id", RequestID(r), "error", err)
@@ -176,7 +178,7 @@ func (h *booksLookupHTTP) match(w http.ResponseWriter, r *http.Request) {
 		response.Results = append(response.Results, booksMatchResult{
 			BookID: row.BookID, Title: row.Title, Authors: decodeAuthors(row.AuthorsJson),
 			CoverURL: coverURL(row.BookID, row.CoverSha256), Format: row.Format,
-			Library: booksMatchLibrary{ID: row.LibraryID, Name: row.LibraryName},
+			Library: booksMatchLibrary{ID: row.LibraryID, Name: row.LibraryName, Personal: row.LibraryKind == "personal"},
 		})
 	}
 	h.writeJSON(w, http.StatusOK, response)
@@ -213,6 +215,15 @@ func (h *booksLookupHTTP) writeJSON(w http.ResponseWriter, status int, value any
 
 func lookupAdminFlag(viewer reading.Viewer) int64 {
 	if viewer.IsAdmin {
+		return 1
+	}
+	return 0
+}
+
+// lookupHiddenFlag includes the viewer's own hidden personal-shelf books only
+// while the browser session has unlocked the private shelf.
+func lookupHiddenFlag(viewer reading.Viewer) int64 {
+	if viewer.PrivateShelfUnlocked {
 		return 1
 	}
 	return 0

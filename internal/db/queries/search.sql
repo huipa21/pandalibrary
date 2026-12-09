@@ -16,9 +16,9 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND NOT EXISTS (
     SELECT 1 FROM json_each(CAST(sqlc.arg(patterns) AS TEXT)) p
     WHERE NOT (
@@ -52,9 +52,9 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND NOT EXISTS (
     SELECT 1 FROM json_each(CAST(sqlc.arg(patterns) AS TEXT)) p
     WHERE NOT (

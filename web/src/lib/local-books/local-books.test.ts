@@ -89,7 +89,7 @@ describe('local file resolution', () => {
 		const picked = file('renamed.epub');
 		const match: BookMatchResult = {
 			book_id: 90, title: 'Piranesi', authors: ['Susanna Clarke'], cover_url: null,
-			format: 'epub', library: { id: 7, name: 'Main' }
+			format: 'epub', library: { id: 7, name: 'Main', personal: false }
 		};
 		const digest = await sha256(picked);
 

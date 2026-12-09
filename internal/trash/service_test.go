@@ -344,6 +344,66 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	}
 }
 
+// TestHiddenPersonalBookTrashRequiresUnlock pins that a book the viewer hid on
+// their own personal shelf stays out of the trash while the shelf is locked, and
+// becomes listable, restorable and purgeable once it is unlocked. Book 21 proves
+// the hidden filter follows the viewer: only the viewer's own hidden row hides a
+// book, and book 22, which another reader hid on their own personal shelf, never
+// hides the viewer's books.
+func TestHiddenPersonalBookTrashRequiresUnlock(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	insertPersonalTrash(t, d, 20, 2, 20)
+	insertPersonalTrash(t, d, 30, 3, 22)
+	for _, statement := range []string{
+		`INSERT INTO books(id,library_id,title,sort_title,owner_id,visibility,created_at,updated_at,deleted_at)
+			VALUES (21,20,'Other personal book','other personal book',2,'private',1,1,100)`,
+		`INSERT INTO book_hidden(user_id,book_id,hidden_by,created_at) VALUES (2,20,2,1),(3,22,3,1)`,
+	} {
+		if _, err := d.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	locked := catalog.Viewer{UserID: 2}
+	unlocked := catalog.Viewer{UserID: 2, PrivateShelfUnlocked: true}
+	listBooks := func(v catalog.Viewer) []string {
+		t.Helper()
+		items, err := s.List(ctx, v, []string{"book"}, "")
+		if err != nil {
+			t.Fatalf("list books: %v", err)
+		}
+		return itemIDs(items)
+	}
+	if got := listBooks(locked); !slices.Contains(got, "book/21") || slices.Contains(got, "book/20") || slices.Contains(got, "book/22") {
+		t.Fatalf("locked list = %v", got)
+	}
+	hidden := Ref{Type: "book", ID: "20"}
+	if err := s.Apply(ctx, locked, []Ref{hidden}, true); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("locked restore = %v", err)
+	}
+	if err := s.Apply(ctx, locked, []Ref{hidden}, false); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("locked purge = %v", err)
+	}
+	if got := listBooks(unlocked); !slices.Contains(got, "book/20") || !slices.Contains(got, "book/21") || slices.Contains(got, "book/22") {
+		t.Fatalf("unlocked list = %v", got)
+	}
+	if err := s.Apply(ctx, unlocked, []Ref{hidden}, true); err != nil {
+		t.Fatalf("unlocked restore = %v", err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 20 AND deleted_at IS NULL`); got != 1 {
+		t.Fatalf("unlocked restore left the book trashed: %d", got)
+	}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 300 WHERE id = 20`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(ctx, unlocked, []Ref{hidden}, false); err != nil {
+		t.Fatalf("unlocked purge = %v", err)
+	}
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 20`); got != 0 {
+		t.Fatalf("unlocked purge left %d book rows", got)
+	}
+}
+
 // TestBookTrashBatchRollsBackOnForbiddenItem pins that a batch touching an
 // unauthorized book leaves every earlier mutation rolled back.
 func TestBookTrashBatchRollsBackOnForbiddenItem(t *testing.T) {

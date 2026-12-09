@@ -50,7 +50,7 @@ func checkReviewBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, 
 	if bookID < 1 {
 		return invalid("book ID is invalid")
 	}
-	_, err := visibleBook(ctx, queries, viewer, bookID)
+	_, err := viewerBook(ctx, queries, viewer, bookID)
 	return err
 }
 

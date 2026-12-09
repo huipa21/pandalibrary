@@ -51,31 +51,43 @@ func newExportFixture(t *testing.T) exportFixture {
 			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1), (3, 'other', 'x', 'user', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
 			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(30, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
 		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, 'First Author', 'First Author', 1), (2, 'Second: "Author"', 'Second', 1),
 			(3, 'Writer', 'Writer', 1)`,
 		`INSERT INTO series (id, name, created_at) VALUES (1, 'Saga: "One"', 1)`,
 		`INSERT INTO tags (id, name, created_at) VALUES (1, 'tag: [one]', 1), (2, 'second', 1)`,
+		// Book 102 sits in the private library the reader has no access to, so it
+		// stays unexportable for that reader while the admin can still export it.
 		`INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, created_at, updated_at) VALUES
 			(101, 10, '三体: "The"' || char(10) || '---', 'three-body', 1, 1.5, 1, 1),
-			(102, 10, 'Empty', 'empty', NULL, NULL, 1, 1),
+			(102, 20, 'Empty', 'empty', NULL, NULL, 1, 1),
 			(103, 20, 'Secret', 'secret', NULL, NULL, 1, 1),
 			(104, 10, 'Same', 'same', NULL, NULL, 1, 1),
-			(105, 10, 'same', 'same', NULL, NULL, 1, 1)`,
+			(105, 10, 'same', 'same', NULL, NULL, 1, 1),
+			(106, 30, 'Hidden Private', 'hidden-private', NULL, NULL, 1, 1)`,
+		// Book 106 lives on the reader's personal shelf and is hidden from them;
+		// its annotations only export while the session is unlocked.
+		`UPDATE books SET owner_id = 2, visibility = 'private' WHERE id = 106`,
 		`INSERT INTO book_authors (book_id, author_id, role, position) VALUES
 			(101, 1, 'author', 0), (101, 2, 'author', 1),
 			(104, 3, 'author', 0), (105, 3, 'author', 0)`,
 		`INSERT INTO book_tags (book_id, tag_id) VALUES (101, 1), (101, 2)`,
 		`INSERT INTO book_identifiers (book_id, scheme, value) VALUES
 			(101, 'isbn10', 'old-isbn'), (101, 'isbn13', '9780000000001')`,
-		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1)`,
+		// Book 106 is the reader's own hidden personal-shelf book.
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 106, 2, 1)`,
 		`INSERT INTO highlights (id, user_id, book_id, locator, position, text, body_md, created_at, updated_at, deleted_at, rev) VALUES
 			('0190f5c2-7a00-7000-8000-000000000002', 2, 101, '{}', 0.5, 'Later' || char(10) || 'quoted', '', 10, 10, NULL, 1),
 			('0190f5c2-7a00-7000-8000-000000000001', 2, 101, '{}', 0.1, 'First highlight', '*Attached note*', 10, 10, NULL, 2),
 			('0190f5c2-7a00-7000-8000-000000000003', 2, 101, '{}', 0.2, 'Deleted highlight', 'Deleted comment', 10, 10, 99, 3),
 			('0190f5c2-7a00-7000-8000-000000000004', 3, 101, '{}', 0.3, 'Another user highlight', 'Another user comment', 10, 10, NULL, 4),
-			('0190f5c2-7a00-7000-8000-000000000005', 3, 103, '{}', 0.1, 'Secret highlight', 'Secret comment', 10, 10, NULL, 5)`,
+			('0190f5c2-7a00-7000-8000-000000000005', 3, 103, '{}', 0.1, 'Secret highlight', 'Secret comment', 10, 10, NULL, 5),
+			('0190f5c2-7a00-7000-9fff-000000000006', 2, 106, '{}', 0.1, 'Hidden personal highlight', 'Hidden personal comment', 10, 10, NULL, 6)`,
+		`INSERT INTO page_annotations (id, user_id, book_id, kind, locator, position, data, created_at, updated_at, rev) VALUES
+			('0190f5c2-7a00-7000-9fff-000000000007', 2, 106, 'text', '{"page":1}', 0.1, '{"text":"Hidden personal page note"}', 10, 10, 7)`,
 	} {
 		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("seed export fixture: %v", err)
@@ -153,7 +165,7 @@ func TestExportCommentBodyByteBudget(t *testing.T) {
 
 func TestExportEmptySectionsAndSafeUniqueZIPEntries(t *testing.T) {
 	fixture := newExportFixture(t)
-	// Book 102 is hidden from the reader but remains visible to the admin.
+	// Book 102 lives in a library the reader cannot access but remains visible to the admin.
 	result, err := fixture.service.Export(context.Background(), Viewer{UserID: 1, IsAdmin: true}, []int64{102, 104, 105})
 	if err != nil {
 		t.Fatal(err)
@@ -213,6 +225,34 @@ func TestExportRejectsInvisibleBooksAndInvalidSelections(t *testing.T) {
 		_, err := fixture.service.Export(context.Background(), Viewer{UserID: 2}, bookIDs)
 		if err == nil || !strings.Contains(err.Error(), ErrInvalid.Error()) {
 			t.Errorf("export %v error = %v, want invalid request", bookIDs, err)
+		}
+	}
+}
+
+func TestExportHiddenPersonalBookRequiresUnlock(t *testing.T) {
+	fixture := newExportFixture(t)
+	ctx := context.Background()
+	// Book 106 is the reader's own hidden personal-shelf book.
+	for _, bookIDs := range [][]int64{{106}, {101, 106}} {
+		if _, err := fixture.service.Export(ctx, Viewer{UserID: 2}, bookIDs); err != ErrNotFound {
+			t.Errorf("locked export %v error = %v, want not found", bookIDs, err)
+		}
+	}
+	result, err := fixture.service.Export(ctx, Viewer{UserID: 2, IncludeHidden: true}, []int64{106})
+	if err != nil {
+		t.Fatalf("unlocked hidden export: %v", err)
+	}
+	body := string(result.Body)
+	for _, want := range []string{
+		"## Highlights",
+		"> Hidden personal highlight",
+		"Hidden personal comment",
+		"## Page annotations",
+		"Note on page 1:",
+		"> Hidden personal page note",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("unlocked hidden export missing %q:\n%s", want, body)
 		}
 	}
 }

@@ -435,44 +435,64 @@ func TestDashboardHiddenBooks(t *testing.T) {
 	ctx := context.Background()
 	fixture := newCatalogFixture(t)
 	reader, admin := Viewer{UserID: 2}, Viewer{UserID: 1, IsAdmin: true}
+	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
 
-	// Create test library
-	_, err := fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO libraries (id, name, slug, created_at, updated_at)
-		VALUES (105, 'Test Lib 6', 'testlib6', 123456789, 123456789)
-	`)
+	// Hidden rows only exist for the viewer's own personal-shelf books, so the
+	// hidden book must live in the reader's personal library for unlocked
+	// hydration (viewerBook) to resolve it.
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, reader.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at)
-		VALUES (105, 2, 123456789)
-	`)
+		INSERT INTO books (id, library_id, title, sort_title, series_id, owner_id, visibility, created_at, updated_at)
+		VALUES (250, ?, 'Book 1', 'book 1', 1, 2, 'private', 123456789, 123456789),
+		       (251, ?, 'Book 2', 'book 2', NULL, 2, 'private', 123456789, 123456789)
+	`, personal, personal)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	// Create books
-	_, err = fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
-		VALUES (250, 105, 'Book 1', 'book 1', 123456789, 123456789),
-		       (251, 105, 'Book 2', 'book 2', 123456789, 123456789)
-	`)
-	if err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO book_authors (book_id, author_id, role, position) VALUES (250, 1, 'author', 0)
+	`); err != nil {
 		t.Fatal(err)
 	}
 
 	// Hide book 250 for reader
 	hideBook(t, fixture, reader.UserID, 250, admin.UserID)
 
-	// Add progress to both
+	// Add progress to both so they belong to the continue_reading section.
 	setProgress(t, fixture, reader.UserID, 250, 0.5)
 	setProgress(t, fixture, reader.UserID, 251, 0.5)
 
-	// Should only see book 251
+	// While locked, the hidden book stays excluded.
 	ids := dashboardBookIDs(t, fixture.service, reader, "continue_reading", 50)
-	if len(ids) != 1 || ids[0] != 251 {
-		t.Errorf("hidden books test = %v, want [251]", ids)
+	if !reflect.DeepEqual(ids, []int64{251}) {
+		t.Errorf("locked hidden books = %v, want [251]", ids)
+	}
+
+	// While unlocked, the hidden personal-shelf book is listed again. Both rows
+	// share updated_at, so the section orders them by descending id.
+	ids = dashboardBookIDs(t, fixture.service, unlocked, "continue_reading", 50)
+	if !reflect.DeepEqual(ids, []int64{251, 250}) {
+		t.Errorf("unlocked hidden books = %v, want [251 250]", ids)
+	}
+
+	// The hidden personal-shelf book must hydrate its associations instead of
+	// failing the series read.
+	page, err := fixture.service.ListDashboardBooks(ctx, unlocked, "continue_reading", PageOptions{Limit: 50})
+	if err != nil {
+		t.Fatalf("hydrate unlocked dashboard: %v", err)
+	}
+	var hidden *Book
+	for index := range page.Items {
+		if page.Items[index].ID == 250 {
+			hidden = &page.Items[index]
+		}
+	}
+	if hidden == nil || hidden.Series == nil || hidden.Series.ID != 1 ||
+		len(hidden.Authors) != 1 || hidden.Authors[0].ID != 1 {
+		t.Fatalf("unlocked hidden dashboard book = %+v", hidden)
 	}
 }
 
@@ -567,12 +587,19 @@ func TestDashboardKeysetsOrderingAndLiveChanges(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	viewer := Viewer{UserID: 4}
 	statements := []string{
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (200, 'Dashboard', 'dashboard', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (200, 4, 1)`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+				(200, 'Dashboard', 'dashboard', 'public', NULL, 1, 1),
+				(201, 'Private Shelf 4', 'personal-4', 'personal', 4, 1, 1)`,
+		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (200, 4, 1, 'reader'), (201, 4, 1, 'owner')`,
+		// Books 302 and 305 are hidden personal-shelf books owned by viewer 4, so
+		// their book_hidden rows satisfy the private-personal-library invariant.
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+				(302, 201, 'Alpha', 'alpha', 4, 'private', 300, 1),
+				(305, 201, 'Hidden', 'hidden', 4, 'private', 400, 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-				(301, 200, 'alpha', 'alpha', 300, 1), (302, 200, 'Alpha', 'alpha', 300, 1),
+				(301, 200, 'alpha', 'alpha', 300, 1),
 				(303, 200, 'Beta', 'beta', 200, 1), (304, 200, 'Gamma', 'gamma', 100, 1),
-				(305, 200, 'Hidden', 'hidden', 400, 1), (306, 200, 'Zero', 'zero', 100, 1),
+				(306, 200, 'Zero', 'zero', 100, 1),
 				(307, 200, 'Complete', 'complete', 100, 1), (308, 200, 'Want', 'want', 100, 1),
 				(309, 200, 'Want too', 'want too', 100, 1), (310, 200, 'Read fallback', 'read fallback', 100, 1)`,
 		`INSERT INTO reading_progress (user_id, book_id, source, percentage, updated_at, rev) VALUES

@@ -26,7 +26,7 @@ func (s *Service) SetDefaultFile(ctx context.Context, viewer Viewer, bookID int6
 		return Book{}, err
 	}
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
-		if _, err := visibleBook(ctx, sqlc.New(tx), viewer, bookID); err != nil {
+		if _, err := viewerBook(ctx, sqlc.New(tx), viewer, bookID); err != nil {
 			return err
 		}
 		if fileID != nil {

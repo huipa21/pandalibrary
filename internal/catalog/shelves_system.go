@@ -106,6 +106,7 @@ func (s *Service) GetSystemShelf(ctx context.Context, viewer Viewer, key string,
 		}
 		count, err := queries.ShelfUnshelvedBookCount(ctx, sqlc.ShelfUnshelvedBookCountParams{
 			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: libraryID,
+			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		})
 		if err != nil {
 			return SystemShelf{}, fmt.Errorf("count unshelved books: %w", err)
@@ -151,12 +152,13 @@ func (s *Service) ListSystemShelfBooks(ctx context.Context, viewer Viewer, key s
 		}
 		rows, err := queries.ShelfUnshelvedBooks(ctx, sqlc.ShelfUnshelvedBooksParams{
 			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: libraryID,
-			SortMode: "title", AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
+			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
+			SortMode:      "title", AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
 		})
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("list unshelved books: %w", err)
 		}
-		return titlePage(ctx, queries, viewer, rows, limit, "system_shelf_books", scope)
+		return titlePage(ctx, queries, viewer, rows, limit, "system_shelf_books", scope, viewer.PrivateShelfUnlocked)
 	})
 }
 
@@ -198,13 +200,14 @@ func (s *Service) ListSystemShelfBooksFiltered(ctx context.Context, viewer Viewe
 		}
 		rows, err := queries.ShelfUnshelvedBooks(ctx, sqlc.ShelfUnshelvedBooksParams{
 			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: filters.LibraryID,
-			AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
+			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
+			AuthorID:      filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 			SortMode: filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
 			AfterNull: afterNull, AfterIndex: after.Index, PageSize: int64(limit + 1),
 		})
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("browse unshelved books: %w", err)
 		}
-		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort, filters.IncludeHidden)
+		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort, viewer.PrivateShelfUnlocked)
 	})
 }

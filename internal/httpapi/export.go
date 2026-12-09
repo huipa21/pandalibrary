@@ -75,6 +75,7 @@ func (h *exportHTTP) export(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.service.Export(r.Context(), notesexport.Viewer{
 		UserID: user.ID, IsAdmin: user.Role == "admin",
+		IncludeHidden: user.PrivateShelfUnlocked,
 	}, bookIDs)
 	if err != nil {
 		switch {

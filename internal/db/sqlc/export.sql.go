@@ -43,17 +43,18 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND b.id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+))
+AND b.id IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
 ORDER BY b.id
 `
 
 type ExportBooksParams struct {
-	Userid      int64
-	Isadmin     int64
-	Bookidsjson string
+	Userid        int64
+	Isadmin       int64
+	IncludeHidden int64
+	Bookidsjson   string
 }
 
 type ExportBooksRow struct {
@@ -67,7 +68,12 @@ type ExportBooksRow struct {
 }
 
 func (q *Queries) ExportBooks(ctx context.Context, arg ExportBooksParams) ([]ExportBooksRow, error) {
-	rows, err := q.db.QueryContext(ctx, exportBooks, arg.Userid, arg.Isadmin, arg.Bookidsjson)
+	rows, err := q.db.QueryContext(ctx, exportBooks,
+		arg.Userid,
+		arg.Isadmin,
+		arg.IncludeHidden,
+		arg.Bookidsjson,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -109,10 +115,10 @@ SELECT
             SELECT 1 FROM library_access la
             WHERE la.library_id = b.library_id AND la.user_id = ?1
         )))))
-        AND NOT EXISTS (
+        AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
             SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-        )
-        AND h.book_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+        ))
+        AND h.book_id IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
     ), 0)
     +
     COALESCE((
@@ -125,21 +131,27 @@ SELECT
             SELECT 1 FROM library_access la
             WHERE la.library_id = b.library_id AND la.user_id = ?1
         )))))
-        AND NOT EXISTS (
+        AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
             SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-        )
-        AND p.book_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+        ))
+        AND p.book_id IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
     ), 0)
 `
 
 type ExportContentBytesParams struct {
-	Userid      int64
-	Isadmin     int64
-	Bookidsjson string
+	Userid        int64
+	Isadmin       int64
+	IncludeHidden int64
+	Bookidsjson   string
 }
 
 func (q *Queries) ExportContentBytes(ctx context.Context, arg ExportContentBytesParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, exportContentBytes, arg.Userid, arg.Isadmin, arg.Bookidsjson)
+	row := q.db.QueryRowContext(ctx, exportContentBytes,
+		arg.Userid,
+		arg.Isadmin,
+		arg.IncludeHidden,
+		arg.Bookidsjson,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -155,18 +167,19 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
-AND h.book_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+))
+AND h.book_id IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
 ORDER BY h.book_id, h.position, h.id
 LIMIT 10001
 `
 
 type ExportHighlightsParams struct {
-	Userid      int64
-	Isadmin     int64
-	Bookidsjson string
+	Userid        int64
+	Isadmin       int64
+	IncludeHidden int64
+	Bookidsjson   string
 }
 
 type ExportHighlightsRow struct {
@@ -179,7 +192,12 @@ type ExportHighlightsRow struct {
 }
 
 func (q *Queries) ExportHighlights(ctx context.Context, arg ExportHighlightsParams) ([]ExportHighlightsRow, error) {
-	rows, err := q.db.QueryContext(ctx, exportHighlights, arg.Userid, arg.Isadmin, arg.Bookidsjson)
+	rows, err := q.db.QueryContext(ctx, exportHighlights,
+		arg.Userid,
+		arg.Isadmin,
+		arg.IncludeHidden,
+		arg.Bookidsjson,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -218,18 +236,19 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?1
-)
-AND p.book_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+))
+AND p.book_id IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
 ORDER BY p.book_id, p.position, p.id
 LIMIT 10001
 `
 
 type ExportPageAnnotationsParams struct {
-	Userid      int64
-	Isadmin     int64
-	Bookidsjson string
+	Userid        int64
+	Isadmin       int64
+	IncludeHidden int64
+	Bookidsjson   string
 }
 
 type ExportPageAnnotationsRow struct {
@@ -241,7 +260,12 @@ type ExportPageAnnotationsRow struct {
 }
 
 func (q *Queries) ExportPageAnnotations(ctx context.Context, arg ExportPageAnnotationsParams) ([]ExportPageAnnotationsRow, error) {
-	rows, err := q.db.QueryContext(ctx, exportPageAnnotations, arg.Userid, arg.Isadmin, arg.Bookidsjson)
+	rows, err := q.db.QueryContext(ctx, exportPageAnnotations,
+		arg.Userid,
+		arg.Isadmin,
+		arg.IncludeHidden,
+		arg.Bookidsjson,
+	)
 	if err != nil {
 		return nil, err
 	}

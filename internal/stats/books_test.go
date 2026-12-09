@@ -63,19 +63,20 @@ func TestBooksVisibilityIncludesOwnersPublicAndHideList(t *testing.T) {
 		VALUES (105, 20, 'Owned private', 'owned', 2, 'private', 1, 1),
 		(106, 10, 'Other private', 'other', 3, 'private', 1, 1),
 		(107, 20, 'Public', 'public', 3, 'public', 1, 1),
-		(108, 20, 'Hidden public', 'hidden', 3, 'public', 1, 1),
+		(108, 20, 'Public visible', 'public visible', 3, 'public', 1, 1),
 		(109, 20, 'Owned library', 'owned', 2, 'library', 1, 1)`)
-	f.exec(t, `INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at)
-		VALUES (1, 108, 1, 1), (2, 108, 1, 1)`)
+	// 108 stays public so viewer 4 keeps seeing it; migration 00042 forbids
+	// hiding public books. The fixture's private personal books 102 and 115
+	// cover the hide-list exclusion for the reader and the admin instead.
 	f.exec(t, `INSERT INTO tags (id, name, created_at) VALUES (100, 'Secret', 1)`)
-	f.exec(t, `INSERT INTO book_tags (book_id, tag_id) VALUES (106, 100), (108, 100), (102, 100)`)
+	f.exec(t, `INSERT INTO book_tags (book_id, tag_id) VALUES (106, 100), (102, 100)`)
 	f.exec(t, `UPDATE books SET page_count = id`)
 	for _, test := range []struct {
 		viewer Viewer
 		ids    []int64
 	}{
-		{Viewer{UserID: 2}, []int64{109, 107, 105, 104, 101}},
-		{Viewer{UserID: 1, IsAdmin: true}, []int64{109, 107, 104, 103, 101}},
+		{Viewer{UserID: 2}, []int64{109, 108, 107, 105, 104, 101}},
+		{Viewer{UserID: 1, IsAdmin: true}, []int64{109, 108, 107, 104, 103, 101}},
 		{Viewer{UserID: 4}, []int64{108, 107}},
 	} {
 		got, err := f.service.Books(context.Background(), test.viewer, "UTC")

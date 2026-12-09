@@ -143,8 +143,8 @@ func TestListBookShelves(t *testing.T) {
 	if got, want := ids(shelves), []int64{adminShelf.ID}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("admin shelves = %v, want %v", got, want)
 	}
-	if shelves[0].VisibleBookCount != 2 {
-		t.Errorf("admin private shelf count = %d, want own visibility", shelves[0].VisibleBookCount)
+	if shelves[0].VisibleBookCount != 1 {
+		t.Errorf("admin private shelf count = %d, want own visibility (book 102 is reader's private hidden book)", shelves[0].VisibleBookCount)
 	}
 	if _, err := fixture.service.GetShelf(ctx, admin, mine.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("admin reading reader's private shelf = %v, want not found", err)

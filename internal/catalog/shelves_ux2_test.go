@@ -210,7 +210,7 @@ func TestUnshelvedSystemShelf(t *testing.T) {
 		}
 	}
 	assertUnshelved(reader, []int64{101, 104})
-	assertUnshelved(admin, []int64{102, 101, 104})
+	assertUnshelved(admin, []int64{103, 101, 104})
 	assertUnshelved(other, []int64{103})
 
 	mine := createTestShelf(t, fixture.service, reader, "private", "Mine")
@@ -218,7 +218,7 @@ func TestUnshelvedSystemShelf(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertUnshelved(reader, []int64{104})
-	assertUnshelved(admin, []int64{102, 101, 104})
+	assertUnshelved(admin, []int64{103, 101, 104})
 
 	if err := fixture.service.PutShelfBook(ctx, reader, favoritesID(t, fixture.service, reader), 104, nil); err != nil {
 		t.Fatal(err)
@@ -236,7 +236,7 @@ func TestUnshelvedSystemShelf(t *testing.T) {
 		`INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES (?, 102, 5, 1, 1)`, mine.ID); err != nil {
 		t.Fatal(err)
 	}
-	assertUnshelved(admin, []int64{102, 101, 104})
+	assertUnshelved(admin, []int64{103, 101, 104})
 	assertUnshelved(reader, []int64{104})
 
 	first, err := fixture.service.ListSystemShelfBooks(ctx, admin, SystemShelfUnshelved, PageOptions{Limit: 1})
@@ -361,7 +361,9 @@ func TestAutomaticShelfExtendedReadingStatuses(t *testing.T) {
 		bookID int64
 	}{
 		{"on_hold", 101},
-		{"rereading", 102},
+		// Book 102 is reader's private hidden book and invisible to the admin, so
+		// use the visible public book 103 for this status.
+		{"rereading", 103},
 		{"skimmed", 104},
 	}
 	for _, test := range tests {
@@ -391,7 +393,7 @@ func TestAutomaticShelfRuleEvaluation(t *testing.T) {
 	ctx := context.Background()
 	admin, reader := Viewer{UserID: 1, IsAdmin: true}, Viewer{UserID: 2}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
-		UPDATE books SET language = 'en' WHERE id = 102;
+		UPDATE books SET language = 'en' WHERE id = 103;
 		UPDATE books SET language = 'zh-Hans', series_id = NULL WHERE id = 104;
 		UPDATE book_files SET format = 'pdf' WHERE book_id = 104;
 		INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES (1, 101, 'finished', 1, 1)`); err != nil {
@@ -402,22 +404,26 @@ func TestAutomaticShelfRuleEvaluation(t *testing.T) {
 		set  *RuleSet
 		want []int64
 	}{
+		// Book 102 is reader's private hidden personal-shelf book, so the
+		// administrator's visible set is 101, 103 and 104.
 		{"title case-insensitive", rules("all", condition("title", "contains", `"TIE"`)), []int64{101, 104}},
 		{"title literal percent", rules("all", condition("title", "contains", `"%"`)), nil},
 		{"title injection", rules("all", condition("title", "contains", `"' OR 1=1 --"`)), nil},
-		{"author", rules("all", condition("author_id", "eq", `1`)), []int64{102, 101, 104}},
+		{"author", rules("all", condition("author_id", "eq", `1`)), []int64{103, 101, 104}},
 		{"unknown author", rules("all", condition("author_id", "eq", `999`)), nil},
-		{"tag", rules("all", condition("tag_id", "eq", `1`)), []int64{102, 101, 104}},
-		{"series", rules("all", condition("series_id", "eq", `1`)), []int64{102, 101}},
-		{"language", rules("all", condition("language", "eq", `"EN"`)), []int64{102}},
+		{"tag", rules("all", condition("tag_id", "eq", `1`)), []int64{103, 101, 104}},
+		{"series", rules("all", condition("series_id", "eq", `1`)), []int64{101}},
+		{"language", rules("all", condition("language", "eq", `"EN"`)), []int64{103}},
 		{"language subtag", rules("all", condition("language", "eq", `"zh-hans"`)), []int64{104}},
 		{"format", rules("all", condition("format", "eq", `"pdf"`)), []int64{104}},
 		{"finished", rules("all", condition("reading_status", "eq", `"finished"`)), []int64{101}},
-		{"unread default", rules("all", condition("reading_status", "eq", `"unread"`)), []int64{102, 104}},
-		{"any", rules("any", condition("title", "contains", `"hidden"`), condition("format", "eq", `"pdf"`)), []int64{102, 104}},
-		{"all", rules("all", condition("author_id", "eq", `1`), condition("format", "eq", `"epub"`)), []int64{102, 101}},
+		{"unread default", rules("all", condition("reading_status", "eq", `"unread"`)), []int64{103, 104}},
+		{"any", rules("any", condition("title", "contains", `"hidden"`), condition("format", "eq", `"pdf"`)), []int64{104}},
+		{"all", rules("all", condition("author_id", "eq", `1`), condition("format", "eq", `"epub"`)), []int64{103, 101}},
 		{"all none", rules("all", condition("format", "eq", `"pdf"`), condition("format", "eq", `"epub"`)), nil},
-		{"hidden book excluded", rules("all", condition("author_id", "eq", `2`)), nil},
+		// A rule matching only the reader's hidden personal book yields nothing for
+		// the administrator because private personal-shelf books stay invisible.
+		{"hidden personal book excluded", rules("all", condition("title", "contains", `"hidden"`)), nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			shelf := createAutomaticShelf(t, fixture.service, admin, test.name, test.set)

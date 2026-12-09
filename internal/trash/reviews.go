@@ -18,7 +18,7 @@ func applyReview(ctx context.Context, tx *sql.Tx, v catalog.Viewer, rawID string
 	var body string
 	err = tx.QueryRowContext(ctx, `SELECT r.original_id,r.book_id,r.user_id,r.body,r.created_at,r.updated_at
 		FROM trash_reviews r JOIN active_books b ON b.id=r.book_id WHERE r.id=? AND `+visibleDeletedReview+` AND `+visibleBook,
-		id, v.UserID, admin(v), v.UserID, admin(v), v.UserID, v.UserID).
+		id, v.UserID, admin(v), v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID).
 		Scan(&originalID, &bookID, &userID, &body, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return catalog.ErrNotFound

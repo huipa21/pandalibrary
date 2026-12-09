@@ -113,7 +113,7 @@ func (s *Service) BulkRemoveShelfBooks(ctx context.Context, viewer Viewer, shelf
 		}
 		visible := make([]int64, 0, len(ids))
 		for _, id := range ids {
-			if _, err := visibleBook(ctx, queries, viewer, id); err != nil {
+			if _, err := viewerBook(ctx, queries, viewer, id); err != nil {
 				if errors.Is(err, ErrNotFound) {
 					failed = append(failed, id)
 					continue
@@ -196,7 +196,7 @@ func (s *Service) BulkMoveShelfBooks(ctx context.Context, viewer Viewer, fromShe
 		}
 		visible := make([]int64, 0, len(ids))
 		for _, id := range ids {
-			if _, err := visibleBook(ctx, queries, viewer, id); err != nil {
+			if _, err := viewerBook(ctx, queries, viewer, id); err != nil {
 				if errors.Is(err, ErrNotFound) {
 					failed = append(failed, id)
 					continue

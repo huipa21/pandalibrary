@@ -11,7 +11,7 @@ func TestMoveBookPermissionsHiddenCleanupAndConflict(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	admin := Viewer{UserID: 1, IsAdmin: true}
-	owner := Viewer{UserID: 2}
+	owner := Viewer{UserID: 2, PrivateShelfUnlocked: true}
 	stranger := Viewer{UserID: 3}
 	personal, err := fixture.service.EnsurePersonalLibrary(ctx, owner.UserID)
 	if err != nil {
@@ -36,6 +36,15 @@ func TestMoveBookPermissionsHiddenCleanupAndConflict(t *testing.T) {
 	exec(`INSERT INTO book_files (id,book_id,sha256,format,size_bytes,original_filename,created_at)
 		VALUES (251,150,?,'epub',10,'mine.epub',1)`, fileHash)
 	exec(`INSERT INTO book_hidden (user_id,book_id,hidden_by,created_at) VALUES (2,150,2,1)`)
+
+	// A locked viewer cannot reach a hidden personal book by ID.
+	if _, err := fixture.service.MoveBook(ctx, Viewer{UserID: 2}, 150, 10); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("locked move of hidden book = %v", err)
+	}
+	var lockedLibrary int64
+	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT library_id FROM books WHERE id = 150`).Scan(&lockedLibrary); err != nil || lockedLibrary != personal {
+		t.Fatalf("locked move changed source = %d, %v", lockedLibrary, err)
+	}
 
 	book, err := fixture.service.MoveBook(ctx, owner, 150, 10)
 	if err != nil || book.LibraryID != 10 || book.Visibility != "public" || book.OwnerID != nil {

@@ -68,12 +68,13 @@ longer a sidebar menu item. You can:
 - switch between grid and list view with the view button;
 - filter by author, series or tag and change the sort order;
 - clear filters with the clear-filters button;
-- select books to show the selection bar, then **Hide** them.
+- select books to show the selection bar; on your private shelf, **Hide** them.
 
-Hidden books are not deleted: they disappear from your lists, search, downloads,
-statistics and collection counts for your account only. Hiding is available on
-your private shelf. Unlock it with the eye icon and your account password to show
-hidden books again, then unhide them there.
+Hiding applies only to private-shelf books; public-library books cannot be
+hidden. Hidden books are not deleted: while the shelf is locked they disappear
+from your lists, search, downloads, statistics, collection contents and
+dashboard sections for your account only. Unlock the private shelf with the eye
+icon and your account password to see them again, then unhide them there.
 
 Libraries and collections, including Favorites and Uncollected, use the same
 left-aligned filters, sort and view controls. Use the sidebar to switch between them.
@@ -132,13 +133,28 @@ select the button again to collapse it.
 
 Every account has one private shelf. Its books are yours alone and remain
 invisible to administrators. Use the upload icon on the shelf to import a book
-file into it. Hidden books stay on the private shelf: select the eye icon, enter
-your account password, and the hidden books appear until you lock the shelf
-again.
+file into it.
+
+Only private-shelf books can be hidden. Select books to show the selection bar,
+then **Hide**; hiding is personal and never affects a public-library book.
+Hidden books stay on the private shelf and are not deleted.
+
+To reveal them, select the eye icon (**Show Hidden Books**) and enter your
+account password. The unlock lasts for the current browser session: the private
+shelf, annotations, reading history and statistics, search results, collections
+and their contents, dashboard sections, and annotation and notes exports show
+hidden books and their data until you select the eye icon again (**Lock**) or
+sign out. Locking hides them everywhere again, and the next session starts
+locked.
+
+OPDS uses an app password with no browser session, so it never exposes hidden
+books. To download a hidden book through an OPDS app, unlock the shelf in the
+browser and unhide the book first.
 
 To publish a personal book, move it to a public library where you are an editor.
 Move a public book you uploaded back to your private shelf to make it private
-again. A move keeps the book, its files, annotations and reading data.
+again. A move keeps the book, its files, annotations and reading data, and
+clears any hidden state.
 
 ## Book pages
 

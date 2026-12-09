@@ -41,7 +41,7 @@ export interface BookMatchResult {
 	readonly authors: string[];
 	readonly cover_url: string | null;
 	readonly format: string;
-	readonly library: { readonly id: number; readonly name: string };
+	readonly library: { readonly id: number; readonly name: string; readonly personal: boolean };
 }
 
 /** Resolves a local file hash; an unknown or invisible book is deliberately null. */

@@ -117,6 +117,71 @@ func TestCoverPublicationRollbackAndConcurrentUploads(t *testing.T) {
 	}
 }
 
+func TestHiddenPersonalBookAccessFollowsPrivateShelfUnlock(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	locked := Viewer{UserID: 2}
+	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, locked.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.Exec(`UPDATE books SET library_id = ?, owner_id = 2, visibility = 'private' WHERE id = 101`,
+		personal); err != nil {
+		t.Fatal(err)
+	}
+	hideBook(t, fixture, locked.UserID, 101, 1)
+	var version string
+	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT sha256 FROM book_files WHERE id = 201`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fixture.service.CheckVisible(ctx, locked, 101); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("locked CheckVisible = %v, want ErrNotFound", err)
+	}
+	if _, err := fixture.service.OpenCover(ctx, locked, 101, false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("locked OpenCover = %v, want ErrNotFound", err)
+	}
+	if _, err := fixture.service.OpenBookFile(ctx, locked, 101, 201, version); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("locked OpenBookFile = %v, want ErrNotFound", err)
+	}
+
+	if err := fixture.service.CheckVisible(ctx, unlocked, 101); err != nil {
+		t.Fatalf("unlocked CheckVisible: %v", err)
+	}
+	cover, err := fixture.service.OpenCover(ctx, unlocked, 101, false)
+	if err != nil {
+		t.Fatalf("unlocked OpenCover: %v", err)
+	}
+	_ = cover.File.Close()
+	content, err := fixture.service.OpenBookFile(ctx, unlocked, 101, 201, version)
+	if err != nil {
+		t.Fatalf("unlocked OpenBookFile: %v", err)
+	}
+	_ = content.File.Close()
+
+	unlockedKey := bookFileCacheKey{
+		userID: unlocked.UserID, isAdmin: unlocked.IsAdmin, privateShelfUnlocked: true,
+		bookID: 101, fileID: 201, version: version,
+	}
+	if _, ok := fixture.service.getCachedBookFile(unlockedKey); !ok {
+		t.Fatal("expected an unlocked-session file cache entry")
+	}
+	lockedKey := bookFileCacheKey{
+		userID: locked.UserID, isAdmin: locked.IsAdmin,
+		bookID: 101, fileID: 201, version: version,
+	}
+	if _, ok := fixture.service.getCachedBookFile(lockedKey); ok {
+		t.Fatal("locked session must not share the unlocked cache entry")
+	}
+	if _, err := fixture.service.OpenBookFile(ctx, locked, 101, 201, version); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("relocked OpenBookFile = %v, want ErrNotFound", err)
+	}
+	if _, ok := fixture.service.getCachedBookFile(lockedKey); ok {
+		t.Fatal("locked OpenBookFile must not cache a hidden book file")
+	}
+}
+
 func TestOpenBookFileVersionCacheAndInvalidation(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()

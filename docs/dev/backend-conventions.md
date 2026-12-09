@@ -46,6 +46,10 @@ Rationale: these routes are command-style operations on a shelf, not resource cr
 
 - Every call Must use one `db.WithTx` (`internal/db/db.go:178`); for each shelf, `shelfForViewer`, `checkShelfManager`, and `orderedShelfMembers` Must run exactly once.
 - Batch DELETE/INSERT Must use dynamic `IN`/multi-row `VALUES` with only `?` placeholders derived from `len`; every value — including `shelf_id`, `book_id`, `position`, `added_by`, `added_at` — Must be bound as `?` under Query Parameterization.
-- For each shelf, `saveShelfOrder` and `touchShelf` Must each run exactly once; visibility checks Must reuse `visibleBook` (`internal/catalog/read.go:244`) — Never write a simplified visibility query.
+- For each shelf, `saveShelfOrder` and `touchShelf` Must each run exactly once; per-book visibility and write checks Must use `viewerBook` (`internal/catalog/viewer_book.go`), with `visibleBook` only as the locked fallback — Never write a simplified visibility query.
 
 - `internal/catalog/shelves_bulk_test.go` and `internal/httpapi/shelves_test.go` Must cover authorization, visibility, deduplication/limit, rule-matched retention, transaction rollback, and error redaction; fixture SQL Must bind runtime values with `?` as above.
+
+## Private Shelf Visibility
+
+`viewer.PrivateShelfUnlocked` is the single server-side source of truth: search, dashboard, collections, and export Must derive `IncludeHidden` from the session flag and Never gain a client-controlled `include_hidden` parameter. Per-book reads and write guards Must use `viewerBook` (`internal/catalog/viewer_book.go`), which resolves the viewer's own hidden personal books only while the shelf is unlocked and otherwise falls back to `visibleBook`; Never add an ad-hoc hidden filter. Any query that may return a hidden row Must pass `include_hidden` to both the list query and `hydrateBook` (`internal/catalog/read.go`); association queries, especially series, otherwise fail. Media, count, and notes paths follow the same flag. OPDS uses app-password Basic Auth with no browser session, so it Must keep `IncludeHidden: false` (`internal/opds/handler.go`) and Never expose hidden books.

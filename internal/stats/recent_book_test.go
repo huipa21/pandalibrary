@@ -49,7 +49,9 @@ func TestReadingRecentBookVisibilityValidation(t *testing.T) {
 			t.Fatalf("ReadingRecentBook(%+v, %d, %+v, %q) error = %v, want invalid", test.viewer, test.bookID, test.period, test.zone, err)
 		}
 	}
-	if _, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 1, IsAdmin: true}, 102,
+	// 115 is the admin's own private personal book, hidden by the admin's row in
+	// the fixture, so the admin cannot read it even though they own it.
+	if _, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 1, IsAdmin: true}, 115,
 		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("hidden admin book error = %v, want invalid", err)
 	}

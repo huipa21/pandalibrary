@@ -66,15 +66,18 @@ providers.
 
 Books in a public library are visible only to that library's members. The
 personal shelf is separate: its books are private to their owner and invisible
-to administrators. Every account has one personal shelf, which it unlocks with
-the account password to reveal hidden books. Hiding is personal: each reader can
-hide books on their own private shelf, and that filter changes nothing about who
-else can see a public-library book.
+to administrators, who cannot see or manage personal shelves or the books
+hidden on them. Every account has one personal shelf, which it unlocks with the
+account password to reveal hidden books for the current browser session. Hiding
+is personal and applies only to private-shelf books; each reader can hide books
+on their own private shelf, and that filter changes nothing about who else can
+see a public-library book.
 
 Moving a book between a public library and a personal shelf changes its
-visibility. Move a personal book to a public library where you are an editor to
-publish it, or move a public book you uploaded back to your personal shelf to
-make it private. Administrators can move either way.
+visibility. Move your own personal book to a public library where you are an
+editor to publish it, or move a public book you uploaded back to your personal
+shelf to make it private. A book can enter only its owner's personal shelf, and
+administrators cannot move books into or out of another reader's shelf.
 
 Existing books and books discovered in folders remain public-library books.
 Only administrators change library information or delete libraries.
@@ -147,7 +150,8 @@ library through the assignment API.
 
 Hiding books is personal, not an admin task: each reader hides personal-shelf
 books and unlocks the private shelf with the eye icon and their account password
-to show them again. Administrators do not manage other readers' hidden books.
+to show them again. Administrators cannot see personal shelves or the books
+hidden on them, and do not manage other readers' hidden books.
 
 Resetting a password or disabling an account signs the user out everywhere and
 revokes their app passwords.

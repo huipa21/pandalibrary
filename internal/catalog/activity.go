@@ -51,7 +51,7 @@ WITH activity AS (
 	AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND (? = 1 OR EXISTS (
 		SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?
 	))))
-	AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?)
+	AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?))
 	UNION ALL
 	SELECT CASE WHEN h.body_md <> '' THEN 'comment' ELSE h.style END,
 		h.id, h.book_id, b.title, b.cover_sha256,
@@ -74,7 +74,7 @@ WITH activity AS (
 	AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND (? = 1 OR EXISTS (
 		SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?
 	))))
-	AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?)
+	AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?))
 	UNION ALL
 	SELECT pa.kind, pa.id, pa.book_id, b.title, b.cover_sha256,
 		CASE WHEN pa.kind = 'text' THEN json_extract(pa.data, '$.text') ELSE '' END, '',
@@ -84,7 +84,7 @@ WITH activity AS (
 	AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND (? = 1 OR EXISTS (
 		SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?
 	))))
-	AND NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?)
+	AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = ?))
 )`
 
 const personalActivityQuery = personalActivitySource + `
@@ -130,10 +130,13 @@ func (s *Service) ListPersonalActivity(ctx context.Context, viewer Viewer, optio
 	defer tx.Rollback()
 
 	admin := adminFlag(viewer)
+	// The fifth value in each branch is the session private-shelf unlock flag;
+	// while it is set the viewer's own hidden books remain in their activity.
+	unlocked := boolInt(viewer.PrivateShelfUnlocked)
 	args := []any{
-		viewer.UserID, viewer.UserID, admin, viewer.UserID, viewer.UserID,
-		viewer.UserID, viewer.UserID, admin, viewer.UserID, viewer.UserID,
-		viewer.UserID, viewer.UserID, admin, viewer.UserID, viewer.UserID,
+		viewer.UserID, viewer.UserID, admin, viewer.UserID, unlocked, viewer.UserID,
+		viewer.UserID, viewer.UserID, admin, viewer.UserID, unlocked, viewer.UserID,
+		viewer.UserID, viewer.UserID, admin, viewer.UserID, unlocked, viewer.UserID,
 		options.Kind, options.Kind,
 	}
 	var total int64
@@ -143,7 +146,7 @@ func (s *Service) ListPersonalActivity(ctx context.Context, viewer Viewer, optio
 	}
 	counts := make(map[string]int64)
 	countRows, err := tx.QueryContext(ctx, personalActivitySource+`
-		SELECT kind, COUNT(*) FROM activity GROUP BY kind`, args[:15]...)
+		SELECT kind, COUNT(*) FROM activity GROUP BY kind`, args[:18]...)
 	if err != nil {
 		return PersonalActivityPage{}, fmt.Errorf("count personal activity by kind: %w", err)
 	}

@@ -66,7 +66,7 @@ func (s *Service) ListLibraries(ctx context.Context, viewer Viewer, options Page
 		return Page[Library]{}, err
 	}
 	rows, err := sqlc.New(s.reader).CatalogListLibraries(ctx, sqlc.CatalogListLibrariesParams{
-		IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		AfterID: after.ID, AfterName: after.Text, PageSize: int64(limit + 1),
 	})
 	if err != nil {
@@ -137,7 +137,7 @@ func (s *Service) applyLibraryPermissions(ctx context.Context, viewer Viewer, li
 
 func libraryWithCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.Library) (Library, error) {
 	count, err := queries.CatalogLibraryVisibleBookCount(ctx, sqlc.CatalogLibraryVisibleBookCountParams{
-		LibraryID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		LibraryID: row.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
 		return Library{}, fmt.Errorf("count visible library books: %w", err)
@@ -250,17 +250,26 @@ func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, r
 			return Page[Book]{}, err
 		}
 		if includeHidden {
-			hidden, err := queries.CatalogBookHiddenByViewer(ctx, sqlc.CatalogBookHiddenByViewerParams{
-				BookID: book.ID, UserID: viewer.UserID,
-			})
-			if err != nil {
-				return Page[Book]{}, fmt.Errorf("read book hidden flag: %w", err)
+			if err := applyHiddenFlag(ctx, queries, viewer, &book); err != nil {
+				return Page[Book]{}, err
 			}
-			book.Hidden = hidden
 		}
 		items = append(items, book)
 	}
 	return Page[Book]{Items: items, NextCursor: next}, nil
+}
+
+// applyHiddenFlag records whether the viewer has hidden the book on their
+// personal shelf, so a list fetched with include_hidden can badge it.
+func applyHiddenFlag(ctx context.Context, queries *sqlc.Queries, viewer Viewer, book *Book) error {
+	hidden, err := queries.CatalogBookHiddenByViewer(ctx, sqlc.CatalogBookHiddenByViewerParams{
+		BookID: book.ID, UserID: viewer.UserID,
+	})
+	if err != nil {
+		return fmt.Errorf("read book hidden flag: %w", err)
+	}
+	book.Hidden = hidden
+	return nil
 }
 
 // CountBooks returns the number of books visible to the viewer across all libraries.
@@ -270,7 +279,7 @@ func (s *Service) CountBooks(ctx context.Context, viewer Viewer) (int64, error) 
 	}
 	count, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (int64, error) {
 		return queries.CatalogVisibleBookCount(ctx, sqlc.CatalogVisibleBookCountParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: 0,
+			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		})
 	})
 	if err != nil {
@@ -289,12 +298,12 @@ func (s *Service) GetBook(ctx context.Context, viewer Viewer, id int64) (Book, e
 	}
 	var addedBy sql.NullInt64
 	book, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Book, error) {
-		row, err := visibleBook(ctx, queries, viewer, id)
+		row, err := viewerBook(ctx, queries, viewer, id)
 		if err != nil {
 			return Book{}, err
 		}
 		addedBy = row.AddedBy
-		return hydrateBook(ctx, queries, viewer, row, false)
+		return hydrateBook(ctx, queries, viewer, row, viewer.PrivateShelfUnlocked)
 	})
 	if err != nil {
 		return Book{}, err
@@ -571,7 +580,7 @@ func (s *Service) ListEntities(ctx context.Context, viewer Viewer, kind string, 
 	switch kind {
 	case "authors":
 		found, err := queries.CatalogListAuthors(ctx, sqlc.CatalogListAuthorsParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 			AfterID: after.ID, AfterName: after.Text, PageSize: int64(limit + 1),
 		})
 		if err != nil {
@@ -585,7 +594,7 @@ func (s *Service) ListEntities(ctx context.Context, viewer Viewer, kind string, 
 		}
 	case "series":
 		found, err := queries.CatalogListSeries(ctx, sqlc.CatalogListSeriesParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 			AfterID: after.ID, AfterName: after.Text, PageSize: int64(limit + 1),
 		})
 		if err != nil {
@@ -599,7 +608,7 @@ func (s *Service) ListEntities(ctx context.Context, viewer Viewer, kind string, 
 		}
 	case "tags":
 		found, err := queries.CatalogListTags(ctx, sqlc.CatalogListTagsParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 			AfterID: after.ID, AfterName: after.Text, PageSize: int64(limit + 1),
 		})
 		if err != nil {
@@ -638,6 +647,7 @@ func (s *Service) GetEntity(ctx context.Context, viewer Viewer, kind string, id 
 	case "authors":
 		row, err := queries.CatalogGetAuthor(ctx, sqlc.CatalogGetAuthorParams{
 			AuthorID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		})
 		if err != nil {
 			return Entity{}, notFound(fmt.Errorf("get author: %w", err))
@@ -646,6 +656,7 @@ func (s *Service) GetEntity(ctx context.Context, viewer Viewer, kind string, id 
 	case "series":
 		row, err := queries.CatalogGetSeries(ctx, sqlc.CatalogGetSeriesParams{
 			SeriesID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		})
 		if err != nil {
 			return Entity{}, notFound(fmt.Errorf("get series: %w", err))
@@ -654,6 +665,7 @@ func (s *Service) GetEntity(ctx context.Context, viewer Viewer, kind string, id 
 	case "tags":
 		row, err := queries.CatalogGetTag(ctx, sqlc.CatalogGetTagParams{
 			TagID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		})
 		if err != nil {
 			return Entity{}, notFound(fmt.Errorf("get tag: %w", err))

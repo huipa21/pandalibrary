@@ -19,9 +19,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (EXISTS (SELECT 1 FROM shelf_books sb
     WHERE sb.shelf_id = sqlc.arg(shelf_id) AND sb.book_id = b.id)
 OR EXISTS (SELECT 1 FROM json_each(CAST(sqlc.arg(rule_groups) AS TEXT)) g
@@ -66,9 +66,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (EXISTS (SELECT 1 FROM shelf_books sb
     WHERE sb.shelf_id = sqlc.arg(shelf_id) AND sb.book_id = b.id)
 OR EXISTS (SELECT 1 FROM json_each(CAST(sqlc.arg(rule_groups) AS TEXT)) g
@@ -140,9 +140,9 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND EXISTS (SELECT 1 FROM json_each(CAST(sqlc.arg(rule_groups) AS TEXT)) g
 WHERE (CASE json_extract(g.value, '$.rules.match')
     WHEN 'all' THEN NOT EXISTS (
@@ -185,9 +185,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND NOT EXISTS (
     SELECT 1 FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
     WHERE sb.book_id = b.id AND s.kind = 'private' AND s.owner_id = sqlc.arg(user_id)
@@ -202,9 +202,9 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND NOT EXISTS (
     SELECT 1 FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
     WHERE sb.book_id = b.id AND s.kind = 'private' AND s.owner_id = sqlc.arg(user_id)

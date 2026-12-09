@@ -29,8 +29,16 @@ const (
 
 // Viewer is the trusted identity supplied by the authenticated HTTP layer.
 type Viewer struct {
-	UserID  int64
-	IsAdmin bool
+	UserID        int64
+	IsAdmin       bool
+	IncludeHidden bool
+}
+
+func hiddenFlag(includeHidden bool) int64 {
+	if includeHidden {
+		return 1
+	}
+	return 0
 }
 
 // PageOptions specifies a bounded search page and its opaque continuation cursor.
@@ -154,14 +162,16 @@ func (s *Service) Search(ctx context.Context, viewer Viewer, text string, option
 	if query.match != "" {
 		rows, err = queries.SearchBooksFTS(ctx, sqlc.SearchBooksFTSParams{
 			MatchQuery: query.match, IsAdmin: admin, UserID: viewer.UserID,
-			Patterns: query.patterns, AfterID: after.ID, AfterScore: after.Rank,
+			IncludeHidden: hiddenFlag(viewer.IncludeHidden),
+			Patterns:      query.patterns, AfterID: after.ID, AfterScore: after.Rank,
 			PageSize: int64(limit + 1),
 		})
 	} else {
 		var matches []sqlc.SearchBooksLikeRow
 		matches, err = queries.SearchBooksLike(ctx, sqlc.SearchBooksLikeParams{
 			IsAdmin: admin, UserID: viewer.UserID, Patterns: query.patterns,
-			AfterID: after.ID, PageSize: int64(limit + 1),
+			IncludeHidden: hiddenFlag(viewer.IncludeHidden),
+			AfterID:       after.ID, PageSize: int64(limit + 1),
 		})
 		rows = make([]sqlc.SearchBooksFTSRow, 0, len(matches))
 		for _, match := range matches {

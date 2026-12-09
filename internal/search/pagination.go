@@ -18,6 +18,7 @@ type cursor struct {
 	Query   string  `json:"q"`
 	UserID  int64   `json:"u"`
 	Admin   bool    `json:"a"`
+	Hidden  bool    `json:"h"`
 	ID      int64   `json:"i"`
 	Rank    float64 `json:"r"`
 }
@@ -27,6 +28,7 @@ type cursorEnvelope struct {
 	Query   *string  `json:"q"`
 	UserID  *int64   `json:"u"`
 	Admin   *bool    `json:"a"`
+	Hidden  *bool    `json:"h"`
 	ID      *int64   `json:"i"`
 	Rank    *float64 `json:"r"`
 }
@@ -56,15 +58,16 @@ func parseCursor(token, query string, viewer Viewer) (cursor, error) {
 	var extra any
 	if err := decoder.Decode(&extra); err != io.EOF || decoded.Version == nil ||
 		decoded.Query == nil || decoded.UserID == nil || decoded.Admin == nil ||
-		decoded.ID == nil || decoded.Rank == nil {
+		decoded.Hidden == nil || decoded.ID == nil || decoded.Rank == nil {
 		return cursor{}, invalid("cursor is invalid")
 	}
 	result := cursor{
 		Version: *decoded.Version, Query: *decoded.Query, UserID: *decoded.UserID,
-		Admin: *decoded.Admin, ID: *decoded.ID, Rank: *decoded.Rank,
+		Admin: *decoded.Admin, Hidden: *decoded.Hidden, ID: *decoded.ID, Rank: *decoded.Rank,
 	}
-	if result.Version != 1 || result.Query != queryFingerprint(query) ||
+	if result.Version != 2 || result.Query != queryFingerprint(query) ||
 		result.UserID != viewer.UserID || result.Admin != viewer.IsAdmin ||
+		result.Hidden != viewer.IncludeHidden ||
 		result.ID < 1 || math.IsNaN(result.Rank) || math.IsInf(result.Rank, 0) {
 		return cursor{}, invalid("cursor does not match this search")
 	}
@@ -73,8 +76,8 @@ func parseCursor(token, query string, viewer Viewer) (cursor, error) {
 
 func encodeCursor(query string, viewer Viewer, id int64, rank float64) (string, error) {
 	data, err := json.Marshal(cursor{
-		Version: 1, Query: queryFingerprint(query), UserID: viewer.UserID,
-		Admin: viewer.IsAdmin, ID: id, Rank: rank,
+		Version: 2, Query: queryFingerprint(query), UserID: viewer.UserID,
+		Admin: viewer.IsAdmin, Hidden: viewer.IncludeHidden, ID: id, Rank: rank,
 	})
 	if err != nil {
 		return "", fmt.Errorf("encode search cursor: %w", err)

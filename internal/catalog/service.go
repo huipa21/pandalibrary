@@ -21,11 +21,12 @@ var (
 )
 
 type bookFileCacheKey struct {
-	userID  int64
-	isAdmin bool
-	bookID  int64
-	fileID  int64
-	version string
+	userID               int64
+	isAdmin              bool
+	privateShelfUnlocked bool
+	bookID               int64
+	fileID               int64
+	version              string
 }
 
 type cachedBookFile struct {

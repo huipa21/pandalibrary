@@ -334,6 +334,38 @@ func TestMoveBookRejectsInvalidTargets(t *testing.T) {
 	}
 }
 
+func TestUpdateHiddenPersonalBookFollowsPrivateShelfUnlock(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	locked := Viewer{UserID: 2}
+	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, locked.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		UPDATE books SET library_id = ?, owner_id = 2, visibility = 'private' WHERE id = 101`, personal); err != nil {
+		t.Fatal(err)
+	}
+	hideBook(t, fixture, locked.UserID, 101, 1)
+
+	if _, err := fixture.service.UpdateBook(ctx, locked, 101, bookPatch(t, `{"title":"Locked Edit"}`)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("locked UpdateBook = %v, want ErrNotFound", err)
+	}
+	book, err := fixture.service.UpdateBook(ctx, unlocked, 101, bookPatch(t, `{"title":"Hidden Edit"}`))
+	if err != nil {
+		t.Fatalf("unlocked UpdateBook: %v", err)
+	}
+	if book.Title != "Hidden Edit" || book.Series == nil || book.Series.ID != 1 ||
+		len(book.Authors) != 1 || book.Authors[0].ID != 1 || !book.Hidden {
+		t.Fatalf("unlocked updated hidden book = %+v", book)
+	}
+	var stored string
+	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT title FROM books WHERE id = 101`).Scan(&stored); err != nil || stored != "Hidden Edit" {
+		t.Fatalf("stored title = %q, %v", stored, err)
+	}
+}
+
 func TestUpdateBookExtendedMetadata(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()

@@ -49,7 +49,8 @@ func normalizeRuleGroups(groups []RuleGroup) ([]RuleGroup, string, error) {
 }
 
 // Retention snapshots only the acting owner's current matches. The owner's reading
-// state or hidden membership is never materialized into a collection.
+// state is never materialized into a collection. Hidden books are retained as manual
+// members but remain invisible while the private shelf is locked.
 func retainRemovedRuleBooks(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelf sqlc.Shelf, groups []RuleGroup, now int64) error {
 	var previous []RuleGroup
 	if err := json.Unmarshal([]byte(shelf.RuleGroups), &previous); err != nil {
@@ -74,6 +75,7 @@ func retainRemovedRuleBooks(ctx context.Context, queries *sqlc.Queries, viewer V
 	}
 	ids, err := queries.ShelfRuleMatchingBookIDs(ctx, sqlc.ShelfRuleMatchingBookIDsParams{
 		RuleGroups: stored, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: 1,
 	})
 	if err != nil {
 		return fmt.Errorf("find removed rule matches: %w", err)

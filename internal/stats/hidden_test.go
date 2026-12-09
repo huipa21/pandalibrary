@@ -9,8 +9,8 @@ import (
 func seedHiddenPersonalStats(t *testing.T, f *statsFixture) int64 {
 	t.Helper()
 	for _, statement := range []string{
-		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at)
-			VALUES (30, 'Private Shelf', 'personal-2', 'personal', 2, 1, 1)`,
+		// The fixture's personal library 30 already belongs to user 2, which
+		// migration 00042 requires before a book there can be hidden.
 		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
 			VALUES (105, 30, 'Secret', 'secret', 2, 'private', 1, 1)`,
 		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 105, 2, 1)`,
@@ -93,8 +93,8 @@ func TestStatsIncludeHiddenPersonalBooksOnlyWhenUnlocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// User 2 has two hidden rows: the fixture's public book 102 and the personal
-	// book 105; unlocking reveals both.
+	// User 2 has two hidden rows: the fixture's private personal book 102 and the
+	// private personal book 105; unlocking reveals both.
 	if unlockedBooks.TotalBooks != lockedBooks.TotalBooks+2 {
 		t.Fatalf("books totals locked=%d unlocked=%d", lockedBooks.TotalBooks, unlockedBooks.TotalBooks)
 	}

@@ -28,7 +28,7 @@ type cursor struct {
 }
 
 func viewerScope(viewer Viewer) string {
-	return fmt.Sprintf("%d:%t", viewer.UserID, viewer.IsAdmin)
+	return fmt.Sprintf("%d:%t:%t", viewer.UserID, viewer.IsAdmin, viewer.PrivateShelfUnlocked)
 }
 
 func parsePage(options PageOptions, kind, scope, sort string) (int, cursor, error) {

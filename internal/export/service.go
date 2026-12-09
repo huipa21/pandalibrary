@@ -31,8 +31,9 @@ const (
 
 // Viewer is the trusted identity supplied by the authenticated HTTP layer.
 type Viewer struct {
-	UserID  int64
-	IsAdmin bool
+	UserID        int64
+	IsAdmin       bool
+	IncludeHidden bool
 }
 
 // Result contains a fully generated bounded response.
@@ -114,7 +115,8 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		isAdmin = 1
 	}
 	bookRows, err := queries.ExportBooks(ctx, sqlc.ExportBooksParams{
-		Isadmin: isAdmin, Userid: viewer.UserID, Bookidsjson: string(bookIDsJSON),
+		Isadmin: isAdmin, Userid: viewer.UserID,
+		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("query export books: %w", err)
@@ -139,7 +141,8 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		})
 	}
 	contentBytes, err := queries.ExportContentBytes(ctx, sqlc.ExportContentBytesParams{
-		Userid: viewer.UserID, Isadmin: isAdmin, Bookidsjson: string(bookIDsJSON),
+		Userid: viewer.UserID, Isadmin: isAdmin,
+		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("measure export annotations: %w", err)
@@ -148,7 +151,8 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		return Result{}, ErrTooLarge
 	}
 	highlightRows, err := queries.ExportHighlights(ctx, sqlc.ExportHighlightsParams{
-		Userid: viewer.UserID, Isadmin: isAdmin, Bookidsjson: string(bookIDsJSON),
+		Userid: viewer.UserID, Isadmin: isAdmin,
+		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("query export highlights: %w", err)
@@ -157,7 +161,8 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		return Result{}, ErrTooLarge
 	}
 	pageRows, err := queries.ExportPageAnnotations(ctx, sqlc.ExportPageAnnotationsParams{
-		Userid: viewer.UserID, Isadmin: isAdmin, Bookidsjson: string(bookIDsJSON),
+		Userid: viewer.UserID, Isadmin: isAdmin,
+		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("query export page annotations: %w", err)
@@ -232,6 +237,15 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		Filename:    "PandaLibrary notes " + date + ".zip",
 		Body:        output.Bytes(),
 	}, nil
+}
+
+// includeHiddenFlag converts the viewer's session unlock flag into the integer
+// the shared hidden-row filters expect.
+func includeHiddenFlag(includeHidden bool) int64 {
+	if includeHidden {
+		return 1
+	}
+	return 0
 }
 
 func decodeStringList(value string) ([]string, error) {

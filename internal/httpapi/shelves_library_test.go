@@ -41,14 +41,20 @@ func TestShelfHTTPLibraryScope(t *testing.T) {
 		}
 		expectShelfStatus(t, f.request(http.MethodGet, path+"?library_id=10", nil, f.reader, nil), http.StatusOK)
 	}
+	// Book 103 is now a private book owned by another user, so add a public
+	// library-20 book for the reader to reach after the access grant.
+	if _, err := f.db.Writer.Exec(`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		VALUES (107, 20, 'Scoped', 'scoped', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.db.Writer.Exec(`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (20, 2, 1), (30, 2, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	expectShelfStatus(t, f.request(http.MethodPut, shelfHTTPBookPath(shelf.ID, 103), nil, f.reader, nil), http.StatusOK)
+	expectShelfStatus(t, f.request(http.MethodPut, shelfHTTPBookPath(shelf.ID, 107), nil, f.reader, nil), http.StatusOK)
 	for _, test := range []struct {
 		library string
 		wantID  int64
-	}{{"10", 101}, {"20", 103}} {
+	}{{"10", 101}, {"20", 107}} {
 		response := f.request(http.MethodGet, shelfHTTPPath(shelf.ID)+"/books?library_id="+test.library, nil, f.reader, nil)
 		expectShelfStatus(t, response, http.StatusOK)
 		page := decodeBody[catalog.Page[catalog.Book]](t, response.Result())

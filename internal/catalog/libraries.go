@@ -524,6 +524,9 @@ func (s *Service) ListHiddenBooks(ctx context.Context, viewer Viewer, options Pa
 	if err := checkViewer(viewer); err != nil {
 		return Page[HiddenBook]{}, err
 	}
+	if !viewer.PrivateShelfUnlocked {
+		return Page[HiddenBook]{}, ErrForbidden
+	}
 	scope := viewerScope(viewer)
 	limit, after, err := parsePage(options, "hidden_books", scope, "")
 	if err != nil {
@@ -598,6 +601,19 @@ func (s *Service) SetHidden(ctx context.Context, viewer Viewer, bookID int64, hi
 				return fmt.Errorf("hide book: %w", err)
 			}
 			return nil
+		}
+		// A locked viewer must not be able to reach a hidden book by ID, so an
+		// unhide on a hidden row is reported as missing rather than disclosed.
+		if !viewer.PrivateShelfUnlocked {
+			isHidden, err := queries.CatalogBookHiddenByViewer(ctx, sqlc.CatalogBookHiddenByViewerParams{
+				BookID: bookID, UserID: viewer.UserID,
+			})
+			if err != nil {
+				return fmt.Errorf("check hidden book: %w", err)
+			}
+			if isHidden {
+				return ErrNotFound
+			}
 		}
 		if err := queries.CatalogUnhideBook(ctx, sqlc.CatalogUnhideBookParams{
 			UserID: viewer.UserID, BookID: bookID,

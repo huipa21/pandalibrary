@@ -115,8 +115,8 @@ func TestStatsHTTPUnlockPlumbingIncludesHiddenPersonalBook(t *testing.T) {
 	f := newStatsHTTPFixture(t)
 	ctx := context.Background()
 	for _, statement := range []string{
-		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at)
-			VALUES (30, 'Private Shelf', 'personal-2', 'personal', 2, 1, 1)`,
+		// Library 30 (the reader's personal shelf) is provisioned by the
+		// stats fixture; only the hidden book and its activity are added here.
 		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
 			VALUES (110, 30, 'Secret', 'secret', 2, 'private', 1, 1)`,
 		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 110, 2, 1)`,

@@ -724,6 +724,15 @@ func TestAttachmentRechecksVisibilityAtCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// book_hidden now requires a private book in the hider's personal library, so
+	// turn the queued target's library into the admin's personal library after
+	// queueing. The attachment target stays book 1 in the same library.
+	if _, err := f.db.Writer.Exec(`UPDATE libraries SET kind = 'personal', personal_owner_id = 1 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.Exec(`UPDATE books SET visibility = 'private', owner_id = 1 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.db.Writer.Exec(`INSERT INTO book_hidden (user_id,book_id,hidden_by,created_at) VALUES (1,1,1,1)`); err != nil {
 		t.Fatal(err)
 	}

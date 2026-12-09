@@ -118,7 +118,8 @@ func checkShelfManager(viewer Viewer, shelf sqlc.Shelf) error {
 func visibleShelfCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelf sqlc.Shelf, libraryID int64) (int64, error) {
 	if shelf.Mode == ShelfModeAutomatic || shelf.RuleGroups != "[]" {
 		count, err := queries.ShelfAutomaticBookCount(ctx, sqlc.ShelfAutomaticBookCountParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID, LibraryID: libraryID,
+			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
+			RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID, LibraryID: libraryID,
 		})
 		if err != nil {
 			return 0, fmt.Errorf("count automatic shelf books: %w", err)
@@ -127,6 +128,7 @@ func visibleShelfCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer
 	}
 	count, err := queries.ShelfVisibleBookCount(ctx, sqlc.ShelfVisibleBookCountParams{
 		ShelfID: shelf.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: libraryID,
+		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
 		return 0, fmt.Errorf("count visible shelf books: %w", err)
@@ -260,7 +262,7 @@ func (s *Service) ListBookShelves(ctx context.Context, viewer Viewer, bookID int
 		return nil, invalid("book ID is invalid")
 	}
 	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) ([]Shelf, error) {
-		if _, err := visibleBook(ctx, queries, viewer, bookID); err != nil {
+		if _, err := viewerBook(ctx, queries, viewer, bookID); err != nil {
 			return nil, err
 		}
 		rows, err := queries.ShelfListContainingBook(ctx, sqlc.ShelfListContainingBookParams{

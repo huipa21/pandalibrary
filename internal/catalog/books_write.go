@@ -81,7 +81,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 	var addedBy sql.NullInt64
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		row, err := visibleBook(ctx, queries, viewer, id)
+		row, err := viewerBook(ctx, queries, viewer, id)
 		if err != nil {
 			return err
 		}
@@ -217,12 +217,12 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 		if err := search.IndexBook(ctx, tx, id); err != nil {
 			return err
 		}
-		updated, err := visibleBook(ctx, queries, viewer, id)
+		updated, err := viewerBook(ctx, queries, viewer, id)
 		if err != nil {
 			return err
 		}
 		addedBy = updated.AddedBy
-		result, err = hydrateBook(ctx, queries, viewer, updated, false)
+		result, err = hydrateBook(ctx, queries, viewer, updated, viewer.PrivateShelfUnlocked)
 		return err
 	})
 	if err != nil {
@@ -243,7 +243,7 @@ func setManualSource(ctx context.Context, queries *sqlc.Queries, viewer Viewer, 
 
 func replaceAuthors(ctx context.Context, queries *sqlc.Queries, viewer Viewer, bookID, now int64, authors []AuthorInput) error {
 	old, err := queries.CatalogBookAuthors(ctx, sqlc.CatalogBookAuthorsParams{
-		BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: 0,
+		BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
 		return fmt.Errorf("load existing authors: %w", err)
@@ -362,7 +362,7 @@ func (s *Service) DeleteBook(ctx context.Context, viewer Viewer, id int64) error
 	}
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		if _, err := visibleBook(ctx, queries, viewer, id); err != nil {
+		if _, err := viewerBook(ctx, queries, viewer, id); err != nil {
 			return err
 		}
 		// sqlc's SQLite parser does not expose FTS rowid.
@@ -411,7 +411,7 @@ func (s *Service) DeleteBookFile(ctx context.Context, viewer Viewer, bookID, fil
 	}
 	now := s.now().UnixMilli()
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
-		if _, err := visibleBook(ctx, sqlc.New(tx), viewer, bookID); err != nil {
+		if _, err := viewerBook(ctx, sqlc.New(tx), viewer, bookID); err != nil {
 			return err
 		}
 		var target, active int
@@ -464,23 +464,16 @@ func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID, destinati
 	}
 	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		// The owner may move a hidden personal-shelf book; every other book must
-		// still be visible (trashed and invisible books are rejected).
-		row, err := queries.CatalogGetBookIncludingHidden(ctx, sqlc.CatalogGetBookIncludingHiddenParams{
-			BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
-		})
+		// A hidden personal-shelf book resolves only while the private shelf is
+		// unlocked; every other book must be visible (trashed and invisible
+		// books are rejected).
+		row, err := viewerBook(ctx, queries, viewer, bookID)
 		if err != nil {
 			return notFound(fmt.Errorf("get book for move: %w", err))
 		}
 		source, err := libraryIdentityInTx(ctx, queries, row.LibraryID)
 		if err != nil {
 			return err
-		}
-		personalOwner := source.Kind == "personal" && source.PersonalOwnerID.Valid && source.PersonalOwnerID.Int64 == viewer.UserID
-		if !personalOwner {
-			if row, err = visibleBook(ctx, queries, viewer, bookID); err != nil {
-				return err
-			}
 		}
 		if row.LibraryID == destinationLibraryID {
 			return invalid("book is already in the destination library")

@@ -50,14 +50,18 @@ func newReadingFixture(t *testing.T) readingFixture {
 			(1, 'admin', 'x', 'admin', 1, 1),
 			(2, 'reader', 'x', 'user', 1, 1),
 			(3, 'other', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
-			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(10, 'Main', 'main', 'public', NULL, 1, 1),
+			(20, 'Private', 'private', 'public', NULL, 1, 1),
+			(30, 'Private Shelf', 'personal-2', 'personal', 2, 1, 1)`,
 		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, 'Visible', 'visible', 1, 1),
-			(102, 10, 'Hidden', 'hidden', 1, 1),
-			(103, 20, 'Private', 'private', 1, 1)`,
-		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1)`,
+		// Hidden rows are only valid for a user's own private book in their personal
+		// library (migration 00042), so book 102 lives on user 2's private shelf.
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(101, 10, 'Visible', 'visible', NULL, 'library', 1, 1),
+			(102, 30, 'Hidden', 'hidden', 2, 'private', 1, 1),
+			(103, 20, 'Private', 'private', NULL, 'library', 1, 1)`,
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 2, 1)`,
 		`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)
 			VALUES (201, 101, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
 			        'epub', 1, 'book.epub', 1)`,
@@ -270,11 +274,20 @@ func TestPushRejectsForeignRowsAndFiltersSyncVisibility(t *testing.T) {
 		result.Results[2].Status != "rejected" || result.Results[3].Status != "rejected" {
 		t.Fatalf("rejected hidden/foreign writes = %+v, %v", result, err)
 	}
-	adminRows, err := fixture.service.Push(ctx, Viewer{UserID: 1, IsAdmin: true}, PushRequest{Mutations: []Mutation{
+	// A private book on another user's personal shelf is invisible to admin even
+	// with the admin flag, so the hidden-by-user-2 book cannot be written by admin.
+	adminHidden, err := fixture.service.Push(ctx, Viewer{UserID: 1, IsAdmin: true}, PushRequest{Mutations: []Mutation{
 		mutation("user_books", "", "102", "upsert", `{"status":"reading","book_id":102}`, 100),
 	}})
+	if err != nil || adminHidden.Results[0].Status != "rejected" {
+		t.Fatalf("admin write to another user's private book = %+v, %v", adminHidden, err)
+	}
+	// Cross-user visibility still applies to shared-library books.
+	adminRows, err := fixture.service.Push(ctx, Viewer{UserID: 1, IsAdmin: true}, PushRequest{Mutations: []Mutation{
+		mutation("user_books", "", "101", "upsert", `{"status":"reading","book_id":101}`, 100),
+	}})
 	if err != nil || adminRows.Results[0].Status != "applied" {
-		t.Fatalf("admin write to visible book = %+v, %v", adminRows, err)
+		t.Fatalf("admin write to shared library book = %+v, %v", adminRows, err)
 	}
 	userPull, err := fixture.service.Pull(ctx, Viewer{UserID: 2}, 0)
 	if err != nil || len(userPull.UserBooks) != 0 {
@@ -299,8 +312,8 @@ func TestPushRejectsForeignRowsAndFiltersSyncVisibility(t *testing.T) {
 		}
 	}
 	adminPull, err := fixture.service.Pull(ctx, Viewer{UserID: 1, IsAdmin: true}, 0)
-	if err != nil || len(adminPull.UserBooks) != 1 || adminPull.UserBooks[0].BookID != 102 {
-		t.Fatalf("admin pull hidden-by-other-user book = %+v, %v", adminPull, err)
+	if err != nil || len(adminPull.UserBooks) != 1 || adminPull.UserBooks[0].BookID != 101 {
+		t.Fatalf("admin pull shared-library book = %+v, %v", adminPull, err)
 	}
 }
 

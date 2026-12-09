@@ -8,10 +8,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR COALESCE(rp.updated_at, ub.updated_at) < CAST(sqlc.arg(after_time) AS INTEGER)
     OR (COALESCE(rp.updated_at, ub.updated_at) = CAST(sqlc.arg(after_time) AS INTEGER) AND b.id < sqlc.arg(after_id)))
@@ -24,10 +24,10 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR b.created_at < CAST(sqlc.arg(after_time) AS INTEGER)
     OR (b.created_at = CAST(sqlc.arg(after_time) AS INTEGER) AND b.id < sqlc.arg(after_id)))
@@ -50,10 +50,10 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR c.ended_at < CAST(sqlc.arg(after_time) AS INTEGER)
     OR (c.ended_at = CAST(sqlc.arg(after_time) AS INTEGER) AND b.id < sqlc.arg(after_id)))
@@ -68,10 +68,10 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR b.title COLLATE NOCASE > CAST(sqlc.arg(after_title) AS TEXT) COLLATE NOCASE
     OR (b.title COLLATE NOCASE = CAST(sqlc.arg(after_title) AS TEXT) COLLATE NOCASE
@@ -86,10 +86,10 @@ WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(user_id)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
-)
+))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR ub.updated_at < CAST(sqlc.arg(after_time) AS INTEGER)
     OR (ub.updated_at = CAST(sqlc.arg(after_time) AS INTEGER) AND b.id < sqlc.arg(after_id)))

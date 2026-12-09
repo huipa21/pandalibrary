@@ -51,12 +51,24 @@ func newStatsFixture(t *testing.T) *statsFixture {
 			(3, 'other', 'x', 'user', 1, 1), (4, 'ungranted', 'x', 'user', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
 			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`,
+		// Migration 00042 only permits a hidden row for a private book that lives
+		// in the hiding user's own personal library, so every hide-list fixture
+		// needs a personal library owned by that user.
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(30, 'Reader Shelf', 'personal-2', 'personal', 2, 1, 1),
+			(31, 'Admin Shelf', 'personal-1', 'personal', 1, 1, 1)`,
 		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, 'Visible', 'visible', 1, 1), (102, 10, 'Hidden', 'hidden', 1, 1),
+			(101, 10, 'Visible', 'visible', 1, 1),
 			(103, 20, 'Private', 'private', 1, 1), (104, 10, 'Second', 'second', 1, 1)`,
+		// 102 is the reader's hidden book and 115 is the admin's; both are private
+		// books in their owner's personal library so the hide-list rows stay valid.
+		// Private ownership keeps them invisible to everyone else even when unlocked.
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(102, 30, 'Hidden', 'hidden', 2, 'private', 1, 1),
+			(115, 31, 'Admin hidden', 'admin hidden', 1, 'private', 1, 1)`,
 		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES
-			(2, 102, 1, 1), (1, 102, 1, 1)`,
+			(2, 102, 2, 1), (1, 115, 1, 1)`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, 'Later', 'later', 1), (2, 'First', 'first', 1), (3, 'Translator', 'translator', 1)`,
 		`INSERT INTO book_authors (book_id, author_id, role, position) VALUES

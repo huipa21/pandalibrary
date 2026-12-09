@@ -119,14 +119,18 @@ func newCatalogHTTPFixture(t *testing.T) catalogHTTPFixture {
 			(1, 'Shared Author', 'Shared Author', 1), (2, 'Secret Author', 'Secret Author', 1)`},
 		{query: `INSERT INTO series (id, name, created_at) VALUES (1, 'Visible Series', 1), (2, 'Secret Series', 1)`},
 		{query: `INSERT INTO tags (id, name, created_at) VALUES (1, 'Visible Tag', 1), (2, 'Secret Tag', 1)`},
-		{query: `INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, cover_sha256, created_at, updated_at)
-			VALUES (101, 10, 'Visible', 'visible', 1, 1, ?, 100, 100),
-			(102, 10, 'Hidden', 'hidden', 1, 2, ?, 100, 100),
-			(103, 20, 'Secret', 'secret', 2, 1, ?, 100, 100)`, args: []any{normalized.FullSHA256, normalized.FullSHA256, normalized.FullSHA256}},
+		// Book 102 is admin's private book and 103 is other's private book.
+		// Public-library books can no longer be hidden per user (migration
+		// 00042), so the old hidden rows are gone: private ownership now gives
+		// the same per-viewer exclusion the visibility matrix expects
+		// (reader/other cannot see 102, reader/admin cannot see 103).
+		{query: `INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, cover_sha256, owner_id, visibility, created_at, updated_at)
+			VALUES (101, 10, 'Visible', 'visible', 1, 1, ?, NULL, 'library', 100, 100),
+			(102, 10, 'Hidden', 'hidden', 1, 2, ?, 1, 'private', 100, 100),
+			(103, 20, 'Secret', 'secret', 2, 1, ?, 3, 'private', 100, 100)`, args: []any{normalized.FullSHA256, normalized.FullSHA256, normalized.FullSHA256}},
 		{query: `INSERT INTO book_authors (book_id, author_id, role, position) VALUES
 			(101, 1, 'author', 0), (102, 1, 'author', 0), (103, 2, 'author', 0)`},
 		{query: `INSERT INTO book_tags (book_id, tag_id) VALUES (101, 1), (102, 1), (103, 2)`},
-		{query: `INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1), (1, 103, 1, 1)`},
 	}
 	for _, statement := range statements {
 		exec(statement.query, statement.args...)
@@ -509,8 +513,9 @@ func TestCatalogHTTPMutationsAndValidation(t *testing.T) {
 		t.Fatalf("revoke = %d %s", revoked.Code, revoked.Body.String())
 	}
 	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/hidden-books", nil, fixture.admin, nil), http.StatusNotFound)
-	// Public library books can no longer be hidden or unhidden through the API.
-	requireProblem(t, fixture.request(http.MethodDelete, "/api/v1/books/103/hidden", nil, fixture.admin, nil), http.StatusForbidden)
+	// Public library books (101 lives in the public library 10) can no longer be
+	// hidden or unhidden through the API.
+	requireProblem(t, fixture.request(http.MethodDelete, "/api/v1/books/101/hidden", nil, fixture.admin, nil), http.StatusForbidden)
 	book := fixture.request(http.MethodPatch, "/api/v1/books/101",
 		strings.NewReader(`{"title":"The 三体","tags":["New Tag"],"series":{"name":"Visible Series","index":1.5}}`), fixture.admin, jsonHeaders)
 	if book.Code != http.StatusOK || !strings.Contains(book.Body.String(), `"sort_title":"santi, the"`) {
@@ -603,6 +608,11 @@ func TestCatalogHTTPVisibilityChangesAndWriteProtection(t *testing.T) {
 	} {
 		requireProblem(t, fixture.request(http.MethodGet, test.target, nil, fixture.reader,
 			map[string]string{"If-None-Match": test.etag}), http.StatusNotFound)
+	}
+	// Unhiding a hidden personal book requires the private shelf to be
+	// unlocked, so unlock the reader's session before clearing the hidden row.
+	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE sessions SET private_shelf_unlocked = 1 WHERE user_id = 2`); err != nil {
+		t.Fatal(err)
 	}
 	if response := fixture.request(http.MethodDelete, hideURL, nil, fixture.reader, nil); response.Code != http.StatusOK {
 		t.Fatalf("unhide = %d %s", response.Code, response.Body.String())

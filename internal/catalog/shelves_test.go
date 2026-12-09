@@ -283,8 +283,10 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 	if got, err := fixture.service.GetShelf(ctx, admin, adminShelf.ID); err != nil || got.VisibleBookCount != 3 {
 		t.Fatalf("admin own shelf count = %+v, %v", got, err)
 	}
-	if ids := shelfBookIDs(t, fixture.service, admin, adminShelf.ID, 1); !reflect.DeepEqual(ids, []int64{101, 102, 104}) {
-		t.Fatalf("admin own shelf books = %v, want [101 102 104]", ids)
+	// Book 102 is reader's private hidden personal-shelf book, so the administrator
+	// sees the public library-20 book 103 instead.
+	if ids := shelfBookIDs(t, fixture.service, admin, adminShelf.ID, 1); !reflect.DeepEqual(ids, []int64{101, 103, 104}) {
+		t.Fatalf("admin own shelf books = %v, want [101 103 104]", ids)
 	}
 	if _, err := fixture.service.GetShelf(ctx, reader, adminShelf.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reader reading admin's private shelf = %v, want not found", err)
@@ -341,9 +343,15 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		}
 		assertShelfOrder(t, fixture, shelf.ID, []int64{104, 101, 102, 103})
 	}
+	// Book 105 must be a personal-shelf book so the later hidden-row seed is a
+	// valid "hide my own private book" row under the personal-shelf model.
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, reader.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
-		VALUES (105, 10, 'New book', 'new book', 1, 1)`); err != nil {
+		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
+		VALUES (105, ?, 'New book', 'new book', 2, 'private', 1, 1)`, personal); err != nil {
 		t.Fatal(err)
 	}
 	one := int64(1)
@@ -400,7 +408,9 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		viewer Viewer
 		want   int64
 	}{
-		{admin, 3}, {reader, 4}, {other, 1}, {Viewer{UserID: 4}, 0},
+		// The administrator sees the two public books (103, 104); 102 and 105 are
+		// reader's private personal-shelf books.
+		{admin, 2}, {reader, 4}, {other, 1}, {Viewer{UserID: 4}, 0},
 	} {
 		owned := createTestShelf(t, fixture.service, test.viewer, "private", "Counts")
 		if _, err := fixture.db.Writer.ExecContext(ctx, `

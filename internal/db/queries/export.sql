@@ -31,9 +31,9 @@ WHERE (CAST(sqlc.arg(UserID) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.o
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(UserID)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(UserID)
-)
+))
 AND b.id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
 ORDER BY b.id;
 
@@ -47,9 +47,9 @@ AND (CAST(sqlc.arg(UserID) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.own
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(UserID)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-)
+))
 AND h.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
 ORDER BY h.book_id, h.position, h.id
 LIMIT 10001;
@@ -64,9 +64,9 @@ AND (CAST(sqlc.arg(UserID) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.own
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(UserID)
 )))))
-AND NOT EXISTS (
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-)
+))
 AND p.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
 ORDER BY p.book_id, p.position, p.id
 LIMIT 10001;
@@ -83,9 +83,9 @@ SELECT
             SELECT 1 FROM library_access la
             WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(UserID)
         )))))
-        AND NOT EXISTS (
+        AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
             SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-        )
+        ))
         AND h.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
     ), 0)
     +
@@ -99,8 +99,8 @@ SELECT
             SELECT 1 FROM library_access la
             WHERE la.library_id = b.library_id AND la.user_id = sqlc.arg(UserID)
         )))))
-        AND NOT EXISTS (
+        AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
             SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-        )
+        ))
         AND p.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
     ), 0);

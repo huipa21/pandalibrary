@@ -82,8 +82,16 @@ func (s *Service) listShelfBooksFiltered(ctx context.Context, viewer Viewer, she
 		if err != nil {
 			return Page[Book]{}, err
 		}
+		includeHidden := viewer.PrivateShelfUnlocked
+		if filters.IncludeHidden && !includeHidden {
+			if err := s.requireOwnPersonalShelf(ctx, viewer, filters.LibraryID); err != nil {
+				return Page[Book]{}, err
+			}
+			includeHidden = true
+		}
 		ids, err := queries.ShelfVisibleBookIDs(ctx, sqlc.ShelfVisibleBookIDsParams{
 			ShelfID: shelf.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: filters.LibraryID,
+			IncludeHidden: hiddenFlag(includeHidden),
 		})
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("load visible shelf membership: %w", err)
@@ -100,14 +108,14 @@ func (s *Service) listShelfBooksFiltered(ctx context.Context, viewer Viewer, she
 		}
 		rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{
 			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
-			LibraryID: filters.LibraryID, AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
+			IncludeHidden: hiddenFlag(includeHidden), LibraryID: filters.LibraryID, AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 			SortMode: filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
 			AfterNull: afterNull, AfterIndex: after.Index, PageSize: int64(limit + 1),
 		})
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("browse shelf books: %w", err)
 		}
-		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort, filters.IncludeHidden)
+		return browseBookPage(ctx, queries, viewer, rows, limit, kind, scope, filters.Sort, includeHidden)
 	})
 }
 
@@ -119,6 +127,7 @@ func listManualShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer Vie
 	}
 	ids, err := queries.ShelfVisibleBookIDs(ctx, sqlc.ShelfVisibleBookIDsParams{
 		ShelfID: shelfID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: libraryID,
+		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
 		return Page[Book]{}, fmt.Errorf("list visible shelf books: %w", err)
@@ -145,13 +154,18 @@ func listManualShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer Vie
 	}
 	items := make([]Book, 0, len(ids))
 	for _, id := range ids {
-		row, err := visibleBook(ctx, queries, viewer, id)
+		row, err := viewerBook(ctx, queries, viewer, id)
 		if err != nil {
 			return Page[Book]{}, err
 		}
-		book, err := hydrateBook(ctx, queries, viewer, row, false)
+		book, err := hydrateBook(ctx, queries, viewer, row, viewer.PrivateShelfUnlocked)
 		if err != nil {
 			return Page[Book]{}, err
+		}
+		if viewer.PrivateShelfUnlocked {
+			if err := applyHiddenFlag(ctx, queries, viewer, &book); err != nil {
+				return Page[Book]{}, err
+			}
 		}
 		items = append(items, book)
 	}
@@ -165,17 +179,19 @@ func listAutomaticShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer 
 		return Page[Book]{}, err
 	}
 	rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{
-		IsAdmin: adminFlag(viewer), UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID, LibraryID: libraryID,
-		SortMode: "title", AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
+		IsAdmin: adminFlag(viewer), UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
+		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
+		LibraryID:     libraryID,
+		SortMode:      "title", AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
 	})
 	if err != nil {
 		return Page[Book]{}, fmt.Errorf("list automatic shelf books: %w", err)
 	}
-	return titlePage(ctx, queries, viewer, rows, limit, "shelf_books", scope)
+	return titlePage(ctx, queries, viewer, rows, limit, "shelf_books", scope, viewer.PrivateShelfUnlocked)
 }
 
 // titlePage hydrates a sort-title/ID keyset page fetched with limit+1 rows.
-func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.ActiveBook, limit int, kind, scope string) (Page[Book], error) {
+func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.ActiveBook, limit int, kind, scope string, includeHidden bool) (Page[Book], error) {
 	rows, next, err := paginate(rows, limit, func(row sqlc.ActiveBook) cursor {
 		return cursor{Version: 1, Kind: kind, Scope: scope, Sort: "title", ID: row.ID, Text: row.SortTitle}
 	})
@@ -184,9 +200,14 @@ func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows [
 	}
 	items := make([]Book, 0, len(rows))
 	for _, row := range rows {
-		book, err := hydrateBook(ctx, queries, viewer, row, false)
+		book, err := hydrateBook(ctx, queries, viewer, row, includeHidden)
 		if err != nil {
 			return Page[Book]{}, err
+		}
+		if includeHidden {
+			if err := applyHiddenFlag(ctx, queries, viewer, &book); err != nil {
+				return Page[Book]{}, err
+			}
 		}
 		items = append(items, book)
 	}
@@ -196,6 +217,7 @@ func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows [
 func orderedShelfMembers(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelfID int64) ([]sqlc.ShelfOrderedMembersRow, error) {
 	members, err := queries.ShelfOrderedMembers(ctx, sqlc.ShelfOrderedMembersParams{
 		ShelfID: shelfID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("load shelf order: %w", err)
@@ -254,7 +276,7 @@ func (s *Service) PutShelfBook(ctx context.Context, viewer Viewer, shelfID, book
 
 // putShelfBook adds or moves a visible book on a shelf the caller already authorized.
 func putShelfBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelfID, bookID int64, position *int64, now int64) error {
-	if _, err := visibleBook(ctx, queries, viewer, bookID); err != nil {
+	if _, err := viewerBook(ctx, queries, viewer, bookID); err != nil {
 		return err
 	}
 	members, err := orderedShelfMembers(ctx, queries, viewer, shelfID)
@@ -344,7 +366,7 @@ func (s *Service) RemoveShelfBook(ctx context.Context, viewer Viewer, shelfID, b
 		if err := checkShelfManager(viewer, shelf); err != nil {
 			return err
 		}
-		if _, err := visibleBook(ctx, queries, viewer, bookID); err != nil {
+		if _, err := viewerBook(ctx, queries, viewer, bookID); err != nil {
 			return err
 		}
 		members, err := orderedShelfMembers(ctx, queries, viewer, shelfID)

@@ -62,18 +62,20 @@ func newCatalogFixture(t *testing.T) catalogFixture {
 		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
 			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1),
 			(3, 'other', 'x', 'user', 1, 1), (4, 'ungranted', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
-			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1), (30, 'Empty', 'empty', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1), (30, 2, 1)`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Private', 'private', 'public', NULL, 1, 1),
+			(30, 'Empty', 'empty', 'public', NULL, 1, 1), (40, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
+		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES
+			(10, 2, 1, 'reader'), (20, 3, 1, 'reader'), (30, 2, 1, 'reader'), (40, 2, 1, 'owner')`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, 'Shared Author', 'Shared Author', 1), (2, 'Secret Author', 'Secret Author', 1)`,
 		`INSERT INTO series (id, name, created_at) VALUES (1, 'Shared Series', 1), (2, 'Secret Series', 1)`,
 		`INSERT INTO tags (id, name, created_at) VALUES (1, 'Shared Tag', 1), (2, 'Secret Tag', 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, created_at, updated_at) VALUES
-			(101, 10, 'Tie A', 'tie', 1, 1, 100, 100),
-			(102, 10, 'Hidden', 'alpha', 1, 1, 100, 100),
-			(103, 20, 'Secret', 'secret', 2, NULL, 100, 100),
-			(104, 10, 'Tie B', 'tie', 1, NULL, 100, 100)`,
+		`INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, owner_id, visibility, created_at, updated_at) VALUES
+			(101, 10, 'Tie A', 'tie', 1, 1, NULL, 'library', 100, 100),
+			(102, 40, 'Hidden', 'alpha', 1, 1, 2, 'private', 100, 100),
+			(103, 20, 'Secret', 'secret', 2, NULL, NULL, 'library', 100, 100),
+			(104, 10, 'Tie B', 'tie', 1, NULL, NULL, 'library', 100, 100)`,
 		`INSERT INTO book_authors (book_id, author_id, role, position) VALUES
 			(101, 1, 'author', 0), (102, 1, 'author', 0), (103, 1, 'author', 0),
 			(103, 2, 'translator', 1), (104, 1, 'author', 0)`,
@@ -84,7 +86,7 @@ func newCatalogFixture(t *testing.T) catalogFixture {
 		`INSERT INTO book_field_sources (book_id, field, source, chosen_by, chosen_at) VALUES
 			(101, 'title', 'file', 1, 1), (102, 'title', 'file', 1, 1),
 			(103, 'title', 'file', 1, 1), (104, 'title', 'file', 1, 1)`,
-		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1), (1, 103, 1, 1)`,
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 2, 1)`,
 	}
 	for _, statement := range statements {
 		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
@@ -135,7 +137,7 @@ type visibilityCase struct {
 
 func visibilityCases() []visibilityCase {
 	return []visibilityCase{
-		{"admin", Viewer{UserID: 1, IsAdmin: true}, map[int64]bool{101: true, 102: true, 104: true}},
+		{"admin", Viewer{UserID: 1, IsAdmin: true}, map[int64]bool{101: true, 103: true, 104: true}},
 		{"reader", Viewer{UserID: 2}, map[int64]bool{101: true, 104: true}},
 		{"other", Viewer{UserID: 3}, map[int64]bool{103: true}},
 		{"ungranted", Viewer{UserID: 4}, map[int64]bool{}},
@@ -305,21 +307,27 @@ func TestCountBooksVisibility(t *testing.T) {
 			}
 		})
 	}
+	// Hiding only applies to a private book on the owner's personal shelf, so the
+	// fixture hides book 102 for reader rather than a public-library book.
 	admin := Viewer{UserID: 1, IsAdmin: true}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM book_hidden WHERE user_id = 1 AND book_id = 103`); err != nil {
+	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM book_hidden WHERE user_id = 2 AND book_id = 102`); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := fixture.service.CountBooks(ctx, admin); err != nil || count != 4 {
-		t.Fatalf("admin count after unhide = %d, %v, want 4", count, err)
+	// Reader now sees the unhidden personal book; administrators still cannot see
+	// another user's private shelf even when its hidden row is gone.
+	if count, err := fixture.service.CountBooks(ctx, admin); err != nil || count != 3 {
+		t.Fatalf("admin count after unhide = %d, %v, want 3", count, err)
 	}
-	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 2}); err != nil || count != 2 {
-		t.Fatalf("reader count after admin unhide = %d, %v, want 2", count, err)
+	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 2}); err != nil || count != 3 {
+		t.Fatalf("reader count after unhide = %d, %v, want 3", count, err)
 	}
 	if err := fixture.service.SetAccess(ctx, admin, 10, 3, true); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 3}); err != nil || count != 4 {
-		t.Fatalf("other reader count after grant = %d, %v, want 4", count, err)
+	// Other gains library 10's public books but still cannot see reader's private
+	// personal shelf, so the total is library 10 (101, 104) plus library 20 (103).
+	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 3}); err != nil || count != 3 {
+		t.Fatalf("other reader count after grant = %d, %v, want 3", count, err)
 	}
 }
 
@@ -361,10 +369,11 @@ func TestCatalogFilteredListsAndEntityCounts(t *testing.T) {
 				}
 				want := make(map[int64]bool)
 				for id := range test.visible {
-					private := id == 103
-					if (filter.LibraryID == 10 && private) || (filter.LibraryID == 20 && !private) ||
-						(filter.AuthorID == 2 && !private) || (filter.SeriesID == 1 && private) ||
-						(filter.SeriesID == 2 && !private) || (filter.TagID == 2 && !private) {
+					// Book 103 lives in library 20 and carries series/author/tag 2.
+					libraryTwenty := id == 103
+					if (filter.LibraryID == 10 && libraryTwenty) || (filter.LibraryID == 20 && !libraryTwenty) ||
+						(filter.AuthorID == 2 && !libraryTwenty) || (filter.SeriesID == 1 && libraryTwenty) ||
+						(filter.SeriesID == 2 && !libraryTwenty) || (filter.TagID == 2 && !libraryTwenty) {
 						continue
 					}
 					want[id] = true
@@ -413,10 +422,137 @@ func TestCatalogFilteredListsAndEntityCounts(t *testing.T) {
 		})
 	}
 	readerLibraries, err := fixture.service.ListLibraries(ctx, Viewer{UserID: 2}, PageOptions{})
-	if err != nil || len(readerLibraries.Items) != 2 || readerLibraries.Items[0].ID != 30 || readerLibraries.Items[1].ID != 10 {
+	// Reader now also owns the personal shelf provisioned by the fixture.
+	if err != nil || len(readerLibraries.Items) != 3 || readerLibraries.Items[0].ID != 30 ||
+		readerLibraries.Items[1].ID != 10 || readerLibraries.Items[2].ID != 40 {
 		t.Fatalf("reader libraries = %+v, %v", readerLibraries, err)
 	}
 	if _, err := fixture.service.GetLibrary(ctx, Viewer{UserID: 2}, 20); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("inaccessible library error = %v", err)
+	}
+}
+
+func TestLibraryVisibleCountFollowsPrivateShelfUnlock(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	locked := Viewer{UserID: 2}
+	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, locked.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
+		VALUES (280, ?, 'Hidden Count', 'hidden count', 2, 'private', 1, 1)`, personal); err != nil {
+		t.Fatal(err)
+	}
+	hideBook(t, fixture, locked.UserID, 280, 1)
+
+	lockedLibrary, err := fixture.service.GetLibrary(ctx, locked, personal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lockedLibrary.VisibleBookCount != 0 {
+		t.Fatalf("locked library count = %d, want 0", lockedLibrary.VisibleBookCount)
+	}
+	unlockedLibrary, err := fixture.service.GetLibrary(ctx, unlocked, personal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fixture already hides book 102 on reader's personal shelf, so unlocking
+	// reveals both 102 and 280.
+	if unlockedLibrary.VisibleBookCount != 2 {
+		t.Fatalf("unlocked library count = %d, want 2", unlockedLibrary.VisibleBookCount)
+	}
+
+	findCount := func(viewer Viewer) int64 {
+		t.Helper()
+		page, err := fixture.service.ListLibraries(ctx, viewer, PageOptions{Limit: maximumPageSize})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, library := range page.Items {
+			if library.ID == personal {
+				return library.VisibleBookCount
+			}
+		}
+		t.Fatalf("personal library %d not listed", personal)
+		return 0
+	}
+	if count := findCount(locked); count != 0 {
+		t.Fatalf("locked listed count = %d, want 0", count)
+	}
+	if count := findCount(unlocked); count != 2 {
+		t.Fatalf("unlocked listed count = %d, want 2", count)
+	}
+}
+
+// TestEntityVisibilityFollowsPrivateShelfUnlock covers authors, series, and tags
+// that belong only to a hidden personal-shelf book: locked entity lists and
+// details exclude them (404 on detail), while unlocking the private shelf
+// includes them with a visible_book_count of one.
+func TestEntityVisibilityFollowsPrivateShelfUnlock(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	locked := Viewer{UserID: 2}
+	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, locked.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO authors (id, name, sort_name, created_at) VALUES (10, 'Personal Author', 'Personal Author', 1)`,
+		`INSERT INTO series (id, name, created_at) VALUES (10, 'Personal Series', 1)`,
+		`INSERT INTO tags (id, name, created_at) VALUES (10, 'Personal Tag', 1)`,
+	} {
+		if _, err := fixture.db.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO books (id, library_id, title, sort_title, series_id, owner_id, visibility, created_at, updated_at)
+		VALUES (270, ?, 'Personal Hidden', 'personal hidden', 10, 2, 'private', 1, 1)`, personal); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO book_authors (book_id, author_id, role, position) VALUES (270, 10, 'author', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO book_tags (book_id, tag_id) VALUES (270, 10)`); err != nil {
+		t.Fatal(err)
+	}
+	hideBook(t, fixture, locked.UserID, 270, 1)
+
+	findEntity := func(t *testing.T, viewer Viewer, kind string, id int64) (int64, bool) {
+		t.Helper()
+		page, err := fixture.service.ListEntities(ctx, viewer, kind, PageOptions{Limit: maximumPageSize})
+		if err != nil {
+			t.Fatalf("list %s: %v", kind, err)
+		}
+		for _, entity := range page.Items {
+			if entity.ID == id {
+				return entity.VisibleBookCount, true
+			}
+		}
+		return 0, false
+	}
+	for _, kind := range []string{"authors", "series", "tags"} {
+		t.Run(kind, func(t *testing.T) {
+			if count, ok := findEntity(t, locked, kind, 10); ok {
+				t.Errorf("locked %s list includes hidden-only entity with count %d", kind, count)
+			}
+			if _, err := fixture.service.GetEntity(ctx, locked, kind, 10); !errors.Is(err, ErrNotFound) {
+				t.Errorf("locked %s detail error = %v, want ErrNotFound", kind, err)
+			}
+			count, ok := findEntity(t, unlocked, kind, 10)
+			if !ok || count != 1 {
+				t.Errorf("unlocked %s list count = %d, present = %t, want 1, true", kind, count, ok)
+			}
+			entity, err := fixture.service.GetEntity(ctx, unlocked, kind, 10)
+			if err != nil || entity.VisibleBookCount != 1 {
+				t.Errorf("unlocked %s detail = %+v, %v, want count 1", kind, entity, err)
+			}
+		})
 	}
 }

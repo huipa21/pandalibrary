@@ -63,12 +63,16 @@ func newServiceFixture(t *testing.T) serviceFixture {
 	if _, err := database.Writer.ExecContext(ctx, `
 		INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
 		  (1, 'admin', 'test', 'admin', 1, 1), (2, 'reader', 'test', 'user', 1, 1);
-		INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1);
+		INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+		  (10, 'Main', 'main', 'public', NULL, 1, 1),
+		  (20, 'Private Shelf 1', 'personal-1', 'personal', 1, 1, 1);
 		INSERT INTO books (id, library_id, title, sort_title, subtitle, language, created_at, updated_at) VALUES
 		  (101, 10, 'Original Title', 'original title', 'Original Subtitle', 'en', 1, 1),
 		  (102, 10, 'Hidden', 'hidden', NULL, NULL, 1, 1);
 		INSERT INTO authors (id, name, sort_name, created_at) VALUES (1, 'Original Author', 'original author', 1);
 		INSERT INTO book_authors (book_id, author_id, role, position) VALUES (101, 1, 'author', 0);
+		-- book_hidden rows now require a private book in the hider's personal library.
+		UPDATE books SET library_id = 20, visibility = 'private', owner_id = 1 WHERE id = 102;
 		INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (1, 102, 1, 1);
 		INSERT INTO book_field_sources (book_id, field, source, source_ref, chosen_by, chosen_at) VALUES
 		  (101, 'title', 'file', 'original.epub', 1, 1), (101, 'subtitle', 'manual', NULL, 1, 2);

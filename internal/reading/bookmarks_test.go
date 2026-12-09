@@ -142,7 +142,14 @@ func TestBookmarkPagesAreScopedStableAndVisibilityFiltered(t *testing.T) {
 	if err != nil || len(filtered.Items) != 1 || filtered.Items[0].Book.Title != "Another" {
 		t.Fatalf("filtered page = %+v, %v", filtered, err)
 	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 101, 1, 1)`); err != nil {
+	// Hiding only applies to a user's own private personal-library book, so move
+	// the bookmarked book onto user 2's private shelf before hiding it.
+	if _, err := fixture.db.Writer.ExecContext(ctx,
+		`UPDATE books SET library_id = 30, owner_id = 2, visibility = 'private' WHERE id = 101`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx,
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 101, 2, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	visible, err := fixture.service.ListUserBookmarks(ctx, viewer, BookmarkPageOptions{})

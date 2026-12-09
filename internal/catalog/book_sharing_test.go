@@ -26,7 +26,9 @@ func TestBookSharingVisibilityRoots(t *testing.T) {
 	}{
 		{"owner", Viewer{UserID: 2}, map[int64]bool{101: true, 104: true}},
 		{"nonowner", Viewer{UserID: 4}, map[int64]bool{}},
-		{"admin-nonowner", Viewer{UserID: 1, IsAdmin: true}, map[int64]bool{102: true, 104: true}},
+		// Book 102 is reader's private hidden personal-shelf book, invisible to
+		// administrators; book 103 is a public library-20 book administrators see.
+		{"admin-nonowner", Viewer{UserID: 1, IsAdmin: true}, map[int64]bool{103: true, 104: true}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			queries := sqlc.New(f.db.Reader)

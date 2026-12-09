@@ -19,23 +19,24 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0
-    OR COALESCE(rp.updated_at, ub.updated_at) < CAST(?4 AS INTEGER)
-    OR (COALESCE(rp.updated_at, ub.updated_at) = CAST(?4 AS INTEGER) AND b.id < ?3))
+))
+AND (CAST(?4 AS INTEGER) = 0
+    OR COALESCE(rp.updated_at, ub.updated_at) < CAST(?5 AS INTEGER)
+    OR (COALESCE(rp.updated_at, ub.updated_at) = CAST(?5 AS INTEGER) AND b.id < ?4))
 ORDER BY COALESCE(rp.updated_at, ub.updated_at) DESC, b.id DESC
-LIMIT CAST(?5 AS INTEGER)
+LIMIT CAST(?6 AS INTEGER)
 `
 
 type DashboardContinueReadingBooksParams struct {
-	UserID    int64
-	IsAdmin   int64
-	AfterID   int64
-	AfterTime int64
-	PageSize  int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
+	AfterID       int64
+	AfterTime     int64
+	PageSize      int64
 }
 
 type DashboardContinueReadingBooksRow struct {
@@ -47,6 +48,7 @@ func (q *Queries) DashboardContinueReadingBooks(ctx context.Context, arg Dashboa
 	rows, err := q.db.QueryContext(ctx, dashboardContinueReadingBooks,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterTime,
 		arg.PageSize,
@@ -88,23 +90,24 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0
-    OR c.ended_at < CAST(?4 AS INTEGER)
-    OR (c.ended_at = CAST(?4 AS INTEGER) AND b.id < ?3))
+))
+AND (CAST(?4 AS INTEGER) = 0
+    OR c.ended_at < CAST(?5 AS INTEGER)
+    OR (c.ended_at = CAST(?5 AS INTEGER) AND b.id < ?4))
 ORDER BY c.ended_at DESC, b.id DESC
-LIMIT CAST(?5 AS INTEGER)
+LIMIT CAST(?6 AS INTEGER)
 `
 
 type DashboardReadBooksParams struct {
-	UserID    int64
-	IsAdmin   int64
-	AfterID   int64
-	AfterTime int64
-	PageSize  int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
+	AfterID       int64
+	AfterTime     int64
+	PageSize      int64
 }
 
 type DashboardReadBooksRow struct {
@@ -116,6 +119,7 @@ func (q *Queries) DashboardReadBooks(ctx context.Context, arg DashboardReadBooks
 	rows, err := q.db.QueryContext(ctx, dashboardReadBooks,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterTime,
 		arg.PageSize,
@@ -147,23 +151,24 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0
-    OR b.created_at < CAST(?4 AS INTEGER)
-    OR (b.created_at = CAST(?4 AS INTEGER) AND b.id < ?3))
+))
+AND (CAST(?4 AS INTEGER) = 0
+    OR b.created_at < CAST(?5 AS INTEGER)
+    OR (b.created_at = CAST(?5 AS INTEGER) AND b.id < ?4))
 ORDER BY b.created_at DESC, b.id DESC
-LIMIT CAST(?5 AS INTEGER)
+LIMIT CAST(?6 AS INTEGER)
 `
 
 type DashboardRecentlyAddedBooksParams struct {
-	UserID    int64
-	IsAdmin   int64
-	AfterID   int64
-	AfterTime int64
-	PageSize  int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
+	AfterID       int64
+	AfterTime     int64
+	PageSize      int64
 }
 
 type DashboardRecentlyAddedBooksRow struct {
@@ -175,6 +180,7 @@ func (q *Queries) DashboardRecentlyAddedBooks(ctx context.Context, arg Dashboard
 	rows, err := q.db.QueryContext(ctx, dashboardRecentlyAddedBooks,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterTime,
 		arg.PageSize,
@@ -208,24 +214,25 @@ AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR 
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0
-    OR b.title COLLATE NOCASE > CAST(?4 AS TEXT) COLLATE NOCASE
-    OR (b.title COLLATE NOCASE = CAST(?4 AS TEXT) COLLATE NOCASE
-        AND b.id > ?3))
+))
+AND (CAST(?4 AS INTEGER) = 0
+    OR b.title COLLATE NOCASE > CAST(?5 AS TEXT) COLLATE NOCASE
+    OR (b.title COLLATE NOCASE = CAST(?5 AS TEXT) COLLATE NOCASE
+        AND b.id > ?4))
 ORDER BY b.title COLLATE NOCASE, b.id ASC
-LIMIT CAST(?5 AS INTEGER)
+LIMIT CAST(?6 AS INTEGER)
 `
 
 type DashboardUnreadBooksParams struct {
-	UserID     int64
-	IsAdmin    int64
-	AfterID    int64
-	AfterTitle string
-	PageSize   int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
+	AfterID       int64
+	AfterTitle    string
+	PageSize      int64
 }
 
 type DashboardUnreadBooksRow struct {
@@ -237,6 +244,7 @@ func (q *Queries) DashboardUnreadBooks(ctx context.Context, arg DashboardUnreadB
 	rows, err := q.db.QueryContext(ctx, dashboardUnreadBooks,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterTitle,
 		arg.PageSize,
@@ -269,23 +277,24 @@ WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 O
     SELECT 1 FROM library_access la
     WHERE la.library_id = b.library_id AND la.user_id = ?1
 )))))
-AND NOT EXISTS (
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
-)
-AND (CAST(?3 AS INTEGER) = 0
-    OR ub.updated_at < CAST(?4 AS INTEGER)
-    OR (ub.updated_at = CAST(?4 AS INTEGER) AND b.id < ?3))
+))
+AND (CAST(?4 AS INTEGER) = 0
+    OR ub.updated_at < CAST(?5 AS INTEGER)
+    OR (ub.updated_at = CAST(?5 AS INTEGER) AND b.id < ?4))
 ORDER BY ub.updated_at DESC, b.id DESC
-LIMIT CAST(?5 AS INTEGER)
+LIMIT CAST(?6 AS INTEGER)
 `
 
 type DashboardWantToReadBooksParams struct {
-	UserID    int64
-	IsAdmin   int64
-	AfterID   int64
-	AfterTime int64
-	PageSize  int64
+	UserID        int64
+	IsAdmin       int64
+	IncludeHidden int64
+	AfterID       int64
+	AfterTime     int64
+	PageSize      int64
 }
 
 type DashboardWantToReadBooksRow struct {
@@ -297,6 +306,7 @@ func (q *Queries) DashboardWantToReadBooks(ctx context.Context, arg DashboardWan
 	rows, err := q.db.QueryContext(ctx, dashboardWantToReadBooks,
 		arg.UserID,
 		arg.IsAdmin,
+		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterTime,
 		arg.PageSize,

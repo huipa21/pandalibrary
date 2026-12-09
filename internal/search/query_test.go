@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -44,16 +45,17 @@ func newSearchFixture(t *testing.T) searchFixture {
 		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
 			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1),
 			(3, 'other', 'x', 'user', 1, 1), (4, 'ungranted', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
-			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Private', 'private', 'public', NULL, 1, 1),
+			(30, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
+		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES
+			(10, 2, 1, 'reader'), (20, 3, 1, 'reader'), (30, 2, 1, 'owner')`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, '刘慈欣', '刘慈欣', 1), (2, '李雷', '李雷', 1), (3, 'unicorn writer', 'unicorn writer', 1)`,
 		`INSERT INTO series (id, name, created_at) VALUES (1, 'unicorn series', 1)`,
 		`INSERT INTO tags (id, name, created_at) VALUES (1, 'unicorn tag', 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, publisher, description, cover_sha256, created_at, updated_at) VALUES
 			(101, 10, '三体Ⅱ：黑暗森林', '101', NULL, NULL, NULL, NULL, NULL, 1, 1),
-			(102, 10, '三体 黑暗森林 隐藏', '102', NULL, NULL, NULL, NULL, NULL, 1, 1),
 			(103, 20, '三体 黑暗森林 私密', '103', NULL, NULL, NULL, NULL, NULL, 1, 1),
 			(104, 10, 'Café', '104', NULL, NULL, NULL, NULL, NULL, 1, 1),
 			(105, 10, 'Alpha match', '105', NULL, NULL, NULL, NULL, NULL, 1, 1),
@@ -67,13 +69,20 @@ func newSearchFixture(t *testing.T) searchFixture {
 			(113, 10, 'Publishing entry', '113', NULL, NULL, 'unicorn press', NULL, NULL, 1, 1),
 			(114, 10, 'Identifier entry', '114', NULL, NULL, NULL, NULL, NULL, 1, 1),
 			(115, 10, 'Description entry', '115', NULL, NULL, NULL, 'unicorn paragraph', NULL, 1, 1)`,
+		// Hidden books must live on the viewer's personal shelf as private books.
+		// Book 102 also matches the CJK queries below, so the locked viewer proves
+		// hidden personal books stay out of results; book 103 stays a regular
+		// library book to prove library-access exclusion.
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(102, 30, '三体 黑暗森林 隐藏', '102', 2, 'private', 1, 1),
+			(116, 30, 'Personal hidden shelf', '116', 2, 'private', 1, 1)`,
 		`INSERT INTO book_authors (book_id, author_id, role, position) VALUES
 			(101, 1, 'author', 0), (102, 1, 'author', 0), (103, 1, 'author', 0),
 			(104, 2, 'author', 0), (109, 2, 'author', 0), (110, 3, 'author', 0),
 			(110, 2, 'translator', 1)`,
 		`INSERT INTO book_tags (book_id, tag_id) VALUES (112, 1)`,
 		`INSERT INTO book_identifiers (book_id, scheme, value) VALUES (114, 'doi', 'unicorn-123')`,
-		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1), (1, 103, 1, 1)`,
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 2, 1), (2, 116, 2, 1)`,
 	} {
 		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("seed search fixture: %v", err)
@@ -84,7 +93,7 @@ func newSearchFixture(t *testing.T) searchFixture {
 		t.Fatal(err)
 	}
 	if err := db.WithTx(ctx, databases.Writer, func(tx *sql.Tx) error {
-		for id := int64(101); id <= 115; id++ {
+		for id := int64(101); id <= 116; id++ {
 			if err := IndexBook(ctx, tx, id); err != nil {
 				return err
 			}
@@ -251,6 +260,49 @@ func TestSearchRankAndCursorPagination(t *testing.T) {
 	}
 }
 
+func TestSearchHiddenBooksFollowViewerUnlock(t *testing.T) {
+	fixture := newSearchFixture(t)
+	ctx := context.Background()
+	for _, test := range []struct {
+		name   string
+		viewer Viewer
+		want   []int64
+	}{
+		{"locked", Viewer{UserID: 2}, []int64{}},
+		{"unlocked", Viewer{UserID: 2, IncludeHidden: true}, []int64{116}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			page, err := fixture.service.Search(ctx, test.viewer, "personal hidden", PageOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := resultIDs(page); !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("hidden search IDs = %v, want %v", got, test.want)
+			}
+		})
+	}
+
+	first, err := fixture.service.Search(ctx, Viewer{UserID: 2}, "Alpha", PageOptions{Limit: 1})
+	if err != nil || first.NextCursor == nil {
+		t.Fatalf("locked first page = %+v, %v", first, err)
+	}
+	if _, err := fixture.service.Search(ctx, Viewer{UserID: 2, IncludeHidden: true}, "Alpha",
+		PageOptions{Limit: 1, Cursor: *first.NextCursor}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("cursor minted while locked was accepted unlocked: %v", err)
+	}
+	legacy, err := json.Marshal(map[string]any{
+		"v": 1, "q": queryFingerprint("alpha"), "u": 2, "a": false, "h": false,
+		"i": first.Items[0].ID, "r": first.Items[0].Rank,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.service.Search(ctx, Viewer{UserID: 2}, "Alpha", PageOptions{Limit: 1,
+		Cursor: base64.RawURLEncoding.EncodeToString(legacy)}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("version-1 cursor was accepted: %v", err)
+	}
+}
+
 func TestSearchValidationAndDatabaseErrors(t *testing.T) {
 	fixture := newSearchFixture(t)
 	viewer := Viewer{UserID: 2}
@@ -272,6 +324,12 @@ func TestSearchValidationAndDatabaseErrors(t *testing.T) {
 	if _, err := fixture.service.Search(context.Background(), viewer, "alpha",
 		PageOptions{Cursor: missingRank}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("cursor missing rank was accepted: %v", err)
+	}
+	missingHidden := base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf(
+		`{"v":2,"q":%q,"u":2,"a":false,"i":105,"r":0}`, queryFingerprint("alpha"))))
+	if _, err := fixture.service.Search(context.Background(), viewer, "alpha",
+		PageOptions{Cursor: missingHidden}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("cursor missing hidden was accepted: %v", err)
 	}
 	if _, err := fixture.service.Search(context.Background(), Viewer{}, "alpha", PageOptions{}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("invalid viewer: %v", err)

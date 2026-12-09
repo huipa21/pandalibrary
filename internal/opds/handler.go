@@ -237,8 +237,10 @@ func (h *handler) searchFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	viewer := viewerFrom(r)
-	results, err := h.search.Search(r.Context(), search.Viewer{UserID: viewer.UserID, IsAdmin: viewer.IsAdmin},
-		text, search.PageOptions{Limit: pageSize, Cursor: values.Get("cursor")})
+	// OPDS uses app-password Basic Auth with no browser session, so hidden personal books are never exposed.
+	results, err := h.search.Search(r.Context(), search.Viewer{
+		UserID: viewer.UserID, IsAdmin: viewer.IsAdmin, IncludeHidden: false,
+	}, text, search.PageOptions{Limit: pageSize, Cursor: values.Get("cursor")})
 	if err != nil {
 		h.writeError(w, r, err)
 		return

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import type { BookMatchResult } from './api.js';
 
 	let {
@@ -30,7 +31,7 @@
 					<div class="min-w-0 flex-1">
 						<p class="font-medium">{result.title}</p>
 						{#if result.authors.length}<p class="text-sm text-slate-600">{result.authors.join(', ')}</p>{/if}
-						<p class="text-sm text-slate-500">{result.library.name} · {result.format.toUpperCase()}</p>
+						<p class="text-sm text-slate-500">{libraryDisplayName(result.library)} · {result.format.toUpperCase()}</p>
 					</div>
 					<button class="button-primary rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2"
 						disabled={busy} onclick={() => onconfirm(result)}>{m['reader.local.match.confirm']()}</button>

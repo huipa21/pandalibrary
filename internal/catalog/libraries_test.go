@@ -95,7 +95,9 @@ func TestDeleteLibraryTransfersAllBooksAndDefaultAtomically(t *testing.T) {
 	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT value FROM server_settings WHERE key = 'default_library_id'`).Scan(&setting); err != nil {
 		t.Fatal(err)
 	}
-	if sourceBooks != 3 || setting != "10" {
+	// Library 10 now holds only books 101 and 104; book 102 lives on reader's
+	// personal shelf and is not part of the source library.
+	if sourceBooks != 2 || setting != "10" {
 		t.Fatalf("failed deletion was not rolled back: books=%d default=%s", sourceBooks, setting)
 	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `DROP TRIGGER reject_library_trash`); err != nil {
@@ -118,7 +120,7 @@ func TestDeleteLibraryTransfersAllBooksAndDefaultAtomically(t *testing.T) {
 	if err := fixture.service.DeleteLibrary(ctx, admin, 10, 20); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []int64{101, 102, 104} {
+	for _, id := range []int64{101, 104} {
 		var libraryID int64
 		if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT library_id FROM books WHERE id = ?`, id).Scan(&libraryID); err != nil || libraryID != 20 {
 			t.Fatalf("book %d destination = %d, %v", id, libraryID, err)
@@ -181,6 +183,7 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	ctx := context.Background()
 	admin := Viewer{UserID: 1, IsAdmin: true}
 	reader := Viewer{UserID: 2}
+	readerUnlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
 	other := Viewer{UserID: 3}
 	if _, err := fixture.service.GetBook(ctx, reader, 103); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reader sees private book before grant: %v", err)
@@ -211,16 +214,34 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	if _, err := fixture.service.GetBook(ctx, reader, 150); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reader sees hidden personal book: %v", err)
 	}
-	hidden, err := fixture.service.ListHiddenBooks(ctx, reader, PageOptions{})
-	if err != nil || len(hidden.Items) != 1 || hidden.Items[0].ID != 150 ||
-		!hidden.Items[0].HiddenAt.Equal(time.UnixMilli(123456789).UTC()) {
+	hidden, err := fixture.service.ListHiddenBooks(ctx, readerUnlocked, PageOptions{})
+	// Reader's personal shelf also carries the fixture's hidden book 102, so the
+	// list contains 150 plus that pre-existing hidden row.
+	var hidden150 *HiddenBook
+	if err == nil {
+		for index := range hidden.Items {
+			if hidden.Items[index].ID == 150 {
+				hidden150 = &hidden.Items[index]
+			}
+		}
+	}
+	if err != nil || len(hidden.Items) != 2 || hidden150 == nil ||
+		!hidden150.HiddenAt.Equal(time.UnixMilli(123456789).UTC()) {
 		t.Fatalf("hidden books = %+v, %v", hidden, err)
 	}
 	if _, err := fixture.service.GetBook(ctx, other, 150); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another user read personal book: %v", err)
 	}
+	// A locked viewer cannot unhide a hidden book by ID.
+	if err := fixture.service.SetHidden(ctx, reader, 150, false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("locked unhide = %v", err)
+	}
+	var hiddenRows int
+	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT count(*) FROM book_hidden WHERE book_id = 150`).Scan(&hiddenRows); err != nil || hiddenRows != 1 {
+		t.Fatalf("locked unhide removed hidden row: %d, %v", hiddenRows, err)
+	}
 	for range 2 {
-		if err := fixture.service.SetHidden(ctx, reader, 150, false); err != nil {
+		if err := fixture.service.SetHidden(ctx, readerUnlocked, 150, false); err != nil {
 			t.Fatalf("unhide personal book: %v", err)
 		}
 	}
@@ -266,6 +287,17 @@ func TestAccessAndHideChangesAffectVisibility(t *testing.T) {
 	}
 	if err := fixture.service.SetAccess(ctx, admin, 10, 1, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("grant to admin = %v", err)
+	}
+}
+
+func TestListHiddenBooksRequiresUnlockedViewer(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	if _, err := fixture.service.ListHiddenBooks(ctx, Viewer{UserID: 2}, PageOptions{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("locked hidden list = %v", err)
+	}
+	if _, err := fixture.service.ListHiddenBooks(ctx, Viewer{UserID: 2, PrivateShelfUnlocked: true}, PageOptions{}); err != nil {
+		t.Fatalf("unlocked hidden list = %v", err)
 	}
 }
 

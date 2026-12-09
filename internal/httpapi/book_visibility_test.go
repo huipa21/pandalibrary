@@ -284,8 +284,23 @@ func TestPrivateShelfHTTPAndIncludeHidden(t *testing.T) {
 	if detail.Code != http.StatusOK {
 		t.Fatalf("include_hidden detail = %d %s", detail.Code, detail.Body.String())
 	}
+	// While unlocked, the plain detail lookup resolves the viewer's own hidden
+	// personal book without an include_hidden parameter.
+	unlockedDetail := f.request(http.MethodGet, "/api/v1/books/150", nil, f.reader, nil)
+	if unlockedDetail.Code != http.StatusOK || !strings.Contains(unlockedDetail.Body.String(), `"hidden":true`) {
+		t.Fatalf("unlocked detail = %d %s", unlockedDetail.Code, unlockedDetail.Body.String())
+	}
 	requireProblem(t, f.request(http.MethodGet, "/api/v1/books?library_id=10&include_hidden=1", nil, f.reader, nil), http.StatusForbidden)
+
+	// Re-locking restores the locked contract: the hidden personal book is
+	// invisible by ID again, and include_hidden on the personal shelf is
+	// forbidden rather than merely filtering the book out, matching the
+	// locked-state assertions above.
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE sessions SET private_shelf_unlocked = 0 WHERE user_id = 2`); err != nil {
+		t.Fatal(err)
+	}
 	requireProblem(t, f.request(http.MethodGet, "/api/v1/books/150", nil, f.reader, nil), http.StatusNotFound)
+	requireProblem(t, f.request(http.MethodGet, fmt.Sprintf("/api/v1/books?library_id=%d&include_hidden=1", personal), nil, f.reader, nil), http.StatusForbidden)
 }
 
 func TestPrivateShelfUploadHTTP(t *testing.T) {
@@ -396,11 +411,14 @@ func TestBookMoveHTTP(t *testing.T) {
 		t.Fatalf("move to public = %d %s", response.Code, response.Body.String())
 	}
 	// An editor cannot move someone else's upload into their personal shelf.
-	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET added_by = 1 WHERE id = 102;
-		DELETE FROM book_hidden WHERE user_id = 2 AND book_id = 102`); err != nil {
+	// Book 102 is admin's private book, so use a fresh public book uploaded by
+	// admin that the reader (now an editor) can still see.
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO books
+		(id, library_id, title, sort_title, added_by, created_at, updated_at)
+		VALUES (160, 10, 'Uploaded by admin', 'uploaded by admin', 1, 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	other := f.request(http.MethodPost, "/api/v1/books/102/move", strings.NewReader(fmt.Sprintf(`{"library_id":%d}`, personal)),
+	other := f.request(http.MethodPost, "/api/v1/books/160/move", strings.NewReader(fmt.Sprintf(`{"library_id":%d}`, personal)),
 		f.reader, map[string]string{"Content-Type": "application/json"})
 	if other.Code != http.StatusForbidden {
 		t.Fatalf("non-uploader move = %d %s", other.Code, other.Body.String())

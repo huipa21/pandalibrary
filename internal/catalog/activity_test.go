@@ -301,6 +301,61 @@ func TestPersonalActivityIncludesInsertedTextAndDrawingsWithVisibilityAndTies(t 
 	}
 }
 
+func TestPersonalActivityHonorsPrivateShelfUnlock(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	locked := Viewer{UserID: 2}
+	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, locked.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
+		VALUES (270, ?, 'Hidden Activity', 'hidden activity', 2, 'private', 1, 1)`, personal); err != nil {
+		t.Fatal(err)
+	}
+	const highlightID = "00000000-0000-7000-8000-000000000270"
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
+		(id, user_id, book_id, locator, position, text, body_md, created_at, updated_at, rev)
+		VALUES (?, 2, 270, '{}', 0.2, 'Hidden passage', 'Hidden comment', 400, 400, 1)`, highlightID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO book_reviews (id, book_id, user_id, body, created_at, updated_at)
+		VALUES (27, 270, 2, 'Hidden review', 500, 500)`); err != nil {
+		t.Fatal(err)
+	}
+	hideBook(t, fixture, locked.UserID, 270, 1)
+
+	lockedPage, err := fixture.service.ListPersonalActivity(ctx, locked, PersonalActivityOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lockedPage.Total != 0 || len(lockedPage.Items) != 0 {
+		t.Fatalf("locked activity = %+v, want empty", lockedPage)
+	}
+
+	unlockedPage, err := fixture.service.ListPersonalActivity(ctx, unlocked, PersonalActivityOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unlockedPage.Total != 2 || len(unlockedPage.Items) != 2 {
+		t.Fatalf("unlocked activity = %+v, want 2 items", unlockedPage)
+	}
+	if !reflect.DeepEqual(unlockedPage.Counts, map[string]int64{"review": 1, "comment": 1}) {
+		t.Fatalf("unlocked counts = %v", unlockedPage.Counts)
+	}
+	kinds := []string{unlockedPage.Items[0].Kind, unlockedPage.Items[1].Kind}
+	if !reflect.DeepEqual(kinds, []string{"review", "comment"}) {
+		t.Fatalf("unlocked kinds = %v", kinds)
+	}
+	for _, item := range unlockedPage.Items {
+		if item.BookID != 270 {
+			t.Fatalf("unlocked activity book = %+v", item)
+		}
+	}
+}
+
 func TestListPersonalActivityRejectsInvalidViewerAndCursor(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()

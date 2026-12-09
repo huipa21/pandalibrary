@@ -29,10 +29,16 @@ func TestReadingLogHTTPSummarySessionsAndDelete(t *testing.T) {
 		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
 			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1)`,
+		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(30, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
 		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, 'Visible', 'visible', 1, 1), (102, 10, 'Hidden', 'hidden', 1, 1)`,
-		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1)`,
+			(101, 10, 'Visible', 'visible', 1, 1)`,
+		// Book 102 is the reader's hidden personal book so it stays invisible
+		// while the private shelf is locked.
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(102, 30, 'Hidden Personal', 'hidden-personal', 2, 'private', 1, 1)`,
+		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 2, 1)`,
 	}
 	for _, statement := range seed {
 		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {

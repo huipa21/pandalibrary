@@ -298,6 +298,73 @@ func TestTrashHTTPPersonalBookScope(t *testing.T) {
 	}
 }
 
+// TestTrashHTTPHiddenPersonalBookRequiresUnlock pins the session-driven private
+// shelf: a hidden book of the reader's personal library stays out of the trash
+// while the shelf is locked, and appears, restores and purges once the session
+// unlocks it.
+func TestTrashHTTPHiddenPersonalBookRequiresUnlock(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	authn, err := auth.NewService(ctx, f.db.Writer, f.db.Reader, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO books(
+		id,library_id,title,sort_title,owner_id,visibility,created_at,updated_at,deleted_at)
+		VALUES (150,?,'Hidden personal','hidden personal',2,'private',1,1,200)`, personal); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO book_hidden(user_id,book_id,hidden_by,created_at) VALUES (2,150,2,1)`); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	f.router, err = NewRouter(RouterOptions{
+		Database: f.db.Reader, Ready: func() bool { return true },
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}},
+		Logger: logger, MaxBodyBytes: 2 << 20,
+		Mounts: []Mount{TrashMount(trash.NewService(f.db.Writer), authn, logger)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"items":[{"type":"book","id":"150"}]}`
+	res := f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.reader, nil)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), `"id":"150"`) {
+		t.Fatalf("locked hidden trash: %d %s", res.Code, res.Body.String())
+	}
+	requireProblem(t, f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.reader, nil), http.StatusNotFound)
+	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.reader, nil), http.StatusNotFound)
+
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE sessions SET private_shelf_unlocked = 1 WHERE user_id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.reader, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"150"`) {
+		t.Fatalf("unlocked hidden trash: %d %s", res.Code, res.Body.String())
+	}
+	if res = f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.reader, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("unlocked restore: %d %s", res.Code, res.Body.String())
+	}
+	var deleted int64
+	if err := f.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(deleted_at, 0) FROM books WHERE id = 150`).Scan(&deleted); err != nil || deleted != 0 {
+		t.Fatalf("restored hidden personal book = %d %v", deleted, err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 300 WHERE id = 150`); err != nil {
+		t.Fatal(err)
+	}
+	if res = f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.reader, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("unlocked purge: %d %s", res.Code, res.Body.String())
+	}
+	var rows int
+	if err := f.db.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 150`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("unlocked purge left %d rows, %v", rows, err)
+	}
+}
+
 // trashItems decodes the item list of a GET /api/v1/trash payload.
 func trashItems(t *testing.T, body []byte) []trash.Item {
 	t.Helper()

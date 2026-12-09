@@ -32,6 +32,10 @@ func newSearchHTTPFixture(t *testing.T) searchHTTPFixture {
 	t.Helper()
 	fixture := newCatalogHTTPFixture(t)
 	ctx := context.Background()
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := db.WithTx(ctx, fixture.db.Writer, func(tx *sql.Tx) error {
 		for _, update := range []struct {
 			id    int64
@@ -51,11 +55,20 @@ func newSearchHTTPFixture(t *testing.T) searchHTTPFixture {
 			(105, 10, 'Other title', 'other', 'alpha', 1, 1)`); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO books
+			(id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(106, ?, 'Personal hidden shelf', 'personal hidden shelf', 2, 'private', 1, 1)`, personal); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at)
+			VALUES (2, 106, 2, 1)`); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO book_authors (book_id, author_id, role, position)
 			VALUES (104, 1, 'author', 0), (105, 1, 'author', 0)`); err != nil {
 			return err
 		}
-		for _, id := range []int64{101, 102, 103, 104, 105} {
+		for _, id := range []int64{101, 102, 103, 104, 105, 106} {
 			if err := search.IndexBook(ctx, tx, id); err != nil {
 				return err
 			}
@@ -193,6 +206,21 @@ func TestSearchHTTPMatchingAndVisibility(t *testing.T) {
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("invalid annotation filter = %d %s", response.Code, response.Body.String())
 		}
+	}
+}
+
+func TestSearchHTTPPrivateShelfUnlockRevealsHiddenBooks(t *testing.T) {
+	fixture := newSearchHTTPFixture(t)
+	locked := searchHTTPPage(t, fixture.request(http.MethodGet, searchTarget("personal hidden", nil), nil, fixture.reader, nil))
+	if got := searchPageIDs(locked); len(got) != 0 {
+		t.Fatalf("locked search included hidden books: %v", got)
+	}
+	if err := fixture.authentication.SetPrivateShelfUnlocked(context.Background(), fixture.reader.Value, true); err != nil {
+		t.Fatal(err)
+	}
+	unlocked := searchHTTPPage(t, fixture.request(http.MethodGet, searchTarget("personal hidden", nil), nil, fixture.reader, nil))
+	if got := searchPageIDs(unlocked); !reflect.DeepEqual(got, []int64{106}) {
+		t.Fatalf("unlocked search IDs = %v, want [106]", got)
 	}
 }
 

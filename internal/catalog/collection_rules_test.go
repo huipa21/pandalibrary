@@ -95,7 +95,7 @@ func TestCollectionRuleConditionNegationRespectsAndOr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, viewer, shelf.ID, 101, 102, 104)
+	assertCollectionBooks(t, fixture, viewer, shelf.ID, 101, 104)
 
 	group.Rules.Match = "all"
 	if _, err := fixture.service.UpdateShelf(ctx, viewer, shelf.ID, ShelfPatch{
@@ -131,7 +131,7 @@ func TestCollectionRemoveRuleProvenance(t *testing.T) {
 			}
 			want := []int64{101, 104}
 			if !remove {
-				want = append(want, 102)
+				want = append(want, 103)
 			}
 			assertCollectionBooks(t, fixture, viewer, shelf.ID, want...)
 			groups = []RuleGroup{}
@@ -143,7 +143,9 @@ func TestCollectionRemoveRuleProvenance(t *testing.T) {
 			if remove {
 				assertCollectionBooks(t, fixture, viewer, shelf.ID, 104)
 			} else {
-				assertCollectionBooks(t, fixture, viewer, shelf.ID, 101, 102, 104)
+				// The retained broad-rule book is 103 (public library-20, author 1);
+				// 102 is the reader's private hidden personal-shelf book.
+				assertCollectionBooks(t, fixture, viewer, shelf.ID, 101, 103, 104)
 			}
 		})
 	}
@@ -158,7 +160,7 @@ func TestPersonalCollectionPermissionsAndRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, owner, collection.ID, 101, 102, 104)
+	assertCollectionBooks(t, fixture, owner, collection.ID, 101, 103, 104)
 	for _, viewer := range []Viewer{reader, other} {
 		if _, err := fixture.service.GetShelf(ctx, viewer, collection.ID); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("viewer %d reading personal collection = %v, want not found", viewer.UserID, err)
@@ -203,14 +205,14 @@ func TestPersonalCollectionPermissionsAndRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, owner, retained.ID, 101, 102, 104)
+	assertCollectionBooks(t, fixture, owner, retained.ID, 101, 103, 104)
 	groups = []RuleGroup{}
 	if _, err := fixture.service.UpdateShelf(ctx, owner, retained.ID, ShelfPatch{
 		RuleGroups: Optional[[]RuleGroup]{Set: true, Value: &groups},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	assertCollectionBooks(t, fixture, owner, retained.ID, 101, 102, 104)
+	assertCollectionBooks(t, fixture, owner, retained.ID, 101, 103, 104)
 }
 
 func TestCollectionRuleGroupValidationAndLegacyCompatibility(t *testing.T) {
@@ -257,5 +259,104 @@ func TestCollectionRuleGroupValidationAndLegacyCompatibility(t *testing.T) {
 		RuleGroups: Optional[[]RuleGroup]{Set: true, Value: &empty},
 	}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("system shelf groups = %v, want conflict", err)
+	}
+}
+
+// TestCollectionHiddenPersonalBookSessionFlag verifies that a hidden book in the
+// viewer's own personal library is excluded while the private shelf is locked and
+// included while it is unlocked, across manual and rule-based collections.
+func TestCollectionHiddenPersonalBookSessionFlag(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	locked := Viewer{UserID: 2}
+	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
+
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, locked.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO books (id, library_id, title, sort_title, series_id, owner_id, visibility, created_at, updated_at)
+		VALUES (260, ?, 'Collection Hidden', 'collection hidden', 1, 2, 'private', 1, 1),
+		       (261, ?, 'Collection Visible', 'collection visible', NULL, 2, 'private', 1, 1)
+	`, personal, personal); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO book_authors (book_id, author_id, role, position) VALUES (260, 1, 'author', 0)
+	`); err != nil {
+		t.Fatal(err)
+	}
+	hideBook(t, fixture, locked.UserID, 260, admin.UserID)
+
+	// Manual membership is inserted directly: PutShelfBook still requires a
+	// visible book, which is unchanged by this lane.
+	manual, err := fixture.service.CreateShelf(ctx, locked, ShelfInput{Kind: "private", Name: "Manual hidden"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at)
+		VALUES (?, 260, 0, 2, 1), (?, 261, 1, 2, 1)
+	`, manual.ID, manual.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Locked: listing, count, and filtered browse all exclude the hidden book.
+	assertCollectionBooks(t, fixture, locked, manual.ID, 261)
+	if ids := filteredShelfBookIDs(t, fixture.service, locked, manual.ID); !slices.Equal(ids, []int64{261}) {
+		t.Fatalf("locked filtered browse = %v, want [261]", ids)
+	}
+	// Unlocked: the same book is listed and hydrated without a 404, including
+	// its series and authors.
+	assertCollectionBooks(t, fixture, unlocked, manual.ID, 260, 261)
+	manualPage, err := fixture.service.ListShelfBooks(ctx, unlocked, manual.ID, PageOptions{Limit: maximumPageSize})
+	if err != nil {
+		t.Fatalf("hydrate unlocked collection: %v", err)
+	}
+	var hiddenBook *Book
+	for index := range manualPage.Items {
+		if manualPage.Items[index].ID == 260 {
+			hiddenBook = &manualPage.Items[index]
+		}
+	}
+	if hiddenBook == nil || hiddenBook.Series == nil || hiddenBook.Series.ID != 1 ||
+		len(hiddenBook.Authors) != 1 || hiddenBook.Authors[0].ID != 1 {
+		t.Fatalf("unlocked hidden collection book = %+v", hiddenBook)
+	}
+	if !hiddenBook.Hidden {
+		t.Fatalf("unlocked manual shelf book %d not marked Hidden", hiddenBook.ID)
+	}
+	if ids := filteredShelfBookIDs(t, fixture.service, unlocked, manual.ID); !slices.Equal(ids, []int64{260, 261}) {
+		t.Fatalf("unlocked filtered browse = %v, want [260 261]", ids)
+	}
+
+	// Rule-based collections follow the same session flag.
+	auto := createAutomaticShelf(t, fixture.service, locked, "Auto hidden",
+		rules("all", condition("title", "contains", `"collection"`)))
+	assertCollectionBooks(t, fixture, locked, auto.ID, 261)
+	assertCollectionBooks(t, fixture, unlocked, auto.ID, 260, 261)
+}
+
+func filteredShelfBookIDs(t *testing.T, service *Service, viewer Viewer, shelfID int64) []int64 {
+	t.Helper()
+	var ids []int64
+	options := PageOptions{Limit: maximumPageSize}
+	for pageNumber := 0; ; pageNumber++ {
+		if pageNumber > 200 {
+			t.Fatal("filtered shelf pagination did not terminate")
+		}
+		page, err := service.ListShelfBooksFiltered(context.Background(), viewer, shelfID, BookFilters{}, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, book := range page.Items {
+			ids = append(ids, book.ID)
+		}
+		if page.NextCursor == nil {
+			return ids
+		}
+		options.Cursor = *page.NextCursor
 	}
 }

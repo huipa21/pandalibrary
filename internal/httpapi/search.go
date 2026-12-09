@@ -63,6 +63,7 @@ func (h *searchHTTP) search(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.service.Search(r.Context(), search.Viewer{
 		UserID: user.ID, IsAdmin: user.Role == "admin",
+		IncludeHidden: user.PrivateShelfUnlocked,
 	}, values.Get("q"), options)
 	w.Header().Set("Cache-Control", "no-store")
 	if err != nil {

@@ -42,7 +42,7 @@ func (s *Service) CheckVisible(ctx context.Context, viewer Viewer, bookID int64)
 	if bookID < 1 {
 		return invalid("book ID is invalid")
 	}
-	_, err := visibleBook(ctx, sqlc.New(s.reader), viewer, bookID)
+	_, err := viewerBook(ctx, sqlc.New(s.reader), viewer, bookID)
 	return err
 }
 
@@ -58,7 +58,7 @@ func (s *Service) OpenBookFile(ctx context.Context, viewer Viewer, bookID, fileI
 		return Content{}, invalid("file version is invalid")
 	}
 	cacheKey := bookFileCacheKey{
-		userID: viewer.UserID, isAdmin: viewer.IsAdmin,
+		userID: viewer.UserID, isAdmin: viewer.IsAdmin, privateShelfUnlocked: viewer.PrivateShelfUnlocked,
 		bookID: bookID, fileID: fileID, version: version,
 	}
 	if version != "" {
@@ -79,6 +79,7 @@ func (s *Service) OpenBookFile(ctx context.Context, viewer Viewer, bookID, fileI
 	}
 	row, err := sqlc.New(s.reader).CatalogBookFile(ctx, sqlc.CatalogBookFileParams{
 		BookID: bookID, FileID: fileID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
 		return Content{}, notFound(fmt.Errorf("get visible book file: %w", err))
@@ -121,7 +122,7 @@ func (s *Service) OpenCover(ctx context.Context, viewer Viewer, bookID int64, th
 	if bookID < 1 {
 		return Content{}, invalid("book ID is invalid")
 	}
-	row, err := visibleBook(ctx, sqlc.New(s.reader), viewer, bookID)
+	row, err := viewerBook(ctx, sqlc.New(s.reader), viewer, bookID)
 	if err != nil {
 		return Content{}, err
 	}
@@ -188,7 +189,7 @@ func (s *Service) UpdateCover(ctx context.Context, viewer Viewer, bookID int64, 
 	}
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
-		if _, err := visibleBook(ctx, queries, viewer, bookID); err != nil {
+		if _, err := viewerBook(ctx, queries, viewer, bookID); err != nil {
 			return err
 		}
 		now := s.now().UnixMilli()

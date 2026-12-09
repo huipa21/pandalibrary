@@ -23,9 +23,11 @@ func TestBookPaginationWithTiesAndNullSeriesIndexes(t *testing.T) {
 		filters BookFilters
 		want    []int64
 	}{
-		{"title", BookFilters{Sort: "title"}, []int64{102, 101, 104, 105, 106}},
-		{"added", BookFilters{Sort: "added"}, []int64{106, 105, 104, 102, 101}},
-		{"series", BookFilters{Sort: "series", SeriesID: 1}, []int64{101, 102, 105, 104, 106}},
+		// Book 102 is reader's private hidden personal-shelf book and invisible to
+		// the administrator; book 103 is the visible public library-20 book.
+		{"title", BookFilters{Sort: "title"}, []int64{103, 101, 104, 105, 106}},
+		{"added", BookFilters{Sort: "added"}, []int64{106, 105, 104, 103, 101}},
+		{"series", BookFilters{Sort: "series", SeriesID: 1}, []int64{101, 105, 104, 106}},
 	} {
 		for _, limit := range []int{1, 2, 100} {
 			t.Run(test.name, func(t *testing.T) {
@@ -137,7 +139,7 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 			}
 			return ids, page.NextCursor, err
 		default:
-			page, err := fixture.service.ListHiddenBooks(ctx, Viewer{UserID: 2}, options)
+			page, err := fixture.service.ListHiddenBooks(ctx, Viewer{UserID: 2, PrivateShelfUnlocked: true}, options)
 			ids := make([]int64, 0, len(page.Items))
 			for _, item := range page.Items {
 				ids = append(ids, item.ID)
@@ -149,12 +151,15 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 		kind string
 		want []int64
 	}{
+		// Book 103 is now a visible public library-20 book, so its author 2, series 2
+		// and tag 2 appear for the administrator; book 102 is reader's hidden personal
+		// book and joins the hidden list.
 		{"libraries", []int64{30, 10, 20}},
-		{"authors", []int64{1, 3, 4}},
-		{"series", []int64{1}},
-		{"tags", []int64{1}},
+		{"authors", []int64{2, 1, 3, 4}},
+		{"series", []int64{2, 1}},
+		{"tags", []int64{2, 1}},
 		{"access", []int64{2, 3, 4}},
-		{"hidden", []int64{150, 151, 152}},
+		{"hidden", []int64{102, 150, 151, 152}},
 	} {
 		t.Run(test.kind, func(t *testing.T) {
 			var got []int64

@@ -86,9 +86,12 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 	f.exec(`INSERT INTO users (id, username, password_hash, role, disabled, created_at, updated_at) VALUES
 		(1, 'reader', 'x', 'user', 0, 1, 1), (2, 'admin', 'x', 'admin', 0, 1, 1),
 		(3, 'other', 'x', 'user', 0, 1, 1), (4, 'disabled', 'x', 'user', 1, 1, 1)`)
-	f.exec(`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
-		(10, 'Main & <Co>', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`)
-	f.exec(`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 1, 1), (10, 3, 1), (10, 4, 1)`)
+	f.exec(`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+		(10, 'Main & <Co>', 'main', 'public', NULL, 1, 1), (20, 'Private', 'private', 'public', NULL, 1, 1),
+		(30, 'Reader Shelf 1', 'personal-1', 'personal', 1, 1, 1),
+		(31, 'Admin Shelf 2', 'personal-2', 'personal', 2, 1, 1)`)
+	f.exec(`INSERT INTO library_access (library_id, user_id, granted_at) VALUES
+		(10, 1, 1), (10, 3, 1), (10, 4, 1), (30, 1, 1), (31, 2, 1)`)
 	f.exec(`INSERT INTO series (id, name, created_at) VALUES (1, 'Saga', 1)`)
 	f.exec(`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 		(1, 'Ann Author', 'author, ann', 1), (2, 'Tran Slator', 'slator, tran', 1), (3, 'Hidden Author', 'author, hidden', 1)`)
@@ -101,13 +104,17 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 		(102, 10, 'Hidden Panda', 'hidden panda', 4000, 4000),
 		(103, 20, 'Private Panda', 'private panda', 4001, 4001),
 		(104, 10, 'Admin Hidden Panda', 'admin hidden panda', 4002, 4002)`)
+	// book_hidden rows require a private book in the hider's personal library.
+	f.exec(`INSERT INTO books (id, library_id, title, sort_title, visibility, owner_id, created_at, updated_at) VALUES
+		(106, 30, 'Reader Personal Hidden', 'reader personal hidden', 'private', 1, 4003, 4003),
+		(107, 31, 'Admin Personal Hidden', 'admin personal hidden', 'private', 2, 4004, 4004)`)
 	for i := 1; i <= 60; i++ {
 		f.exec(`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
 			VALUES (?, 10, ?, ?, ?, ?)`, 1000+i, fmt.Sprintf("Filler %02d", i), fmt.Sprintf("filler %02d", i), 100+i, 100+i)
 	}
 	f.exec(`INSERT INTO book_authors (book_id, author_id, role, position) VALUES
-		(101, 1, 'author', 0), (101, 2, 'translator', 1), (102, 3, 'author', 0)`)
-	f.exec(`INSERT INTO book_tags (book_id, tag_id) VALUES (101, 1), (102, 2)`)
+		(101, 1, 'author', 0), (101, 2, 'translator', 1), (106, 3, 'author', 0)`)
+	f.exec(`INSERT INTO book_tags (book_id, tag_id) VALUES (101, 1), (106, 2)`)
 	f.exec(`INSERT INTO book_identifiers (book_id, scheme, value) VALUES (101, 'isbn13', '9780000000002')`)
 	f.exec(`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at) VALUES
 		(201, 101, ?, 'epub', ?, 'dir/panda.epub', 1), (202, 101, ?, 'pdf', 13, 'panda.pdf', 1),
@@ -115,16 +122,17 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 	f.exec(`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
 		(105, 10, 'Metadata Only', 'metadata only', 50, 50)`)
 	f.exec(`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at) VALUES
-		(204, 103, ?, 'epub', 10, 'private.epub', 1), (205, 104, ?, 'epub', 10, 'admin.epub', 1)`,
-		fmt.Sprintf("%064x", 1), fmt.Sprintf("%064x", 2))
+		(204, 103, ?, 'epub', 10, 'private.epub', 1), (205, 104, ?, 'epub', 10, 'admin.epub', 1),
+		(206, 106, ?, 'epub', 10, 'reader-private.epub', 1), (207, 107, ?, 'epub', 10, 'admin-private.epub', 1)`,
+		fmt.Sprintf("%064x", 1), fmt.Sprintf("%064x", 2), fmt.Sprintf("%064x", 3), fmt.Sprintf("%064x", 4))
 	for i := 1; i <= 60; i++ {
 		f.exec(`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)
 			VALUES (?, ?, ?, 'epub', 10, 'filler.epub', 1)`, 3000+i, 1000+i, fmt.Sprintf("%064x", 100+i))
 	}
-	f.exec(`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (1, 102, 2, 1), (2, 104, 2, 1)`)
+	f.exec(`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (1, 106, 1, 1), (2, 107, 2, 1)`)
 	f.exec(`INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES
-		(1, 101, 'reading', 10, 1), (1, 102, 'reading', 11, 2), (1, 103, 'reading', 12, 3),
-		(2, 104, 'reading', 13, 4), (3, 1001, 'reading', 14, 5)`)
+		(1, 101, 'reading', 10, 1), (1, 106, 'reading', 11, 2), (1, 103, 'reading', 12, 3),
+		(2, 107, 'reading', 13, 4), (3, 1001, 'reading', 14, 5)`)
 	for i := 1; i <= 55; i++ {
 		f.exec(`INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES (1, ?, 'want_to_read', ?, ?)`,
 			1000+i, 100+i%7, 100+i)
@@ -132,7 +140,7 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 	f.exec(`INSERT INTO shelves (id, kind, owner_id, name, created_by, created_at, updated_at) VALUES
 		(1, 'private', 1, 'Mine', 1, 1, 1), (2, 'private', 3, 'Theirs', 3, 1, 1), (3, 'private', 1, 'Second', 1, 1, 1)`)
 	f.exec(`INSERT INTO shelf_books (shelf_id, book_id, position, added_at) VALUES
-		(1, 102, 0, 1), (1, 101, 1, 1), (2, 1001, 0, 1), (3, 103, 0, 1), (3, 1002, 1, 1)`)
+		(1, 106, 0, 1), (1, 101, 1, 1), (2, 1001, 0, 1), (3, 103, 0, 1), (3, 1002, 1, 1)`)
 	if err := db.WithTx(ctx, database.Writer, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM books`)
 		if err != nil {
@@ -453,8 +461,10 @@ func TestRootNavigationAndOpenSearch(t *testing.T) {
 func TestNavigationFeedsApplyVisibility(t *testing.T) {
 	f := newFixture(t, fixtureOptions{})
 	libraries := f.feed("reader", "/opds/libraries", "navigation")
-	if len(libraries.Entries) != 1 || libraries.Entries[0].Title != "Main & <Co>" ||
-		libraries.Entries[0].Links[0].Href != "/opds/libraries/10" {
+	// Reader sees the public Main library plus their own personal shelf.
+	if len(libraries.Entries) != 2 ||
+		libraries.Entries[0].Title != "Main & <Co>" || libraries.Entries[0].Links[0].Href != "/opds/libraries/10" ||
+		libraries.Entries[1].Title != "Reader Shelf 1" || libraries.Entries[1].Links[0].Href != "/opds/libraries/30" {
 		t.Fatalf("reader libraries = %+v", libraries.Entries)
 	}
 	if up, _ := libraries.link("up"); up.Href != "/opds" {
@@ -492,12 +502,13 @@ func TestNavigationFeedsApplyVisibility(t *testing.T) {
 		t.Fatalf("admin shelves = %+v", adminShelves.Entries)
 	}
 	adminLibraries := f.feed("admin", "/opds/libraries", "navigation")
-	if len(adminLibraries.Entries) != 2 {
+	// Admin additionally sees their own personal shelf (but not another user's).
+	if len(adminLibraries.Entries) != 3 {
 		t.Fatalf("admin libraries = %+v", adminLibraries.Entries)
 	}
 	for _, target := range []string{
 		"/opds/libraries/20", "/opds/authors/3", "/opds/tags/2", "/opds/shelves/2", "/opds/shelves/999",
-		"/opds/books/102/files/203", "/opds/books/103/cover", "/opds/books/101/files/203",
+		"/opds/books/106/files/206", "/opds/books/103/cover", "/opds/books/101/files/203",
 	} {
 		if response := f.get("reader", target); response.Code != http.StatusNotFound ||
 			strings.Contains(response.Body.String(), "Panda") {
@@ -517,7 +528,9 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 		t.Fatalf("next link = %+v", next)
 	}
 	second := f.feed("reader", next.Href, "acquisition")
-	if _, ok := second.link("next"); ok || len(second.Entries) != 62-pageSize {
+	// 101, 102 and 104 plus the 60 public fillers: the hidden personal book 106 is
+	// excluded, and the metadata-only 105 has no acquisition link.
+	if _, ok := second.link("next"); ok || len(second.Entries) != 63-pageSize {
 		t.Fatalf("second page = %d entries, links %+v", len(second.Entries), second.Links)
 	}
 	if self, _ := second.link("self"); self.Href != next.Href {
@@ -531,22 +544,28 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 		}
 		seen[id] = true
 	}
-	for _, hidden := range []int64{102, 103, 105} {
+	for _, hidden := range []int64{103, 105, 106} {
 		if seen[bookID(hidden)] {
 			t.Fatalf("reader recent feed exposed book %d", hidden)
 		}
 	}
+	// 104 is a public book the reader may see; 106 is the reader's hidden personal book.
 	if !seen[bookID(104)] {
-		t.Fatal("reader should see book 104, which only the admin hid")
+		t.Fatal("reader should see public book 104")
 	}
 
 	adminFirst := f.feed("admin", "/opds/recent", "acquisition")
 	adminNext, _ := adminFirst.link("next")
 	adminIDs := append(adminFirst.entryIDs(), f.feed("admin", adminNext.Href, "acquisition").entryIDs()...)
+	// The admin sees public books 102 and 104 but not their own hidden personal
+	// book 107, nor another user's private book 106.
 	if !slices.Contains(adminIDs, bookID(103)) || !slices.Contains(adminIDs, bookID(102)) ||
-		slices.Contains(adminIDs, bookID(104)) {
-		t.Fatalf("admin recent visibility is wrong: has103=%v has102=%v has104=%v",
-			slices.Contains(adminIDs, bookID(103)), slices.Contains(adminIDs, bookID(102)), slices.Contains(adminIDs, bookID(104)))
+		!slices.Contains(adminIDs, bookID(104)) || slices.Contains(adminIDs, bookID(107)) ||
+		slices.Contains(adminIDs, bookID(106)) {
+		t.Fatalf("admin recent visibility is wrong: has103=%v has102=%v has104=%v has107=%v has106=%v",
+			slices.Contains(adminIDs, bookID(103)), slices.Contains(adminIDs, bookID(102)),
+			slices.Contains(adminIDs, bookID(104)), slices.Contains(adminIDs, bookID(107)),
+			slices.Contains(adminIDs, bookID(106)))
 	}
 	if response := f.get("reader", next.Href); response.Code != http.StatusOK {
 		t.Fatalf("cursor reuse = %d", response.Code)
@@ -554,8 +573,8 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 	if response := f.get("admin", next.Href); response.Code != http.StatusBadRequest {
 		t.Fatalf("another viewer's cursor = %d %s", response.Code, response.Body.String())
 	}
-	if response := f.get("admin", "/opds/books/104/files/999"); response.Code != http.StatusNotFound {
-		t.Fatalf("admin hidden book download = %d", response.Code)
+	if response := f.get("admin", "/opds/books/107/files/207"); response.Code != http.StatusNotFound {
+		t.Fatalf("admin hidden personal-book download = %d", response.Code)
 	}
 
 	library := f.feed("reader", "/opds/libraries/10", "acquisition")
@@ -577,7 +596,7 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 		"/opds/shelves/1":   {bookID(101)},
 		"/opds/shelves/3":   {bookID(1002)},
 		"/opds/reading":     {bookID(101)},
-		"/opds/search?q=pa": {bookID(101), bookID(104)},
+		"/opds/search?q=pa": {bookID(101), bookID(102), bookID(104)},
 	} {
 		got := f.feed("reader", target, "acquisition").entryIDs()
 		slices.Sort(got)
@@ -623,7 +642,7 @@ func TestReadingFeedIncludesExtendedStatusesAcrossPages(t *testing.T) {
 	f.exec(`UPDATE user_books SET status = CASE book_id % 3
 			WHEN 0 THEN 'reading' WHEN 1 THEN 'on_hold' ELSE 'rereading' END, updated_at = 100
 		WHERE user_id = 1 AND book_id BETWEEN 1001 AND 1053`)
-	f.exec(`UPDATE user_books SET status = 'on_hold' WHERE user_id = 1 AND book_id = 102`)
+	f.exec(`UPDATE user_books SET status = 'on_hold' WHERE user_id = 1 AND book_id = 106`)
 	f.exec(`UPDATE user_books SET status = 'rereading' WHERE user_id = 1 AND book_id = 103`)
 	f.exec(`UPDATE user_books SET status = 'skimmed' WHERE user_id = 1 AND book_id = 1055`)
 	f.exec(`INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES (1, 104, 'finished', 200, 200)`)
@@ -678,12 +697,13 @@ func TestSearchUsesSearchServiceAndPreservesQuery(t *testing.T) {
 			t.Fatalf("%s = %d", target, response.Code)
 		}
 	}
+	// 102 and 104 are public books now that hidden rows live on the personal shelf.
 	got := f.feed("reader", "/opds/search?q=panda", "acquisition").entryIDs()
 	slices.Sort(got)
-	if !slices.Equal(got, []string{bookID(101), bookID(104)}) {
+	if !slices.Equal(got, []string{bookID(101), bookID(102), bookID(104)}) {
 		t.Fatalf("reader panda search = %v", got)
 	}
-	if got := f.feed("admin", "/opds/search?q=panda", "acquisition").entryIDs(); slices.Contains(got, bookID(104)) || len(got) != 3 {
+	if got := f.feed("admin", "/opds/search?q=panda", "acquisition").entryIDs(); !slices.Contains(got, bookID(104)) || len(got) != 4 {
 		t.Fatalf("admin panda search = %v", got)
 	}
 }

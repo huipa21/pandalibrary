@@ -130,10 +130,16 @@ type Service struct{ writer *sql.DB }
 
 func NewService(writer *sql.DB) *Service { return &Service{writer: writer} }
 
+// visibleBook filters the book rows a viewer may act on. Its five arguments are
+// the visibility owner, the admin flag, the library-access user, the
+// include-hidden flag and the hidden user. The trailing flag mirrors the private
+// shelf session state: a book the viewer hid stays invisible, and therefore
+// neither lists nor restores, until that shelf is unlocked. Only the viewer's own
+// hidden row is consulted, so another user's hidden book never blocks this one.
 const visibleBook = `(b.visibility = 'public' OR b.owner_id = ? OR
 	(b.visibility = 'library' AND (? = 1 OR EXISTS
 	(SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?))))
-	AND NOT EXISTS (SELECT 1 FROM book_hidden bh WHERE bh.book_id = b.id AND bh.user_id = ?)`
+	AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden bh WHERE bh.book_id = b.id AND bh.user_id = ?))`
 
 const visibleDeletedReview = `((r.user_id = ? AND r.deleted_by = r.user_id) OR
 	(? = 1 AND COALESCE(r.deleted_by, 0) != r.user_id))`
@@ -267,6 +273,15 @@ func admin(v catalog.Viewer) int {
 	return 0
 }
 
+// includeHidden reports whether the viewer's unlocked private shelf admits the
+// viewer's own hidden books. It is the flag the visibleBook fragment expects.
+func includeHidden(v catalog.Viewer) int {
+	if v.PrivateShelfUnlocked {
+		return 1
+	}
+	return 0
+}
+
 // List returns the viewer's trashed items in deletion order. Annotations that
 // repeat the same normalized text in one book are folded to one canonical row,
 // and both the annotation filter and the search query narrow that folded set
@@ -365,7 +380,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 			b.library_id, l.deleted_at IS NOT NULL
 			FROM books b JOIN libraries l ON l.id = b.library_id
 			WHERE b.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
-			v.UserID, admin(v), v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
+			v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID, v.UserID)
 		if err != nil {
 			return nil, err
 		}
@@ -394,7 +409,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 			FROM book_files f JOIN active_books b ON b.id = f.book_id
 			JOIN libraries l ON l.id = b.library_id
 			WHERE f.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
-			v.UserID, admin(v), v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
+			v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID, v.UserID)
 		if err != nil {
 			return nil, err
 		}
@@ -437,7 +452,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 		FROM trash_reviews r JOIN active_books b ON b.id = r.book_id
 		WHERE `+visibleDeletedReview+` AND `+visibleBook,
-		v.UserID, admin(v), v.UserID, admin(v), v.UserID, v.UserID); err != nil {
+		v.UserID, admin(v), v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID); err != nil {
 		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool {
@@ -517,7 +532,7 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 		FROM highlights a JOIN active_books b ON b.id = a.book_id
 		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
-		v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
+		v.UserID, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -555,7 +570,7 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '') FROM page_annotations a
 		JOIN active_books b ON b.id = a.book_id
 		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
-		v.UserID, v.UserID, admin(v), v.UserID, v.UserID)
+		v.UserID, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -715,7 +730,7 @@ func pendingLibraryChoices(ctx context.Context, tx *sql.Tx, v catalog.Viewer, re
 		JOIN libraries l ON l.id = b.library_id
 		WHERE b.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
 		AND b.deleted_at IS NOT NULL AND l.deleted_at IS NOT NULL AND `+visibleBook,
-		append(ids, v.UserID, admin(v), v.UserID, v.UserID)...)
+		append(ids, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID)...)
 	if err != nil {
 		return nil, err
 	}
@@ -835,7 +850,7 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 				WHERE la.library_id = b.library_id AND la.user_id = ?), '')
 			FROM books b JOIN libraries l ON l.id = b.library_id
 			WHERE b.id=? AND b.deleted_at IS NOT NULL AND `+visibleBook,
-			v.UserID, id, v.UserID, admin(v), v.UserID, v.UserID).
+			v.UserID, id, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID).
 			Scan(&libraryID, &libraryTrashed, &kind, &personalOwner, &storedRole)
 		if errors.Is(err, sql.ErrNoRows) {
 			return catalog.ErrNotFound
@@ -939,7 +954,7 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			JOIN active_books b ON b.id = f.book_id
 			JOIN libraries l ON l.id = b.library_id
 			WHERE f.id = ? AND `+visibleBook,
-			v.UserID, id, v.UserID, admin(v), v.UserID, v.UserID).
+			v.UserID, id, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID).
 			Scan(&bookID, &fileTrashed, &kind, &personalOwner, &storedRole)
 		if errors.Is(err, sql.ErrNoRows) {
 			return catalog.ErrNotFound
@@ -1016,7 +1031,7 @@ func loadAnnotation(ctx context.Context, tx *sql.Tx, v catalog.Viewer, table, id
 			JOIN active_books b ON b.id = a.book_id
 			WHERE a.id = ? AND a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND ` + visibleBook
 	}
-	err := tx.QueryRowContext(ctx, statement, id, v.UserID, v.UserID, admin(v), v.UserID, v.UserID).
+	err := tx.QueryRowContext(ctx, statement, id, v.UserID, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID).
 		Scan(&target.bookID, &target.text, &target.body, &target.deleted, &target.updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return annotationTarget{}, catalog.ErrNotFound
