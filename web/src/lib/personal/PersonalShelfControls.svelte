@@ -12,7 +12,6 @@
 		lockPersonalShelf,
 		unlockPersonalShelf
 	} from '#lib/catalog/api.js';
-	import PersonalShelfUsage from './PersonalShelfUsage.svelte';
 
 	let { unlocked, onunlocked, onlocked, onuploaded }: {
 		unlocked: boolean;
@@ -26,12 +25,10 @@
 	let busy = $state(false);
 	let error = $state('');
 	let lockBusy = $state(false);
-	let usage = $state<{ refresh: () => void } | null>(null);
 
 	$effect(() => {
 		// Uploads, assignments and deletes all dispatch this after the queue/dialog finishes.
 		const changed = () => {
-			usage?.refresh();
 			onuploaded();
 		};
 		window.addEventListener(BOOKHEAP_CHANGED_EVENT, changed);
@@ -107,7 +104,6 @@
 		testid="private-shelf-upload"
 	/>
 	<BookheapButton mode="personal" testid="private-shelf-heap" />
-	<PersonalShelfUsage bind:this={usage} />
 </div>
 
 <HeapDialog

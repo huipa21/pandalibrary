@@ -256,7 +256,7 @@
 	{:else if list.empty && !filtered}
 		<section class="space-y-3 rounded-lg border border-dashed border-slate-300 bg-white p-6" aria-labelledby="bh4-empty-heading">
 			<h2 id="bh4-empty-heading" class="text-lg font-semibold">{m['bh4.empty.title']()}</h2>
-			<p class="text-slate-700">{m['bh4.empty.upload']()}</p>
+			<p class="text-slate-700">{mode === 'personal' ? m['catalog.private_shelf.heap_empty']() : m['bh4.empty.upload']()}</p>
 			{#if mode !== 'personal'}
 				<p class="text-slate-700">{m['bh4.empty.scan']()}</p>
 			{/if}

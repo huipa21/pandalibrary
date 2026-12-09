@@ -125,10 +125,19 @@
 				document.getElementById('bh4-assign-done')?.focus();
 			}
 		} catch (cause) {
-			error = translate(heapErrorKey(cause, 'assign'));
+			error = translate(assignErrorKey(cause));
 		} finally {
 			submitting = false;
 		}
+	}
+
+	/** Personal assignments have no library, so their error copy names only files and collections. */
+	function assignErrorKey(cause: unknown): string {
+		const key = heapErrorKey(cause, 'assign');
+		if (mode !== 'personal') return key;
+		if (key === 'bh4.assign.error_missing') return 'catalog.private_shelf.assign_error_missing';
+		if (key === 'bh4.assign.error_invalid') return 'catalog.private_shelf.assign_error_invalid';
+		return key;
 	}
 </script>
 
@@ -146,7 +155,9 @@
 			<button type="button" id="bh4-assign-done" class={primaryButton} onclick={onclose}>{m['bh4.dialog.close']()}</button>
 		</div>
 	{:else}
-		<p class="mt-1 text-sm text-slate-600">{m['bh4.assign.explanation']()}</p>
+		<p class="mt-1 text-sm text-slate-600">{mode === 'personal'
+			? m['catalog.private_shelf.assign_explanation']()
+			: m['bh4.assign.explanation']()}</p>
 		<p class="mt-3 text-sm font-medium" data-testid="bh4-assign-count">
 			{m['bh4.assign.count']({ count: partition.assignable.length })}
 		</p>

@@ -24,13 +24,19 @@ import (
 )
 
 // httpFakeQuota is a private-shelf quota checker that can be made to fail.
+// booksErr fails only checks that add a book, so an upload can succeed while its
+// automatic import is refused.
 type httpFakeQuota struct {
-	err   error
-	calls int
+	err      error
+	booksErr error
+	calls    int
 }
 
-func (q *httpFakeQuota) CheckPersonal(context.Context, *sql.Tx, int64, int64, int64, int64, int64) error {
+func (q *httpFakeQuota) CheckPersonal(_ context.Context, _ *sql.Tx, _, _, books, _, _ int64) error {
 	q.calls++
+	if books > 0 && q.booksErr != nil {
+		return q.booksErr
+	}
 	return q.err
 }
 
@@ -103,6 +109,11 @@ func newPersonalBookheapHTTPFixture(t *testing.T) personalBookheapHTTPFixture {
 	return personalBookheapHTTPFixture{catalogHTTPFixture: f, heap: service, dir: dir, catalog: catalogService, importer: importService, quota: quota}
 }
 
+type personalUploadResponse struct {
+	Item            map[string]any `json:"item"`
+	AssignmentError string         `json:"assignment_error"`
+}
+
 func (f personalBookheapHTTPFixture) personalUpload(t *testing.T, cookie *http.Cookie, name string) *http.Response {
 	t.Helper()
 	body, contentType := multipartBody(t, uploadPart{name: "file", filename: name, data: heapEPUB(t, name)})
@@ -110,16 +121,21 @@ func (f personalBookheapHTTPFixture) personalUpload(t *testing.T, cookie *http.C
 		map[string]string{"Content-Type": contentType}).Result()
 }
 
-func TestPersonalBookheapHTTPUploadListAssign(t *testing.T) {
+func TestPersonalBookheapHTTPUploadImportsAutomatically(t *testing.T) {
 	f := newPersonalBookheapHTTPFixture(t)
 	ctx := context.Background()
 	upload := f.personalUpload(t, f.reader, "Mine.epub")
 	if upload.StatusCode != http.StatusCreated {
 		t.Fatalf("upload %d: %s", upload.StatusCode, upload.Status)
 	}
-	uploaded := decodeBody[map[string]map[string]any](t, upload)
-	uploadedItem := uploaded["item"]
-	itemID := int64(uploadedItem["id"].(float64))
+	uploaded := decodeBody[personalUploadResponse](t, upload)
+	if uploaded.AssignmentError != "" {
+		t.Fatalf("upload was not queued: %q", uploaded.AssignmentError)
+	}
+	if uploaded.Item["status"] != "queued" {
+		t.Fatalf("uploaded item = %v", uploaded.Item)
+	}
+	itemID := int64(uploaded.Item["id"].(float64))
 	var visibility string
 	if err := f.db.Reader.QueryRow(`SELECT visibility FROM bookheap_items WHERE id = ?`, itemID).Scan(&visibility); err != nil || visibility != "private" {
 		t.Fatalf("visibility=%q err=%v", visibility, err)
@@ -133,7 +149,7 @@ func TestPersonalBookheapHTTPUploadListAssign(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil || list.Code != http.StatusOK || page.Total != 1 || len(page.Items) != 1 {
 		t.Fatalf("list %d %s", list.Code, list.Body.String())
 	}
-	for _, item := range []map[string]any{uploadedItem, page.Items[0]} {
+	for _, item := range []map[string]any{uploaded.Item, page.Items[0]} {
 		coverURL, ok := item["cover_url"].(string)
 		if !ok || !strings.HasPrefix(coverURL, "/api/v1/me/private-shelf/heap/items/") {
 			t.Fatalf("private cover_url = %v", item["cover_url"])
@@ -148,15 +164,38 @@ func TestPersonalBookheapHTTPUploadListAssign(t *testing.T) {
 		t.Fatalf("admin read personal item %d", response.Code)
 	}
 
-	shelf, err := f.catalog.CreateShelf(ctx, catalog.Viewer{UserID: 2}, catalog.ShelfInput{Kind: "private", Name: "Mine"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if rejected := f.request(http.MethodPost, "/api/v1/me/private-shelf/heap/assign",
 		strings.NewReader(fmt.Sprintf(`{"ids":[%d],"library_id":10}`, itemID)), f.reader,
 		map[string]string{"Content-Type": "application/json"}); rejected.Code != http.StatusBadRequest {
 		t.Fatalf("library_id must be rejected: %d %s", rejected.Code, rejected.Body)
 	}
+
+	if err := f.importer.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.waitForPersonalBook(t, 2)
+	var staged int
+	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM bookheap_items WHERE id = ?`, itemID).Scan(&staged); err != nil || staged != 0 {
+		t.Fatalf("staged rows after import = %d, %v", staged, err)
+	}
+}
+
+func TestPersonalBookheapHTTPAssignRetryAfterQuota(t *testing.T) {
+	f := newPersonalBookheapHTTPFixture(t)
+	ctx := context.Background()
+	f.quota.booksErr = &httpQuotaError{resource: "books"}
+	upload := f.personalUpload(t, f.reader, "Mine.epub")
+	uploaded := decodeBody[personalUploadResponse](t, upload)
+	if upload.StatusCode != http.StatusCreated || uploaded.AssignmentError != "quota" || uploaded.Item["status"] != "ready" {
+		t.Fatalf("upload %d error=%q item=%v", upload.StatusCode, uploaded.AssignmentError, uploaded.Item)
+	}
+	itemID := int64(uploaded.Item["id"].(float64))
+
+	shelf, err := f.catalog.CreateShelf(ctx, catalog.Viewer{UserID: 2}, catalog.ShelfInput{Kind: "private", Name: "Mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.quota.booksErr = nil
 	assign := f.request(http.MethodPost, "/api/v1/me/private-shelf/heap/assign",
 		strings.NewReader(fmt.Sprintf(`{"ids":[%d],"shelf_ids":[%d]}`, itemID, shelf.ID)), f.reader,
 		map[string]string{"Content-Type": "application/json"})
@@ -171,20 +210,31 @@ func TestPersonalBookheapHTTPUploadListAssign(t *testing.T) {
 	if err := f.importer.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	personalID, err := f.catalog.PersonalLibraryID(ctx, catalog.Viewer{UserID: 2})
+	f.waitForPersonalBook(t, 2)
+	var members int
+	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM shelf_books WHERE shelf_id = ?`, shelf.ID).Scan(&members); err != nil || members != 1 {
+		t.Fatalf("shelf members = %d, %v", members, err)
+	}
+}
+
+// waitForPersonalBook waits for the automatic import to commit the viewer's book.
+func (f personalBookheapHTTPFixture) waitForPersonalBook(t *testing.T, userID int64) int64 {
+	t.Helper()
+	personalID, err := f.catalog.PersonalLibraryID(context.Background(), catalog.Viewer{UserID: userID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(20 * time.Second)
 	for {
+		var id int64
 		var owner sql.NullInt64
-		var imported string
-		err := f.db.Reader.QueryRow(`SELECT owner_id, visibility FROM books WHERE library_id = ?`, personalID).Scan(&owner, &imported)
+		var visibility string
+		err := f.db.Reader.QueryRow(`SELECT id, owner_id, visibility FROM books WHERE library_id = ?`, personalID).Scan(&id, &owner, &visibility)
 		if err == nil {
-			if !owner.Valid || owner.Int64 != 2 || imported != "private" {
-				t.Fatalf("imported book owner=%+v visibility=%q", owner, imported)
+			if !owner.Valid || owner.Int64 != userID || visibility != "private" {
+				t.Fatalf("imported book owner=%+v visibility=%q", owner, visibility)
 			}
-			break
+			return id
 		}
 		if err.Error() != "sql: no rows in result set" {
 			t.Fatal(err)

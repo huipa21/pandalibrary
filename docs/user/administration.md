@@ -165,7 +165,9 @@ seconds, the report shows **—** rather than an incomplete figure.
 unlimited) and **Max Size** (default 1 GiB) for non-administrator private
 shelves. Enter **0** to make a limit unlimited. Public-library uploads do not
 count toward the private quota, and an administrator's own private shelf is
-exempt. Unassigned private Bookheap items count toward the file and size limits.
+exempt. Private uploads are imported into the private shelf automatically; items
+that stay in the Bookheap (failed or duplicate imports) count toward the file
+and size limits.
 
 Books and files in the Trash continue to count toward the quota — book count,
 file count and bytes — until the Trash is emptied or the items are deleted

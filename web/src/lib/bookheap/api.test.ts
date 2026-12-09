@@ -144,6 +144,13 @@ describe('personal Bookheap API', () => {
 		await expect(pending).resolves.toMatchObject({ id: 3 });
 	});
 
+	it('keeps the import code when a private upload was stored but not queued', async () => {
+		const { request, createRequest } = setup();
+		const pending = uploadPersonalHeapFile(new File(['x'], 'mine.epub'), { createRequest });
+		request.respond(201, JSON.stringify({ item: { id: 3 }, assignment_error: 'quota' }));
+		await expect(pending).resolves.toMatchObject({ id: 3, assignment_error: 'quota' });
+	});
+
 	it('lists, reads, deletes and assigns through /me/private-shelf/heap', async () => {
 		const request = vi.spyOn(api, 'request')
 			.mockResolvedValueOnce({ items: [], next_cursor: null, total: 0 })
@@ -162,7 +169,7 @@ describe('personal Bookheap API', () => {
 			['/me/private-shelf/heap/items?status=ready&limit=25&cursor=next', { signal: undefined }],
 			['/me/private-shelf/heap/items/3', { signal: undefined }],
 			['/me/private-shelf/heap/items/delete', { method: 'POST', body: { ids: [3] } }],
-			['/me/private-shelf/heap/items/assign', { method: 'POST', body: { ids: [3], shelf_ids: [7] } }]
+			['/me/private-shelf/heap/assign', { method: 'POST', body: { ids: [3], shelf_ids: [7] } }]
 		]);
 	});
 

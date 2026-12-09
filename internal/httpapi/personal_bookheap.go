@@ -31,7 +31,7 @@ func PersonalBookheapMount(service *bookheap.Service, catalogService *catalog.Se
 }
 
 func (h *bookheapHTTP) personalUpload(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	h.uploadScope(w, r, viewer, bookheap.ScopePersonal)
+	h.uploadScope(w, r, viewer, bookheap.ScopePersonal, true)
 }
 
 func (h *bookheapHTTP) personalList(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {

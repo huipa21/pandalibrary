@@ -359,6 +359,23 @@ describe('personal upload queue', () => {
 			vi.unstubAllGlobals();
 		}
 	});
+
+	it('records an upload whose import was not queued without failing the upload', async () => {
+		FakeXHR.instances = [];
+		personalUploadQueue.clear();
+		vi.stubGlobal('XMLHttpRequest', FakeXHR as unknown as typeof XMLHttpRequest);
+		try {
+			personalUploadQueue.add([file('mine.epub')]);
+			const run = personalUploadQueue.start();
+			FakeXHR.instances.at(-1)?.respond(201, JSON.stringify({ item: item(7, 'Mine'), assignment_error: 'quota' }));
+			await run;
+			expect(personalUploadQueue.rows[0]).toMatchObject({ status: 'done', error: null, importError: 'quota' });
+			expect(personalUploadQueue.unimported).toBe(1);
+		} finally {
+			personalUploadQueue.clear();
+			vi.unstubAllGlobals();
+		}
+	});
 });
 
 describe('upload helpers', () => {

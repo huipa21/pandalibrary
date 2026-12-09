@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -38,10 +39,12 @@ func BookheapMount(service *bookheap.Service, catalogService *catalog.Service, a
 }
 
 func (h *bookheapHTTP) upload(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	h.uploadScope(w, r, viewer, bookheap.ScopePublic)
+	h.uploadScope(w, r, viewer, bookheap.ScopePublic, false)
 }
 
-func (h *bookheapHTTP) uploadScope(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer, scope bookheap.Scope) {
+// uploadScope stores one upload and, for personal uploads, queues its import at
+// once so the file does not need a separate assignment step.
+func (h *bookheapHTTP) uploadScope(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer, scope bookheap.Scope, autoAssign bool) {
 	reader, err := r.MultipartReader()
 	if err != nil {
 		h.multipartError(w, r, err)
@@ -99,7 +102,35 @@ func (h *bookheapHTTP) uploadScope(w http.ResponseWriter, r *http.Request, viewe
 		h.writeError(w, r, err)
 		return
 	}
-	h.catalog.writeJSON(w, http.StatusCreated, map[string]bookheap.Item{"item": item})
+	payload := map[string]any{"item": item}
+	if autoAssign {
+		// A failed queue keeps the file in the heap; the response reports the code
+		// so the client can point the reader at the Private Bookheap instead of
+		// treating the upload itself as failed.
+		if code := h.queueImport(r.Context(), viewer, scope, item.ID); code != "" {
+			payload["assignment_error"] = code
+		} else if queued, err := h.service.Get(r.Context(), viewer, scope, item.ID); err == nil {
+			payload["item"] = queued
+		}
+	}
+	h.catalog.writeJSON(w, http.StatusCreated, payload)
+}
+
+// queueImport queues an uploaded personal file for import and returns a per-item
+// code, or "" when the import job was queued.
+func (h *bookheapHTTP) queueImport(ctx context.Context, viewer catalog.Viewer, scope bookheap.Scope, itemID int64) string {
+	results, err := h.service.Assign(ctx, viewer, scope, []int64{itemID}, 0, nil, "")
+	if err != nil {
+		h.catalog.logger.Error("queue private upload for import", "item_id", itemID, "error", err)
+		return bookheap.AssignFailed
+	}
+	if len(results) != 1 {
+		return bookheap.AssignFailed
+	}
+	if results[0].Error != nil {
+		return *results[0].Error
+	}
+	return ""
 }
 
 func (h *bookheapHTTP) list(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {

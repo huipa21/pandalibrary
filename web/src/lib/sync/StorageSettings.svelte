@@ -14,6 +14,9 @@
 		type ReaderCacheSettings
 	} from '#lib/reader/range-cache.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { personalShelfStorage, type PersonalShelfStorage } from '#lib/catalog/api.js';
+	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
+	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import { currentAccount, offlineAvailable, offlineStatus, refreshStatus } from './client.js';
 	import { downloadedBooks, removeAllBooks, removeBook } from './db.js';
 	import type { DownloadedBook } from './types.js';
@@ -28,6 +31,10 @@
 	let error = $state('');
 	let notice = $state('');
 	let refreshVersion = 0;
+	let shelfStorage = $state<PersonalShelfStorage | null>(null);
+	let shelfError = $state('');
+	let shelfVersion = 0;
+	let shelfController: AbortController | null = null;
 	const readerCacheUsed = $derived(cachedBooks.reduce((sum, item) => sum + item.totalBytes, 0));
 
 	onMount(() => {
@@ -39,9 +46,37 @@
 			previous = { account: status.account, pending: status.pending, issues: status.issues, syncing: status.syncing };
 			if (changed) void refresh();
 		});
+		const shelfChanged = () => void refreshShelfStorage();
 		void refresh();
-		return () => { refreshVersion += 1; unsubscribe(); };
+		void refreshShelfStorage();
+		window.addEventListener(BOOKHEAP_CHANGED_EVENT, shelfChanged);
+		window.addEventListener(BOOKS_CHANGED_EVENT, shelfChanged);
+		return () => {
+			refreshVersion += 1;
+			shelfVersion += 1;
+			unsubscribe();
+			shelfController?.abort();
+			window.removeEventListener(BOOKHEAP_CHANGED_EVENT, shelfChanged);
+			window.removeEventListener(BOOKS_CHANGED_EVENT, shelfChanged);
+		};
 	});
+
+	async function refreshShelfStorage() {
+		const version = ++shelfVersion;
+		shelfController?.abort();
+		const controller = new AbortController();
+		shelfController = controller;
+		shelfError = '';
+		try {
+			const next = await personalShelfStorage(controller.signal);
+			if (version !== shelfVersion) return;
+			shelfStorage = next;
+		} catch (cause) {
+			if (version !== shelfVersion) return;
+			console.error('Could not read private shelf quota', cause);
+			shelfError = m['settings.storage.quota_failure']();
+		}
+	}
 
 	async function refresh() {
 		if (!offlineAvailable()) return;
@@ -153,7 +188,10 @@
 </script>
 
 <section class="max-w-3xl space-y-5">
-	<p class="text-sm text-slate-600">{m['offline.storage.description']()}</p>
+	<div class="space-y-1">
+		<h3 class="font-semibold">{m['offline.storage.title']()}</h3>
+		<p class="text-sm text-slate-600">{m['offline.storage.description']()}</p>
+	</div>
 	{#if !$offlineStatus.available}
 		<p class="text-amber-800">{m['offline.storage.unavailable']()}</p>
 	{:else}
@@ -258,4 +296,25 @@
 		</div>
 
 	{/if}
+
+	<div class="space-y-3 border-t border-slate-200 pt-5">
+		<div class="space-y-1">
+			<h3 class="font-semibold">{m['settings.storage.quota_title']()}</h3>
+			<p class="text-sm text-slate-600">{m['settings.storage.quota_description']()}</p>
+		</div>
+		{#if shelfError}
+			<AppMessage kind="error" inline message={shelfError} />
+		{:else if shelfStorage}
+			<dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+				<dt class="font-medium">{m['settings.storage.quota_books']()}</dt>
+				<dd>{shelfStorage.usage.books} / {shelfStorage.limits.max_books === 0 ? m['catalog.private_shelf.unlimited']() : shelfStorage.limits.max_books}</dd>
+				<dt class="font-medium">{m['settings.storage.quota_files']()}</dt>
+				<dd>{shelfStorage.usage.total_files} / {shelfStorage.limits.max_files === 0 ? m['catalog.private_shelf.unlimited']() : shelfStorage.limits.max_files}</dd>
+				<dt class="font-medium">{m['settings.storage.quota_bytes']()}</dt>
+				<dd>{formatSize(shelfStorage.usage.total_bytes)} / {shelfStorage.limits.max_bytes === 0 ? m['catalog.private_shelf.unlimited']() : formatSize(shelfStorage.limits.max_bytes)}</dd>
+			</dl>
+		{:else}
+			<p class="text-sm text-slate-600">{m['settings.storage.quota_loading']()}</p>
+		{/if}
+	</div>
 </section>

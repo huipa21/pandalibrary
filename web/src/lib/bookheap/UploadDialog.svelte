@@ -192,7 +192,9 @@
 		<div class="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
 			<div>
 				<h2 id="bh3-upload-title" class="text-lg font-semibold">{m['bh3.title']()}</h2>
-				<p id="bh3-upload-description" class="mt-1 text-sm text-slate-600">{m['bh3.description']()}</p>
+				<p id="bh3-upload-description" class="mt-1 text-sm text-slate-600">{mode === 'personal'
+					? m['catalog.private_shelf.upload_description']()
+					: m['bh3.description']()}</p>
 			</div>
 			<button
 				type="button"
@@ -252,6 +254,10 @@
 					<span aria-hidden="true"> · </span>
 					<span>{m['bh3.space_used']({ size })}</span>
 				</p>
+			{/if}
+
+			{#if queue.unimported > 0}
+				<AppMessage kind="warning" inline message={m['catalog.private_shelf.import_failed']({ count: queue.unimported })} />
 			{/if}
 
 			{#if queue.notice}

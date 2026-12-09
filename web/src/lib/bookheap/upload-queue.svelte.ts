@@ -1,7 +1,6 @@
 import { ApiError } from '#lib/api/client.js';
-import { uploadHeapFile, uploadPersonalHeapFile } from './api.js';
+import { uploadHeapFile, uploadPersonalHeapFile, type UploadedHeapItem } from './api.js';
 import { notifyBookheapChanged } from './events.js';
-import type { HeapItem } from './types.js';
 import { MAX_UPLOAD_BYTES } from './upload-checks.js';
 
 export { MAX_UPLOAD_BYTES, SUPPORTED_EXTENSIONS, UPLOAD_ACCEPT, hasSupportedExtension } from './upload-checks.js';
@@ -35,6 +34,8 @@ export interface UploadRow {
 	error: UploadErrorKind | null;
 	/** Book or Bookheap item id for duplicate errors. */
 	duplicateOf: number | null;
+	/** Per-item code when a private upload stayed in the heap because its import was not queued. */
+	importError: string | null;
 }
 
 export interface UploadNotice {
@@ -57,7 +58,7 @@ export type Uploader = (
 		signal: AbortSignal;
 		onprogress: (loaded: number, total: number | null) => void;
 	}
-) => Promise<HeapItem>;
+) => Promise<UploadedHeapItem>;
 
 export interface UploadQueueOptions {
 	readonly upload?: Uploader;
@@ -207,6 +208,11 @@ export class UploadQueue {
 		return this.rows.reduce((sum, row) => sum + row.file.size, 0);
 	}
 
+	/** Uploaded private files that stayed in the heap because their import was not queued. */
+	get unimported(): number {
+		return this.rows.filter((row) => row.status === 'done' && row.importError !== null).length;
+	}
+
 	get counts(): { pending: number; uploading: number; uploaded: number; duplicates: number; failed: number; retryable: number } {
 		const counts = { pending: 0, uploading: 0, uploaded: 0, duplicates: 0, failed: 0, retryable: 0 };
 		for (const row of this.rows) {
@@ -242,7 +248,8 @@ export class UploadQueue {
 				loaded: 0,
 				total: file.size,
 				error: null,
-				duplicateOf: null
+				duplicateOf: null,
+				importError: null
 			});
 			added += 1;
 		}
@@ -315,6 +322,7 @@ export class UploadQueue {
 		row.total = row.file.size;
 		row.error = null;
 		row.duplicateOf = null;
+		row.importError = null;
 	}
 
 	/** Fills available upload slots, ending the run when nothing is left in flight. */
@@ -343,7 +351,7 @@ export class UploadQueue {
 		row.loaded = 0;
 		row.error = null;
 		try {
-			await this.#upload(row.file, {
+			const uploaded = await this.#upload(row.file, {
 				signal: run.controller.signal,
 				onprogress: (loaded, total) => {
 					row.total = total ?? row.file.size;
@@ -353,6 +361,7 @@ export class UploadQueue {
 			run.changed = true;
 			row.status = 'done';
 			row.loaded = row.total;
+			row.importError = uploaded.assignment_error ?? null;
 		} catch (error) {
 			if (run.controller.signal.aborted && isAbortError(error)) {
 				this.#reset(row);

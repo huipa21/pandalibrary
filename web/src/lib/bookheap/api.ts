@@ -34,6 +34,15 @@ export interface UploadHeapFileOptions {
 	readonly createRequest?: () => UploadRequest;
 }
 
+/** An uploaded heap item plus the outcome of a private upload's automatic import. */
+export interface UploadedHeapItem extends HeapItem {
+	/**
+	 * Per-item code when the server stored the file but could not queue its import.
+	 * The file stays in the Private Bookheap; uploads without this field were queued.
+	 */
+	readonly assignment_error?: string | null;
+}
+
 function isProblemDetails(value: unknown): value is ProblemDetails {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
 	const candidate = value as Record<string, unknown>;
@@ -66,6 +75,11 @@ function abortError(): DOMException {
 	return new DOMException('The upload was aborted.', 'AbortError');
 }
 
+/** Keeps the server's per-item import code beside the uploaded item, if it sent one. */
+function withAssignment(item: HeapItem, code: unknown): UploadedHeapItem {
+	return typeof code === 'string' && code !== '' ? { ...item, assignment_error: code } : item;
+}
+
 /**
  * Uploads one file into the Bookheap (`POST /api/v1/admin/bookheap/files`, multipart field
  * `file`). Uploads never set a destination or visibility; the file stays in the Bookheap
@@ -76,7 +90,7 @@ function abortError(): DOMException {
 export function uploadHeapFile(
 	file: File,
 	options: UploadHeapFileOptions = {}
-): Promise<HeapItem> {
+): Promise<UploadedHeapItem> {
 	return uploadHeapTo(BOOKHEAP_FILES_PATH, file, options);
 }
 
@@ -84,7 +98,7 @@ export function uploadHeapFile(
 export function uploadPersonalHeapFile(
 	file: File,
 	options: UploadHeapFileOptions = {}
-): Promise<HeapItem> {
+): Promise<UploadedHeapItem> {
 	return uploadHeapTo(PERSONAL_HEAP_FILES_PATH, file, options);
 }
 
@@ -92,8 +106,8 @@ function uploadHeapTo(
 	path: string,
 	file: File,
 	{ signal, onprogress, createRequest = () => new XMLHttpRequest() as unknown as UploadRequest }: UploadHeapFileOptions = {}
-): Promise<HeapItem> {
-	return new Promise<HeapItem>((resolve, reject) => {
+): Promise<UploadedHeapItem> {
+	return new Promise<UploadedHeapItem>((resolve, reject) => {
 		if (signal?.aborted) {
 			reject(abortError());
 			return;
@@ -115,9 +129,12 @@ function uploadHeapTo(
 					return;
 				}
 				try {
-					const body = JSON.parse(request.responseText) as { item?: HeapItem };
+					const body = JSON.parse(request.responseText) as {
+						item?: HeapItem;
+						assignment_error?: unknown;
+					};
 					if (!body.item || typeof body.item !== 'object') throw new Error('missing item');
-					resolve(body.item);
+					resolve(withAssignment(body.item, body.assignment_error));
 				} catch {
 					reject(new ApiError(request.status, request.statusText, request.responseText, undefined, `HTTP ${request.status}: invalid upload response`));
 				}
@@ -274,7 +291,7 @@ export async function assignHeapItems({ ids, library_id, shelf_ids }: HeapAssign
 /** Imports heap items into the viewer's private shelf; accepts the personal server body only. */
 export async function assignPersonalHeapItems({ ids, shelf_ids }: PersonalHeapAssignInput): Promise<HeapItemResult[]> {
 	return (
-		await api.request<{ results: HeapItemResult[] }>(`${PERSONAL_HEAP_JSON}/items/assign`, {
+		await api.request<{ results: HeapItemResult[] }>(`${PERSONAL_HEAP_JSON}/assign`, {
 			method: 'POST',
 			body: { ids: [...ids], shelf_ids: [...shelf_ids] }
 		})

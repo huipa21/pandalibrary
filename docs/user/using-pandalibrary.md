@@ -133,20 +133,22 @@ select the button again to collapse it.
 
 Every account has one private shelf. Its books are yours alone and remain
 invisible to administrators. The upload icon on the shelf (**Upload to Private
-Shelf**) opens the **Upload Books** dialog for your Private Bookheap. Select one
-or more files at once, watch each file's progress, read a failure reason, and
-retry the files that failed. There is no separate single-file upload dialog.
+Shelf**) opens the **Upload Books** dialog. Select one or more files at once,
+watch each file's progress, read a failure reason, and retry the files that
+failed. There is no separate single-file upload dialog. Each uploaded file is
+imported into your private shelf automatically; add collections later from the
+book's details.
 
-Files you have not yet assigned to a shelf wait in the Private Bookheap and
-already count toward your private-shelf quota, as do books and files in the
-Trash. Use **Staged Uploads** on the shelf to open the **Private Bookheap** and
-review staged and failed items; delete a staged item to free its space. The shelf
-toolbar shows your book and size usage against the limits.
-
-To assign files, select them in the Private Bookheap and choose **Assign…**.
-The **Add to Collections** dialog lists only your own collections and has no
-library picker: assigned books are imported directly into your private shelf,
-and their staged rows disappear once the import finishes.
+Imports that cannot be queued, and imports that fail or turn out to be
+duplicates, leave the file in the Private Bookheap with a reason. Staged files
+count toward your private-shelf quota, as do books and files in the Trash. Use
+**Staged Uploads** on the shelf to open the **Private Bookheap**, select a failed
+item and choose **Assign…** to retry, or delete any staged item to free its
+space. A duplicate cannot be imported again into the same private shelf, so
+delete it instead. The **Add to Collections** dialog lists only your own
+collections and has no library picker: assigned books are imported directly into
+your private shelf. The shelf toolbar shows your book and size usage against the
+limits.
 
 If the private shelf is full, the app reports which limit was reached. Delete
 books, empty the Trash, or remove staged items, then retry the upload or
