@@ -38,7 +38,6 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 		progress: null as Record<string, unknown> | null,
 		highlights: [...initialHighlights],
 		bookmarks: [] as Row[],
-		pageAnnotations: [] as Row[],
 		settings: [
 			{ key: `reader.${format}`, value: format === 'pdf' ? { pdfLayout: 'single', pdfZoom: 'page-fit' } : {}, updated_at: timestamp, rev: 1 }
 		] as Setting[],
@@ -79,7 +78,7 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 			const progress = state.progress && state.progress.book_id === bookId ? state.progress : null;
 			return route.fulfill({ json: {
 				user_book: null, progress, highlights: state.highlights,
-				bookmarks: state.bookmarks, page_annotations: state.pageAnnotations
+				bookmarks: state.bookmarks
 			} });
 		}
 		if (path === '/api/v1/me/settings') return route.fulfill({ json: { settings: state.settings } });
@@ -89,7 +88,7 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 			return route.fulfill({ json: {
 				cursor: state.rev, user_books: [], reading_progress: [],
 				highlights: state.highlights.filter(newer),
-				bookmarks: state.bookmarks.filter(newer), page_annotations: state.pageAnnotations.filter(newer),
+				bookmarks: state.bookmarks.filter(newer),
 				user_settings: state.settings.filter(newer)
 			} });
 		}
@@ -102,7 +101,6 @@ async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[
 				switch (mutation.entity) {
 					case 'highlights': state.highlights = applyRows(state.highlights, mutation, now); break;
 					case 'bookmarks': state.bookmarks = applyRows(state.bookmarks, mutation, now); break;
-					case 'page_annotations': state.pageAnnotations = applyRows(state.pageAnnotations, mutation, now); break;
 					case 'reading_progress': state.progress = { ...mutation.data, updated_at: now, rev: state.rev }; break;
 					case 'user_settings':
 						if (!mutation.key) throw new Error('Missing setting key.');

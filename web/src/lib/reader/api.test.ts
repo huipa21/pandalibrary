@@ -28,7 +28,7 @@ afterEach(() => {
 describe('reader API', () => {
 	it('normalizes missing annotation collections from an older server', async () => {
 		vi.spyOn(api, 'request').mockResolvedValue({ user_book: null, progress: null, highlights: [] });
-		await expect(getBookState(2)).resolves.toMatchObject({ bookmarks: [], page_annotations: [] });
+		await expect(getBookState(2)).resolves.toMatchObject({ bookmarks: [] });
 	});
 
 	it('defaults a highlight comment body that an older response omits', async () => {

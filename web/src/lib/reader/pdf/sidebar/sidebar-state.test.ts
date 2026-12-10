@@ -109,13 +109,13 @@ describe('sidebar state', () => {
 		sidebar.reveal('bookmark', 'b');
 		expect(sidebar.tab).toBe('bookmarks');
 		expect(sidebar.target).toEqual({ kind: 'bookmark', id: 'b', seq: 2 });
-		for (const kind of ['insert', 'note'] as const) {
+		for (const kind of ['note'] as const) {
 			sidebar.collapse();
 			sidebar.reveal(kind, 'c');
 			expect([sidebar.open, sidebar.tab]).toEqual([true, 'annotations']);
 		}
 		sidebar.reveal('note', 'c');
-		expect(sidebar.target).toEqual({ kind: 'note', id: 'c', seq: 5 });
+		expect(sidebar.target).toEqual({ kind: 'note', id: 'c', seq: 4 });
 	});
 
 	it('guards only switching away from the mounted tab', () => {

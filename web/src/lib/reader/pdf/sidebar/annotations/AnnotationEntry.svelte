@@ -23,8 +23,7 @@
 	const stamp = $derived(formatDisplayDateTime(entry.createdAt));
 	const icon = $derived<IconName>(entry.kind === 'mark'
 		? entry.swatch.style === 'underline' ? 'underline' : entry.swatch.style === 'strikeout' ? 'strikethrough' : 'highlighter'
-		: entry.kind === 'comment' ? 'message'
-			: entry.kind === 'text' ? 'type' : entry.kind === 'ink' ? 'pen' : 'image');
+		: 'message');
 </script>
 
 <li

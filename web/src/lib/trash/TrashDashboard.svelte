@@ -23,6 +23,7 @@
 	import { formatDisplayDate, formatDisplayTime } from '#lib/display/preferences.svelte.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import { renderNoteMarkdown } from '#lib/reader/markdown.js';
+	import AnnotationImage from '#lib/reader/AnnotationImage.svelte';
 	import { trashKey, libraryChoiceRequired, type TrashAction, type TrashItem, type TrashLibraryDecision, type TrashReference, type TrashType } from './api.js';
 
 	const trash = new TrashState();
@@ -322,6 +323,11 @@
 									{/if}
 									<div class="item-title">
 										<p class="item-name">{item.title}</p>
+										{#if item.type === 'note' && item.assetSha256}
+											<div class="note-image">
+												<AnnotationImage sha256={item.assetSha256} alt={m['reader.note.image']()} class="max-h-32 w-auto max-w-full rounded border border-slate-200" />
+											</div>
+										{/if}
 										{#if item.type === 'note' && item.body}<div class="note-body reader-markdown">{@html renderNoteMarkdown(item.body)}</div>{/if}
 										{#if item.subtitle}<p class="subtitle">{item.subtitle}</p>{/if}
 										{#if item.restoreTo && item.restoreTo !== item.subtitle}
@@ -440,6 +446,7 @@
 	.subtitle, .restore-to { font-size: .7rem; font-weight: 400; color: var(--shell-muted); overflow-wrap: anywhere; }
 	/* Comment body of a note, clamped to three lines. `max-height` keeps the row compact where the
 	   line clamp is unsupported, and `min-width: 0` keeps the `title` grid area from widening. */
+	.note-image { margin-bottom: .25rem; }
 	.note-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; min-width: 0; max-height: 4.5em; overflow: hidden; font-size: .7rem; font-weight: 400; line-height: 1.5; color: var(--shell-muted); overflow-wrap: anywhere; }
 	.type-badge { grid-area: tag; align-self: start; justify-self: end; font-size: .65rem; border: 1px solid var(--shell-border); border-radius: 999px; padding: 0 .4rem; white-space: nowrap; }
 	.danger { color: var(--shell-danger, #b91c1c); }

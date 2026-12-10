@@ -4,6 +4,7 @@
 	import { renderMarkdown } from '#lib/reader/markdown.js';
 	import { readerFormat } from '#lib/reader/types.js';
 	import { resolveMarkColor } from '#lib/reader/annotations.js';
+	import AnnotationImage from '#lib/reader/AnnotationImage.svelte';
 	import { colorTone, matchSegments, type Mark } from './highlights-model.js';
 	import { colorName, typeLabel } from './labels.js';
 
@@ -35,7 +36,7 @@
 	const yearLabel = $derived(validDate ? new Intl.DateTimeFormat(locale, { year: 'numeric' }).format(created) : '');
 	const readable = $derived(file !== undefined && readerFormat(file.format) !== null);
 	const clamped = $derived(compact && !expanded);
-	const typeTag = $derived(typeLabel(mark.style, mark.body_md));
+	const typeTag = $derived(typeLabel(mark.style, mark.body_md, !!mark.asset_sha256));
 
 	$effect(() => {
 		void clamped;
@@ -80,11 +81,18 @@
 		>
 			{#each segments as segment, index (index)}{#if segment.match}<mark class="rounded-sm bg-amber-200 px-0.5 text-inherit">{segment.text}</mark>{:else}{segment.text}{/if}{/each}
 		</p>
-		{#if mark.body_md.trim()}
+		{#if mark.body_md.trim() || mark.asset_sha256}
 			<!-- Border uses the saturated mark ink of the same hue: the pastel note fill would not read at 2px. -->
 			<blockquote class="relative z-10 border-l-2 pl-3" style:border-color={resolveMarkColor(mark.color)}>
-				<!-- Comment bodies only ever go through the shared sanitizer. -->
-				<div class="reader-markdown text-sm break-words text-slate-800 {clamped ? 'line-clamp-2' : ''}">{@html renderMarkdown(mark.body_md)}</div>
+				{#if mark.asset_sha256}
+					<div class="mb-2">
+						<AnnotationImage sha256={mark.asset_sha256} alt={m['reader.note.image']()} class="max-h-64 max-w-full rounded border border-slate-200" />
+					</div>
+				{/if}
+				{#if mark.body_md.trim()}
+					<!-- Comment bodies only ever go through the shared sanitizer. -->
+					<div class="reader-markdown text-sm break-words text-slate-800 {clamped ? 'line-clamp-2' : ''}">{@html renderMarkdown(mark.body_md)}</div>
+				{/if}
 			</blockquote>
 		{/if}
 		{#if compact && (overflowing || expanded)}

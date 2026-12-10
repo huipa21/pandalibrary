@@ -14,18 +14,15 @@ import { fraction, progressMutation, restorePosition } from '#lib/reader/progres
 import { ReadingSessions, SessionWriter } from '#lib/reader/sessions.js';
 import { clearBookReaderCache } from '#lib/reader/range-cache.js';
 import { DEFAULT_SETTINGS, isReaderSettings, loadReaderSettings, mergeBookSettings } from '#lib/reader/settings.js';
-import { isPdfLocator, type Bookmark, type Highlight, type Reader, type ReaderEvents, type ReaderFormat, type ReaderSelection, type ReaderSettings, type Relocation } from '#lib/reader/types.js';
+import { isPdfLocator, type Bookmark, type Highlight, type HighlightStyle, type Reader, type ReaderEvents, type ReaderFormat, type ReaderSelection, type ReaderSettings, type Relocation } from '#lib/reader/types.js';
 import { HttpRangeSource, isBlob, isReaderSourceError, type ReaderSource } from '#lib/reader/source.js';
 import {
 	currentAccount, DurableProgressWriter, offlineAvailable, offlineStatus, readerOpened, saveMutation, syncNow
 } from '#lib/sync/client.js';
 import { downloadedFile, OfflineStorageError, removeBook } from '#lib/sync/db.js';
 import { loadBook as loadOfflineBook, loadFile, loadReaderState } from '#lib/sync/library.js';
-import { readerState as cachedReaderState } from '#lib/sync/state.js';
 import { flushReaderWrites } from './flush.js';
 import { PeriodicProgressWriter } from './progress-gate.js';
-import { deletePageAnnotation, makePageAnnotation, validatePageAnnotationInput } from '#lib/reader/page-annotations.js';
-import type { HighlightStyle, PageAnnotation, PageAnnotationInput } from '#lib/reader/types.js';
 import { pdfSettingsForScope, initialPdfSettings } from './pdf-settings.js';
 import { wordbooks, type EntryKind, type Wordbook } from '#lib/wordbooks/api.js';
 import { wordbookEntry } from '../wordbook-selection.js';
@@ -41,6 +38,10 @@ export interface NoteDraft {
 	body: string;
 	original: string;
 	editing: boolean;
+	/** Image attachment hash, or null for a text-only note. */
+	assetSha256?: string | null;
+	/** Image hash when the card opened, so a close flushes only real changes. */
+	originalAsset?: string | null;
 	/** Sticky-note tint preset, which is the annotation's only colour. */
 	color?: string;
 }
@@ -52,7 +53,7 @@ export interface BookmarkDraft {
 	editing: boolean;
 }
 
-export type ActiveAnnotationKind = 'mark' | 'insert';
+export type ActiveAnnotationKind = 'mark';
 
 /** The annotation the current page follows while the annotations sidebar is open. */
 export interface ActiveAnnotation {
@@ -89,8 +90,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	let settings = $state<ReaderSettings>({ ...DEFAULT_SETTINGS });
 	let highlights = $state<Highlight[]>([]);
 	let bookmarks = $state<Bookmark[]>([]);
-	let pageAnnotations = $state<PageAnnotation[]>([]);
-	let otherPageAnnotations = $state<PageAnnotation[]>([]);
 	let location = $state<Relocation | null>(null);
 	let selection = $state<ReaderSelection | null>(null);
 	let activeAnnotation = $state<ActiveAnnotation | null>(null);
@@ -111,7 +110,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	let personalSettingsError = '';
 	let personalSettingsRevision = 0;
 	let settingsClock = 0;
-	let annotationVersion = 0;
 	let mounted = true;
 	const sessionWriter = new SessionWriter(reportPendingError, async (mutation) => {
 		await saveMutation(mutation);
@@ -150,7 +148,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			if (savedMessage === m['ux6.queued']() && !status.pending && !status.issues && !status.error && !status.syncing) {
 				savedMessage = m['ux6.saved']();
 			}
-			if (syncing && !status.syncing && !status.error && offlineAvailable()) void refreshPageAnnotations();
 			syncing = status.syncing;
 		});
 		const activity = () => { if (ready && !document.hidden) sessionClock?.activity(); };
@@ -178,24 +175,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			}
 			document.removeEventListener('visibilitychange', visibility);
 		};
-	}
-
-	async function refreshPageAnnotations() {
-		if (!book || !file || !format) return;
-		const version = requestVersion;
-		while (busy && mounted && version === requestVersion) await new Promise((resolve) => setTimeout(resolve, 25));
-		if (!mounted || version !== requestVersion) return;
-		const revision = annotationVersion;
-		const fileId = file.id;
-		try {
-			const { state } = await cachedReaderState(currentAccount(), book.id);
-			if (mounted && version === requestVersion && revision === annotationVersion && !busy) {
-				pageAnnotations = (state.page_annotations ?? []).filter((row) => !row.deleted_at && row.book_file_id === fileId);
-				otherPageAnnotations = (state.page_annotations ?? []).filter((row) => !row.deleted_at && row.book_file_id !== fileId);
-			}
-		} catch (error) {
-			if (version === requestVersion) reportActionError(error);
-		}
 	}
 
 	let leavingDrafts = false;
@@ -300,8 +279,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		revealRequest = null;
 		highlights = [];
 		bookmarks = [];
-		pageAnnotations = [];
-		otherPageAnnotations = [];
 		opening = true;
 		loadError = '';
 		actionError = '';
@@ -394,8 +371,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			format = selectedFormat;
 			highlights = state.highlights.filter((highlight) => !highlight.deleted_at);
 			bookmarks = state.bookmarks.filter((bookmark) => !bookmark.deleted_at);
-			pageAnnotations = (state.page_annotations ?? []).filter((row) => !row.deleted_at && row.book_file_id === fileId);
-			otherPageAnnotations = (state.page_annotations ?? []).filter((row) => !row.deleted_at && row.book_file_id !== fileId);
 			progressWriter = new PeriodicProgressWriter(
 				localHash ? new LocalProgressWriter(reportPendingError) : new DurableProgressWriter(reportPendingError),
 				localHash ? 30_000 : 10_000
@@ -636,7 +611,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			const now = new Date(mutation.updated_at).toISOString();
 			const highlight: Highlight = {
 				id: mutation.id, book_id: book.id, book_file_id: file.id, locator: chosen.locator,
-				position: chosen.fraction, text: chosen.text, body_md: '', color: highlightColor(color), style, chapter: chapterTitle(chosen.chapter),
+				position: chosen.fraction, text: chosen.text, body_md: '', asset_sha256: null, color: highlightColor(color), style, chapter: chapterTitle(chosen.chapter),
 				created_at: now, updated_at: now, deleted_at: null, rev: 0
 			};
 			highlights = [...highlights, highlight];
@@ -723,6 +698,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 				book_id: highlight.book_id, book_file_id: highlight.book_file_id,
 				locator: highlight.locator, position: highlight.position, text: highlight.text,
 				body_md: body,
+				asset_sha256: highlight.asset_sha256 ?? '',
 				color: patch.color ?? highlight.color, style: patch.style ?? highlight.style ?? 'highlight',
 				chapter: highlight.chapter
 			}
@@ -793,7 +769,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	/** Confirmed deletion shared by plain marks and comments. */
 	async function removeHighlight(highlight: Highlight, options: { confirm?: boolean } = {}) {
 		if (!reader || !file || !format || busy) return;
-		const commented = groupRows(highlight).some((row) => row.body_md.trim());
+		const commented = groupRows(highlight).some((row) => row.body_md.trim() || row.asset_sha256);
 		const confirmText = commented
 			? m['reader.annotations.delete_comment_confirm']()
 			: m['reader.annotations.delete_highlight_confirm']();
@@ -833,11 +809,11 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		const highlight = highlights.find((row) => row.id === draft.highlightId);
 		if (!highlight) return false;
 		// A blank body writes nothing: a saved comment keeps the stored body, and a brand-new one
-		// leaves the mark to the view that created it.
-		if (!draft.body.trim()) return true;
+		// leaves the mark to the view that created it. An image alone still counts as content.
+		if (!draft.body.trim() && !draft.assetSha256) return true;
 		const color = noteColor(draft.color);
 		const now = new Date().toISOString();
-		const owner: Highlight = { ...highlight, body_md: draft.body, color, updated_at: now };
+		const owner: Highlight = { ...highlight, body_md: draft.body, asset_sha256: draft.assetSha256 ?? null, color, updated_at: now };
 		const previousHighlights = highlights;
 		const rows = groupRows(highlight);
 		const recoloured = rows
@@ -1007,8 +983,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 
 	async function restoreDeletedAnnotation(
 		entry: { kind: 'mark'; row: Highlight; rows?: Highlight[] } |
-			{ kind: 'bookmark'; row: Bookmark } |
-			{ kind: 'insert'; row: PageAnnotation }
+			{ kind: 'bookmark'; row: Bookmark }
 	) {
 		if (!book || !file || !format || !reader || busy) return false;
 		if (entry.row.book_id !== book.id || entry.row.book_file_id !== file.id) {
@@ -1031,7 +1006,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 					await saveMutation({
 						entity: 'highlights', id: row.id, op: 'upsert', updated_at,
 						data: { book_id: row.book_id, book_file_id: row.book_file_id, locator: row.locator, position: row.position,
-							text: row.text, body_md: row.body_md, color: row.color, style: row.style ?? 'highlight', chapter: row.chapter }
+							text: row.text, body_md: row.body_md, asset_sha256: row.asset_sha256 ?? '', color: row.color, style: row.style ?? 'highlight', chapter: row.chapter }
 					});
 					highlights = [...highlights.filter((item) => item.id !== row.id), { ...row, deleted_at: null }];
 				}
@@ -1039,78 +1014,10 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			} else if (entry.kind === 'bookmark') {
 				await saveMutation(updateBookmarkLabel(entry.row, entry.row.label));
 				bookmarks = [...bookmarks.filter((item) => item.id !== row.id), { ...entry.row, deleted_at: null }];
-			} else {
-				await saveMutation(makePageAnnotation(book.id, file.id, entry.row, entry.row));
-				annotationVersion += 1;
-				pageAnnotations = [...pageAnnotations.filter((item) => item.id !== row.id), { ...entry.row, deleted_at: null }];
 			}
 			return true;
 		} catch (error) {
 			reportActionError(error);
-			return false;
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function writePageAnnotation(input: PageAnnotationInput, existing?: PageAnnotation) {
-		if (!book || !file || !format || busy) return false;
-		if ((format === 'pdf') !== (input.locator.type === 'pdf')) {
-			actionError = m['ux6.unavailable']();
-			return false;
-		}
-		annotationVersion += 1;
-		const version = requestVersion;
-		const previous = pageAnnotations;
-		busy = true;
-		actionError = '';
-		try {
-			const mutation = makePageAnnotation(book.id, file.id, input, existing);
-			if (!('id' in mutation)) throw new Error('Page annotation ID is missing.');
-			const now = new Date(mutation.updated_at).toISOString();
-			const row: PageAnnotation = {
-				...input, id: mutation.id, book_id: book.id, book_file_id: file.id,
-				created_at: existing?.created_at ?? now, updated_at: now, deleted_at: null, rev: existing?.rev ?? 0
-			};
-			pageAnnotations = existing && pageAnnotations.some((item) => item.id === existing.id)
-				? pageAnnotations.map((item) => item.id === existing.id ? row : item) : [...pageAnnotations, row];
-			await saveMutation(mutation);
-			return true;
-		} catch (error) {
-			if (version === requestVersion) {
-				pageAnnotations = previous;
-				reportActionError(error);
-			}
-			return false;
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function removePageAnnotation(row: PageAnnotation) {
-		if (busy) return false;
-		if (row.book_file_id !== file?.id || !pageAnnotations.some((item) => item.id === row.id)) {
-			console.error('Rejected unavailable page annotation deletion');
-			actionError = m['reader.error.save']();
-			return false;
-		}
-		annotationVersion += 1;
-		const version = requestVersion;
-		const previous = pageAnnotations;
-		const previousActive = activeAnnotation;
-		busy = true;
-		actionError = '';
-		pageAnnotations = pageAnnotations.filter((item) => item.id !== row.id);
-		try {
-			await saveMutation(deletePageAnnotation(row.id));
-			if (previousActive?.id === row.id) activeAnnotation = null;
-			return true;
-		} catch (error) {
-			if (version === requestVersion) {
-				pageAnnotations = previous;
-				activeAnnotation = previousActive;
-				reportActionError(error);
-			}
 			return false;
 		} finally {
 			busy = false;
@@ -1289,23 +1196,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 					}
 				}
 			}
-			if (annotationId) {
-				const requested = pageAnnotations.find((item) => item.id === annotationId);
-				if (!requested || (selectedFormat === 'pdf') !== (requested.locator.type === 'pdf')) {
-					actionError = m['ux6.unavailable']();
-				} else {
-					try {
-						await currentReader.goTo(requested.locator.type === 'pdf'
-							? { type: 'pdf', page: requested.locator.page, rects: [requested.locator.rect] }
-							: { type: 'cfi', value: requested.locator.value });
-						activeAnnotation = { id: requested.id, kind: 'insert' };
-						revealRequest = { id: requested.id, kind: 'insert', seq: ++revealSeq };
-					} catch (error) {
-						console.error('Could not open the page annotation', error);
-						actionError = m['ux6.jump_failed']();
-					}
-				}
-			}
 			if (context) {
 				try {
 					if (context.locator) {
@@ -1368,8 +1258,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		get canSaveSettings() { return canSaveSettings; },
 		get settingsWarning() { return settingsWarning; },
 		get highlights() { return highlights; },
-		get pageAnnotations() { return pageAnnotations; },
-		get otherPageAnnotations() { return otherPageAnnotations; },
 		get bookmarks() { return bookmarks; },
 		get location() { return location; },
 		get selection() { return selection; },
@@ -1379,27 +1267,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		get orderedHighlights() { return orderedHighlights; },
 		get availableBookmarks() { return availableBookmarks; },
 		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, findMarkAt, updateMarkAppearance, saveNote,
-		addPageAnnotation: (input: PageAnnotationInput) => writePageAnnotation(input),
-		updatePageAnnotation: (row: PageAnnotation, patch: Partial<PageAnnotationInput>) => {
-			const input = { ...row, ...patch };
-			if (row.book_file_id !== file?.id || !pageAnnotations.some((item) => item.id === row.id) || !validatePageAnnotationInput(input)) {
-				console.error('Rejected invalid page annotation update');
-				actionError = m['reader.error.save']();
-				return Promise.resolve(false);
-			}
-			return writePageAnnotation(input, row);
-		},
-		removePageAnnotation,
 		restoreDeletedAnnotation,
-		restorePageAnnotation: (row: PageAnnotation) => {
-			if (row.book_id !== book?.id || row.book_file_id !== file?.id ||
-				pageAnnotations.some((item) => item.id === row.id)) {
-				console.error('Rejected unavailable page annotation restoration');
-				actionError = m['reader.error.save']();
-				return Promise.resolve(false);
-			}
-			return writePageAnnotation(row, row);
-		},
 		close: closeReader,
 		retry: () => { const p = params(); return openBook(p.bookId, p.fileId, p.bookmarkId, p.highlightId, p.annotationId, p.contextLocator, p.contextFraction, p.localHash); },
 		updateHighlight: changeHighlight,

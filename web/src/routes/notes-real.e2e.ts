@@ -36,21 +36,12 @@ test('real Notes API lists every annotation type and searches Chinese reviews an
 	const review = await page.request.put(`/api/v1/books/${bookID}/reviews/me`, { data: { body: '这是一个扣子的大纲' } });
 	expect(review.ok()).toBe(true);
 	const highlightID = uuidv7();
-	const locator = { type: 'pdf', page: 5, rect: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 } };
 	const updatedAt = Date.now();
 	const mutations = [
 		// One annotation: the comment body travels on the highlight row.
 		{ entity: 'highlights', id: highlightID, op: 'upsert', updated_at: updatedAt, data: {
 			book_id: bookID, book_file_id: fileID, locator: { type: 'pdf', page: 5 },
 			position: 0.8, text: 'Coze 平台实战', body_md: 'AI实战使用扣子', color: 'yellow'
-		} },
-		{ entity: 'page_annotations', id: uuidv7(), op: 'upsert', updated_at: updatedAt, data: {
-			book_id: bookID, book_file_id: fileID, kind: 'text', locator, position: 0.8,
-			data: { text: '扣子已经关闭了', color: '#000000', size: 0.02 }
-		} },
-		{ entity: 'page_annotations', id: uuidv7(), op: 'upsert', updated_at: updatedAt, data: {
-			book_id: bookID, book_file_id: fileID, kind: 'ink', locator, position: 0.8,
-			data: { color: '#000000', width: 0.01, strokes: [[0.1, 0.2, 0.3, 0.4]] }
 		} }
 	];
 	const pushed = await page.request.post('/api/v1/sync/push', { data: { mutations } });

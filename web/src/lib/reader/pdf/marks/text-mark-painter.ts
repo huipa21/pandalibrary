@@ -27,7 +27,7 @@ export function textMarks(highlights: readonly Highlight[], fileId: number | nul
 				color: row.color,
 				style: isHighlightStyle(row.style) ? row.style : 'highlight',
 				createdAt: row.created_at,
-				hasNote: row.body_md.trim() !== ''
+				hasNote: row.body_md.trim() !== '' || !!row.asset_sha256
 			} satisfies TextMark;
 		})
 		.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

@@ -2,8 +2,8 @@ import { api, ApiError } from '#lib/api/client.js';
 
 /**
  * Canonical Trash item detail types. Each trashed record reports exactly one of
- * them: a highlight that carries a comment is a `note`, a PDF page annotation is
- * a `note`, and the same names select the record family a mutation ref targets.
+ * them: a highlight that carries a comment is a `note`, and the same names select
+ * the record family a mutation ref targets.
  */
 export type TrashType =
 	| 'book'
@@ -48,6 +48,8 @@ export interface TrashItem extends TrashReference {
 	cover?: TrashCover;
 	/** Markdown comment body of a note; absent for highlights and other items. */
 	body?: string;
+	/** Comment image attachment hash; present on note items that carry one. */
+	assetSha256?: string;
 	/** Library a trashed book was deleted from; present on book items only. */
 	libraryId?: number;
 	/** True while that library is itself in Trash, so restoring the book needs a destination decision. */

@@ -24,7 +24,6 @@
 
 	const list = $derived(buildAnnotationList({
 		highlights: controller.highlights,
-		pageAnnotations: controller.pageAnnotations,
 		fileId: controller.file?.id ?? -1
 	}));
 	const entries = $derived(filterEntries(list.entries, query));
@@ -51,14 +50,13 @@
 	$effect(() => {
 		const target = ctx.sidebar.target;
 		if (!target || target.seq === handledReveal || !ctx.sidebar.open || ctx.sidebar.tab !== 'annotations') return;
-		const matches = (entry: AnnotationEntry) => target.kind === 'insert'
-			? !isMarkEntry(entry) && entry.id === target.id
-			: (target.kind === 'mark' || target.kind === 'note') && isMarkEntry(entry) && entry.id === target.id;
+		const matches = (entry: AnnotationEntry) =>
+			(target.kind === 'mark' || target.kind === 'note') && isMarkEntry(entry) && entry.id === target.id;
 		const found = list.entries.find(matches);
 		if (!found) return;
 		handledReveal = target.seq;
 		if (!filterEntries([found], query).length) query = '';
-		controller.setActiveAnnotation({ id: found.id, kind: isMarkEntry(found) ? 'mark' : 'insert' });
+		controller.setActiveAnnotation({ id: found.id, kind: 'mark' });
 		reveal = { id: found.id, seq: target.seq };
 	});
 
@@ -68,7 +66,7 @@
 		try {
 			await ctx.engine.goToPage(entry.page, entry.y);
 			if (version !== jumpVersion) return false;
-			controller.setActiveAnnotation({ id: entry.id, kind: isMarkEntry(entry) ? 'mark' : 'insert' });
+			controller.setActiveAnnotation({ id: entry.id, kind: 'mark' });
 			if (!ctx.sidebar.docked) ctx.sidebar.collapse();
 			return true;
 		} catch (error) {
@@ -85,18 +83,13 @@
 		ctx.announce(m['pv10.deleted']());
 	}
 	async function remove(entry: AnnotationEntry): Promise<boolean> {
-		if (isMarkEntry(entry)) {
-			// A comment deletes as one unit and the controller asks with the comment wording; the row's
-			// own two-step button is the confirmation for a plain mark.
-			const removed = entry.kind === 'comment'
-				? await controller.removeHighlight(entry.row)
-				: await controller.removeHighlight(entry.row, { confirm: false });
-			if (removed) {
-				offerUndo({ kind: 'mark', row: entry.row, rows: entry.rows ?? [entry.row] });
-				return true;
-			}
-		} else if (await controller.removePageAnnotation(entry.row)) {
-			offerUndo({ kind: 'insert', row: entry.row });
+		// A comment deletes as one unit and the controller asks with the comment wording; the row's
+		// own two-step button is the confirmation for a plain mark.
+		const removed = entry.kind === 'comment'
+			? await controller.removeHighlight(entry.row)
+			: await controller.removeHighlight(entry.row, { confirm: false });
+		if (removed) {
+			offerUndo({ kind: 'mark', row: entry.row, rows: entry.rows ?? [entry.row] });
 			return true;
 		}
 		return false;

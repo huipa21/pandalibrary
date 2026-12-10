@@ -25,11 +25,13 @@ type Item struct {
 	Title string `json:"title"`
 	// Body is the markdown comment body of a note. Only highlights.body_md
 	// supplies it; every other item type leaves it empty.
-	Body      string `json:"body,omitempty"`
-	Subtitle  string `json:"subtitle,omitempty"`
-	RestoreTo string `json:"restoreTo,omitempty"`
-	DeletedAt string `json:"deletedAt"`
-	Cover     *Cover `json:"cover,omitempty"`
+	Body string `json:"body,omitempty"`
+	// AssetSHA256 is the image attachment of a note, when the comment carries one.
+	AssetSHA256 string `json:"assetSha256,omitempty"`
+	Subtitle    string `json:"subtitle,omitempty"`
+	RestoreTo   string `json:"restoreTo,omitempty"`
+	DeletedAt   string `json:"deletedAt"`
+	Cover       *Cover `json:"cover,omitempty"`
 	// LibraryID is the library a trashed book still belongs to. LibraryTrashed
 	// marks a book whose library is itself in the trash: the view hides such a
 	// book until either the library is restored or the book is moved elsewhere.
@@ -171,9 +173,9 @@ func authorizeBookAction(v catalog.Viewer, kind string, personalOwner sql.NullIn
 // Trash item types are exclusive: each trashed record is named by exactly one
 // type. Books: book | format. Libraries: library. Wordbooks: wordbook | word |
 // phrase | sentence | passage. Highlights: highlight | underline | strikeout,
-// where a highlight that carries a comment body is a note instead. Notes: note (a
-// highlight comment or a PDF page annotation) | review. GET /api/v1/trash accepts
-// these names repeated (`?filter=book&filter=format`) and returns their union.
+// where a highlight that carries a comment body or an image is a note instead.
+// Notes: note (a highlight comment) | review. GET /api/v1/trash accepts these
+// names repeated (`?filter=book&filter=format`) and returns their union.
 var itemTypes = []string{"book", "format", "library", "wordbook", "word", "phrase", "sentence", "passage",
 	"highlight", "underline", "strikeout", "note", "review"}
 
@@ -185,19 +187,19 @@ var highlightStyles = []string{"highlight", "underline", "strikeout"}
 // annotationFilters are the exclusive item types backed by annotation records.
 var annotationFilters = append(append([]string{}, highlightStyles...), "note", "review")
 
-// annotationItemTypes are the annotation filters backed by highlights or
-// page_annotations rows; the remaining filter is the review bridge table.
+// annotationItemTypes are the annotation filters backed by highlight rows; the
+// remaining filter is the review bridge table.
 var annotationItemTypes = append(append([]string{}, highlightStyles...), "note")
 
 var annotationTables = map[string]string{
-	"highlight": "highlights", "page": "page_annotations",
+	"highlight": "highlights",
 }
 
-// annotationScrub clears the content of a purged annotation while keeping the
-// tombstone row that stops offline devices from resurrecting it.
+// annotationScrub clears the content of a purged highlight while keeping the
+// tombstone row that stops offline devices from resurrecting it. Clearing the
+// asset hash lets the annotation-asset GC delete the image blob.
 var annotationScrub = map[string]string{
-	"highlights":       `text='', body_md='', chapter=NULL, locator='{}'`,
-	"page_annotations": `data='{}', locator='{}', asset_sha256=NULL`,
+	"highlights": `text='', body_md='', asset_sha256=NULL, chapter=NULL, locator='{}'`,
 }
 
 // entryPrefix keeps wordbook entry IDs distinct from wordbook IDs in Ref.ID.
@@ -456,11 +458,8 @@ func deletedStamp(millis int64) string {
 	return time.UnixMilli(millis).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-func annotationItemID(table, id string) string {
-	if table == "highlights" {
-		return "highlight:" + id
-	}
-	return "page:" + id
+func annotationItemID(id string) string {
+	return "highlight:" + id
 }
 
 // foldText normalizes annotation text for duplicate grouping: inner whitespace
@@ -495,9 +494,9 @@ type annotationRow struct {
 	updated  int64
 }
 
-// wantsAnnotationRows reports whether a requested type is backed by highlights or
-// page_annotations. Folding runs whenever one is, so the survivor set never
-// depends on which types were requested.
+// wantsAnnotationRows reports whether a requested type is backed by highlights.
+// Folding runs whenever one is, so the survivor set never depends on which types
+// were requested.
 func wantsAnnotationRows(selected map[string]bool) bool {
 	for _, typ := range annotationItemTypes {
 		if selected[typ] {
@@ -512,8 +511,8 @@ func wantsAnnotationRows(selected map[string]bool) bool {
 // group.
 func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annotationRow, error) {
 	rows := []annotationRow{}
-	highlights, err := s.writer.QueryContext(ctx, `SELECT a.id, a.book_id, a.text, a.style, a.body_md, COALESCE(a.color, ''),
-		a.deleted_at, a.updated_at, '', '',
+	highlights, err := s.writer.QueryContext(ctx, `SELECT a.id, a.book_id, a.text, a.style, a.body_md,
+		COALESCE(a.asset_sha256, ''), COALESCE(a.color, ''), a.deleted_at, a.updated_at, '', '',
 		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 		FROM highlights a JOIN active_books b ON b.id = a.book_id
 		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
@@ -522,22 +521,22 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		return nil, err
 	}
 	for highlights.Next() {
-		var id, text, style, body, color, subtitle, restoreTo string
+		var id, text, style, body, asset, color, subtitle, restoreTo string
 		var bookID, deleted, updated int64
 		var cover coverColumns
-		if err := highlights.Scan(&id, &bookID, &text, &style, &body, &color, &deleted, &updated, &subtitle, &restoreTo,
+		if err := highlights.Scan(&id, &bookID, &text, &style, &body, &asset, &color, &deleted, &updated, &subtitle, &restoreTo,
 			&cover.kind, &cover.id, &cover.title, &cover.hasImage, &cover.color, &cover.hash); err != nil {
 			highlights.Close()
 			return nil, err
 		}
 		typ := style
-		if body != "" {
+		if body != "" || asset != "" {
 			typ = "note"
 		} else if !slices.Contains(highlightStyles, style) {
 			continue
 		}
 		rows = append(rows, annotationRow{
-			item: Item{ID: annotationItemID("highlights", id), Type: typ, Title: text, Body: body, Subtitle: subtitle,
+			item: Item{ID: annotationItemID(id), Type: typ, Title: text, Body: body, AssetSHA256: asset, Subtitle: subtitle,
 				RestoreTo: restoreTo, DeletedAt: deletedStamp(deleted), Cover: cover.cover()},
 			table: "highlights", id: id, bookID: bookID, text: text, body: body,
 			foldable: foldText(text) != "", deleted: deleted, updated: updated,
@@ -548,38 +547,6 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		return nil, err
 	}
 	highlights.Close()
-
-	annotations, err := s.writer.QueryContext(ctx, `SELECT a.id, a.book_id, a.kind,
-		COALESCE(json_extract(a.data, '$.text'), ''), COALESCE(json_extract(a.data, '$.text'), a.kind),
-		COALESCE(json_extract(a.data, '$.color'), ''), a.deleted_at, a.updated_at, '', '',
-		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '') FROM page_annotations a
-		JOIN active_books b ON b.id = a.book_id
-		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
-		v.UserID, v.UserID, includeHidden(v), v.UserID)
-	if err != nil {
-		return nil, err
-	}
-	for annotations.Next() {
-		var id, kind, text, title, color, subtitle, restoreTo string
-		var bookID, deleted, updated int64
-		var cover coverColumns
-		if err := annotations.Scan(&id, &bookID, &kind, &text, &title, &color, &deleted, &updated, &subtitle, &restoreTo,
-			&cover.kind, &cover.id, &cover.title, &cover.hasImage, &cover.color, &cover.hash); err != nil {
-			annotations.Close()
-			return nil, err
-		}
-		rows = append(rows, annotationRow{
-			item: Item{ID: annotationItemID("page_annotations", id), Type: "note", Title: title, Subtitle: subtitle,
-				RestoreTo: restoreTo, DeletedAt: deletedStamp(deleted), Cover: cover.cover()},
-			table: "page_annotations", id: id, bookID: bookID, text: text,
-			foldable: kind == "text" && foldText(text) != "", deleted: deleted, updated: updated,
-		})
-	}
-	if err := annotations.Err(); err != nil {
-		annotations.Close()
-		return nil, err
-	}
-	annotations.Close()
 	return rows, nil
 }
 
@@ -1000,19 +967,10 @@ type annotationTarget struct {
 
 func loadAnnotation(ctx context.Context, tx *sql.Tx, v catalog.Viewer, table, id string) (annotationTarget, error) {
 	target := annotationTarget{table: table, id: id}
-	var statement string
-	if table == "highlights" {
-		statement = `SELECT a.book_id, a.text, a.body_md, a.deleted_at, a.updated_at FROM highlights a
-			JOIN active_books b ON b.id = a.book_id
-			WHERE a.id = ? AND a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND ` + visibleBook
-	} else {
-		statement = `SELECT a.book_id,
-			CASE WHEN a.kind = 'text' THEN COALESCE(json_extract(a.data, '$.text'), '') ELSE '' END,
-			'', a.deleted_at, a.updated_at FROM page_annotations a
-			JOIN active_books b ON b.id = a.book_id
-			WHERE a.id = ? AND a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND ` + visibleBook
-	}
-	err := tx.QueryRowContext(ctx, statement, id, v.UserID, v.UserID, includeHidden(v), v.UserID).
+	err := tx.QueryRowContext(ctx, `SELECT a.book_id, a.text, a.body_md, a.deleted_at, a.updated_at FROM highlights a
+		JOIN active_books b ON b.id = a.book_id
+		WHERE a.id = ? AND a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
+		id, v.UserID, v.UserID, includeHidden(v), v.UserID).
 		Scan(&target.bookID, &target.text, &target.body, &target.deleted, &target.updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return annotationTarget{}, catalog.ErrNotFound
@@ -1059,9 +1017,6 @@ func applyAnnotation(ctx context.Context, tx *sql.Tx, v catalog.Viewer, table, i
 				return err
 			}
 		}
-		if table != "highlights" {
-			return nil
-		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO highlights_fts(rowid,text,body,user_id,book_id)
 			SELECT seq,text,body_md,user_id,book_id FROM highlights WHERE id = ?`, id)
 		return err
@@ -1081,41 +1036,30 @@ func applyAnnotation(ctx context.Context, tx *sql.Tx, v catalog.Viewer, table, i
 	return nil
 }
 
-// annotationTombstones loads every tombstoned annotation of one book from both
-// annotation tables inside the caller's transaction, so listing and mutation
-// decide duplicate groups on the same folded text. The rows carry identity and
-// ranking fields only: the listing fills the display fields of its own rows. All
-// rows are read and closed before the caller writes.
+// annotationTombstones loads every tombstoned highlight of one book inside the
+// caller's transaction, so listing and mutation decide duplicate groups on the
+// same folded text. The rows carry identity and ranking fields only: the listing
+// fills the display fields of its own rows. All rows are read and closed before
+// the caller writes.
 func annotationTombstones(ctx context.Context, tx *sql.Tx, v catalog.Viewer, bookID int64) ([]annotationRow, error) {
-	sources := []struct{ table, statement string }{
-		{"highlights", `SELECT id, text, body_md, deleted_at, updated_at FROM highlights
-			WHERE user_id = ? AND book_id = ? AND deleted_at IS NOT NULL AND purged = 0`},
-		{"page_annotations", `SELECT id,
-			CASE WHEN kind = 'text' THEN COALESCE(json_extract(data, '$.text'), '') ELSE '' END,
-			'', deleted_at, updated_at FROM page_annotations
-			WHERE user_id = ? AND book_id = ? AND deleted_at IS NOT NULL AND purged = 0`},
+	rows, err := tx.QueryContext(ctx, `SELECT id, text, body_md, deleted_at, updated_at FROM highlights
+		WHERE user_id = ? AND book_id = ? AND deleted_at IS NOT NULL AND purged = 0`, v.UserID, bookID)
+	if err != nil {
+		return nil, err
 	}
+	defer rows.Close()
 	tombstones := []annotationRow{}
-	for _, source := range sources {
-		rows, err := tx.QueryContext(ctx, source.statement, v.UserID, bookID)
-		if err != nil {
+	for rows.Next() {
+		row := annotationRow{table: "highlights", bookID: bookID}
+		if err := rows.Scan(&row.id, &row.text, &row.body, &row.deleted, &row.updated); err != nil {
 			return nil, err
 		}
-		for rows.Next() {
-			row := annotationRow{table: source.table, bookID: bookID}
-			if err := rows.Scan(&row.id, &row.text, &row.body, &row.deleted, &row.updated); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			row.item = Item{ID: annotationItemID(source.table, row.id)}
-			row.foldable = foldText(row.text) != ""
-			tombstones = append(tombstones, row)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
+		row.item = Item{ID: annotationItemID(row.id)}
+		row.foldable = foldText(row.text) != ""
+		tombstones = append(tombstones, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return tombstones, nil
 }
@@ -1125,7 +1069,7 @@ func annotationTombstones(ctx context.Context, tx *sql.Tx, v catalog.Viewer, boo
 func canonicalAnnotation(tombstones []annotationRow, target annotationTarget) annotationTarget {
 	key := foldKey(target.bookID, target.text)
 	canonical := annotationRow{
-		item: Item{ID: annotationItemID(target.table, target.id)}, table: target.table, id: target.id,
+		item: Item{ID: annotationItemID(target.id)}, table: target.table, id: target.id,
 		bookID: target.bookID, text: target.text, body: target.body,
 		foldable: target.foldable, deleted: target.deleted, updated: target.updated,
 	}
@@ -1155,11 +1099,9 @@ func purgeAnnotationDuplicates(ctx context.Context, tx *sql.Tx, v catalog.Viewer
 		if row.table == target.table && row.id == keepID {
 			continue
 		}
-		if row.table == "highlights" {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM highlights_fts WHERE rowid IN (
-				SELECT seq FROM highlights WHERE id = ?)`, row.id); err != nil {
-				return 0, err
-			}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM highlights_fts WHERE rowid IN (
+			SELECT seq FROM highlights WHERE id = ?)`, row.id); err != nil {
+			return 0, err
 		}
 		result, err := tx.ExecContext(ctx, `UPDATE `+row.table+` SET purged=1, `+annotationScrub[row.table]+`
 			WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL AND purged = 0`, row.id, v.UserID)

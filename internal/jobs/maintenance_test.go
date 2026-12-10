@@ -411,22 +411,16 @@ func TestCleanupExactBoundariesAndChildRetention(t *testing.T) {
 		exec(`INSERT INTO highlights (id, user_id, book_id, locator, created_at, updated_at, deleted_at, rev)
 			VALUES (?, 1, 1, '{}', 1, 1, ?, 42)`,
 			fmt.Sprintf("00000000-0000-7000-8000-%012d", offset+2), now.Add(-tombstoneRetention).UnixMilli()+offset)
-		exec(`INSERT INTO page_annotations (id, user_id, book_id, kind, locator, data, created_at, updated_at, deleted_at, rev)
-			VALUES (?, 1, 1, 'text', '{}', '{}', 1, 1, ?, 42)`,
-			fmt.Sprintf("00000000-0000-7000-8000-%012d", offset+2), now.Add(-tombstoneRetention).UnixMilli()+offset)
 	}
-	exec(`INSERT INTO page_annotations (id, user_id, book_id, kind, locator, data, created_at, updated_at, rev)
-		VALUES ('00000000-0000-7000-8000-000000000004', 1, 1, 'text', '{}', '{}', 1, 1, 42)`)
 	if err := fixture.service.cleanupExpiredAt(ctx, now); err != nil {
 		t.Fatal(err)
 	}
 	for query, want := range map[string]int{
-		`SELECT count(*) FROM sessions`:         1,
-		`SELECT count(*) FROM metadata_cache`:   1,
-		`SELECT count(*) FROM import_jobs`:      2,
-		`SELECT count(*) FROM highlights`:       3,
-		`SELECT count(*) FROM page_annotations`: 4,
-		`SELECT value FROM sync_counter`:        42,
+		`SELECT count(*) FROM sessions`:       1,
+		`SELECT count(*) FROM metadata_cache`: 1,
+		`SELECT count(*) FROM import_jobs`:    2,
+		`SELECT count(*) FROM highlights`:     3,
+		`SELECT value FROM sync_counter`:      42,
 	} {
 		var got int
 		if err := fixture.databases.Reader.QueryRowContext(ctx, query).Scan(&got); err != nil || got != want {
@@ -436,15 +430,12 @@ func TestCleanupExactBoundariesAndChildRetention(t *testing.T) {
 	if err := fixture.service.cleanupExpiredAt(ctx, now.Add(time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
-	var parents, pageAnnotations int
+	var parents int
 	if err := fixture.databases.Reader.QueryRow(`SELECT count(*) FROM highlights`).Scan(&parents); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.databases.Reader.QueryRow(`SELECT count(*) FROM page_annotations`).Scan(&pageAnnotations); err != nil {
-		t.Fatal(err)
-	}
-	if parents != 3 || pageAnnotations != 4 {
-		t.Fatalf("trash retention: parents=%d page annotations=%d", parents, pageAnnotations)
+	if parents != 3 {
+		t.Fatalf("trash retention: highlights=%d", parents)
 	}
 	rows, err := fixture.databases.Reader.Query(`PRAGMA foreign_key_check`)
 	if err != nil {

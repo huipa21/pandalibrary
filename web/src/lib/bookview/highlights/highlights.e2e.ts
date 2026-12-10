@@ -51,14 +51,8 @@ const highlights = [
 	highlight('h7', 'Epilogue words linger', 'yellow', null, 0.9, '2026-11-05T09:00:00Z', 50),
 	{ ...highlight('gone', 'Deleted highlight text', 'red', 'Chapter Six', 0.95, '2026-11-05T09:00:00Z', 50), deleted_at: '2026-11-06T00:00:00Z' }
 ];
-const textInsert = {
-	id: 'text', book_id: BOOK_ID, book_file_id: 51, kind: 'text',
-	locator: { type: 'pdf', page: 2, rect: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 } },
-	position: 0.5, data: { text: 'Inserted 中文', color: '#112233', size: 0.02 },
-	created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null, rev: 1
-};
 
-async function mockApi(page: Page, state: { highlights: unknown[]; page_annotations?: unknown[] } = { highlights }) {
+async function mockApi(page: Page, state: { highlights: unknown[] } = { highlights }) {
 	const exports: string[] = [];
 	await page.route('**/api/v1/**', (route) =>
 		route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Not Found', status: 404 }) })
@@ -73,7 +67,7 @@ async function mockApi(page: Page, state: { highlights: unknown[]; page_annotati
 	await page.route('**/api/v1/shelves**', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route(`**/api/v1/books/${BOOK_ID}`, (route) => route.fulfill({ json: { book } }));
 	await page.route(`**/api/v1/me/books/${BOOK_ID}`, (route) => route.fulfill({ json: {
-		user_book: null, progress: null, bookmarks: [], highlights: state.highlights, page_annotations: state.page_annotations ?? []
+		user_book: null, progress: null, bookmarks: [], highlights: state.highlights
 	} }));
 	await page.route('**/api/v1/me/notes/export?*', (route) => {
 		exports.push(route.request().url());
@@ -88,7 +82,6 @@ async function mockApi(page: Page, state: { highlights: unknown[]; page_annotati
 
 const list = (page: Page) => page.getByRole('region', { name: 'Highlights by chapter' });
 const items = (page: Page) => list(page).getByRole('listitem');
-const annotations = (page: Page) => page.getByRole('list', { name: 'Annotations', exact: true });
 const overview = (page: Page) => page.getByRole('complementary');
 
 async function open(page: Page, search = '') {
@@ -100,20 +93,18 @@ test.beforeEach(async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 });
 
-test('type pills and filters distinguish legacy, underline and strikeout marks and show inserted text', async ({ page }) => {
+test('type pills and filters distinguish legacy, underline and strikeout marks', async ({ page }) => {
 	await mockApi(page, {
 		highlights: [
 			{ ...highlights[0], body_md: '' },
 			{ ...highlights[1], style: 'underline' },
 			{ ...highlights[2], style: 'strikeout' }
-		],
-		page_annotations: [textInsert]
+		]
 	});
 	await open(page);
 	await expect(items(page).nth(0).getByTestId('highlight-kind')).toHaveText('Highlight');
 	await expect(items(page).nth(1).getByTestId('highlight-kind')).toHaveText('Underline');
 	await expect(items(page).nth(2).getByTestId('highlight-kind')).toHaveText('Strikeout');
-	await expect(annotations(page)).toContainText('Inserted 中文');
 	await page.getByRole('button', { name: 'Filters', exact: true }).click();
 	await page.getByRole('checkbox', { name: 'Underline', exact: true }).check();
 	await expect(items(page)).toHaveCount(1);
@@ -170,13 +161,6 @@ test('invalid stored colours use the yellow display fallback without changing th
 	await expect(page.getByRole('checkbox', { name: 'chartreuse (1)' })).toBeVisible();
 });
 
-test('inserted text remains visible and exportable without any highlights', async ({ page }) => {
-	const { exports } = await mockApi(page, { highlights: [], page_annotations: [textInsert] });
-	await page.goto(`/books/${BOOK_ID}/highlights`);
-	await expect(annotations(page)).toContainText('Inserted 中文');
-	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await expect.poll(() => exports.length).toBe(1);
-});
 test('groups highlights by chapter with counts, comments and a summary', async ({ page }) => {
 	await mockApi(page);
 	await open(page);
@@ -326,44 +310,29 @@ test('a book without annotations shows the empty state', async ({ page }) => {
 	await expect(page.getByRole('searchbox', { name: 'Search Annotations' })).toHaveCount(0);
 });
 
-test('Annotations lists every type in this book and each Type filter narrows the list', async ({ page }) => {
-	const inserted = (id: string, kind: string, data: unknown, extra = {}) => ({ ...textInsert, id, kind, data, ...extra });
+test('Annotations lists every mark in this book and each Type filter narrows the list', async ({ page }) => {
 	await mockApi(page, {
 		highlights: [
 			highlights[0], { ...highlights[1], style: 'underline' }, { ...highlights[2], style: 'strikeout' },
 			{ ...highlights[3], book_id: 999, text: 'Other book highlight' }, highlights[7]
-		],
-		page_annotations: [
-			textInsert,
-			inserted('ink', 'ink', { color: '#112233', width: 0.01, strokes: [[0.1, 0.1, 0.2, 0.2]] }),
-			inserted('image', 'image', { asset: hash, media_type: 'image/png', width: 100, height: 100 }),
-			inserted('deleted', 'text', { ...textInsert.data, text: 'Deleted insert' }, { deleted_at: '2026-11-02T00:00:00Z' }),
-			inserted('foreign', 'text', { ...textInsert.data, text: 'Other book insert' }, { book_id: 999 })
 		]
 	});
 	await open(page);
 	await expect(page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Annotations', exact: true })).toHaveAttribute('aria-current', 'page');
-	// Book scoping: a deleted highlight, a deleted insert, a foreign highlight and a foreign insert
-	// all stay out of this book.
+	// Book scoping: a deleted highlight and a foreign highlight stay out of this book.
 	await expect(page.getByText('Deleted highlight text')).toHaveCount(0);
-	await expect(page.getByText('Deleted insert')).toHaveCount(0);
 	await expect(page.getByText('Other book highlight')).toHaveCount(0);
-	await expect(page.getByText('Other book insert')).toHaveCount(0);
 
-	// h1 carries n1 (comment), h2 is an underline, h3 a strikeout, and the Annotations list
-	// below holds only the live text, ink and image page annotations.
-	const otherRows = annotations(page).getByRole('listitem');
+	// h1 carries the comment, h2 is an underline and h3 a strikeout.
 	await expect(items(page)).toHaveCount(3);
 	await expect(items(page).nth(0).getByTestId('highlight-kind')).toHaveText('Comment');
 	await expect(items(page).nth(1).getByTestId('highlight-kind')).toHaveText('Underline');
 	await expect(items(page).nth(2).getByTestId('highlight-kind')).toHaveText('Strikeout');
-	await expect(otherRows).toHaveCount(3);
-	await expect(annotations(page)).toContainText('Inserted 中文');
 
 	await page.getByRole('button', { name: 'Filters', exact: true }).click();
 	const typeOptions = page.locator('fieldset').filter({ has: page.getByText('Types', { exact: true }) });
 	await expect(typeOptions.locator('legend')).toHaveText('Types');
-	await expect(typeOptions.getByRole('checkbox')).toHaveCount(5);
+	await expect(typeOptions.getByRole('checkbox')).toHaveCount(4);
 	// The Colour fieldset keeps its own legend below the type options.
 	await expect(page.locator('fieldset').filter({ has: page.getByText('Colour', { exact: true }) })).toHaveCount(1);
 
@@ -371,32 +340,13 @@ test('Annotations lists every type in this book and each Type filter narrows the
 	await comment.check();
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).first()).toContainText('It was a bright cold day in April');
-	// A comment is never a standalone row any more, so the annotation list empties out.
-	await expect(otherRows).toHaveCount(0);
-	await expect(page.getByText('Showing 1 of 6')).toBeVisible();
+	await expect(page.getByText('Showing 1 of 3')).toBeVisible();
 
 	await comment.uncheck();
-	const inserts = typeOptions.getByRole('checkbox', { name: 'Inserts', exact: true });
-	await inserts.check();
-	// Inserts groups the text, ink and image page annotations and hides every highlight row.
-	await expect(items(page)).toHaveCount(0);
-	await expect(list(page)).toHaveCount(0);
-	await expect(otherRows).toHaveCount(3);
-	await expect(annotations(page)).toContainText('Inserted 中文');
-	await expect(annotations(page).getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
-	await expect(annotations(page).getByText('Image', { exact: true })).toBeVisible();
-	// Insert rows keep the per-annotation reader link; insert entries order by id (image, ink, text).
-	await expect(annotations(page).getByRole('link')).toHaveCount(3);
-	await expect(annotations(page).locator(`a[href="/read/${BOOK_ID}/51?annotation=image"]`)).toHaveCount(1);
-	await expect(page.getByText('Café society')).toHaveCount(0);
-	await expect(page.getByText('Showing 3 of 6')).toBeVisible();
-
-	await inserts.uncheck();
 	const underline = typeOptions.getByRole('checkbox', { name: 'Underline', exact: true });
 	await underline.check();
 	await expect(items(page)).toHaveCount(1);
 	await expect(items(page).first()).toContainText('The clocks were striking thirteen');
-	await expect(otherRows).toHaveCount(0);
 
 	await underline.uncheck();
 	const strikeout = typeOptions.getByRole('checkbox', { name: 'Strikeout', exact: true });
@@ -413,25 +363,10 @@ test('Annotations lists every type in this book and each Type filter narrows the
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Clear filters' }).click();
 	await expect(items(page)).toHaveCount(3);
-	await expect(otherRows).toHaveCount(3);
 	await expect(page.getByText('Café society')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
 	// Selecting outside the popover closes it, so reopen it to read the reset type options.
 	await page.getByRole('button', { name: 'Filters', exact: true }).click();
 	await expect(typeOptions.getByRole('checkbox', { name: 'Highlight', exact: true })).not.toBeChecked();
 	await expect(typeOptions.getByRole('checkbox', { name: 'Comment', exact: true })).not.toBeChecked();
-});
-
-test('non-highlight annotations are visible on their own with accurate totals', async ({ page }) => {
-	await mockApi(page, {
-		highlights: [],
-		page_annotations: [{
-			...textInsert, id: 'only-drawing', kind: 'ink',
-			data: { color: '#112233', width: 0.01, strokes: [[0.1, 0.1, 0.2, 0.2]] }
-		}]
-	});
-	await page.goto(`/books/${BOOK_ID}/highlights`);
-	await expect(page.getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
-	await expect(overview(page).getByRole('heading', { name: '1 marks · 0 chapters' })).toBeVisible();
-	await expect(page.getByText('No annotations yet', { exact: false })).toHaveCount(0);
 });

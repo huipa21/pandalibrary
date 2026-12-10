@@ -16,7 +16,7 @@ describe('PDF view keys', () => {
 		expect(viewKey(key(' ', { shiftKey: true }))).toEqual({ type: 'turn', direction: -1 });
 		expect(viewKey(key('Home'))).toEqual({ type: 'page', end: false });
 		expect(viewKey(key('End'))).toEqual({ type: 'page', end: true });
-		for (const [value, tool] of [['V', 'select'], ['h', 'hand'], ['I', 'insert']]) {
+		for (const [value, tool] of [['V', 'select'], ['h', 'hand']]) {
 			expect(viewKey(key(value))).toEqual({ type: 'tool', tool });
 		}
 	});

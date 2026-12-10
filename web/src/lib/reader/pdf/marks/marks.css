@@ -3,10 +3,6 @@
 	pointer-events: auto;
 	cursor: pointer;
 }
-.reader-pdf[data-tool='insert'] .reader-pdf-highlight,
-.reader-pdf[data-tool='insert'] .pv-mark-comment {
-	pointer-events: none;
-}
 .reader-pdf .reader-pdf-highlight[data-style='underline']::after,
 .reader-pdf .reader-pdf-highlight[data-style='strikeout']::after {
 	height: 2px;

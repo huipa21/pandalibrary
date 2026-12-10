@@ -33,7 +33,7 @@ async function mockApi(page: Page) {
 		} } });
 		if (path === '/sync/pull') return route.fulfill({ json: {
 			cursor: 0, user_books: [], reading_progress: [], highlights: [],
-			bookmarks: [], page_annotations: [], user_settings: []
+			bookmarks: [], user_settings: []
 		} });
 		if (path === '/messages/unread-count') return route.fulfill({ json: { unread: 0 } });
 		if (path === '/shelves/7') return route.fulfill({ json: { shelf } });
@@ -45,7 +45,7 @@ async function mockApi(page: Page) {
 			library: { id: 1, name: 'Library', slug: 'library', created_at: timestamp, updated_at: timestamp }
 		} });
 		if (path === '/me/books/21') return route.fulfill({ json: {
-			user_book: null, progress: null, bookmarks: [], highlights: [highlight], page_annotations: []
+			user_book: null, progress: null, bookmarks: [], highlights: [highlight]
 		} });
 		if (path === '/books/21/reviews') return route.fulfill({ json: {
 			mine: null, items: [], next_cursor: null, total: 0

@@ -478,3 +478,61 @@ func TestCommentBodyDefaultsUpdatesAndValidation(t *testing.T) {
 	}
 	push(`{`+base+`,"body_md":"`+strings.Repeat("b", maxNoteBytes+1)+`"}`, "rejected")
 }
+
+func TestHighlightAssetOwnershipAndValidation(t *testing.T) {
+	fixture := newReadingFixture(t)
+	ctx := context.Background()
+	viewer := Viewer{UserID: 2}
+	const highlightID = "018f0f7e-7b00-7000-8000-0000000000d1"
+	owned := strings.Repeat("a", 64)
+	foreign := strings.Repeat("b", 64)
+	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO annotation_assets
+		(user_id, sha256, media_type, size, width, height, created_at) VALUES
+		(2, ?, 'image/png', 1, 1, 1, 1),
+		(3, ?, 'image/png', 1, 1, 1, 1)`, owned, foreign); err != nil {
+		t.Fatal(err)
+	}
+	clock := int64(1400)
+	push := func(data, want string) Highlight {
+		t.Helper()
+		clock += 10
+		result, err := fixture.service.Push(ctx, viewer, PushRequest{Mutations: []Mutation{
+			mutation("highlights", highlightID, "", "upsert", data, clock),
+		}})
+		if err != nil || result.Results[0].Status != want {
+			t.Fatalf("asset push %q = %+v, %v", data, result, err)
+		}
+		if want != "applied" {
+			return Highlight{}
+		}
+		state, err := fixture.service.GetBookState(ctx, viewer, 101)
+		if err != nil || len(state.Highlights) != 1 {
+			t.Fatalf("book state = %+v, %v", state, err)
+		}
+		return state.Highlights[0]
+	}
+	base := `"book_id":101,"locator":{"cfi":"c"},"position":0.5,"text":"image comment","color":"green"`
+	// An image-only comment needs no body and keeps the owned hash through state and pull.
+	created := push(`{`+base+`,"body_md":"","asset_sha256":"`+owned+`"}`, "applied")
+	if created.AssetSHA256 == nil || *created.AssetSHA256 != owned || created.BodyMD != "" {
+		t.Fatalf("created image comment = %+v", created)
+	}
+	pull, err := fixture.service.Pull(ctx, viewer, 0)
+	if err != nil || len(pull.Highlights) != 1 || pull.Highlights[0].AssetSHA256 == nil ||
+		*pull.Highlights[0].AssetSHA256 != owned {
+		t.Fatalf("pull image comment = %+v, %v", pull.Highlights, err)
+	}
+	// Missing, foreign, and malformed hashes are rejected.
+	push(`{`+base+`,"asset_sha256":"`+strings.Repeat("c", 64)+`"}`, "rejected")
+	push(`{`+base+`,"asset_sha256":"`+foreign+`"}`, "rejected")
+	push(`{`+base+`,"asset_sha256":"not-a-hash"}`, "rejected")
+	// A payload without the field keeps the image, and an explicit empty string clears it.
+	kept := push(`{`+base+`,"color":"blue"}`, "applied")
+	if kept.AssetSHA256 == nil || *kept.AssetSHA256 != owned {
+		t.Fatalf("image after bodyless edit = %+v", kept)
+	}
+	cleared := push(`{`+base+`,"asset_sha256":""}`, "applied")
+	if cleared.AssetSHA256 != nil {
+		t.Fatalf("image after explicit clear = %+v", cleared)
+	}
+}

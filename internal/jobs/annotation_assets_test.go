@@ -152,9 +152,9 @@ func TestAnnotationAssetsGC(t *testing.T) {
 			if test.deleted {
 				deleted = old
 			}
-			if _, err := fixture.databases.Writer.Exec(`INSERT INTO page_annotations
-				(id, user_id, book_id, kind, locator, position, data, asset_sha256, created_at, updated_at, deleted_at, rev)
-				VALUES (?, 1, 1, 'image', '{}', 0, '{}', ?, 1, 1, ?, 1)`,
+			if _, err := fixture.databases.Writer.Exec(`INSERT INTO highlights
+				(id, user_id, book_id, locator, position, text, style, body_md, asset_sha256, created_at, updated_at, deleted_at, rev)
+				VALUES (?, 1, 1, '{}', 0, '', 'highlight', '', ?, 1, 1, ?, 1)`,
 				fmt.Sprintf("018f0f7e-7b00-7000-8000-%012d", i), hash, deleted); err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +183,7 @@ func TestAnnotationAssetsGC(t *testing.T) {
 			t.Errorf("%s blob: %v", test.name, err)
 		}
 	}
-	if _, err := fixture.databases.Writer.Exec(`UPDATE page_annotations SET asset_sha256=NULL, purged=1 WHERE asset_sha256=?`, hashes["tombstone"]); err != nil {
+	if _, err := fixture.databases.Writer.Exec(`UPDATE highlights SET asset_sha256=NULL, purged=1 WHERE asset_sha256=?`, hashes["tombstone"]); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(context.Background()); err != nil {

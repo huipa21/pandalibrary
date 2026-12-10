@@ -48,23 +48,8 @@ AND h.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT
 ORDER BY h.book_id, h.position, h.id
 LIMIT 10001;
 
--- name: ExportPageAnnotations :many
-SELECT p.book_id, p.id, p.kind, p.locator, p.data
-FROM page_annotations p
-JOIN active_books b ON b.id = p.book_id
-WHERE p.user_id = sqlc.arg(UserID)
-AND p.deleted_at IS NULL
-AND (CAST(sqlc.arg(UserID) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(UserID) OR b.visibility = 'library'))
-AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
-    SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-))
-AND p.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
-ORDER BY p.book_id, p.position, p.id
-LIMIT 10001;
-
 -- name: ExportContentBytes :one
-SELECT
-    COALESCE((
+SELECT CAST(COALESCE((
         SELECT SUM(length(CAST(h.text AS BLOB)) + length(CAST(h.body_md AS BLOB)))
         FROM highlights h
         JOIN active_books b ON b.id = h.book_id
@@ -75,17 +60,4 @@ SELECT
             SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
         ))
         AND h.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
-    ), 0)
-    +
-    COALESCE((
-        SELECT SUM(length(CAST(p.data AS BLOB)) + length(CAST(p.locator AS BLOB)))
-        FROM page_annotations p
-        JOIN active_books b ON b.id = p.book_id
-        WHERE p.user_id = sqlc.arg(UserID)
-        AND p.deleted_at IS NULL
-        AND (CAST(sqlc.arg(UserID) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(UserID) OR b.visibility = 'library'))
-        AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
-            SELECT 1 FROM book_hidden hidden WHERE hidden.book_id = b.id AND hidden.user_id = sqlc.arg(UserID)
-        ))
-        AND p.book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(BookIDsJSON) AS TEXT)))
-    ), 0);
+    ), 0) AS INTEGER);

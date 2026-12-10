@@ -736,11 +736,9 @@ test('EPUB and CBZ toolbars stay inside a 360px viewport with their actions in t
 	const close = page.getByRole('button', { name: 'Close reader', exact: true });
 	const closeBounds = await close.boundingBox();
 	expect(closeBounds && closeBounds.x + closeBounds.width).toBeLessThanOrEqual(360);
-	// The wide insert and highlight actions move into the overflow list on phones.
-	await expect(page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true })).toBeHidden();
+	// The wide highlight action moves into the overflow list on phones.
 	const overflow = page.getByRole('button', { name: 'More View Options', exact: true });
 	await overflow.press('ArrowDown');
-	await expect(page.getByRole('menuitem', { name: 'Insert Text, Drawing or Image', exact: true })).toBeVisible();
 	await expect(page.getByRole('menuitem', { name: 'Reading mode', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(overflow).toHaveAttribute('aria-expanded', 'false');
@@ -755,7 +753,7 @@ test('EPUB and CBZ toolbars stay inside a 360px viewport with their actions in t
 	await expect(page.getByRole('menuitem', { name: 'Highlight current page', exact: true })).toBeVisible();
 });
 
-test('EPUB shares PDF zoom, display and insertion menus on desktop and mobile', async ({ page }) => {
+test('EPUB shares PDF zoom, display and view menus on desktop and mobile', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	const state = await setupReader(page, 'epub', epubFixture());
 	await page.goto('/read/21/31');
@@ -763,18 +761,6 @@ test('EPUB shares PDF zoom, display and insertion menus on desktop and mobile', 
 	await expectReaderToolbarFits(page);
 	await expect(page.getByRole('button', { name: 'Select tool', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Hand tool', exact: true })).toHaveCount(0);
-	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true });
-	await insert.click();
-	const menu = page.getByRole('menu', { name: 'Insert Text, Drawing or Image', exact: true });
-	await expect(menu.getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
-	const triggerBox = (await insert.boundingBox())!;
-	const menuBox = (await menu.boundingBox())!;
-	expect(menuBox.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
-	expect(menuBox.y - triggerBox.y - triggerBox.height).toBeLessThanOrEqual(8);
-	expect(menuBox.x).toBeLessThan(triggerBox.x + triggerBox.width);
-	expect(menuBox.x + menuBox.width).toBeGreaterThan(triggerBox.x);
-	await expect(page.getByRole('menuitem', { name: 'Save position', exact: true })).toHaveCount(0);
-	await page.keyboard.press('Escape');
 	const bookmark = page.getByTestId('reflow-bookmark-toggle');
 	await bookmark.click();
 	await expect(bookmark).toHaveAttribute('aria-pressed', 'true');
@@ -809,10 +795,6 @@ test('EPUB shares PDF zoom, display and insertion menus on desktop and mobile', 
 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expectReaderToolbarFits(page);
-	await expect(insert).not.toBeVisible();
-	await page.getByRole('button', { name: 'More View Options', exact: true }).press('ArrowDown');
-	await expect(page.getByRole('menuitem', { name: 'Insert Text, Drawing or Image', exact: true })).toBeVisible();
-	await page.keyboard.press('Escape');
 	for (const label of ['Zoom', 'Page Display', 'Format', 'Rotate']) {
 		await expect(page.getByRole('button', { name: label === 'Zoom' ? /^Zoom(?: |$)/ : label, exact: true })).not.toBeVisible();
 		await page.getByRole('button', { name: 'More View Options', exact: true }).press('ArrowDown');
@@ -842,7 +824,7 @@ test('EPUB shares PDF zoom, display and insertion menus on desktop and mobile', 
 	await expect(page.locator('foliate-view')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
 });
 
-test('CBZ shares zoom, page display and insertion without exposing typography or PDF tools', async ({ page }) => {
+test('CBZ shares zoom and page display without exposing typography or PDF tools', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	const state = await setupReader(page, 'cbz', cbzFixture());
 	await page.goto('/read/21/31');
@@ -877,11 +859,6 @@ test('CBZ shares zoom, page display and insertion without exposing typography or
 	await page.keyboard.press('Escape');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expectReaderToolbarFits(page);
-	await page.getByRole('button', { name: 'More View Options', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Insert Text, Drawing or Image', exact: true }).click();
-	await expect(page.getByRole('menu', { name: 'Insert Text, Drawing or Image' }).getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
-	await page.keyboard.press('Escape');
-	await page.keyboard.press('Escape');
 	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
 	await page.getByRole('button', { name: 'More View Options', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Highlight current page', exact: true }).click();
@@ -910,11 +887,6 @@ test('Chinese EPUB header keeps localized view and Add menus usable on mobile', 
 	await page.goto('/read/21/31');
 	await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeEnabled();
 	await expectReaderToolbarFits(page);
-	await page.getByRole('button', { name: '更多视图选项', exact: true }).click();
-	await page.getByRole('menuitem', { name: '插入文字、绘图或图片', exact: true }).click();
-	await expect(page.getByRole('menu', { name: '插入文字、绘图或图片' }).getByRole('menuitem')).toHaveText(['文字', '绘画', '图片']);
-	await page.keyboard.press('Escape');
-	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: '更多视图选项', exact: true }).click();
 	for (const label of ['缩放', '页面显示', '格式', '旋转']) {
 		await expect(page.getByRole('menuitem', { name: label === '缩放' ? /^缩放(?: |$)/ : label, exact: true })).toBeVisible();

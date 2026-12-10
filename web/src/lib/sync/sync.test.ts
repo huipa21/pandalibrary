@@ -14,7 +14,6 @@ import {
 } from './library.js';
 import { readerState } from './state.js';
 import type { OfflineViewer, PullResponse, SyncMutation } from './types.js';
-import type { PageAnnotation } from '#lib/reader/types.js';
 
 const viewer: OfflineViewer = { id: 1, username: 'reader', display_name: '', role: 'user', locale: 'en' };
 const timestamp = '2026-11-03T00:00:00.000Z';
@@ -28,12 +27,6 @@ const book: Book = {
 	description: null, language: 'en', publisher: null, published_date: null, page_count: null,
 	cover_url: null, cover_source: null, authors: [], series: null, tags: [], identifiers: [],
 	files: [file], genres: [], moods: [], age_rating: null, content_rating: null, ratings: [], field_sources: [], created_at: timestamp, updated_at: timestamp
-};
-const pageAnnotation: PageAnnotation = {
-	id: '018f0f7e-7b00-7000-8000-000000000001', book_id: 21, book_file_id: 31, kind: 'text',
-	locator: { type: 'pdf', page: 1, rect: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 } },
-	position: 0.3, data: { text: 'Saved', color: '#123abc', size: 0.02 },
-	created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 2
 };
 
 async function setLegacyCursor(cursor: number, pulledAt: number): Promise<void> {
@@ -55,7 +48,7 @@ async function setLegacyCursor(cursor: number, pulledAt: number): Promise<void> 
 }
 
 function pull(cursor = 0): PullResponse {
-	return { cursor, user_books: [], reading_progress: [], highlights: [], bookmarks: [], page_annotations: [], user_settings: [] };
+	return { cursor, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: [] };
 }
 
 function progress(percentage = 0.5, book = 21): SyncMutation {
@@ -162,52 +155,6 @@ describe('durable R1 synchronization', () => {
 		expect(() => parsePullResponse({ ...old, bookmarks: null }, 0)).toThrow('missing bookmarks');
 	});
 
-	it('stores, replays and tombstones page annotations in the offline reader', async () => {
-		const initial = pull(2);
-		initial.page_annotations.push(pageAnnotation);
-		await persistPull(1, 0, initial, true);
-		expect((await loadReaderState(1, 21, true)).state.page_annotations).toMatchObject([
-			{ id: pageAnnotation.id, data: { text: 'Saved' } }
-		]);
-		const edit: SyncMutation = {
-			entity: 'page_annotations', id: pageAnnotation.id, op: 'upsert', updated_at: Date.parse(timestamp) + 1000,
-			data: {
-				book_id: 21, book_file_id: 31, kind: 'text', locator: pageAnnotation.locator,
-				position: 0.3, data: { text: 'Offline', color: '#123abc', size: 0.02 }
-			}
-		};
-		await enqueue(1, edit);
-		expect((await loadReaderState(1, 21, true)).state.page_annotations).toMatchObject([{ data: { text: 'Offline' } }]);
-		await recordResults(1, await outbox(1), [{ index: 0, status: 'stale' }]);
-		expect((await readerState(1, 21)).state.page_annotations).toMatchObject([{ data: { text: 'Saved' } }]);
-		await enqueue(1, {
-			entity: 'page_annotations', id: pageAnnotation.id, op: 'delete', data: {}, updated_at: edit.updated_at + 1000
-		});
-		expect((await readerState(1, 21)).state.page_annotations).toEqual([]);
-		const tombstone = pull(3);
-		const deletedAt = new Date(Date.parse(timestamp) + 1500).toISOString();
-		tombstone.page_annotations.push({ ...pageAnnotation, updated_at: deletedAt, deleted_at: deletedAt, rev: 3 });
-		await persistPull(1, 2, tombstone, false);
-		await enqueue(1, edit);
-		expect((await readerState(1, 21)).state.page_annotations).toEqual([]);
-		await enqueue(1, { ...edit, updated_at: edit.updated_at + 3000 });
-		expect((await readerState(1, 21)).state.page_annotations).toMatchObject([{ data: { text: 'Offline' } }]);
-		expect(await rows(1)).toEqual(expect.arrayContaining([
-			expect.objectContaining({ entity: 'page_annotations', value: expect.objectContaining({ deleted_at: deletedAt }) })
-		]));
-	});
-
-	it('accepts old pulls without page annotations but rejects malformed new rows', () => {
-		const { page_annotations: _pages, ...old } = pull(0);
-		expect(parsePullResponse(old, 0).page_annotations).toEqual([]);
-		expect(() => parsePullResponse({ ...old, page_annotations: null }, 0)).toThrow('missing page_annotations');
-		expect(() => parsePullResponse({ ...old, cursor: 1, page_annotations: [pageAnnotation] }, 0))
-			.toThrow('invalid page_annotations revision');
-		expect(() => parsePullResponse({
-			...old, cursor: 2, page_annotations: [{ ...pageAnnotation, kind: 'invalid' }]
-		}, 0)).toThrow('invalid row');
-	});
-
 	it('keeps pull validation strict for highlights without a comment body', () => {
 		const row = {
 			id: 'legacy', book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 1 }, position: 0.4,
@@ -222,7 +169,6 @@ describe('durable R1 synchronization', () => {
 		await persistPull(1, 0, pull(10), true, 9000);
 		await setLegacyCursor(10, 9000);
 		const response = pull(11);
-		response.page_annotations.push(pageAnnotation);
 		const client = transport();
 		vi.mocked(client.pull).mockImplementationOnce(async () => {
 			await enqueue(1, progress());
@@ -231,12 +177,10 @@ describe('durable R1 synchronization', () => {
 		await synchronize(1, client, 10_000);
 		expect(client.pull).toHaveBeenNthCalledWith(1, 0, 1);
 		expect(await cursorState(1)).toMatchObject({ cursor: 11, schema: 3 });
-		expect((await readerState(1, 21)).state.page_annotations).toMatchObject([{ id: pageAnnotation.id }]);
 		expect(await outbox(1)).toMatchObject([{ status: 'pending', mutation: progress() }]);
 		await synchronize(1, client, 11_000);
 		expect(client.pull).toHaveBeenNthCalledWith(2, 11, 1);
 		expect(client.push).toHaveBeenCalledOnce();
-		expect((await readerState(1, 21)).state.page_annotations).toMatchObject([{ id: pageAnnotation.id }]);
 	});
 
 	it('reopens the outbox without changing UUIDs, natural keys, timestamps or tombstones', async () => {
@@ -462,20 +406,13 @@ describe('durable R1 synchronization', () => {
 			{
 				entity: 'bookmarks', id: bookmarkId, op: 'upsert', updated_at: 123,
 				data: { book_id: 21, book_file_id: 31, locator, position: 0.3, label: 'Saved', chapter: null }
-			},
-			{
-				entity: 'page_annotations', id: pageAnnotation.id, op: 'upsert', updated_at: 123,
-				data: {
-					book_id: 21, book_file_id: 31, kind: 'text', locator: pageAnnotation.locator,
-					position: 0.3, data: pageAnnotation.data
-				}
 			}
 		];
 		const different: SyncMutation = {
-			...changes[3], data: { ...changes[3].data, data: { text: 'Unsaved', color: '#123abc', size: 0.02 } }
+			...changes[2], data: { ...changes[2].data, label: 'Unsaved' }
 		};
 		for (const change of [...changes, different]) await enqueue(1, change);
-		await recordResults(1, await outbox(1), [0, 1, 2, 3, 4].map((index) => ({ index, status: 'stale' })));
+		await recordResults(1, await outbox(1), [0, 1, 2, 3].map((index) => ({ index, status: 'stale' })));
 		const response = pull(4);
 		response.user_books.push({
 			book_id: 21, status: 'reading', rating: null, started_at: timestamp, finished_at: null,
@@ -490,7 +427,6 @@ describe('durable R1 synchronization', () => {
 			id: bookmarkId, book_id: 21, book_file_id: 31, locator, position: 0.3, label: 'Saved',
 			chapter: null, created_at: timestamp, updated_at: timestamp, deleted_at: null, rev: 3
 		});
-		response.page_annotations.push({ ...pageAnnotation, rev: 4 });
 
 		await expect(synchronize(1, transport(response))).resolves.toEqual({ applied: 0, issues: 1 });
 		expect(await outbox(1)).toMatchObject([{ mutation: different, status: 'stale' }]);

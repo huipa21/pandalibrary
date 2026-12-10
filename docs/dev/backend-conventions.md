@@ -16,7 +16,7 @@ Forbidden:
 
 Exempt — the SQL text stays a compile-time-closed set and every value is still bound:
 
-- **Fixed identifiers** from a literal slice or `switch` case: `[]string{"books_fts", "highlights_fts"}` in `internal/jobs/maintenance.go`, `case "highlights", "page_annotations"` in `internal/reading/service.go`.
+- **Fixed identifiers** from a literal slice or `switch` case: `[]string{"books_fts", "highlights_fts"}` in `internal/jobs/maintenance.go`, `case "highlights"` in `internal/reading/service.go`.
 - **Whitelisted identifiers** looked up from a `map[string]string` whose keys are the complete accepted set; reject a miss, never interpolate the zero value: `annotationScrub` in `internal/trash/service.go`.
 - **Dynamic `?` counts** from an integer length (`strings.Repeat("?,", len(ids))`), with all values still passed as arguments: `internal/trash/service.go`, `internal/words/words.go`.
 - **Static filter fragments** appended under fixed conditions with bound values: the query builder in `internal/words/words.go`.

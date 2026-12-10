@@ -15,9 +15,6 @@ export function entryLabel(entry: AnnotationEntry): string {
 	switch (entry.kind) {
 		case 'mark': return styleLabel(entry.swatch.style);
 		case 'comment': return m['notes.kind.note']();
-		case 'text': return m['pv10.text']();
-		case 'ink': return m['pv10.drawing']();
-		case 'image': return m['pv10.image']();
 	}
 }
 

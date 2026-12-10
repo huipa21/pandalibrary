@@ -1,5 +1,4 @@
 import { api } from '#lib/api/client.js';
-import type { InkData, PageAnnotationLocator } from '#lib/reader/types.js';
 import type { AnnotationKindFilter } from './entry.js';
 
 interface Activity {
@@ -11,15 +10,14 @@ interface Activity {
 	readonly anchor?: string;
 	readonly book_file_id?: number;
 	readonly highlight_id?: string;
+	readonly asset_sha256?: string | null;
 	readonly created_at: string;
 	readonly updated_at: string;
 }
 
-export type PersonalActivity = Activity & (
-	| { readonly kind: 'ink'; readonly data: InkData; readonly locator: PageAnnotationLocator }
-	| { readonly kind: 'text' | 'image'; readonly locator: PageAnnotationLocator }
-	| { readonly kind: 'review' | 'comment' | 'highlight' | 'underline' | 'strikeout' }
-);
+export type PersonalActivity = Activity & {
+	readonly kind: 'review' | 'comment' | 'highlight' | 'underline' | 'strikeout';
+};
 
 export interface PersonalActivityPage {
 	readonly items: PersonalActivity[];

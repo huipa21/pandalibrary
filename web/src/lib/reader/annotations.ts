@@ -208,7 +208,7 @@ export function annotationForReader(
 	return {
 		id: highlight.id, locator: highlight.locator, color: highlight.color,
 		style: highlight.style ?? 'highlight',
-		hasNote: highlight.body_md.trim() !== ''
+		hasNote: highlight.body_md.trim() !== '' || !!highlight.asset_sha256
 	};
 }
 
@@ -219,7 +219,8 @@ export function makeHighlight(
 	color: MarkColor,
 	existing?: Highlight,
 	style: HighlightStyle = existing?.style ?? 'highlight',
-	body: string = existing?.body_md ?? ''
+	body: string = existing?.body_md ?? '',
+	assetSha256: string | null = existing?.asset_sha256 ?? null
 ): Mutation {
 	if (!isMarkColor(color)) throw new Error('Invalid highlight color.');
 	if (
@@ -243,6 +244,7 @@ export function makeHighlight(
 			position: selection.fraction,
 			text: selection.text,
 			body_md: body,
+			asset_sha256: assetSha256 ?? '',
 			color: color.toLowerCase(),
 			style,
 			chapter: chapterTitle(selection.chapter || existing?.chapter)

@@ -74,12 +74,6 @@ type highlight struct {
 	body     string
 }
 
-type pageAnnotation struct {
-	page int
-	kind string
-	text string
-}
-
 // Export exports all live annotations for the requested visible books.
 func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (result Result, returnErr error) {
 	if viewer.UserID < 1 || len(bookIDs) < 1 || len(bookIDs) > maxExportBooks {
@@ -156,16 +150,6 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 	if len(highlightRows) > maxAnnotationRows {
 		return Result{}, ErrTooLarge
 	}
-	pageRows, err := queries.ExportPageAnnotations(ctx, sqlc.ExportPageAnnotationsParams{
-		Userid:        viewer.UserID,
-		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
-	})
-	if err != nil {
-		return Result{}, fmt.Errorf("query export page annotations: %w", err)
-	}
-	if len(highlightRows)+len(pageRows) > maxAnnotationRows {
-		return Result{}, ErrTooLarge
-	}
 	if err := tx.Commit(); err != nil {
 		return Result{}, fmt.Errorf("finish notes export snapshot: %w", err)
 	}
@@ -176,34 +160,12 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 			id: row.ID, position: row.Position, text: row.Text, style: row.Style, body: row.BodyMd,
 		})
 	}
-	byBookPages := make(map[int64][]pageAnnotation, len(books))
-	for _, row := range pageRows {
-		var locator struct {
-			Page int `json:"page"`
-		}
-		var data struct {
-			Text string `json:"text"`
-		}
-		if err := json.Unmarshal([]byte(row.Locator), &locator); err != nil || locator.Page < 1 {
-			return Result{}, fmt.Errorf("invalid export page locator for %s", row.ID)
-		}
-		if err := json.Unmarshal([]byte(row.Data), &data); err != nil {
-			return Result{}, fmt.Errorf("decode export page annotation %s: %w", row.ID, err)
-		}
-		if row.Kind != "text" && row.Kind != "ink" && row.Kind != "image" {
-			return Result{}, fmt.Errorf("invalid export page annotation kind for %s", row.ID)
-		}
-		byBookPages[row.BookID] = append(byBookPages[row.BookID], pageAnnotation{
-			page: locator.Page, kind: row.Kind, text: data.Text,
-		})
-	}
 	date := s.now().UTC().Format("2006-01-02")
 	if len(books) == 1 {
 		filename := markdownFilename(books[0].title, books[0].authors)
 		var output bytes.Buffer
 		writer := &limitedWriter{writer: &output, limit: maxGeneratedBytes}
-		if err := writeDocument(writer, books[0], byBookHighlights[books[0].id],
-			byBookPages[books[0].id], date); err != nil {
+		if err := writeDocument(writer, books[0], byBookHighlights[books[0].id], date); err != nil {
 			return Result{}, err
 		}
 		return Result{ContentType: "text/markdown; charset=utf-8", Filename: filename, Body: output.Bytes()}, nil
@@ -219,8 +181,7 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 			return Result{}, fmt.Errorf("create notes archive entry: %w", err)
 		}
 		uncompressed.writer = entry
-		if err := writeDocument(uncompressed, item, byBookHighlights[item.id],
-			byBookPages[item.id], date); err != nil {
+		if err := writeDocument(uncompressed, item, byBookHighlights[item.id], date); err != nil {
 			_ = zipWriter.Close()
 			return Result{}, err
 		}
@@ -285,7 +246,7 @@ func (w *countingWriter) Write(data []byte) (int, error) {
 	return written, err
 }
 
-func writeDocument(writer io.Writer, item book, highlights []highlight, pages []pageAnnotation, date string) error {
+func writeDocument(writer io.Writer, item book, highlights []highlight, date string) error {
 	if _, err := io.WriteString(writer, "---\ntitle: "+yamlString(item.title)+"\nauthor:"); err != nil {
 		return err
 	}
@@ -355,34 +316,6 @@ func writeDocument(writer io.Writer, item book, highlights []highlight, pages []
 			if err := writeMarkdownBody(writer, entry.body); err != nil {
 				return err
 			}
-		}
-	}
-	if len(pages) == 0 {
-		return nil
-	}
-	if _, err := io.WriteString(writer, "## Page annotations\n\n"); err != nil {
-		return err
-	}
-	for _, page := range pages {
-		label := "Note"
-		switch page.kind {
-		case "ink":
-			label = "Drawing"
-		case "image":
-			label = "Image"
-		}
-		if _, err := fmt.Fprintf(writer, "%s on page %d", label, page.page); err != nil {
-			return err
-		}
-		if page.kind == "text" {
-			if _, err := io.WriteString(writer, ":\n\n"); err != nil {
-				return err
-			}
-			if err := writeBlockquote(writer, page.text, ""); err != nil {
-				return err
-			}
-		} else if _, err := io.WriteString(writer, "\n\n"); err != nil {
-			return err
 		}
 	}
 	return nil

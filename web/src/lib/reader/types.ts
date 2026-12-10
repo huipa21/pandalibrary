@@ -96,6 +96,8 @@ export interface Highlight {
 	text: string;
 	/** Comment body; empty on a plain mark. One colour serves the mark and its comment. */
 	body_md: string;
+	/** Comment image attachment: the `annotation_assets.sha256`; a comment holds at most one image. */
+	asset_sha256?: string | null;
 	color: string;
 	style?: HighlightStyle;
 	chapter: string | null;
@@ -105,12 +107,15 @@ export interface Highlight {
 	rev: number;
 }
 
-/** Wire shape: comments landed later, so older rows may omit the body entirely. */
-export type HighlightPayload = Omit<Highlight, 'body_md'> & { body_md?: string | null };
+/** Wire shape: comments landed later, so older rows may omit the body and the image entirely. */
+export type HighlightPayload = Omit<Highlight, 'body_md' | 'asset_sha256'> & {
+	body_md?: string | null;
+	asset_sha256?: string | null;
+};
 
-/** Restores the internal `Highlight` invariant that the comment body is always a string. */
+/** Restores the internal `Highlight` invariants: a string body and a nullable image hash. */
 export function normalizeHighlight(row: HighlightPayload): Highlight {
-	return { ...row, body_md: row.body_md ?? '' };
+	return { ...row, body_md: row.body_md ?? '', asset_sha256: row.asset_sha256 ?? null };
 }
 
 export interface Bookmark {
@@ -127,44 +132,11 @@ export interface Bookmark {
 	rev: number;
 }
 
-export type PageAnnotationLocator =
-	| { type: 'pdf'; page: number; rect: NormalizedRect }
-	| { type: 'cfi'; value: string; rect: NormalizedRect };
-export type TextData = { text: string; color: string; size: number };
-export type InkData = { color: string; width: number; strokes: number[][] };
-export type ImageData = {
-	asset: string;
-	media_type: 'image/png' | 'image/jpeg' | 'image/webp';
-	width: number;
-	height: number;
-};
-
-export type PageAnnotationContent =
-	| { kind: 'text'; data: TextData }
-	| { kind: 'ink'; data: InkData }
-	| { kind: 'image'; data: ImageData };
-
-export type PageAnnotationInput = {
-	locator: PageAnnotationLocator;
-	position: number;
-} & PageAnnotationContent;
-
-export type PageAnnotation = PageAnnotationInput & {
-	id: string;
-	book_id: number;
-	book_file_id: number | null;
-	created_at: string;
-	updated_at: string;
-	deleted_at: string | null;
-	rev: number;
-};
-
 export interface BookState {
 	user_book: unknown;
 	progress: Progress | null;
 	highlights: Highlight[];
 	bookmarks: Bookmark[];
-	page_annotations?: PageAnnotation[];
 }
 
 export interface Setting {

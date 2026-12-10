@@ -185,7 +185,7 @@ Opening a book shows four tabs:
 | **Details** | Description and metadata, your reading status and rating, collections, and reviews |
 | **Files** | The book's files. Read, download or save a file for offline reading |
 | **Activities** | Your reading progress, reading sessions and summary. You can add a session by hand |
-| **Annotations** | Your reviews, comments, highlights, underlines, strikeouts, inserted text, drawings and images for this book only |
+| **Annotations** | Your reviews, comments, highlights, underlines, strikeouts and comment images for this book only |
 
 Reading statuses: Unread, Want to read, Reading, Re-reading, On hold, Read,
 Skimmed and Abandoned.
@@ -290,12 +290,10 @@ In EPUB, MOBI, AZW3, FB2, FBZ and CBZ readers you can:
   or readers. In CBZ comics, **Format** offers backgrounds without text controls;
 - use **Rotate** to turn the view left or right. In these non-PDF formats,
   rotation lasts only for the current reader session and is not saved;
-- open the **+** button to choose **Text**, **Draw** or **Image**, then click
-  the place in the book where you want to add the item. The dropdown opens
-  directly beneath the button in every reader;
 - select text in EPUB, MOBI, AZW3, FB2 or FBZ to open the floating annotation
-  toolbar: copy, highlight, underline, strike out, attach a comment or bookmark
-  the passage. Use the colour arrows to choose highlight and line colours.
+  toolbar: copy, highlight, underline, strike out, attach a comment (which can
+  include one image) or bookmark the passage. Use the colour arrows to choose
+  highlight and line colours.
   **Look up** opens the dictionary for the selected word (see
   [Dictionary lookup](#dictionary-lookup));
 - open **Annotations** to review saved marks, change their colours, attach or
@@ -307,7 +305,7 @@ In EPUB, MOBI, AZW3, FB2, FBZ and CBZ readers you can:
 
 On narrow screens, these view menus move into **More view options**, like PDF
 view menus. **Select** and **Hand** are PDF-only tools; ebooks use text selection
-directly. The **+** insertion menu is shared by every reader.
+directly.
 Ebook zoom changes the page view independently of the font size in **Format**.
 Continuous layouts let you scroll between pages; split layouts show pairs of
 pages.
@@ -492,9 +490,8 @@ One-finger touch scrolling stays native.
 Use the arrow keys, Page Up/Down, or Space/Shift+Space to turn pages (or scroll
 one viewport in continuous mode). Home/End jump to the first/last page.
 Ctrl/Command `+`, `-`, and `0` zoom in, out, and Automatic. `R`/Shift+`R`
-rotate right/left. `V`, `H`, and `I` select the Select, Hand, and Insert tools;
-Escape leaves Insert. Hand mode pans with a mouse drag. Tool shortcuts are
-inactive in editable fields and open menus.
+rotate right/left. `V` and `H` select the Select and Hand tools. Hand mode pans
+with a mouse drag. Tool shortcuts are inactive in editable fields and open menus.
 
 Existing highlights remain visible, and links to saved highlights
 or bookmarks still open at their saved positions.
@@ -536,8 +533,8 @@ the sidebar, or with a page click.
 - **Pages** shows page thumbnails. Select one to jump to that page; the
   current page or spread is outlined.
 - **Search** finds text throughout the PDF and lists matching passages.
-- **Annotations** lists highlights, underlines, strikeouts and inserted text,
-  drawings and images together. Search the list, select an entry to jump to it,
+- **Annotations** lists highlights, underlines, strikeouts and the images
+  attached to their comments. Search the list, select an entry to jump to it,
   or expand it to see its full content and comments. All reader formats use
   this compact list style, with an **Edit** button immediately before **Delete**.
   The Delete button asks
@@ -566,28 +563,16 @@ while online before relying on OCR offline; browser storage eviction may
 require downloading the models again. Large image-heavy PDFs can use
 substantial device memory, especially during OCR.
 
-### Inserting items
+### Adding images to comments
 
-In any reader, open **+**, choose **Text**, **Draw** or **Image**, then click a
-point on the page to place it. In PDFs, `I` also opens the insertion menu.
-Press Escape to cancel placement.
+Select text to create a highlight, then open or expand its comment. In the note
+editor, choose **Insert Image** and pick a PNG, JPEG or WebP file; the image is
+attached to that comment as a single image. Choose **Remove Image** to detach it,
+or **Insert Image** again to replace it. A comment holds at most one image.
 
-- **Text:** type a note, choose its size and colour, then click Done, click
-  outside the editor, or press Ctrl+Enter or Escape to save. Empty notes are
-  discarded.
-- **Draw:** draw with a mouse, pen or touch on that page. Choose a colour and
-  line width; Undo removes the last stroke and Done saves the drawing.
-  Escape offers to discard an unfinished drawing.
-- **Image:** choose a PNG, JPEG or WebP file. Attaching a new image needs a
-  connection; images already cached on the device remain available offline.
-
-In PDFs, in Select or Insert mode, click an item to select it. Drag the selection
-frame to move it; images have corner handles that preserve their aspect ratio.
-Double-click text to edit it. Arrow keys move a selected item by 0.5% of the
-page (5% with Shift). Delete, Backspace or the Delete button removes an item;
-Undo restores it for six seconds. Hand mode does not select or drag items.
-Inserts are private, sync like other annotations, and never modify the shared
-book file.
+Attaching a new image needs a connection; images already cached on the device
+remain available offline. Comment images are private, follow the highlight they
+belong to when it syncs, and never modify the shared book file.
 
 ## Offline reading
 
@@ -601,10 +586,10 @@ Previously saved changes that match the server are reconciled automatically.
 If a conflict or rejection remains, choose **Review changes** to see the
 affected book when available and any server reason; retry or discard a change
 only after reviewing it.
-Text and drawings can also be added offline. Adding a new image needs
-a connection; an existing image is available offline only after it has been
-viewed and cached on that device. Scanned-page recognition needs the relevant
-OCR models to have been downloaded beforehand.
+Highlight and comment text can also be added offline. Adding a new comment image
+needs a connection; an existing image is available offline only after it has
+been viewed and cached on that device. Scanned-page recognition needs the
+relevant OCR models to have been downloaded beforehand.
 
 ## Bookmarks
 
@@ -624,7 +609,7 @@ Bookmarks page now open **All Books**.
 ## Annotations, reviews and comments
 
 The **Annotations** page lists your reviews, passage comments, highlights
-(including underline and strikeout), inserted text, drawings and images
+(including underline and strikeout) and their comment images
 in newest-first order, with a small cover for each book. Reviews are also
 available on the book's **Details** tab. Comments stay attached to their passages.
 
@@ -632,7 +617,7 @@ Standalone book notes are no longer shown, searched or exported. Existing record
 are retained in the database and backups.
 
 Use the search bar at the top to search your own reviews, comments,
-highlights and inserted text, including short Chinese keywords such as “扣子”.
+highlights and comment text, including short Chinese keywords such as “扣子”.
 Use the **All** dropdown beside the search input to choose an annotation type.
 The dropdown and search input are separate controls with green focus outlines,
 The type filter works with or without a search and is preserved in the page URL.
@@ -646,12 +631,11 @@ displayed, updating with filters, searches and **Show more**.
 The **Annotations** sidebar badge counts all your visible annotations, independent
 of these filters and shows zero when empty. The **Messages** badge in the header
 counts unread messages and is hidden when nothing is unread.
-Drawings have previews but no searchable text; images also appear in the full feed.
+Comment images have previews but no searchable text; they also appear in the full feed.
 The full list and search results use the same cover, title, preview and colored
 category tags. Passage notes are labeled **Comment**, matching the reader toolbar.
 Click anywhere on an entry to open its destination: reviews open the book's
-review section; comments and marks jump to their passage; inserted text,
-drawings and images jump to their position in the reader.
+review section; comments and marks jump to their passage.
 If the annotations API is unavailable after updating the frontend, restart or update the
 backend too.
 There is no export panel on the Annotations page. Use the book's **Annotations**
@@ -661,7 +645,7 @@ page, scoped to this book. Filter by type or search text and notes; highlights
 and their attached comments retain the chapter view and colour/style filters.
 Reviews require a connection; saved reader annotations remain available offline.
 Older highlights retain the normal highlight style. Exports label underline and strikeout marks and include
-inserted text, drawings and images with their page numbers (images are listed,
+comment images with their page numbers (images are listed,
 not embedded). Oversized exports fail rather than silently dropping items.
 
 ## Collections
@@ -780,7 +764,7 @@ Dates and hours follow your browser's time zone. Charts include expandable data
 tables that omit empty, zero-value entries; same-day book completions remain
 valid data. The heatmap itself still shows the full calendar.
 
-**Annotations** shows reviews, comments, highlights, inserted text and drawings
+**Annotations** shows reviews, comments, highlights and comment images
 in date order; the tab label carries the active annotation count. See
 [Annotations, reviews and comments](#annotations-reviews-and-comments).
 

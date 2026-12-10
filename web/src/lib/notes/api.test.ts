@@ -76,7 +76,7 @@ describe('annotation search helpers', () => {
 	it('shows positions only for reader annotations with a valid fraction', () => {
 		expect(positionPercent({ kind: 'highlight', position: 0.4567 })).toBe(45.7);
 		expect(positionPercent({ kind: 'note', position: 0 })).toBeNull();
-		expect(positionPercent({ kind: 'text', position: 0.5 })).toBe(50);
+		expect(positionPercent({ kind: 'text', position: 0.5 })).toBeNull();
 		expect(positionPercent({ kind: 'review', position: 0 })).toBeNull();
 		expect(positionPercent({ kind: 'highlight', position: 3 })).toBeNull();
 	});

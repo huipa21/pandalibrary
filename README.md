@@ -130,7 +130,7 @@ variables.
 
 | Environment variable | Default | Purpose |
 |---|---|---|
-| `PANDA_DATA_DIR` | `/data` | Database, books, covers, annotation images, drop folder, temporary files, backups |
+| `PANDA_DATA_DIR` | `/data` | Database, books, covers, comment images, drop folder, temporary files, backups |
 | `PANDA_LISTEN` | `:8080` | HTTP listen address |
 | `PANDA_BASE_URL` | unset | Public origin; enables secure cookies on HTTPS and validates origins |
 | `PANDA_TRUSTED_ORIGINS` | unset | Comma-separated extra browser origins allowed to send cookie-authenticated unsafe requests |
@@ -157,7 +157,7 @@ the application or its first-run setup to the public internet without TLS and an
 administrator setup plan. `PANDA_DEV_FRONTEND_PORT` is for local development only.
 
 Persist `/data` across container replacement. The application stores the SQLite database,
-content-addressed book files, covers and annotation images, import drop folder, Bookheap folder, and backups
+content-addressed book files, covers and comment images, import drop folder, Bookheap folder, and backups
 there. The admin full-data backup API creates server-saved encrypted `.tar.gz.age` archives with a
 consistent SQLite snapshot and all managed media, Bookheap, drop and import-staging
 files, including configured external folders. Download an off-site copy: archives
@@ -345,9 +345,10 @@ saves still download and store the full file. If a proxy ignores Range for a fil
 larger than 32 MiB, the reader reports an error instead of silently downloading
 the whole book.
 
-### Annotation image assets
+### Comment image assets
 
-Session-authenticated `POST /api/v1/me/annotation-assets` accepts a raw PNG, JPEG
+A highlight comment can carry one image. Session-authenticated
+`POST /api/v1/me/annotation-assets` accepts a raw PNG, JPEG
 or WebP body (maximum 5 MiB; dimensions 1–8192 pixels). Writes require the same
 origin protection as other session APIs. It returns
 `{ "asset": { "sha256", "media_type", "size", "width", "height" } }` with `201`
@@ -359,11 +360,11 @@ or `invalid_image_dimensions` (400).
 images, with `private, no-store`, `nosniff` and a restrictive CSP. Identical images
 share a file under `assets/<prefix>/<sha256>.<png|jpg|webp>` but have separate
 ownership rows. The daily `annotation-assets-gc` job removes ownership older than
-24 hours without a live page annotation; a blob is removed only after its last
-owner is gone. Orphan sweep also recovers abandoned files and deleted-account
-images. Both jobs can be run from **Admin -> Maintenance**.
+24 hours when no live highlight references it (`highlights.asset_sha256`); a blob
+is removed only after its last owner is gone. Orphan sweep also recovers abandoned
+files and deleted-account images. Both jobs can be run from **Admin -> Maintenance**.
 
-For the insert-tool integration, [prepare-image.ts](web/src/lib/reader/assets/prepare-image.ts)
+For the comment-image integration, [prepare-image.ts](web/src/lib/reader/assets/prepare-image.ts)
 exports `prepareAnnotationImage(file: Blob)`, returning
 `{ blob, width, height, media_type }` (at most 2048 pixels / 2 MiB).
 [assets-api.ts](web/src/lib/reader/assets/assets-api.ts) exports
@@ -372,7 +373,9 @@ exports `prepareAnnotationImage(file: Blob)`, returning
 `annotationAssetUrl(sha256, signal?)`, `revokeAssetUrls()` and `clearAssetCache()`.
 URLs come from an account-keyed IndexedDB cache with a 200 MiB per-account LRU
 budget. Uploads and uncached downloads require a connection; cached images work
-offline. Revoke URLs when the reader is destroyed; sign-out also revokes them
+offline. A comment holds at most one image; replacing or removing it happens in
+the note editor, and the image follows its highlight anchor when the comment
+syncs. Revoke URLs when the reader is destroyed; sign-out also revokes them
 and clears the cache. These helpers use the active offline viewer and the
 existing Web Locks session guard.
 

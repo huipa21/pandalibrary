@@ -16,7 +16,7 @@
 		bookmarks: () => import('./bookmarks/BookmarksTab.svelte')
 	};
 	const count = $derived(
-		controller.highlights.filter((row) => row.book_file_id === controller.file?.id).length + controller.pageAnnotations.length
+		controller.highlights.filter((row) => row.book_file_id === controller.file?.id).length
 	);
 
 	function failed(error: unknown) {

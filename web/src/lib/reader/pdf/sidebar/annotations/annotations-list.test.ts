@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bookmark, Highlight, PageAnnotation } from '../../../types.js';
+import type { Highlight } from '../../../types.js';
 import { buildAnnotationList, entryRects, excerpt, filterEntries, followEntry, formatStamp, markdownExcerpt } from './annotations-list.js';
 import { ANNOTATION_ROW_HEIGHT, annotationWindow } from './virtual-window.js';
 
@@ -10,11 +10,6 @@ const highlight = (id: string, page: number, y = 0.2, body_md = ''): Highlight =
 	...base, id, locator: { type: 'pdf', page, rects: [{ ...rect, y }] },
 	text: 'English 中文 text', body_md, color: 'green', chapter: null
 });
-const bookmark: Bookmark = { ...base, id: 'bookmark', locator: { type: 'pdf', page: 2 }, label: 'Bookmark', chapter: null };
-const insert: PageAnnotation = {
-	...base, id: 'text', kind: 'text', locator: { type: 'pdf', page: 1, rect },
-	data: { text: 'Inserted text 中文', color: '#112233', size: 0.02 }
-};
 
 function fixture() {
 	const input = {
@@ -26,44 +21,34 @@ function fixture() {
 			{ ...highlight('other', 3), book_file_id: 32 },
 			{ ...highlight('cfi', 1), locator: { type: 'cfi', value: 'epubcfi(/6/2)' } },
 			{ ...highlight('deleted', 1), deleted_at: 'today' }
-		],
-		bookmarks: [bookmark],
-		pageAnnotations: [
-			insert,
-			{ ...insert, id: 'ink', kind: 'ink' as const, data: { color: '#112233', width: 0.01, strokes: [[0, 0, 1, 1]] } },
-			{ ...insert, id: 'image', kind: 'image' as const, data: { asset: 'a'.repeat(64), media_type: 'image/png' as const, width: 100, height: 100 } },
-			{ ...insert, id: 'other-insert', book_file_id: 32 }
 		]
 	};
 	return buildAnnotationList(input);
 }
 
 describe('annotation list', () => {
-	it('excludes bookmarks, deleted rows and other files, and sorts by page, y and creation', () => {
+	it('excludes deleted rows and other files, and sorts by page, y and creation', () => {
 		const list = fixture();
-		expect(list.entries.map((entry) => entry.id)).toEqual(['older', 'first', 'image', 'ink', 'text', 'low', 'later-page']);
-		expect(list.count).toBe(7);
+		expect(list.entries.map((entry) => entry.id)).toEqual(['older', 'first', 'low', 'later-page']);
+		expect(list.count).toBe(4);
 		expect(list.entries[0]).toMatchObject({ swatch: { kind: 'mark', style: 'underline', hex: '#000000' } });
 		expect(list.entries[1]).toMatchObject({
 			kind: 'comment',
 			createdAt: dates.created_at, updatedAt: dates.updated_at,
 			commentExcerpt: 'A café comment 中文', swatch: { kind: 'comment', hex: '#d9f2d0' }
 		});
-		expect(list.entries.find((entry) => entry.id === 'ink')?.excerpt).toBe('Drawing');
-		expect(list.entries.find((entry) => entry.id === 'image')?.excerpt).toBe('Image');
 	});
 
-	it('searches full mark text, comment bodies and text boxes with CJK and accent folding', () => {
+	it('searches full mark text and comment bodies with CJK and accent folding', () => {
 		const entries = fixture().entries;
 		expect(filterEntries(entries, 'CAFE').map((entry) => entry.id)).toEqual(['first']);
 		expect(filterEntries(entries, 'Chinese body').map((entry) => entry.id)).toEqual([]);
-		expect(filterEntries(entries, '中文').map((entry) => entry.id)).toEqual(['older', 'first', 'text', 'low', 'later-page']);
-		expect(filterEntries(entries, 'inserted').map((entry) => entry.id)).toEqual(['text']);
+		expect(filterEntries(entries, '中文').map((entry) => entry.id)).toEqual(['older', 'first', 'low', 'later-page']);
 		expect(filterEntries(entries, 'no match')).toEqual([]);
-		const long = buildAnnotationList({ fileId: 31, highlights: [{ ...highlight('long', 1), text: 'x'.repeat(200) + '中文' }], pageAnnotations: [] });
+		const long = buildAnnotationList({ fileId: 31, highlights: [{ ...highlight('long', 1), text: 'x'.repeat(200) + '中文' }] });
 		expect(filterEntries(long.entries, '中文')).toHaveLength(1);
 		const entities = buildAnnotationList({
-			fileId: 31, highlights: [highlight('entity', 1, 0.2, 'tea &amp; coffee &copy;')], pageAnnotations: []
+			fileId: 31, highlights: [highlight('entity', 1, 0.2, 'tea &amp; coffee &copy;')]
 		});
 		expect(filterEntries(entities.entries, 'tea & coffee ©')).toHaveLength(1);
 	});
@@ -75,8 +60,7 @@ describe('annotation list', () => {
 				{ ...highlight('commented', 1, 0.1, 'Kept body 中文'), color: 'blue' },
 				highlight('plain', 1, 0.3),
 				highlight('last-note', 1, 0.5, 'Only body')
-			],
-			pageAnnotations: []
+			]
 		});
 		expect(list.entries.map((entry) => entry.id)).toEqual(['commented', 'plain', 'last-note']);
 		expect(list.entries[0]).toMatchObject({
@@ -88,14 +72,22 @@ describe('annotation list', () => {
 		expect(filterEntries(list.entries, 'only body').map((entry) => entry.id)).toEqual(['last-note']);
 	});
 
-	it('lists one comment entry per PDF group with its parts sorted by page', () => {
-		const part = (id: string, page: number, body_md = ''): Highlight => ({
+	it('lists an image-only comment with the image label as its excerpt', () => {
+		const list = buildAnnotationList({
+			fileId: 31,
+			highlights: [{ ...highlight('image', 1, 0.1), asset_sha256: 'a'.repeat(64) }]
+		});
+		expect(list.entries).toHaveLength(1);
+		expect(list.entries[0]).toMatchObject({ kind: 'comment', id: 'image', commentExcerpt: 'Image' });
+		expect(list.entries[0].swatch).toMatchObject({ kind: 'comment' });
+	});
+
+	it('lists one comment entry per PDF group with its parts sorted by page', () => {		const part = (id: string, page: number, body_md = ''): Highlight => ({
 			...highlight(id, page, 0.2, body_md), locator: { type: 'pdf', page, group: 'comment-1', rects: [{ ...rect }] }
 		});
 		const list = buildAnnotationList({
 			fileId: 31,
-			highlights: [part('third', 3), part('first', 1), part('second', 2, 'Spans three pages')],
-			pageAnnotations: []
+			highlights: [part('third', 3), part('first', 1), part('second', 2, 'Spans three pages')]
 		});
 
 		expect(list.count).toBe(1);
@@ -114,8 +106,7 @@ describe('annotation list', () => {
 			highlights: [
 				cfi('later', 0.8), cfi('first', 0.1, '**Café** 中文'), cfi('tied', 0.1),
 				{ ...cfi('deleted', 0), deleted_at: 'today' }
-			],
-			pageAnnotations: []
+			]
 		});
 		expect(list.entries.map((entry) => entry.id)).toEqual(['first', 'tied', 'later']);
 		expect(list.entries[0]).toMatchObject({
@@ -133,8 +124,7 @@ describe('annotation list', () => {
 				{ ...highlight('other', 1), book_file_id: 32, locator: { type: 'cfi', value: 'epubcfi(/6/2)' } },
 				highlight('pdf', 1),
 				{ ...highlight('invalid', 1), locator: { type: 'cfi', value: '' } }
-			],
-			pageAnnotations: [insert]
+			]
 		});
 		expect(list.entries.map((entry) => entry.id)).toEqual(['current']);
 		expect(list.count).toBe(1);
@@ -143,11 +133,9 @@ describe('annotation list', () => {
 	it('reports the rectangles a page outline draws, or null without page geometry', () => {
 		const list = fixture();
 		expect(entryRects(list.entries.find((entry) => entry.id === 'first')!)).toEqual([{ ...rect, y: 0.1 }]);
-		expect(entryRects(list.entries.find((entry) => entry.id === 'ink')!)).toEqual([rect]);
 		const cfi = buildAnnotationList({
 			fileId: 31, locatorType: 'cfi',
-			highlights: [{ ...highlight('cfi', 1), locator: { type: 'cfi', value: 'epubcfi(/6/2)' } }],
-			pageAnnotations: []
+			highlights: [{ ...highlight('cfi', 1), locator: { type: 'cfi', value: 'epubcfi(/6/2)' } }]
 		});
 		expect(entryRects(cfi.entries[0])).toBeNull();
 	});
@@ -155,8 +143,7 @@ describe('annotation list', () => {
 	it('follows the nearest row on the page while keeping a selection that is still on it', () => {
 		const list = buildAnnotationList({
 			fileId: 31,
-			highlights: [highlight('top', 1, 0.1), highlight('middle', 1, 0.5), highlight('bottom', 1, 0.9), highlight('next-page', 2, 0.1)],
-			pageAnnotations: []
+			highlights: [highlight('top', 1, 0.1), highlight('middle', 1, 0.5), highlight('bottom', 1, 0.9), highlight('next-page', 2, 0.1)]
 		});
 		expect(followEntry(list.entries, 1, 0.48, null)).toEqual({ id: 'middle', kind: 'mark' });
 		// Equal distance keeps reading order, which the sorted list already encodes.

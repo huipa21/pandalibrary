@@ -2,7 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import { renderMarkdown } from '#lib/reader/markdown.js';
-	import { strokePath } from '#lib/reader/pdf/insert/ink.js';
+	import AnnotationImage from '#lib/reader/AnnotationImage.svelte';
 	import type { AnnotationEntry } from './types.js';
 	import { annotationHref, annotationKind, annotationTagClass } from './entry.js';
 	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
@@ -15,9 +15,6 @@
 		: kind === 'highlight' ? m['notes.kind.highlight']()
 		: kind === 'underline' ? m['pv10.underline']()
 		: kind === 'strikeout' ? m['pv10.strikeout']()
-		: kind === 'text' ? m['pv10.text']()
-		: kind === 'ink' ? m['pv10.drawing']()
-		: kind === 'image' ? m['pv10.image']()
 		: m['notes.title']());
 </script>
 
@@ -29,20 +26,17 @@
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 			<span class="rounded-full px-2 py-0.5 text-xs font-semibold {annotationTagClass(kind)}">{label}</span>
 			<time class="text-xs text-slate-500" datetime={item.created_at}>{formatDisplayDateTime(item.created_at)}</time>
-			{#if item.locator?.type === 'pdf'}<span class="text-xs text-slate-500">{m['notes.page']({ page: item.locator.page })}</span>{/if}
 		</div>
 		<p class="break-words font-medium text-slate-900">{item.book_title}</p>
 		{#if kind === 'comment' && item.anchor}
 			<blockquote class="border-l-2 border-emerald-700 pl-3 text-sm text-slate-600">{item.anchor}</blockquote>
 		{/if}
-		{#if kind === 'ink' && item.locator && item.data}
-			<svg class="h-32 max-w-full rounded border border-slate-200 bg-slate-50" role="img" aria-label={m['pv10.drawing']()}
-				viewBox={`${item.locator.rect.x} ${item.locator.rect.y} ${item.locator.rect.width} ${item.locator.rect.height}`}>
-				{#each item.data.strokes as stroke}
-					<path d={strokePath(stroke)} fill="none" stroke={item.data.color} stroke-width={item.data.width} stroke-linecap="round" stroke-linejoin="round" />
-				{/each}
-			</svg>
-		{:else if kind === 'comment'}
+		{#if item.asset_sha256}
+			<div class="max-w-xs">
+				<AnnotationImage sha256={item.asset_sha256} alt={m['reader.note.image']()} class="max-h-64 max-w-full rounded border border-slate-200" />
+			</div>
+		{/if}
+		{#if kind === 'comment'}
 			<div class="reader-markdown break-words text-sm leading-6 text-slate-800">{@html renderMarkdown(item.content, false)}</div>
 		{:else}
 			<p class="break-words whitespace-pre-wrap text-sm leading-6 text-slate-800">{item.content}</p>

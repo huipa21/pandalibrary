@@ -35,6 +35,10 @@
 		initial: string;
 		/** Live textarea text, kept so a re-render or anchor refresh cannot drop the draft. */
 		draft: string;
+		/** Committed image attachment hash; the editor's other baseline. */
+		initialAsset: string | null;
+		/** Live image hash, including an upload that has not been saved yet. */
+		asset: string | null;
 		editing: boolean;
 		/** Sticky-note tint chosen for this comment; it is the comment's highlight colour. */
 		color: NoteColor;
@@ -87,7 +91,7 @@
 	const markRow = $derived(markTarget ? controller.highlights.find((row) => row.id === markTarget!.id && !row.deleted_at) ?? null : null);
 	const busy = $derived(working || controller.busy);
 	const liveComment = (highlightId: string) =>
-		controller.highlights.find((row) => row.id === highlightId && !row.deleted_at && row.body_md.trim());
+		controller.highlights.find((row) => row.id === highlightId && !row.deleted_at && (row.body_md.trim() || row.asset_sha256));
 
 	let signatures = new Map<string, string>();
 	$effect(() => {
@@ -112,12 +116,6 @@
 		const active = controller.activeAnnotation;
 		const fileId = controller.file?.id;
 		if (!active || fileId === undefined) return null;
-		if (active.kind === 'insert') {
-			const row = controller.pageAnnotations.find((item) => item.id === active.id);
-			return row && row.locator.type === 'pdf'
-				? { id: active.id, page: row.locator.page, rects: [row.locator.rect] }
-				: null;
-		}
 		const row = controller.highlights.find((item) => item.id === active.id && !item.deleted_at && item.book_file_id === fileId);
 		if (!row || !isPdfLocator(row.locator)) return null;
 		// Legacy and page-only marks carry no rectangles; outline the page so the selection is still visible.
@@ -144,7 +142,6 @@
 			}
 			paintFlow(null);
 		}
-		if (tool === 'insert') markTarget = null;
 	});
 
 	$effect(() => {
@@ -368,8 +365,8 @@
 			if (!created) return;
 			clearSelection();
 			comment = {
-				highlightId: created[0].id, initial: '', draft: '', editing: false,
-				color, created, anchor: markAnchor(created[0].id) ?? chosen.anchor
+				highlightId: created[0].id, initial: '', draft: '', initialAsset: null, asset: null,
+				editing: false, color, created, anchor: markAnchor(created[0].id) ?? chosen.anchor
 			};
 			error = null;
 		});
@@ -393,18 +390,19 @@
 	 * A blank body writes nothing, so a saved comment keeps its stored note and highlight; only a
 	 * brand-new comment has the highlights the Comment action created taken off the page by the view.
 	 */
-	function flushComment(target: CommentTarget | null): void {
+	function flushComment(target: CommentTarget | null, body: string, asset: string | null): void {
 		if (!target) return;
-		const body = target.draft;
-		if (body.trim() !== target.initial.trim()) {
+		if (body !== target.initial || asset !== target.initialAsset) {
 			controller.flushNoteDraft({
 				id: target.highlightId, highlightId: target.highlightId, body, original: target.initial,
-				editing: target.editing, color: target.color
+				editing: target.editing, color: target.color,
+				assetSha256: asset, originalAsset: target.initialAsset
 			});
-			// The queued write took this body, so flushing unchanged text a second time must not upsert again.
+			// The queued write took this body and image, so flushing unchanged content must not upsert again.
 			target.initial = body;
+			target.initialAsset = asset;
 		}
-		if (!body.trim() && target.created.length) {
+		if (!body.trim() && !asset && target.created.length) {
 			// `removeHighlight` refuses while another write owns the controller, so wait it out like the other mark actions.
 			void (async () => {
 				await idle();
@@ -414,19 +412,20 @@
 	}
 
 	function openComment(highlightId: string, anchor: RectLike) {
-		flushComment(comment);
+		flushComment(comment, comment?.draft ?? '', comment?.asset ?? null);
 		// A mark without a body inherits its own hue, so saving the first comment cannot recolour the group.
 		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
 		const body = row?.body_md ?? '';
+		const asset = row?.asset_sha256 ?? null;
 		markTarget = null;
 		error = null;
 		comment = {
-			highlightId, initial: body, draft: body, editing: body.trim() !== '',
+			highlightId, initial: body, draft: body, initialAsset: asset, asset, editing: body.trim() !== '' || !!asset,
 			color: noteColor(row ? canonicalColor(row.color) : undefined), created: [], anchor
 		};
 	}
 
-	function saveComment(body: string) {
+	function saveComment(body: string, asset: string | null) {
 		const target = comment;
 		if (!target) return;
 		error = null;
@@ -435,7 +434,8 @@
 			try {
 				await idle();
 				const saved = await controller.saveNote({
-					id: target.highlightId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing, color: target.color
+					id: target.highlightId, highlightId: target.highlightId, body, original: target.initial, editing: target.editing, color: target.color,
+					assetSha256: asset, originalAsset: target.initialAsset
 				});
 				if (!saved) {
 					error = m['reader.error.save']();
@@ -445,7 +445,7 @@
 				// Keep the popover open on the saved comment: `draft`/`initial` both take the committed body
 				// and a later Cancel must not tear down the marks created by the Comment action. Clearing
 				// `created` is what stops that cancel from deleting the now-saved anchor highlight.
-				comment = { ...target, draft: body, initial: body, editing: true, created: [] };
+				comment = { ...target, draft: body, asset, initial: body, initialAsset: asset, editing: true, created: [] };
 				ctx.announce(m['pv8.comment_saved']());
 			} finally {
 				saving = false;
@@ -460,8 +460,8 @@
 		error = null;
 		target.color = color;
 		const row = commentRow;
-		// An unsaved comment has no body yet; its tint is applied when the body is first saved.
-		if (!row?.body_md.trim() || color === previous) return;
+		// An unsaved comment has neither body nor image yet; its tint is applied when content is first saved.
+		if ((!row?.body_md.trim() && !row?.asset_sha256) || color === previous) return;
 		void run(async () => {
 			await idle();
 			if (await controller.updateNoteColor(row, color)) return;
@@ -490,9 +490,12 @@
 		});
 	}
 
-	function cancelComment(body: string) {
+	function cancelComment(body: string, asset: string | null) {
 		const target = comment;
-		if (target) target.draft = body;
+		if (target) {
+			target.draft = body;
+			target.asset = asset;
+		}
 		comment = null;
 		error = null;
 		saving = false;
@@ -502,7 +505,7 @@
 			selection = null;
 			customSelection = false;
 		}
-		flushComment(target);
+		flushComment(target, body, asset);
 		focusViewport();
 	}
 
@@ -521,7 +524,7 @@
 		void run(async () => {
 			await idle();
 			// Only a comment asks first; a plain highlight keeps its single-step delete.
-			if (!await controller.removeHighlight(row, { confirm: rows.some((item) => item.body_md.trim()) })) return;
+			if (!await controller.removeHighlight(row, { confirm: rows.some((item) => item.body_md.trim() || item.asset_sha256) })) return;
 			markTarget = null;
 			focusViewport();
 			showToast(m['pv8.deleted'](), () => {
@@ -668,19 +671,19 @@
 		const onclick = (event: MouseEvent) => {
 			const target = event.target instanceof Element ? event.target.closest<HTMLElement>('.reader-pdf-highlight, .pv-mark-comment') : null;
 			const moved = down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4;
-			if (!target || moved || ctx.tool.current === 'insert') return;
+			if (!target || moved) return;
 			if (document.getSelection()?.isCollapsed === false) return;
 			const id = target.dataset.annotationId!;
 			const anchor = markAnchor(id) ?? clientRect(target);
 			if (target.classList.contains('pv-mark-comment')) {
 				// A comment marker opens its floating popover and nothing else, so the click must not also
-				// reach the insertion layer on the surface behind this viewport.
+				// reach the surface behind this viewport.
 				event.preventDefault();
 				event.stopPropagation();
 				openComment(id, anchor);
 			}
 			else {
-				flushComment(comment);
+				flushComment(comment, comment?.draft ?? '', comment?.asset ?? null);
 				comment = null;
 				markTarget = { id, anchor };
 			}
@@ -709,8 +712,7 @@
 		viewport.addEventListener('pointermove', onpointermove, { passive: true });
 		viewport.addEventListener('pointerenter', onpointerenter);
 		viewport.addEventListener('pointerleave', onpointerleave);
-		// Capture phase: InsertLayer listens for this same click on the surface and only skips it when the
-		// event was already default-prevented, so a marker click has to be claimed before it bubbles.
+		// Capture phase: a marker click has to be claimed before it bubbles to the surface.
 		viewport.addEventListener('click', onclick, { capture: true });
 		viewport.addEventListener('scroll', onscroll, { passive: true });
 		document.addEventListener('pointerup', onpointerup);
@@ -721,7 +723,10 @@
 		window.addEventListener('resize', onresize);
 		// Reader navigation and sidebar mode switches ask every guard; saving here is what makes the
 		// close path silent instead of a discard prompt.
-		const releaseDraftGuard = controller.registerDraftGuard(() => { flushComment(comment); return true; });
+		const releaseDraftGuard = controller.registerDraftGuard(() => {
+			flushComment(comment, comment?.draft ?? '', comment?.asset ?? null);
+			return true;
+		});
 		return () => {
 			releaseDraftGuard();
 			clearTimeout(captureTimer);
@@ -830,14 +835,19 @@
 			initial={comment.initial}
 			editing={comment.editing}
 			color={comment.color}
+			asset={comment.asset}
 			disabled={working}
 			saving={saving}
 			error={error}
 			onsave={saveComment}
 			oncancel={cancelComment}
-			onchange={(body) => { if (comment) comment.draft = body; }}
+			onchange={(body, asset) => {
+				if (!comment) return;
+				comment.draft = body;
+				comment.asset = asset;
+			}}
 			oncolor={changeCommentColor}
-			ondelete={commentRow?.body_md.trim() ? deleteComment : undefined}
+			ondelete={commentRow?.body_md.trim() || commentRow?.asset_sha256 ? deleteComment : undefined}
 		/>
 	{/key}
 {/if}

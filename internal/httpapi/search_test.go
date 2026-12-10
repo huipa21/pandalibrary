@@ -195,7 +195,7 @@ func TestSearchHTTPMatchingAndVisibility(t *testing.T) {
 	if annotations.Code != http.StatusOK || !strings.Contains(annotations.Body.String(), `"items":[]`) {
 		t.Fatalf("annotation route was replaced: %d %s", annotations.Code, annotations.Body.String())
 	}
-	for _, kind := range []string{"review", "comment", "highlight", "underline", "strikeout", "text", "ink", "image"} {
+	for _, kind := range []string{"review", "comment", "highlight", "underline", "strikeout"} {
 		filtered := fixture.request(http.MethodGet, "/api/v1/search/annotations?q=test&kind="+kind, nil, fixture.reader, nil)
 		if filtered.Code != http.StatusOK {
 			t.Fatalf("annotation kind %s = %d %s", kind, filtered.Code, filtered.Body.String())

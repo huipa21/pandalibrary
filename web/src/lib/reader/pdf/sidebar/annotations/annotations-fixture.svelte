@@ -29,7 +29,7 @@
 			const detail: unknown = event.detail;
 			if (!detail || typeof detail !== 'object' || !('kind' in detail) || !('id' in detail) ||
 				typeof detail.id !== 'string') return;
-			if (detail.kind === 'mark' || detail.kind === 'note' || detail.kind === 'insert') {
+			if (detail.kind === 'mark' || detail.kind === 'note') {
 				sidebar.reveal(detail.kind, detail.id);
 			}
 		};

@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"pandalibrary/internal/blobstore"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/sqlc"
 )
@@ -129,7 +130,8 @@ func toHighlight(row sqlc.Highlight) Highlight {
 	return Highlight{
 		ID: row.ID, BookID: row.BookID, BookFileID: nullableInt(row.BookFileID),
 		Locator: json.RawMessage(row.Locator), Position: row.Position, Text: row.Text, Color: row.Color, Style: row.Style,
-		Chapter: nullableString(row.Chapter), BodyMD: row.BodyMd, CreatedAt: timestamp(row.CreatedAt),
+		Chapter: nullableString(row.Chapter), BodyMD: row.BodyMd, AssetSHA256: nullableString(row.AssetSha256),
+		CreatedAt: timestamp(row.CreatedAt),
 		UpdatedAt: timestamp(row.UpdatedAt), DeletedAt: nullableTime(row.DeletedAt), Rev: row.Rev,
 	}
 }
@@ -181,7 +183,6 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 	}
 	state.Highlights = []Highlight{}
 	state.Bookmarks = []Bookmark{}
-	state.PageAnnotations = []PageAnnotation{}
 	err := readSnapshot(ctx, s.reader, func(tx *sql.Tx) error {
 		q := sqlc.New(tx)
 		args := sqlc.ReadingVisibleBookParams{
@@ -228,15 +229,6 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 		}
 		for _, row := range bookmarks {
 			state.Bookmarks = append(state.Bookmarks, toBookmark(row))
-		}
-		pageAnnotations, err := q.ReadingListPageAnnotations(ctx, sqlc.ReadingListPageAnnotationsParams{
-			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
-		})
-		if err != nil {
-			return fmt.Errorf("list page annotations: %w", err)
-		}
-		for _, row := range pageAnnotations {
-			state.PageAnnotations = append(state.PageAnnotations, toPageAnnotation(row))
 		}
 		return nil
 	})
@@ -328,16 +320,17 @@ type progressData struct {
 }
 
 type highlightData struct {
-	BookID     int64           `json:"book_id"`
-	BookFileID *int64          `json:"book_file_id"`
-	Locator    json.RawMessage `json:"locator"`
-	Position   float64         `json:"position"`
-	Text       string          `json:"text"`
-	Color      string          `json:"color"`
-	Style      *string         `json:"style"`
-	Chapter    *string         `json:"chapter"`
-	BodyMD     *string         `json:"body_md"`
-	CreatedAt  *int64          `json:"created_at"`
+	BookID      int64           `json:"book_id"`
+	BookFileID  *int64          `json:"book_file_id"`
+	Locator     json.RawMessage `json:"locator"`
+	Position    float64         `json:"position"`
+	Text        string          `json:"text"`
+	Color       string          `json:"color"`
+	Style       *string         `json:"style"`
+	Chapter     *string         `json:"chapter"`
+	BodyMD      *string         `json:"body_md"`
+	AssetSHA256 *string         `json:"asset_sha256"`
+	CreatedAt   *int64          `json:"created_at"`
 }
 
 type settingData struct {
@@ -477,7 +470,7 @@ func (s *Service) applyMutation(
 		return reject("notes are merged into highlights")
 	}
 	switch mutation.Entity {
-	case "highlights", "page_annotations":
+	case "highlights":
 		var purged int
 		err := tx.QueryRowContext(ctx, "SELECT purged FROM "+mutation.Entity+" WHERE id = ? AND user_id = ?", mutationID(mutation), viewer.UserID).Scan(&purged)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -780,6 +773,28 @@ func (s *Service) applyMutation(
 		if data.BodyMD != nil {
 			body = *data.BodyMD
 		}
+		asset := (*string)(nil)
+		if exists {
+			asset = nullableString(existing.AssetSha256)
+		}
+		if data.AssetSHA256 != nil {
+			if *data.AssetSHA256 == "" {
+				asset = nil
+			} else {
+				value := *data.AssetSHA256
+				if !blobstore.ValidHash(value) {
+					return reject("highlight asset is invalid")
+				}
+				if _, err := q.ReadingGetAnnotationAsset(ctx, sqlc.ReadingGetAnnotationAssetParams{
+					UserID: viewer.UserID, Sha256: value,
+				}); errors.Is(err, sql.ErrNoRows) {
+					return reject("image asset is unavailable")
+				} else if err != nil {
+					return "", "", fmt.Errorf("check highlight asset: %w", err)
+				}
+				asset = &value
+			}
+		}
 		rev, err := db.NextRev(ctx, tx)
 		if err != nil {
 			return "", "", err
@@ -788,8 +803,8 @@ func (s *Service) applyMutation(
 			ID: id, UserID: viewer.UserID, BookID: data.BookID, IncludeHidden: hiddenFlag(viewer),
 			BookFileID: nullableIntInput(data.BookFileID), Locator: string(data.Locator),
 			Position: data.Position, Text: data.Text, Color: data.Color, Style: style,
-			Chapter: nullableStringInput(data.Chapter), BodyMd: body, CreatedAt: createdAt,
-			UpdatedAt: updatedAt, Rev: rev,
+			Chapter: nullableStringInput(data.Chapter), BodyMd: body, AssetSha256: nullableStringInput(asset),
+			CreatedAt: createdAt, UpdatedAt: updatedAt, Rev: rev,
 		})
 		if err != nil {
 			return "", "", fmt.Errorf("upsert highlight: %w", err)
@@ -903,9 +918,6 @@ func (s *Service) applyMutation(
 			return reject("book is unavailable")
 		}
 		return applied()
-
-	case "page_annotations":
-		return s.applyPageAnnotation(ctx, q, tx, viewer, mutation, updatedAt, now)
 
 	case "bookmarks":
 		id := mutationID(mutation)
@@ -1070,7 +1082,7 @@ func (s *Service) deleteHighlight(
 		ID: highlight.ID, UserID: viewer.UserID, BookID: highlight.BookID, IncludeHidden: hiddenFlag(viewer),
 		BookFileID: highlight.BookFileID, Locator: highlight.Locator, Position: highlight.Position,
 		Text: highlight.Text, Color: highlight.Color, Style: highlight.Style, Chapter: highlight.Chapter,
-		BodyMd: highlight.BodyMd, CreatedAt: highlight.CreatedAt, UpdatedAt: updatedAt,
+		BodyMd: highlight.BodyMd, AssetSha256: highlight.AssetSha256, CreatedAt: highlight.CreatedAt, UpdatedAt: updatedAt,
 		DeletedAt: sql.NullInt64{Int64: updatedAt, Valid: true}, Rev: rev,
 	})
 	if err != nil {
@@ -1105,7 +1117,7 @@ func (s *Service) deleteBookmark(
 func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullResponse, error) {
 	result := PullResponse{
 		UserBooks: []UserBookRow{}, Progress: []ProgressRow{}, Highlights: []Highlight{},
-		Bookmarks: []Bookmark{}, PageAnnotations: []PageAnnotation{}, Settings: []Setting{},
+		Bookmarks: []Bookmark{}, Settings: []Setting{},
 	}
 	if err := checkViewer(viewer); err != nil {
 		return result, err
@@ -1162,15 +1174,6 @@ func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullRe
 		for _, row := range bookmarks {
 			result.Bookmarks = append(result.Bookmarks, toBookmark(row))
 		}
-		pageAnnotations, err := q.ReadingPullPageAnnotations(ctx, sqlc.ReadingPullPageAnnotationsParams{
-			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IncludeHidden: hiddenFlag(viewer),
-		})
-		if err != nil {
-			return fmt.Errorf("pull page annotations: %w", err)
-		}
-		for _, row := range pageAnnotations {
-			result.PageAnnotations = append(result.PageAnnotations, toPageAnnotation(row))
-		}
 		settings, err := q.ReadingPullSettings(ctx, sqlc.ReadingPullSettingsParams{
 			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater,
 		})
@@ -1193,7 +1196,7 @@ func (s *Service) SearchAnnotations(
 		return nil, err
 	}
 	switch kind {
-	case "", "review", "comment", "highlight", "underline", "strikeout", "text", "ink", "image":
+	case "", "review", "comment", "highlight", "underline", "strikeout":
 	default:
 		return nil, fmt.Errorf("%w: annotation kind is invalid", ErrInvalid)
 	}
@@ -1235,17 +1238,14 @@ func (s *Service) SearchAnnotations(
 				})
 			}
 		}
-		// Reviews and inserted text have no FTS index. Literal substring matching
-		// also handles CJK phrases without depending on token boundaries.
+		// Reviews have no FTS index. Literal substring matching also handles CJK
+		// phrases without depending on token boundaries.
 		rows, err := tx.QueryContext(ctx, `
 			SELECT a.id, a.book_id, a.kind, a.content, a.position, a.created_at
 			FROM (
 				SELECT CAST(id AS TEXT) AS id, book_id, user_id, 'review' AS kind,
 					body AS content, 0.0 AS position, created_at
 				FROM book_reviews
-				UNION ALL
-				SELECT id, book_id, user_id, 'text', json_extract(data, '$.text'), position, created_at
-				FROM page_annotations WHERE kind = 'text' AND deleted_at IS NULL
 			) a JOIN active_books b ON b.id = a.book_id
 			WHERE a.user_id = ? AND a.content LIKE ? ESCAPE '\'
 			AND (? = '' OR a.kind = ?)
@@ -1255,20 +1255,20 @@ func (s *Service) SearchAnnotations(
 			viewer.UserID, "%"+escapeLike(query)+"%", kind, kind, viewer.UserID,
 			hiddenFlag(viewer), viewer.UserID)
 		if err != nil {
-			return fmt.Errorf("search reviews and inserted text: %w", err)
+			return fmt.Errorf("search reviews: %w", err)
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var item AnnotationResult
 			var createdAt int64
 			if err := rows.Scan(&item.ID, &item.BookID, &item.Kind, &item.Content, &item.Position, &createdAt); err != nil {
-				return fmt.Errorf("scan review or inserted text: %w", err)
+				return fmt.Errorf("scan review: %w", err)
 			}
 			item.CreatedAt = timestamp(createdAt)
 			results = append(results, item)
 		}
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("read reviews and inserted text: %w", err)
+			return fmt.Errorf("read reviews: %w", err)
 		}
 		if err := rows.Close(); err != nil {
 			return fmt.Errorf("close annotation search rows: %w", err)
@@ -1298,30 +1298,27 @@ func (s *Service) SearchAnnotations(
 			}
 			var fileID sql.NullInt64
 			var highlightID sql.NullString
+			var assetSHA256 sql.NullString
 			switch item.Kind {
 			case "comment", "highlight", "underline", "strikeout":
 				var anchor string
-				if err := tx.QueryRowContext(ctx, `SELECT book_file_id, id, text FROM highlights
+				if err := tx.QueryRowContext(ctx, `SELECT book_file_id, id, text, asset_sha256 FROM highlights
 					WHERE id = ? AND user_id = ?`, item.ID, viewer.UserID).
-					Scan(&fileID, &highlightID, &anchor); err != nil {
+					Scan(&fileID, &highlightID, &anchor, &assetSHA256); err != nil {
 					return fmt.Errorf("read highlight destination: %w", err)
 				}
 				if item.Kind == "comment" {
 					item.Anchor = anchor
 				}
-			case "text":
-				var locator string
-				if err := tx.QueryRowContext(ctx, `SELECT book_file_id, locator FROM page_annotations WHERE id = ? AND user_id = ?`,
-					item.ID, viewer.UserID).Scan(&fileID, &locator); err != nil {
-					return fmt.Errorf("read inserted text destination: %w", err)
-				}
-				item.Locator = json.RawMessage(locator)
 			}
 			if fileID.Valid {
 				item.BookFileID = &fileID.Int64
 			}
 			if highlightID.Valid {
 				item.HighlightID = &highlightID.String
+			}
+			if assetSHA256.Valid {
+				item.AssetSHA256 = &assetSHA256.String
 			}
 		}
 		return nil

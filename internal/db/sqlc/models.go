@@ -264,23 +264,24 @@ type DictionaryWordEntry struct {
 }
 
 type Highlight struct {
-	Seq        int64
-	ID         string
-	UserID     int64
-	BookID     int64
-	BookFileID sql.NullInt64
-	Locator    string
-	Position   float64
-	Text       string
-	Color      string
-	Chapter    sql.NullString
-	CreatedAt  int64
-	UpdatedAt  int64
-	DeletedAt  sql.NullInt64
-	Rev        int64
-	Style      string
-	Purged     int64
-	BodyMd     string
+	Seq         int64
+	ID          string
+	UserID      int64
+	BookID      int64
+	BookFileID  sql.NullInt64
+	Locator     string
+	Position    float64
+	Text        string
+	Color       string
+	Chapter     sql.NullString
+	CreatedAt   int64
+	UpdatedAt   int64
+	DeletedAt   sql.NullInt64
+	Rev         int64
+	Style       string
+	Purged      int64
+	BodyMd      string
+	AssetSha256 sql.NullString
 }
 
 type HighlightsFt struct {
@@ -362,24 +363,6 @@ type MetadataProvider struct {
 	BaseUrl   sql.NullString
 	Priority  int64
 	UpdatedAt int64
-}
-
-type PageAnnotation struct {
-	Seq         int64
-	ID          string
-	UserID      int64
-	BookID      int64
-	BookFileID  sql.NullInt64
-	Kind        string
-	Locator     string
-	Position    float64
-	Data        string
-	AssetSha256 sql.NullString
-	CreatedAt   int64
-	UpdatedAt   int64
-	DeletedAt   sql.NullInt64
-	Rev         int64
-	Purged      int64
 }
 
 type ReadingCycle struct {

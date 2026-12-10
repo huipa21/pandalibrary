@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -79,7 +78,7 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 	if got[0].CoverURL == nil || *got[0].CoverURL != "/api/v1/books/101/cover?v="+strings.Repeat("a", 64) {
 		t.Fatalf("cover URL = %v", got[0].CoverURL)
 	}
-	for _, kind := range []string{"review", "comment", "highlight", "underline", "strikeout", "text", "ink", "image"} {
+	for _, kind := range []string{"review", "comment", "highlight", "underline", "strikeout"} {
 		page, err := fixture.service.ListPersonalActivity(ctx, viewer, PersonalActivityOptions{Limit: 1, Kind: kind})
 		if err != nil {
 			t.Fatal(err)
@@ -266,7 +265,7 @@ func TestListPersonalActivityCollapsesGroupedPDFCommentParts(t *testing.T) {
 	}
 }
 
-func TestPersonalActivityIncludesInsertedTextAndDrawingsWithVisibilityAndTies(t *testing.T) {
+func TestPersonalActivityIncludesImageCommentWithVisibilityAndTies(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
@@ -276,42 +275,50 @@ func TestPersonalActivityIncludesInsertedTextAndDrawingsWithVisibilityAndTies(t 
 		VALUES (190, 50, 'Other Secret', 'other secret', 3, 'private', 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	for index, row := range []struct {
+	asset := strings.Repeat("a", 64)
+	const (
+		imageComment   = "018f0f7e-7b00-7000-8000-000000000001"
+		plainHighlight = "018f0f7e-7b00-7000-8000-000000000002"
+	)
+	for _, row := range []struct {
+		id         string
 		user, book int
-		kind, data string
+		text, body string
+		asset      any
+		created    int64
 		deleted    any
 	}{
-		{2, 101, "text", `{"text":"扣子已经关闭了","color":"#000000","size":0.02}`, nil},
-		{2, 101, "ink", `{"color":"#000000","width":0.01,"strokes":[[0.1,0.2,0.3,0.4]]}`, nil},
-		{2, 102, "text", `{"text":"hidden"}`, nil},
-		{2, 190, "text", `{"text":"inaccessible"}`, nil},
-		{1, 101, "text", `{"text":"someone else's"}`, nil},
-		{2, 101, "text", `{"text":"deleted"}`, 1},
+		{imageComment, 2, 101, "", "", asset, 500, nil},
+		{plainHighlight, 2, 101, "扣子已经关闭了", "", nil, 400, nil},
+		{"018f0f7e-7b00-7000-8000-000000000003", 2, 102, "hidden", "hidden comment", nil, 400, nil},
+		{"018f0f7e-7b00-7000-8000-000000000004", 2, 190, "inaccessible", "inaccessible comment", nil, 300, nil},
+		{"018f0f7e-7b00-7000-8000-000000000005", 1, 101, "someone else's", "someone else's comment", nil, 200, nil},
+		{"018f0f7e-7b00-7000-8000-000000000006", 2, 101, "deleted", "deleted comment", nil, 600, 1},
 	} {
-		_, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO page_annotations
-			(id, user_id, book_id, kind, locator, position, data, created_at, updated_at, deleted_at, rev)
-			VALUES (?, ?, ?, ?, '{"type":"pdf","page":5,"rect":{"x":0.1,"y":0.2,"width":0.3,"height":0.4}}',
-				0.5, ?, 500, 500, ?, 1)`, fmt.Sprintf("018f0f7e-7b00-7000-8000-%012d", index+1),
-			row.user, row.book, row.kind, row.data, row.deleted)
-		if err != nil {
+		if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
+			(id, user_id, book_id, locator, position, text, style, body_md, asset_sha256, created_at, updated_at, deleted_at, rev)
+			VALUES (?, ?, ?, '{}', 0.5, ?, 'highlight', ?, ?, ?, ?, ?, 1)`,
+			row.id, row.user, row.book, row.text, row.body, row.asset, row.created, row.created, row.deleted); err != nil {
 			t.Fatal(err)
 		}
 	}
 	first, err := fixture.service.ListPersonalActivity(ctx, Viewer{UserID: 2}, PersonalActivityOptions{Limit: 1})
-	if err != nil || len(first.Items) != 1 || first.Items[0].Kind != "text" || first.NextCursor == nil {
+	if err != nil || len(first.Items) != 1 || first.Items[0].Kind != "comment" || first.NextCursor == nil {
 		t.Fatalf("first page = %+v, %v", first, err)
 	}
-	if first.Items[0].Content != "扣子已经关闭了" || !strings.Contains(string(first.Items[0].Locator), `"page":5`) {
-		t.Fatalf("inserted text = %+v", first.Items[0])
+	if first.Items[0].ID != imageComment || first.Items[0].AssetSHA256 == nil || *first.Items[0].AssetSHA256 != asset {
+		t.Fatalf("image comment = %+v", first.Items[0])
 	}
 	second, err := fixture.service.ListPersonalActivity(ctx, Viewer{UserID: 2}, PersonalActivityOptions{Limit: 1, Cursor: *first.NextCursor})
-	if err != nil || len(second.Items) != 1 || second.Items[0].Kind != "ink" || second.NextCursor != nil ||
-		!strings.Contains(string(second.Items[0].Data), `"strokes"`) {
-		t.Fatalf("drawing page = %+v, %v", second, err)
+	if err != nil || len(second.Items) != 1 || second.Items[0].Kind != "highlight" || second.NextCursor != nil {
+		t.Fatalf("second page = %+v, %v", second, err)
+	}
+	if second.Items[0].Content != "扣子已经关闭了" || second.Items[0].AssetSHA256 != nil {
+		t.Fatalf("plain highlight = %+v", second.Items[0])
 	}
 	// Admin access still never includes other users' annotations.
 	admin, err := fixture.service.ListPersonalActivity(ctx, Viewer{UserID: 1, IsAdmin: true}, PersonalActivityOptions{})
-	if err != nil || len(admin.Items) != 1 || admin.Items[0].Content != "someone else's" {
+	if err != nil || len(admin.Items) != 1 || admin.Items[0].Content != "someone else's comment" {
 		t.Fatalf("admin activity = %+v, %v", admin, err)
 	}
 }

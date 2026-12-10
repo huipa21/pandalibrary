@@ -1,11 +1,11 @@
 import { marked, type Token, type Tokens } from 'marked';
 import { decodeHTML } from 'entities';
-import { buildMarks, foldText } from '#lib/bookview/highlights/highlights-model.js';
 import * as m from '#lib/paraglide/messages.js';
+import { buildMarks, foldText } from '#lib/bookview/highlights/highlights-model.js';
 import { noteBackground, resolveMarkColor } from '../../../annotations.js';
 import type { ActiveAnnotation } from '../../../session/reader-controller.svelte.js';
 import {
-	isCfiLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect, type PageAnnotation
+	isCfiLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect
 } from '../../../types.js';
 
 interface EntryBase {
@@ -28,13 +28,9 @@ export type MarkEntry = EntryBase & {
 	| { kind: 'comment'; swatch: { kind: 'comment'; hex: string } }
 );
 
-export type AnnotationEntry = MarkEntry | (EntryBase & {
-	kind: 'text' | 'ink' | 'image';
-	row: PageAnnotation;
-	swatch: { kind: 'text' | 'ink' | 'image' };
-});
+export type AnnotationEntry = MarkEntry;
 
-/** Both mark kinds own a Highlight row; only page kinds may reach the page-annotation APIs. */
+/** Every entry is a highlight row, so this predicate always holds. */
 export function isMarkEntry(entry: AnnotationEntry): entry is MarkEntry {
 	return entry.kind === 'mark' || entry.kind === 'comment';
 }
@@ -50,10 +46,7 @@ export function excerpt(value: string, limit = 160): string {
 /** The rectangles a page outline draws for one entry, or null when the entry has no page geometry.
  *  The PDF painter resolves rows directly (`MarksLayer.selectionOutline`); keep both rules in sync. */
 export function entryRects(entry: AnnotationEntry): NormalizedRect[] | null {
-	if (isMarkEntry(entry)) {
-		return isPdfLocator(entry.row.locator) && entry.row.locator.rects?.length ? entry.row.locator.rects : null;
-	}
-	return entry.rect ? [entry.rect] : null;
+	return isPdfLocator(entry.row.locator) && entry.row.locator.rects?.length ? entry.row.locator.rects : null;
 }
 
 /**
@@ -69,7 +62,7 @@ export function followEntry(entries: readonly AnnotationEntry[], page: number, o
 	for (const entry of onPage) {
 		if (Math.abs(entry.y - offset) < Math.abs(nearest.y - offset)) nearest = entry;
 	}
-	return { id: nearest.id, kind: isMarkEntry(nearest) ? 'mark' : 'insert' };
+	return { id: nearest.id, kind: 'mark' };
 }
 
 function tokenText(tokens: readonly Token[]): string {
@@ -117,9 +110,7 @@ export function filterEntries(entries: readonly AnnotationEntry[], query: string
 	const search = foldText(query.trim());
 	if (!search) return [...entries];
 	return entries.filter((entry) => {
-		const content = isMarkEntry(entry)
-			? `${entry.row.text}\n${entry.row.body_md}\n${tokenText(marked.lexer(entry.row.body_md))}`
-			: entry.row.kind === 'text' ? entry.row.data.text : entry.excerpt;
+		const content = `${entry.row.text}\n${entry.row.body_md}\n${tokenText(marked.lexer(entry.row.body_md))}`;
 		return foldText(content).includes(search);
 	});
 }
@@ -137,7 +128,6 @@ export function formatStamp(iso: string, now: Date, locale: string): string {
 
 export function buildAnnotationList(input: {
 	highlights: readonly Highlight[];
-	pageAnnotations: readonly PageAnnotation[];
 	fileId: number;
 	locatorType?: 'pdf' | 'cfi';
 }) {
@@ -158,22 +148,12 @@ export function buildAnnotationList(input: {
 			createdAt: row.created_at, updatedAt: row.updated_at, excerpt: excerpt(row.text),
 			commentExcerpt: body
 				? input.locatorType === 'cfi' ? excerpt(body) : markdownExcerpt(body)
-				: ''
+				: row.asset_sha256 ? m['reader.note.image']() : ''
 		};
-		// One annotation is one entry: a body turns the mark into a comment entry, and its tint is the row colour.
-		add(body.trim()
+		// One annotation is one entry: a body or an image turns the mark into a comment entry, and its tint is the row colour.
+		add(body.trim() || row.asset_sha256
 			? { ...fields, kind: 'comment', swatch: { kind: 'comment', hex: noteBackground(row.color) } }
 			: { ...fields, kind: 'mark', swatch: { kind: 'mark', style: row.style ?? 'highlight', hex: resolveMarkColor(row.color) } });
-	}
-	for (const row of input.pageAnnotations) {
-		if (row.deleted_at) continue;
-		add({
-			id: row.id, kind: row.kind, row, page: row.locator.type === 'pdf' ? row.locator.page : null, y: row.locator.rect.y,
-			rect: row.locator.rect, createdAt: row.created_at, updatedAt: row.updated_at,
-			excerpt: row.kind === 'text' ? excerpt(row.data.text)
-				: row.kind === 'ink' ? m['pv10.drawing']() : m['pv10.image'](),
-			commentExcerpt: '', swatch: { kind: row.kind }
-		});
 	}
 	const compare = (a: AnnotationEntry, b: AnnotationEntry) =>
 		(a.page ?? Infinity) - (b.page ?? Infinity) || a.y - b.y ||

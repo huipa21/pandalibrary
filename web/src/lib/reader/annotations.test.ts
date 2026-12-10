@@ -221,6 +221,24 @@ describe('note colours', () => {
 		expect(makeHighlight(1, 2, selection, 'green', existing)).toMatchObject({ data: { body_md: 'Stored body', color: 'green' } });
 	});
 
+	it('treats an image-only comment as a note and writes the attachment hash', () => {
+		const image = 'a'.repeat(64);
+		const next = 'b'.repeat(64);
+		const row: Highlight = {
+			id: 'one', book_id: 1, book_file_id: 2, locator: selection.locator, position: 0.5,
+			text: selection.text, body_md: '', asset_sha256: image, color: 'yellow', chapter: null,
+			created_at: '', updated_at: '', deleted_at: null, rev: 1
+		};
+
+		expect(annotationForReader(row, 2, 'pdf')?.hasNote).toBe(true);
+		expect(annotationForReader({ ...row, asset_sha256: null }, 2, 'pdf')?.hasNote).toBe(false);
+		// No image on a new mark writes the clear/no-image sentinel the backend understands.
+		expect(makeHighlight(1, 2, selection, 'yellow')).toMatchObject({ data: { asset_sha256: '' } });
+		expect(makeHighlight(1, 2, selection, 'yellow', row)).toMatchObject({ data: { asset_sha256: image } });
+		expect(makeHighlight(1, 2, selection, 'yellow', row, 'highlight', 'Body', next))
+			.toMatchObject({ data: { body_md: 'Body', asset_sha256: next } });
+	});
+
 	it('resolves preset names to sticker tints and falls back for legacy rows', () => {
 		for (const color of NOTE_COLORS) {
 			expect(noteColor(color)).toBe(color);

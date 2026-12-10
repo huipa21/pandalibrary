@@ -31,7 +31,7 @@ Exempt:
   classes: `web/src/lib/dictionary/LookupPanel.svelte`,
   `web/src/lib/reader/StickyNote.svelte`, `web/src/lib/reader/frame/ReaderCloseButton.svelte`.
 - Popovers and menus that dismiss on outside-click/Escape without a visible X (shelf popover, format menu, wordbook
-  menu, mark toolbar, text box editor, insert layer).
+  menu, mark toolbar, note editor).
 - Panel-level (non-dialog) dismiss buttons, which stay text buttons because they dismiss an inline panel rather than
   a dialog: "Close access" in `web/src/routes/admin/libraries/+page.svelte`.
 

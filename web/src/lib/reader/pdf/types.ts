@@ -4,7 +4,7 @@ import { isPdfLocator, type NormalizedRect, type PdfLayout, type PdfZoom } from 
 
 export type { NormalizedRect, PdfLayout, PdfZoom };
 export type PdfRotation = 0 | 90 | 180 | 270;
-export type PdfTool = 'select' | 'hand' | 'insert';
+export type PdfTool = 'select' | 'hand';
 export type NormalizedPoint = { x: number; y: number };
 
 export interface PdfViewState {

@@ -17,14 +17,13 @@ export function storedTool(value: string | null): 'select' | 'hand' {
 	return value === 'hand' ? 'hand' : 'select';
 }
 
-/** V/H/I tool shortcuts; null when the key is not a tool key or focus is in an editable field. */
+/** V/H tool shortcuts; null when the key is not a tool key or focus is in an editable field. */
 export function toolShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>, target: EventTarget | null): PdfTool | null {
 	if (event.ctrlKey || event.metaKey || event.altKey) return null;
 	if (typeof Element !== 'undefined' && target instanceof Element && target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return null;
 	switch (event.key.toLowerCase()) {
 		case 'v': return 'select';
 		case 'h': return 'hand';
-		case 'i': return 'insert';
 		default: return null;
 	}
 }

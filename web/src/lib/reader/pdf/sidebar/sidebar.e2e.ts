@@ -39,12 +39,12 @@ async function setup(page: Page, width: number) {
 		if (path === '/api/v1/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale: 'en' } } });
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
-		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress: null, highlights, bookmarks: [], page_annotations: [] } });
+		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress: null, highlights, bookmarks: [] } });
 		if (path === '/api/v1/me/settings') return route.fulfill({ json: { settings: [
 			{ key: 'reader.pdf', value: { pdfLayout: 'single-continuous', pdfZoom: 'page-width' }, updated_at: base.updated_at, rev: 1 }
 		] } });
 		if (path === '/api/v1/sync/pull') return route.fulfill({ json: {
-			cursor: 1, user_books: [], reading_progress: [], highlights: [], bookmarks: [], page_annotations: [], user_settings: []
+			cursor: 1, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 		} });
 		if (path === '/api/v1/sync/push') {
 			const { mutations } = route.request().postDataJSON();

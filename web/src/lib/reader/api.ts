@@ -3,14 +3,13 @@ import { ApiError, api, type JsonValue } from '#lib/api/client.js';
 import type { BookFile } from '#lib/catalog/types.js';
 import { normalizeHighlight, type BookState, type HighlightPayload, type Setting } from './types.js';
 
-type BookStateResponse = Omit<BookState, 'highlights' | 'bookmarks' | 'page_annotations'> & {
+type BookStateResponse = Omit<BookState, 'highlights' | 'bookmarks'> & {
 	highlights: HighlightPayload[];
 	bookmarks?: BookState['bookmarks'];
-	page_annotations?: BookState['page_annotations'];
 };
 
 export type Mutation = {
-	entity: 'user_books' | 'reading_progress' | 'highlights' | 'bookmarks' | 'page_annotations' | 'user_settings' | 'reading_sessions';
+	entity: 'user_books' | 'reading_progress' | 'highlights' | 'bookmarks' | 'user_settings' | 'reading_sessions';
 	op: 'upsert' | 'delete';
 	data: { [key: string]: JsonValue };
 	updated_at: number;
@@ -41,8 +40,7 @@ export async function getBookState(bookId: number): Promise<BookState> {
 	return {
 		...state,
 		highlights: state.highlights.map(normalizeHighlight),
-		bookmarks: state.bookmarks ?? [],
-		page_annotations: state.page_annotations ?? []
+		bookmarks: state.bookmarks ?? []
 	};
 }
 

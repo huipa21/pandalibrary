@@ -6,8 +6,7 @@ import { isPdfLocator, type Highlight } from '#lib/reader/types.js';
 export type Mark = Highlight & { rows?: Highlight[] };
 export type MarkSort = 'reading' | 'newest' | 'oldest';
 export const MARK_SORTS: readonly MarkSort[] = ['reading', 'newest', 'oldest'];
-export const ANNOTATION_TYPES = ['comment', 'highlight', 'underline', 'strikeout', 'inserts'] as const;
-/** `inserts` is filter-only: it stands for page annotations of kind text, ink or image. */
+export const ANNOTATION_TYPES = ['comment', 'highlight', 'underline', 'strikeout'] as const;
 export type AnnotationType = (typeof ANNOTATION_TYPES)[number];
 export const UNKNOWN_FORMAT = 'unknown';
 export const DEFAULT_UNTITLED = 'Untitled section';
@@ -69,7 +68,7 @@ export function buildMarks(highlights: readonly Highlight[]): Mark[] {
 	}
 	return [...groups.values()].map((group) => {
 		const rows = group.length === 1 ? group : group.toSorted(byPage);
-		const primary = rows.find((row) => row.body_md.trim()) ?? rows[0];
+		const primary = rows.find((row) => row.body_md.trim() || row.asset_sha256) ?? rows[0];
 		return {
 			...primary,
 			style: primary.style ?? 'highlight',
@@ -88,9 +87,9 @@ export function foldText(text: string): string {
 	return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-/** Filter type of a mark: a mark carrying a comment body counts as its comment, never its style. */
-export function markFilterType(mark: Mark): Exclude<AnnotationType, 'inserts'> {
-	return mark.body_md.trim() ? 'comment' : (mark.style ?? 'highlight');
+/** Filter type of a mark: a mark carrying a comment body or image counts as its comment, never its style. */
+export function markFilterType(mark: Mark): AnnotationType {
+	return mark.body_md.trim() || mark.asset_sha256 ? 'comment' : (mark.style ?? 'highlight');
 }
 
 export function filterMarks(marks: readonly Mark[], filter: MarkFilter): Mark[] {

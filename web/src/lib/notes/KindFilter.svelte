@@ -10,10 +10,7 @@
 		{ value: 'comment', label: m['notes.activity.comment'] },
 		{ value: 'highlight', label: m['notes.kind.highlight'] },
 		{ value: 'underline', label: m['pv10.underline'] },
-		{ value: 'strikeout', label: m['pv10.strikeout'] },
-		{ value: 'text', label: m['pv10.text'] },
-		{ value: 'ink', label: m['pv10.drawing'] },
-		{ value: 'image', label: m['pv10.image'] }
+		{ value: 'strikeout', label: m['pv10.strikeout'] }
 	];
 </script>
 

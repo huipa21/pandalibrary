@@ -61,9 +61,7 @@
 			: kind === 'highlight' ? m['notes.kind.highlight']()
 			: kind === 'underline' ? m['pv10.underline']()
 			: kind === 'strikeout' ? m['pv10.strikeout']()
-			: kind === 'text' ? m['pv10.text']()
-			: kind === 'ink' ? m['pv10.drawing']()
-			: m['pv10.image']();
+			: m['notes.title']();
 	}
 </script>
 

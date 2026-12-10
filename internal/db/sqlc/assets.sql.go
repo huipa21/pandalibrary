@@ -15,8 +15,8 @@ WHERE (user_id, sha256) IN (
     SELECT a.user_id, a.sha256 FROM annotation_assets a
     WHERE a.created_at < ?1
       AND NOT EXISTS (
-          SELECT 1 FROM page_annotations p
-          WHERE p.user_id = a.user_id AND p.asset_sha256 = a.sha256
+          SELECT 1 FROM highlights h
+          WHERE h.user_id = a.user_id AND h.asset_sha256 = a.sha256
       )
     ORDER BY a.created_at, a.user_id, a.sha256
     LIMIT ?2

@@ -21,8 +21,6 @@
 	import { reflowLayout, reflowZoom, stepReflowZoom } from '#lib/reader/reflow-display.js';
 	import { formatDisplayDateTime } from '#lib/display/preferences.svelte.js';
 	import RotateMenu from '#lib/reader/toolbar/RotateMenu.svelte';
-	import InsertMenu, { type InsertType } from '#lib/reader/toolbar/InsertMenu.svelte';
-	import ReflowInsertLayer from './ReflowInsertLayer.svelte';
 	import ReaderFrame from '#lib/reader/frame/ReaderFrame.svelte';
 	import ReaderNotifications from '#lib/reader/frame/ReaderNotifications.svelte';
 	import ReaderCloseButton from '#lib/reader/frame/ReaderCloseButton.svelte';
@@ -55,11 +53,6 @@
 	let bookmarkDraft = $state<BookmarkDraft | null>(null);
 	let engine = $state<FoliateReader | null>(null);
 	let announcement = $state('');
-	let insertMode = $state<InsertType | null>(null);
-	let insertMenuOpen = $state(false);
-	// The wide and compact copies are both mounted, so they must not share one menu flag.
-	let compactInsertOpen = $state(false);
-	let offline = $state(false);
 	let readingMode = $state(false);
 	const tabs: readonly SidebarTab[] = untrack(() => controller.format === 'cbz'
 		? ['toc', 'annotations', 'bookmarks']
@@ -75,7 +68,6 @@
 	});
 	const annotationList = $derived(buildAnnotationList({
 		highlights: controller.highlights,
-		pageAnnotations: controller.pageAnnotations,
 		fileId: controller.file?.id ?? -1, locatorType: 'cfi'
 	}));
 	const entries = $derived(filterEntries(annotationList.entries, query));
@@ -90,7 +82,7 @@
 	// A reveal target is a jump to one row; a bookmark or tab request is none of this list's business.
 	const revealTarget = $derived.by(() => {
 		const target = sidebar.target;
-		return target && (target.kind === 'mark' || target.kind === 'insert' || target.kind === 'note')
+		return target && (target.kind === 'mark' || target.kind === 'note')
 			? { id: target.id, seq: target.seq } : null;
 	});
 	let followToken = $state(0);
@@ -117,7 +109,7 @@
 		if (!visible.length) return;
 		if (current && visible.some((entry) => entry.id === current.id)) return;
 		const first = visible[0];
-		controller.setActiveAnnotation({ id: first.id, kind: isMarkEntry(first) ? 'mark' : 'insert' });
+		if (isMarkEntry(first)) controller.setActiveAnnotation({ id: first.id, kind: 'mark' });
 	});
 	$effect(() => {
 		const request = controller.revealRequest;
@@ -139,17 +131,13 @@
 		if (!engine) return;
 		return engine.subscribeAnnotation((id) => {
 			const highlight = controller.highlights.find((item) => item.id === id && !item.deleted_at);
-			if (!highlight?.body_md.trim() || controller.busy) return;
+			if ((!highlight?.body_md.trim() && !highlight?.asset_sha256) || controller.busy) return;
 			clearSelection();
 			openNote(id);
 		});
 	});
 	onMount(() => {
 		readingMode = readReaderMode();
-		const connectionChanged = () => { offline = !navigator.onLine; };
-		connectionChanged();
-		window.addEventListener('online', connectionChanged);
-		window.addEventListener('offline', connectionChanged);
 		if (!surface) throw new Error('The reader surface is unavailable.');
 		readerChrome.set('full');
 		controller.setDraftGuard(() => checkDraftGuards([
@@ -166,8 +154,6 @@
 			if (!destroyed) readerChrome.set('default');
 		});
 		return () => {
-			window.removeEventListener('online', connectionChanged);
-			window.removeEventListener('offline', connectionChanged);
 			destroyed = true;
 			controller.setDraftGuard(() => true);
 			sidebar.dispose();
@@ -188,13 +174,18 @@
 	}
 	async function openNote(highlightId: string) {
 		const replacedBody = openNoteGuardBody();
+		const replacedAsset = draft?.assetSha256 ?? null;
 		canOpenNote();
-		settleCommentCard(replacedBody, highlightId);
+		settleCommentCard(replacedBody, replacedAsset, highlightId);
 		noteTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		// The annotation's own row owns the comment body and its only colour.
+		// The annotation's own row owns the comment body, its only colour and its image attachment.
 		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
 		const body = row?.body_md ?? '';
-		draft = { id: highlightId, highlightId, body, original: body, editing: body.trim() !== '', color: noteColor(row?.color) };
+		const asset = row?.asset_sha256 ?? null;
+		draft = {
+			id: highlightId, highlightId, body, original: body, editing: body.trim() !== '' || !!asset,
+			color: noteColor(row?.color), assetSha256: asset, originalAsset: asset
+		};
 	}
 	/** The live textarea value wins, so a guard always saves the text the reader can still see. */
 	function openNoteGuardBody(): string {
@@ -217,18 +208,18 @@
 	 * ink it overwrote, so no exit path leaves a note-coloured mark without a note. `keep` names the
 	 * mark that stays because the card reopens on it.
 	 */
-	function settleCommentCard(body: string, keep?: string): void {
+	function settleCommentCard(body: string, asset: string | null, keep?: string): void {
 		const created = createdCommentMark === keep ? null : createdCommentMark;
 		const previous = createdCommentPrevious?.id === keep ? null : createdCommentPrevious;
 		// Cleared first, so every exit path forgets the rollback targets before the writes below land.
 		forgetCreatedCommentMark();
-		discardCreatedCommentMark(created, body);
-		restoreCommentAppearance(previous, body);
+		discardCreatedCommentMark(created, body, asset);
+		restoreCommentAppearance(previous, body, asset);
 	}
 
 	/** A brand-new comment that saved nothing takes back the highlight the Comment action created. */
-	function discardCreatedCommentMark(mark: string | null, body: string): void {
-		if (!mark || body.trim()) return;
+	function discardCreatedCommentMark(mark: string | null, body: string, asset: string | null): void {
+		if (!mark || body.trim() || asset) return;
 		const highlight = controller.highlights.find((row) => row.id === mark);
 		if (!highlight) return;
 		// `removeHighlight` refuses while another write owns the controller, so wait it out like the mark actions.
@@ -241,33 +232,38 @@
 	/** Closing or navigating auto-saves the comment: typed text is never discarded behind a dialog. */
 	function canOpenNote(): boolean {
 		const body = openNoteGuardBody();
-		if (draft && body.trim() !== draft.original.trim()) {
-			controller.flushNoteDraft({ ...draft, body });
-			// The queued write took this body, so a repeated flush of unchanged text is a no-op.
+		const asset = draft?.assetSha256 ?? null;
+		if (draft && (body.trim() !== draft.original.trim() || asset !== (draft.originalAsset ?? null))) {
+			controller.flushNoteDraft({ ...draft, body, assetSha256: asset, originalAsset: draft.originalAsset ?? null });
+			// The queued write took this body and image, so a repeated flush of unchanged content is a no-op.
 			draft.body = body;
 			draft.original = body;
+			draft.originalAsset = asset;
 		}
 		return true;
 	}
 	function commentOnSelection(highlightId: string, created = true, previous?: { color: string; style?: HighlightStyle }) {
-		// Replacing the open card saves typed text first, exactly like every other entry point.
+		// Replacing the open card saves typed text and its image first, exactly like every other entry point.
 		const replacedBody = openNoteGuardBody();
+		const replacedAsset = draft?.assetSha256 ?? null;
 		canOpenNote();
-		settleCommentCard(replacedBody, highlightId);
+		settleCommentCard(replacedBody, replacedAsset, highlightId);
 		noteTrigger = surface ?? null;
 		// Only a mark this comment created leaves the page when the card closes empty. A range that
 		// already held a mark is recoloured in place, so cancelling restores its earlier ink instead.
 		createdCommentMark = created ? highlightId : null;
 		createdCommentPrevious = !created && previous ? { id: highlightId, color: previous.color, style: previous.style } : null;
 		// Same colour key the toolbar used for the created mark, so both agree from the first paint.
-		draft = { id: highlightId, highlightId, body: '', original: '', editing: false, color: noteColor() };
+		draft = {
+			id: highlightId, highlightId, body: '', original: '', editing: false, color: noteColor(),
+			assetSha256: null, originalAsset: null
+		};
 	}
 	function toggleReadingMode() {
 		readingMode = !readingMode;
 		storeReaderMode(readingMode);
 		if (!readingMode) return;
 		sidebar.collapse();
-		insertMode = null;
 		clearSelection();
 	}
 	function clearSelection() {
@@ -300,15 +296,17 @@
 	async function jumpBookmark(bookmark: Bookmark) {
 		if (await navigate(() => controller.jumpToBookmark(bookmark)) && !sidebar.docked) sidebar.collapse();
 	}
-	function cancelNote(body: string) {
-		if (draft && body.trim() !== draft.original.trim()) controller.flushNoteDraft({ ...draft, body });
+	function cancelNote(body: string, asset: string | null) {
+		if (draft && (body.trim() !== draft.original.trim() || asset !== (draft.originalAsset ?? null))) {
+			controller.flushNoteDraft({ ...draft, body, assetSha256: asset });
+		}
 		draft = null;
-		settleCommentCard(body);
+		settleCommentCard(body, asset);
 		restoreNoteFocus();
 	}
 	/** An empty comment that recoloured a pre-existing mark puts that mark's own ink back. */
-	function restoreCommentAppearance(previous: { id: string; color: string; style?: HighlightStyle } | null, body: string): void {
-		if (!previous || body.trim()) return;
+	function restoreCommentAppearance(previous: { id: string; color: string; style?: HighlightStyle } | null, body: string, asset: string | null): void {
+		if (!previous || body.trim() || asset) return;
 		// `updateMarkAppearance` refuses while another write owns the controller, so wait it out like the mark actions.
 		void (async () => {
 			await idle();
@@ -349,32 +347,20 @@
 			noteSaving = false;
 		}
 	}
-	async function saveNote(body: string) {
+	async function saveNote(body: string, asset: string | null) {
 		if (!draft) return;
 		noteSaving = true;
 		try {
-			if (!await controller.saveNote({ ...draft, body })) return;
-			// Keep the editor open and mounted: the committed body becomes the new baseline, so a
-			// second save updates this note instead of prompting to discard an already-saved draft.
-			draft = { ...draft, body, original: body, editing: true };
+			if (!await controller.saveNote({ ...draft, body, assetSha256: asset })) return;
+			// Keep the editor open and mounted: the committed body and image become the new baseline, so
+			// a second save updates this note instead of prompting to discard an already-saved draft.
+			draft = { ...draft, body, original: body, assetSha256: asset, originalAsset: asset, editing: true };
 			forgetCreatedCommentMark();
 		} finally {
 			noteSaving = false;
 		}
 	}
 	async function jumpAnnotation(entry: AnnotationEntry): Promise<boolean> {
-		if (!isMarkEntry(entry)) {
-			if (entry.row.book_file_id !== controller.file?.id || entry.row.locator.type !== 'cfi' || !engine) return false;
-			try {
-				await engine.goTo(entry.row.locator);
-				controller.setActiveAnnotation({ id: entry.id, kind: 'insert' });
-				if (!sidebar.docked) sidebar.collapse();
-				return true;
-			} catch {
-				announcement = m['ux6.jump_failed']();
-				return false;
-			}
-		}
 		if (!controller.file || !controller.format || !annotationForReader(entry.row, controller.file.id, controller.format)) return false;
 		await navigate(() => controller.goToHighlight(entry.row));
 		controller.setActiveAnnotation({ id: entry.id, kind: 'mark' });
@@ -382,7 +368,6 @@
 		return true;
 	}
 	async function removeAnnotation(entry: AnnotationEntry): Promise<boolean> {
-		if (!isMarkEntry(entry)) return !!await controller.removePageAnnotation(entry.row);
 		// Deleting the mark being edited drops its draft instead of auto-saving text into a removed comment.
 		if (draft && draft.highlightId === entry.row.id) {
 			draft = null;
@@ -440,8 +425,6 @@
 				{/snippet}
 				{#snippet compact()}
 					{#if !readingMode}
-						<InsertMenu bind:open={compactInsertOpen} disabled={!controller.ready || controller.busy} {offline}
-							onselect={(type) => { insertMode = type; clearSelection(); }} />
 						{#if controller.format === 'cbz'}
 							<button type="button" role="menuitem" class="pv4-item" aria-label={m['reader.annotations.add_page']()}
 								disabled={!controller.ready || controller.busy} onclick={() => void controller.addHighlight(null)}>
@@ -454,10 +437,6 @@
 				{/snippet}
 				{#snippet right()}
 					{#if !readingMode}
-						<span class="pv4-wide">
-							<InsertMenu bind:open={insertMenuOpen} disabled={!controller.ready || controller.busy} {offline}
-								onselect={(type) => { insertMode = type; clearSelection(); }} />
-						</span>
 						{#if controller.format === 'cbz'}
 							<span class="pv4-wide">
 								<button class="pv4-button" aria-label={m['reader.annotations.add_page']()} title={m['reader.annotations.add_page']()}
@@ -496,9 +475,6 @@
 		{#if engine && surface && controller.format !== 'cbz'}
 			<ReflowSelectionToolbar {engine} {controller} {surface} cancomment={canOpenNote}
 				oncomment={commentOnSelection} onerror={(message) => announcement = message} />
-		{/if}
-		{#if engine && surface}
-			<ReflowInsertLayer {engine} {controller} {surface} bind:mode={insertMode} announce={(message) => announcement = message} />
 		{/if}
 		<ReaderSidebar {sidebar} {tabs} count={annotationList.count} hidden={readingMode}>
 			{#snippet children(tab)}
@@ -597,7 +573,10 @@
 		{#if draft}
 			<div class="reader-sticky-popup" bind:this={stickyHost} use:noteFrame={{ mode: 'absolute', key: 'reflow-note' }}>
 				{#key draft.id}
-					<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} floating onchange={(body) => { if (draft) draft.body = body; }} onsave={saveNote} oncancel={cancelNote} oncolor={(color) => void changeDraftColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} />
+					<StickyNote initial={draft.original} editing={draft.editing} color={draft.color} saving={noteSaving} floating asset={draft.assetSha256 ?? null}
+						onchange={(body, asset) => { if (draft) { draft.body = body; draft.assetSha256 = asset; } }}
+						onsave={saveNote} oncancel={cancelNote}
+						oncolor={(color) => void changeDraftColor(color)} ondelete={draft.editing ? () => void deleteDraftNote() : undefined} />
 				{/key}
 			</div>
 		{/if}

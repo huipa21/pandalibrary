@@ -14,6 +14,7 @@ import {
 	sortMarks,
 	UNKNOWN_FORMAT,
 	weekStartDate,
+	markFilterType,
 	type Mark
 } from './highlights-model.js';
 
@@ -63,8 +64,21 @@ describe('buildMarks', () => {
 		expect(marks[0].rows?.map((row) => row.color)).toEqual(['yellow', 'yellow', 'yellow']);
 	});
 
-	it('uses the lowest page as primary when no group member owns a body and keeps ungrouped rows alone', () => {
-		const part = (id: string, page: number): Highlight =>
+	it('uses an image-only row as the group owner and classifies that mark as a comment', () => {
+		const part = (id: string, page: number, asset?: string): Highlight =>
+			highlight(id, {
+				locator: { type: 'pdf', page, group: 'comment-image' },
+				...(asset ? { asset_sha256: asset } : {})
+			});
+		const marks = buildMarks([part('low', 1), part('image', 2, 'a'.repeat(64))]);
+
+		expect(marks).toHaveLength(1);
+		expect(marks[0].id).toBe('image');
+		expect(marks[0].asset_sha256).toBe('a'.repeat(64));
+		expect(markFilterType(marks[0])).toBe('comment');
+	});
+
+	it('uses the lowest page as primary when no group member owns a body and keeps ungrouped rows alone', () => {		const part = (id: string, page: number): Highlight =>
 			highlight(id, { locator: { type: 'pdf', page, group: 'comment-2' } });
 		const marks = buildMarks([part('high', 4), part('low', 2), highlight('plain')]);
 
@@ -114,10 +128,6 @@ describe('filterMarks', () => {
 		expect(filterMarks(marks, { query: '', colors: new Set(['yellow', 'red']) }).map((m) => m.id)).toEqual(['a', 'c']);
 		expect(filterMarks(marks, { query: '', colors: none, types: new Set(['comment']) }).map((m) => m.id)).toEqual(['b']);
 		expect(filterMarks(marks, { query: 'line', colors: new Set(['yellow']) })).toEqual([]);
-	});
-
-	it('returns no marks for the inserts type, which only covers page annotations', () => {
-		expect(filterMarks(marks, { query: '', colors: none, types: new Set(['inserts']) })).toEqual([]);
 	});
 
 	it('applies no type filtering when types is empty or omitted', () => {

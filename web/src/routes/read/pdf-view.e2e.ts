@@ -36,14 +36,14 @@ async function setup(page: Page, initial: Record<string, unknown> = {}, pages = 
 		if (path === '/api/v1/auth/me') return route.fulfill({ json: { user: { id: 1, username: 'reader', display_name: 'Reader', role: 'user', locale: 'en' } } });
 		if (path === '/api/v1/books/21') return route.fulfill({ json: { book } });
 		if (path === '/api/v1/books/21/files/31') return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
-		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress, highlights: [], bookmarks: [], page_annotations: [] } });
+		if (path === '/api/v1/me/books/21') return route.fulfill({ json: { user_book: null, progress, highlights: [], bookmarks: [] } });
 		if (path === '/api/v1/me/settings') return route.fulfill({ json: { settings } });
 		if (path === '/api/v1/sync/pull') {
 			const cursor = Number(new URL(route.request().url()).searchParams.get('cursor'));
 			return route.fulfill({ json: {
 				cursor: revision, user_books: [],
 				reading_progress: progress && Number(progress.rev) > cursor ? [{ ...progress, book_id: 21 }] : [],
-				highlights: [], bookmarks: [], page_annotations: [],
+				highlights: [], bookmarks: [],
 				user_settings: settings.filter((row) => row.rev > cursor)
 			} });
 		}
@@ -180,13 +180,6 @@ test('keys, edge paging lockout, tools, OCR preference and editable/menu guards'
 	await surface.focus();
 	await page.keyboard.press('h');
 	await expect(surface).toHaveAttribute('data-tool', 'hand');
-	const insertMenu = page.getByRole('menu', { name: 'Insert Text, Drawing or Image' });
-	await page.keyboard.press('i');
-	await expect(insertMenu).toBeVisible();
-	await expect(surface).toHaveAttribute('data-tool', 'hand');
-	await page.keyboard.press('Escape');
-	await expect(insertMenu).toHaveCount(0);
-	await expect(surface).toHaveAttribute('data-tool', 'hand');
 	await surface.focus();
 	await page.keyboard.press('v');
 	await expect(surface).toHaveAttribute('data-tool', 'select');
@@ -195,8 +188,6 @@ test('keys, edge paging lockout, tools, OCR preference and editable/menu guards'
 	await expect(surface).toHaveAttribute('data-tool', 'select');
 	await counter.press('Escape');
 	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
-	await page.keyboard.press('i');
-	await expect(surface).toHaveAttribute('data-tool', 'select');
 	const ocr = page.getByRole('menuitemcheckbox', { name: 'Auto OCR' });
 	await expect(ocr).toHaveAttribute('aria-checked', 'false');
 	await ocr.click();

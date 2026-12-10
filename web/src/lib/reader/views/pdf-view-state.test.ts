@@ -26,16 +26,15 @@ describe('viewSettings', () => {
 describe('tools', () => {
 	it('restores only Hand or Select', () => {
 		expect(storedTool('hand')).toBe('hand');
-		for (const value of ['select', 'insert', null, 'x']) expect(storedTool(value)).toBe('select');
+		for (const value of ['select', null, 'x']) expect(storedTool(value)).toBe('select');
 	});
 
-	it('maps V/H/I without modifiers', () => {
+	it('maps V/H without modifiers', () => {
 		expect(toolShortcut(key('v'), null)).toBe('select');
 		expect(toolShortcut(key('H'), null)).toBe('hand');
-		expect(toolShortcut(key('i'), null)).toBe('insert');
 		expect(toolShortcut(key('x'), null)).toBeNull();
 		expect(toolShortcut(key('v', { ctrlKey: true }), null)).toBeNull();
 		expect(toolShortcut(key('h', { metaKey: true }), null)).toBeNull();
-		expect(toolShortcut(key('i', { altKey: true }), null)).toBeNull();
+		expect(toolShortcut(key('v', { altKey: true }), null)).toBeNull();
 	});
 });

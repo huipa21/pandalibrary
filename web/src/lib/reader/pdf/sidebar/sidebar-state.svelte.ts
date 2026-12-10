@@ -1,7 +1,7 @@
 import { checkDraftGuards, type DraftGuard } from '#lib/shell/confirmation.js';
 export const SIDEBAR_TABS = ['toc', 'pages', 'annotations', 'bookmarks', 'search'] as const;
 export type SidebarTab = (typeof SIDEBAR_TABS)[number];
-export type RevealKind = 'mark' | 'bookmark' | 'insert' | 'note';
+export type RevealKind = 'mark' | 'bookmark' | 'note';
 export interface SidebarTarget { readonly kind: RevealKind; readonly id: string; readonly seq: number }
 
 export const SIDEBAR_KEY = 'pandalibrary.reader-sidebar';

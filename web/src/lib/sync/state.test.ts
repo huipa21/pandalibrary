@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { BookState } from '#lib/reader/types.js';
+import type { BookState, Highlight } from '#lib/reader/types.js';
 import { replayMutations } from './state.js';
 import type { OutboxEntry, SyncMutation } from './types.js';
 
 const now = Date.parse('2026-11-08T00:00:00Z');
 const iso = new Date(now).toISOString();
-const empty: BookState = { user_book: null, progress: null, highlights: [], bookmarks: [], page_annotations: [] };
+const empty: BookState = { user_book: null, progress: null, highlights: [], bookmarks: [] };
 const progress = {
 	book_file_id: 3, source: 'web', percentage: 1, locator: { cfi: 'end' },
 	device: 'Web', device_id: 'device', updated_at: new Date(now - 1).toISOString(), rev: 1
@@ -168,5 +168,46 @@ describe('offline status lifecycle', () => {
 		other.mutation.data.book_id = 22;
 		const result = replayMutations(21, empty, [], [queuedProgress(1, 'stale'), queuedProgress(1, 'rejected'), other]);
 		expect(result.state).toEqual(empty);
+	});
+});
+
+describe('offline highlight images', () => {
+	const stored: Highlight = {
+		id: 'h1', book_id: 21, book_file_id: 3, locator: { type: 'cfi', value: 'epubcfi(/6/2)' },
+		position: 0.5, text: 'Passage', body_md: 'Body', asset_sha256: 'a'.repeat(64),
+		color: 'yellow', style: 'highlight', chapter: null, created_at: iso, updated_at: iso,
+		deleted_at: null, rev: 1
+	};
+
+	function queuedHighlight(data: SyncMutation['data'], time = now): OutboxEntry {
+		return {
+			account: 1, sequence: 3, status: 'pending',
+			mutation: {
+				entity: 'highlights', id: stored.id, op: 'upsert', updated_at: time,
+				data: {
+					book_id: 21, book_file_id: 3, locator: stored.locator, position: 0.5, text: 'Passage',
+					body_md: 'Body', color: 'yellow', chapter: null, ...data
+				}
+			}
+		};
+	}
+
+	const base: BookState = { ...empty, highlights: [stored] };
+
+	it('replays a queued asset hash, and an empty or null value clears it', () => {
+		const next = 'b'.repeat(64);
+		expect(replayMutations(21, base, [], [queuedHighlight({ asset_sha256: next })]).state.highlights[0].asset_sha256)
+			.toBe(next);
+		expect(replayMutations(21, base, [], [queuedHighlight({ asset_sha256: '' })]).state.highlights[0].asset_sha256)
+			.toBeNull();
+		expect(replayMutations(21, base, [], [queuedHighlight({ asset_sha256: null })]).state.highlights[0].asset_sha256)
+			.toBeNull();
+	});
+
+	it('keeps the stored hash when a queued write omits the field', () => {
+		expect(replayMutations(21, base, [], [queuedHighlight({})]).state.highlights[0].asset_sha256)
+			.toBe('a'.repeat(64));
+		const fresh = replayMutations(21, empty, [], [queuedHighlight({})]).state.highlights[0];
+		expect(fresh.asset_sha256 ?? null).toBeNull();
 	});
 });

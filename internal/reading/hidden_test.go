@@ -52,7 +52,6 @@ func TestHiddenPersonalBookVisibleOnlyWhenUnlocked(t *testing.T) {
 	const (
 		highlightID = "018f0f7e-7b00-7000-8000-000000000011"
 		bookmarkID  = "018f0f7e-7b00-7000-8000-000000000012"
-		annotation  = "018f0f7e-7b00-7000-8000-000000000013"
 		sessionID   = "018f0f7e-7b00-7000-8000-000000000014"
 	)
 	write, err := fixture.service.Push(ctx, unlocked, PushRequest{Mutations: []Mutation{
@@ -63,10 +62,6 @@ func TestHiddenPersonalBookVisibleOnlyWhenUnlocked(t *testing.T) {
 			`{"book_id":104,"book_file_id":204,"locator":{"cfi":"b"},"position":0.4,"text":"secret highlight","color":"yellow","body_md":"secret comment"}`, 1200),
 		mutation("bookmarks", bookmarkID, "", "upsert",
 			`{"book_id":104,"book_file_id":204,"locator":{"type":"cfi","value":"epubcfi(/6/2)"},"position":0.4,"label":"secret mark"}`, 1300),
-		mutation("page_annotations", annotation, "", "upsert",
-			pagePayload(104, "204", "text",
-				`{"type":"pdf","page":1,"rect":{"x":0.1,"y":0.2,"width":0.3,"height":0.4}}`,
-				`{"text":"Secret note","color":"#000000","size":0.02}`, 0.3), 1400),
 		mutation("reading_sessions", sessionID, "", "upsert",
 			`{"book_id":104,"source":"web","started_at":1000,"ended_at":1500,"active_seconds":1}`, 1500),
 	}})
@@ -81,7 +76,7 @@ func TestHiddenPersonalBookVisibleOnlyWhenUnlocked(t *testing.T) {
 
 	state, err := fixture.service.GetBookState(ctx, unlocked, 104)
 	if err != nil || state.UserBook == nil || state.Progress == nil ||
-		len(state.Highlights) != 1 || len(state.Bookmarks) != 1 || len(state.PageAnnotations) != 1 {
+		len(state.Highlights) != 1 || len(state.Bookmarks) != 1 {
 		t.Fatalf("unlocked book state = %+v, %v", state, err)
 	}
 	progress, err := fixture.service.GetProgress(ctx, unlocked, 104)
@@ -110,7 +105,7 @@ func TestHiddenPersonalBookVisibleOnlyWhenUnlocked(t *testing.T) {
 	}
 	pulled, err := fixture.service.Pull(ctx, unlocked, 0)
 	if err != nil || len(pulled.UserBooks) != 1 || len(pulled.Progress) != 1 ||
-		len(pulled.Highlights) != 1 || len(pulled.Bookmarks) != 1 || len(pulled.PageAnnotations) != 1 {
+		len(pulled.Highlights) != 1 || len(pulled.Bookmarks) != 1 {
 		t.Fatalf("unlocked pull = %+v, %v", pulled, err)
 	}
 
@@ -137,7 +132,7 @@ func TestHiddenPersonalBookVisibleOnlyWhenUnlocked(t *testing.T) {
 	}
 	hiddenPull, err := fixture.service.Pull(ctx, locked, 0)
 	if err != nil || len(hiddenPull.UserBooks) != 0 || len(hiddenPull.Progress) != 0 ||
-		len(hiddenPull.Highlights) != 0 || len(hiddenPull.Bookmarks) != 0 || len(hiddenPull.PageAnnotations) != 0 {
+		len(hiddenPull.Highlights) != 0 || len(hiddenPull.Bookmarks) != 0 {
 		t.Fatalf("locked pull = %+v, %v", hiddenPull, err)
 	}
 }

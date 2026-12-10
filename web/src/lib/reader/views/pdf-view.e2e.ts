@@ -118,7 +118,7 @@ test('toolbar drives the engine and view changes autosave to the book', async ({
 	});
 });
 
-test('saved view settings restore and Hand/Insert tools follow shortcuts', async ({ page }) => {
+test('saved view settings restore and Hand tool follows shortcuts', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await setup(page, { pdfZoom: 1.375, pdfLayout: 'single-continuous' });
 	await open(page);
@@ -142,16 +142,6 @@ test('saved view settings restore and Hand/Insert tools follow shortcuts', async
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 200, { steps: 5 });
 	await page.mouse.up();
 	expect(await surface.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-
-	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image' });
-	await insert.click();
-	await expect(page.getByRole('menu', { name: 'Insert Text, Drawing or Image' })).toBeVisible();
-	await expect(surface).toHaveAttribute('data-tool', 'hand');
-	await page.getByRole('menuitem', { name: 'Draw', exact: true }).click();
-	await expect(surface).toHaveAttribute('data-tool', 'insert');
-	await expect(insert).toHaveAttribute('aria-expanded', 'false');
-	await page.keyboard.press('Escape');
-	await expect(surface).toHaveAttribute('data-tool', 'hand');
 
 	await page.reload();
 	await expect(page.locator('.reader-pdf-text').first()).toContainText('First PDF page text');

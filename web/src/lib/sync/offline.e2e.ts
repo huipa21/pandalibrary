@@ -209,7 +209,6 @@ test('conflicts settings refresh when an explicit sync reconciles an existing co
 		await held;
 		await route.fulfill({ json: {
 			cursor: 1, user_books: [], reading_progress: [], highlights: [], bookmarks: [],
-			page_annotations: [],
 			user_settings: [{ key: 'reader.pdf', value: { theme: 'dark' }, updated_at: '2026-11-03T00:00:00Z', rev: 1 }]
 		} });
 	});

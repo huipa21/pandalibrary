@@ -185,9 +185,11 @@ Resetting a password or disabling an account signs the user out everywhere and
 revokes their app passwords.
 
 The daily **Unused annotation images** job removes image ownership older than
-24 hours when no live page annotation uses it. Shared image files are kept
-while another account still owns them. Orphaned file removal also cleans up
-abandoned images and images belonging to deleted accounts.
+24 hours when no live highlight references it (`highlights.asset_sha256`).
+Shared image files are kept while another account still owns them. Orphaned
+file removal also cleans up abandoned images and images belonging to deleted
+accounts. Permanently deleting a trashed book or purging deleted annotations
+removes the comment images they own.
 
 ## Editing book metadata
 

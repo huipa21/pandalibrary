@@ -19,7 +19,6 @@
 	import '#lib/reader/pdf/appearance.css';
 	import RotateMenu from '#lib/reader/toolbar/RotateMenu.svelte';
 	import ToolToggle from '#lib/reader/toolbar/ToolToggle.svelte';
-	import InsertMenu, { type InsertType } from '#lib/reader/toolbar/InsertMenu.svelte';
 	import { PdfViewerEngine } from '#lib/reader/pdf/engine.js';
 	import type { ReaderController } from '#lib/reader/session/reader-controller.svelte.js';
 	import type { PdfLayout, PdfZoom, ReaderSettings } from '#lib/reader/types.js';
@@ -29,7 +28,6 @@
 	import { attachPdfGestures } from '#lib/reader/pdf/gestures.js';
 	import { editableTarget, viewKey } from '#lib/reader/pdf/view-keys.js';
 	import MarksLayer from '#lib/reader/pdf/marks/MarksLayer.svelte';
-	import InsertLayer from '#lib/reader/pdf/insert/InsertLayer.svelte';
 	import ReaderSidebar from '#lib/reader/pdf/sidebar/ReaderSidebar.svelte';
 	import { createSidebarState, PANEL_WIDTH, RAIL_WIDTH } from '#lib/reader/pdf/sidebar/sidebar-state.svelte.js';
 	import { offlineStatus } from '#lib/sync/client.js';
@@ -45,8 +43,6 @@
 	let engine = $state<PdfViewerEngine | null>(null);
 	let view = $state<PdfViewState | null>(null);
 	let tool = $state<PdfTool>('select');
-	let previousTool = $state<'select' | 'hand'>('select');
-	let insertMenuOpen = $state(false);
 	const sidebar = createSidebarState();
 	// Auto OCR is opt-in: it downloads language models and competes with book
 	// downloads and synchronization on slow connections. Manual page OCR is
@@ -82,7 +78,7 @@
 			if (!view) throw new Error('The PDF view is not ready.');
 			return view;
 		},
-		tool: { get current() { return tool; }, get previous() { return previousTool; }, set: setTool },
+		tool: { get current() { return tool; }, get previous() { return tool; }, set: setTool },
 		get offline() { return !$offlineStatus.online; },
 		get bookLanguage() { return controller.book?.language ?? null; },
 		announce: (message) => { announcement = message; },
@@ -219,27 +215,15 @@
 
 	function setTool(next: PdfTool) {
 		if (next === tool) return;
-		if (next !== 'insert') {
-			previousTool = next;
-			storePreference(PDF_TOOL_KEY, next);
-		} else if (tool !== 'insert') previousTool = tool;
+		storePreference(PDF_TOOL_KEY, next);
 		if (next !== 'select') document.getSelection()?.removeAllRanges();
 		tool = next;
-	}
-
-	function startInsert(type: InsertType) {
-		surface?.dispatchEvent(new CustomEvent('reader-start-insert', { detail: type }));
 	}
 
 	function onKeydown(event: KeyboardEvent) {
 		if (event.defaultPrevented || !engine) return;
 		if (event.target instanceof Element && event.target.closest('.pv-sidebar')) return;
 		const menuOpen = !!document.querySelector('[role="menu"], #reader-sync-status');
-		if (event.key === 'Escape' && insertMenuOpen) {
-			event.preventDefault();
-			insertMenuOpen = false;
-			return;
-		}
 		if (event.target instanceof Element && event.target.closest('button, a, [role="dialog"]') && event.key !== 'Escape') return;
 		const action = viewKey(event, editableTarget(event.target), menuOpen);
 		if (!action) return;
@@ -258,12 +242,10 @@
 				break;
 			}
 			case 'tool':
-				if (action.tool === 'insert') insertMenuOpen = !insertMenuOpen;
-				else setTool(action.tool);
+				setTool(action.tool);
 				break;
 			case 'escape':
-				if (tool === 'insert') setTool(previousTool);
-				else document.getSelection()?.removeAllRanges();
+				document.getSelection()?.removeAllRanges();
 				break;
 		}
 	}
@@ -326,7 +308,6 @@
 			console.error('Could not restore PDF tool preferences', error);
 			announcement = m['pv5.preference_error']();
 		}
-		previousTool = tool === 'hand' ? 'hand' : 'select';
 		readerChrome.set('full');
 		let destroyed = false;
 		let unsubscribe: (() => void) | undefined;
@@ -413,7 +394,6 @@
 				><Icon name="bookmark" /></button>
 				{#if !readingMode}
 					<ToolToggle tool={tool === 'hand' ? 'hand' : 'select'} ontoggle={() => setTool(tool === 'hand' ? 'select' : 'hand')} />
-					<InsertMenu bind:open={insertMenuOpen} disabled={!engine} offline={!$offlineStatus.online} onselect={startInsert} />
 				{/if}
 				<span class="pv4-wide"><ReaderModeButton mode={readingMode} ontoggle={toggleReadingMode} /></span>
 				<span class="pv-divider" aria-hidden="true"></span>
@@ -437,7 +417,6 @@
 		></div>
 		{#if engine}
 			<MarksLayer />
-			<InsertLayer />
 		{/if}
 	</div>
 	<p class="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
@@ -454,7 +433,5 @@
 	.pv-divider { width: 1px; height: 20px; margin: 0 2px; background: var(--shell-border, #94a3b8); flex: none; }
 	[data-tool='hand'], [data-tool='hand'] :global(*) { cursor: grab; user-select: none; }
 	:global(.pv-panning), :global(.pv-panning *) { cursor: grabbing !important; }
-	[data-tool='insert'], [data-tool='insert'] :global(*) { cursor: crosshair; user-select: none; }
-	[data-tool='hand'] :global(.textLayer span),
-	[data-tool='insert'] :global(.textLayer span) { user-select: none; }
+	[data-tool='hand'] :global(.textLayer span) { user-select: none; }
 </style>

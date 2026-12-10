@@ -7,13 +7,16 @@
 	import { renderNoteMarkdown } from './markdown.js';
 	import { noteColorName } from './note-labels.js';
 	import { toggleBullets, toggleInline, type InlineFormat } from './note-format.js';
+	import { prepareAnnotationImage, uploadAnnotationAsset } from './assets/assets-api.js';
+	import { AnnotationImageError } from './assets/errors.js';
+	import AnnotationImage from './AnnotationImage.svelte';
 	import {
 		canRedo, canUndo, createHistory, recordEdit, redoStep, resetHistory, undoStep,
 		type NoteHistory, type NoteSnapshot
 	} from './note-history.js';
 
 	let { initial, editing, color = 'yellow', disabled = false, saving = false, error = null,
-	floating = false, onsave, oncancel, onchange, oncolor, ondelete }: {
+	floating = false, asset = null, onsave, oncancel, onchange, oncolor, ondelete }: {
 		initial: string;
 		/**
 		 * Whether this note already exists. Hosts flip this after a successful save, so the dialog title
@@ -26,9 +29,11 @@
 		error?: string | null;
 		/** True when a positioned wrapper controls the card size; the card then fills it. */
 		floating?: boolean;
-		onsave: (body: string) => void;
-		oncancel: (body: string) => void;
-		onchange?: (body: string) => void;
+		/** Committed image attachment hash, or null for a text-only note. */
+		asset?: string | null;
+		onsave: (body: string, asset: string | null) => void;
+		oncancel: (body: string, asset: string | null) => void;
+		onchange?: (body: string, asset: string | null) => void;
 		oncolor?: (color: NoteColor) => void;
 		ondelete?: () => void;
 	} = $props();
@@ -39,6 +44,14 @@
 	// without overwriting what the reader is typing.
 	// svelte-ignore state_referenced_locally
 	let consumed = initial;
+	// svelte-ignore state_referenced_locally
+	let image = $state<string | null>(asset);
+	/** Committed asset as last consumed, so an external removal or swap reaches the card. */
+	// svelte-ignore state_referenced_locally
+	let consumedAsset = asset;
+	let uploading = $state(false);
+	let imageError = $state<string | null>(null);
+	let fileInput = $state<HTMLInputElement>();
 	let selectionStart = $state(0);
 	let selectionEnd = $state(0);
 	let paletteOpen = $state(false);
@@ -96,6 +109,15 @@
 		history = resetHistory({ body: initial, start: 0, end: 0 });
 	});
 
+	$effect(() => {
+		if (asset === consumedAsset) return;
+		consumedAsset = asset;
+		// An upload in flight is the reader's newer intent; it must not be replaced by a stale prop.
+		if (uploading) return;
+		if (asset === image) return;
+		image = asset;
+	});
+
 	onMount(() => {
 		// Preview unmounts the field, so every textarea access has to tolerate it being absent.
 		if (!textarea) return;
@@ -115,7 +137,7 @@
 		body = value;
 		syncSelection();
 		if (composing || applying) return;
-		onchange?.(value);
+		onchange?.(value, image);
 		captureEdit(!CLIPBOARD_INPUT.test(event instanceof InputEvent ? event.inputType : ''));
 	}
 
@@ -194,7 +216,7 @@
 		const end = keepCaret ? Math.min(textarea.selectionEnd, snapshot.body.length) : snapshot.end;
 		writeValue(snapshot.body, start, end);
 		// The input event path skips the change callback while the snapshot is being applied.
-		onchange?.(snapshot.body);
+		onchange?.(snapshot.body, image);
 	}
 
 	async function undo() {
@@ -215,8 +237,8 @@
 
 	/** Saving leaves the card open, so focus and caret go straight back to the field. */
 	async function save() {
-		if (disabled || saving || !body.trim()) return;
-		onsave(body);
+		if (disabled || saving || (!body.trim() && !image)) return;
+		onsave(body, image);
 		await tick();
 		if (!textarea) return;
 		textarea.focus({ preventScroll: true });
@@ -291,7 +313,44 @@
 		// instead of going through the browser's own editing command stack.
 		writeValue(next.value, next.selectionStart, next.selectionEnd);
 		captureEdit(false);
-		onchange?.(next.value);
+		onchange?.(next.value, image);
+	}
+
+	/** Opens the hidden picker; the input's change handler runs the upload. */
+	function pickImage() {
+		if (disabled || saving || uploading) return;
+		fileInput?.click();
+	}
+
+	/** Uploads the picked file and swaps the note's image for its content hash. */
+	async function insertImage(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0] ?? null;
+		// Reset first, so picking the same file again still fires a change event.
+		input.value = '';
+		if (!file || disabled || saving || uploading) return;
+		uploading = true;
+		imageError = null;
+		try {
+			const prepared = await prepareAnnotationImage(file);
+			const uploaded = await uploadAnnotationAsset(prepared);
+			image = uploaded.sha256;
+			onchange?.(body, image);
+		} catch (error) {
+			// `AnnotationImageError` already carries the localised catalogue message (offline included).
+			imageError = error instanceof AnnotationImageError ? error.message
+				: error instanceof Error ? error.message : m['reader.error.save']();
+		} finally {
+			uploading = false;
+		}
+	}
+
+	/** Drops the attachment; an empty body then makes the note save as a plain mark again. */
+	function removeImage() {
+		if (disabled || saving || uploading) return;
+		image = null;
+		imageError = null;
+		onchange?.(body, null);
 	}
 
 	/**
@@ -346,7 +405,7 @@
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();
-			oncancel(body);
+			oncancel(body, image);
 		} else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -434,7 +493,7 @@
 				class="sticky-note-action"
 				aria-label={m['reader.note.cancel']()}
 				title={m['reader.note.close']()}
-				onclick={() => oncancel(body)}
+				onclick={() => oncancel(body, image)}
 			>
 				<Icon name="x" class="size-[18px]" />
 			</button>
@@ -472,6 +531,21 @@
 
 	<div class="sticky-note-content">
 		{#if mode === 'write'}
+			{#if image}
+				<div class="sticky-note-image">
+					<AnnotationImage sha256={image} alt={m['reader.note.image']()} class="max-h-40 w-auto rounded border border-slate-200" />
+					<button
+						type="button"
+						class="sticky-note-action"
+						aria-label={m['reader.note.remove_image']()}
+						title={m['reader.note.remove_image']()}
+						disabled={disabled || saving || uploading}
+						onclick={removeImage}
+					>
+						<Icon name="x" class="size-[18px]" />
+					</button>
+				</div>
+			{/if}
 			<textarea
 				bind:this={textarea}
 				bind:value={body}
@@ -489,17 +563,22 @@
 			<!-- Focusable so a long preview scrolls with the keyboard; axe requires scrollable regions to be reachable. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div class="sticky-note-preview" tabindex="0">
+				{#if image}
+					<div class="sticky-note-preview-image">
+						<AnnotationImage sha256={image} alt={m['reader.note.image']()} />
+					</div>
+				{/if}
 				{#if body.trim()}
 					{@html renderNoteMarkdown(body)}
-				{:else}
+				{:else if !image}
 					<p class="sticky-note-preview-empty">{m['reader.note.empty_preview']()}</p>
 				{/if}
 			</div>
 		{/if}
 	</div>
 
-	{#if error}
-		<p class="sticky-note-error" role="alert">{error}</p>
+	{#if imageError || error}
+		<p class="sticky-note-error" role="alert">{imageError ?? error}</p>
 	{/if}
 
 	<div class="sticky-note-footer">
@@ -522,9 +601,31 @@
 		<button
 			type="button"
 			class="sticky-note-action"
+			aria-label={m['reader.note.insert_image']()}
+			title={m['reader.note.insert_image']()}
+			disabled={disabled || saving || uploading}
+			onmousedown={(event) => event.preventDefault()}
+			onclick={pickImage}
+		>
+			<Icon name="image" class="size-[18px]" />
+		</button>
+		<input
+			bind:this={fileInput}
+			type="file"
+			accept="image/png,image/jpeg,image/webp"
+			class="sr-only"
+			tabindex="-1"
+			onchange={insertImage}
+		/>
+		{#if uploading}
+			<span class="sticky-note-status" role="status">{m['reader.note.image_uploading']()}</span>
+		{/if}
+		<button
+			type="button"
+			class="sticky-note-action"
 			aria-label={saving ? m['reader.note.saving']() : m['reader.note.save']()}
 			title={saving ? m['reader.note.saving']() : m['reader.note.save']()}
-			disabled={disabled || saving || !body.trim()}
+			disabled={disabled || saving || (!body.trim() && !image)}
 			onclick={() => void save()}
 		>
 			<Icon name="save" class="size-[18px]" />
@@ -609,6 +710,15 @@
 		box-shadow: none;
 	}
 	.sticky-note-floating .sticky-note-input { min-height: 0; max-height: none; }
+	/* The attachment sits above the field, with its remove action right-aligned on the thumbnail. */
+	.sticky-note-image {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 4px 16px 0;
+	}
+	.sticky-note-preview-image { margin-bottom: 0.35rem; }
 	.sticky-note-preview {
 		box-sizing: border-box;
 		flex: 1 1 auto;
@@ -659,6 +769,7 @@
 	.sticky-note-error { margin: 0; padding: 0 16px 8px; color: #b91c1c; font-size: 0.75rem; }
 	.sticky-note-footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
 	.sticky-note-tools { display: flex; align-items: center; gap: 2px; margin-inline-end: auto; }
+	.sticky-note-status { padding: 0 4px; color: color-mix(in oklab, #493d1b 70%, transparent); font-size: 0.75rem; white-space: nowrap; }
 	.sticky-note-action {
 		display: inline-flex;
 		align-items: center;

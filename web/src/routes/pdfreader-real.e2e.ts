@@ -154,42 +154,6 @@ async function verifySyncedView(
 	}
 }
 
-async function chooseInsert(page: Page, name: 'Text' | 'Draw' | 'Image', x = 0.2, y = 0.3) {
-	await page.keyboard.press('Escape');
-	await page.locator('#reader-surface').focus();
-	await page.keyboard.press('i');
-	await page.getByRole('menuitem', { name, exact: true }).click();
-	const pdf = page.locator('.reader-pdf-page[data-page="1"]');
-	const box = await pdf.boundingBox();
-	if (!box) throw new Error('The PDF page is unavailable.');
-	await page.mouse.click(box.x + box.width * x, box.y + Math.min(box.height * y, 250));
-}
-
-async function addText(page: Page, text: string) {
-	await chooseInsert(page, 'Text');
-	const editor = page.getByRole('textbox', { name: 'Text', exact: true });
-	await editor.fill(text);
-	await editor.press('Control+Enter');
-	await expect(page.getByRole('img', { name: `Text note: ${text}`, exact: true })).toBeVisible();
-	await expect(page.locator('#reader-surface')).toHaveAttribute('data-tool', 'select');
-}
-
-async function addInk(page: Page) {
-	await chooseInsert(page, 'Draw', 0.45, 0.45);
-	const drawing = page.getByRole('application', { name: 'Draw', exact: true });
-	const box = await drawing.boundingBox();
-	if (!box) throw new Error('The drawing surface is unavailable.');
-	const x = Math.max(box.x + 30, 30);
-	const y = Math.max(box.y + 180, 180);
-	await page.mouse.move(x, y);
-	await page.mouse.down();
-	await page.mouse.move(x + 80, y + 30, { steps: 10 });
-	await page.mouse.up();
-	await page.getByRole('button', { name: 'Done', exact: true }).click();
-	await expect(page.getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
-	await expect(page.locator('#reader-surface')).toHaveAttribute('data-tool', 'select');
-}
-
 test('real PDF frame, link, saved offset, KOReader and synchronized view settings', async ({ page, browser }) => {
 	test.setTimeout(240_000);
 	const library = await createLibrary(page);
@@ -414,108 +378,7 @@ test('selection actions, comments, bookmarks, Highlights and export work on true
 	await exerciseSelectionActions(page, scan.book, 'Scanned');
 });
 
-test('real text, ink and image inserts sync privately and asset GC retains references', async ({ page, browser }) => {
-	test.setTimeout(180_000);
-	const library = await createLibrary(page);
-	const { book } = await upload(page, library, 'PV11 Inserts', pdfFixture(2));
-	await page.goto(`/read/${book.id}/${book.files[0].id}`);
-	await openedPdf(page, 1, 'First PDF page text');
-	await setLayout(page, 'Single Page');
-	await setZoom(page, 'Fit Page');
-	await addText(page, 'PV11 private text');
-	await addInk(page);
-	const chooser = page.waitForEvent('filechooser');
-	const uploadResponse = page.waitForResponse((response) =>
-		response.url().endsWith('/api/v1/me/annotation-assets') && response.request().method() === 'POST'
-	);
-	await chooseInsert(page, 'Image', 0.65, 0.55);
-	await (await chooser).setFiles({
-		name: 'pv11.png', mimeType: 'image/png', buffer: pngFixture(120, 60, [28, 144, 99])
-	});
-	const uploaded = await uploadResponse;
-	expect([200, 201]).toContain(uploaded.status());
-	await expect(page.getByRole('img', { name: 'Image', exact: true }).locator('img')).toHaveJSProperty('complete', true);
-	await expect.poll(async () => (await state(page.request, book.id)).page_annotations?.map((row) => row.kind).sort())
-		.toEqual(['image', 'ink', 'text']);
-	const rows = (await state(page.request, book.id)).page_annotations ?? [];
-	const image = rows.find((row) => row.kind === 'image');
-	if (!image || image.kind !== 'image') throw new Error('The saved image annotation is missing.');
-	const asset = image.data.asset;
-	const download = await checked(await page.request.get(`/api/v1/me/annotation-assets/${asset}`));
-	expect(download.headers()['cache-control']).toContain('no-store');
-	expect(createHash('sha256').update(await download.body()).digest('hex')).toBe(asset);
-	const exported = await checked(await page.request.get(`/api/v1/me/notes/export?book_ids=${book.id}`));
-	expect(await exported.text()).toContain('PV11 private text');
-
-	const secondContext = await browser.newContext({
-		baseURL: new URL(page.url()).origin, storageState: await page.context().storageState()
-	});
-	try {
-		const second = await secondContext.newPage();
-		await second.goto(`/read/${book.id}/${book.files[0].id}`);
-		await openedPdf(second);
-		await expect(second.getByRole('img', { name: 'Text note: PV11 private text' })).toBeVisible();
-		await expect(second.getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
-		await expect(second.getByRole('img', { name: 'Image', exact: true }).locator('img')).toHaveJSProperty('complete', true);
-	} finally {
-		await secondContext.close();
-	}
-
-	const username = `pv11-reader-${randomUUID().slice(0, 8)}`;
-	const password = 'pv11-reader-test-password';
-	const { user } = await createActivatedUser(page.request, {
-		username, password, display_name: 'PV11 Reader', role: 'user', locale: 'en'
-	});
-	await checked(await page.request.put(`/api/v1/admin/libraries/${library}/access/${user.id}`, { data: {} }));
-	const privateContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
-	try {
-		const reader = await privateContext.newPage();
-		await reader.goto('/login');
-		await reader.getByLabel('Username', { exact: true }).fill(username);
-		await reader.getByLabel('Password', { exact: true }).fill(password);
-		await reader.getByRole('button', { name: 'Sign In', exact: true }).click();
-		await expect(reader).toHaveURL('/');
-		expect((await state(reader.request, book.id)).page_annotations).toEqual([]);
-		await checked(await reader.request.get(`/api/v1/me/annotation-assets/${asset}`), 404);
-		await reader.goto(`/read/${book.id}/${book.files[0].id}`);
-		await openedPdf(reader);
-		await expect(reader.getByRole('img', { name: 'Drawing', exact: true })).toHaveCount(0);
-		await expect(reader.getByRole('img', { name: 'Image', exact: true })).toHaveCount(0);
-	} finally {
-		await privateContext.close();
-	}
-
-	const orphanBytes = pngFixture(21, 17, [180, 32, 54]);
-	const orphanResponse = await checked(await page.request.post('/api/v1/me/annotation-assets', {
-		headers: { 'Content-Type': 'image/png' }, data: orphanBytes
-	}), 201);
-	const orphan = (await orphanResponse.json() as { asset: { sha256: string } }).asset.sha256;
-	expect(await (await checked(await page.request.get(`/api/v1/me/annotation-assets/${orphan}`))).body()).toEqual(orphanBytes);
-	const dataDir = process.env.PANDA_E2E_DATA_DIR;
-	if (!dataDir) throw new Error('The isolated real-server data directory is unavailable.');
-	const database = new DatabaseSync(join(dataDir, 'pandalibrary.db'));
-	try {
-		database.exec('PRAGMA busy_timeout = 5000');
-		database.prepare('UPDATE annotation_assets SET created_at = ? WHERE sha256 IN (?, ?)')
-			.run(Date.now() - 25 * 60 * 60 * 1000, asset, orphan);
-	} finally {
-		database.close();
-	}
-	const run = await checked(await page.request.post('/api/v1/admin/maintenance/annotation-assets-gc'), 202);
-	const runID = (await run.json() as { run: { id: string } }).run.id;
-	await expect.poll(async () => {
-		const response = await checked(await page.request.get('/api/v1/admin/maintenance'));
-		const { jobs } = await response.json() as {
-			jobs: Array<{ name: string; last_run: { id: string; status: string } | null }>
-		};
-		const last = jobs.find((job) => job.name === 'annotation-assets-gc')?.last_run;
-		return last?.id === runID ? last.status : null;
-	}, { timeout: 30_000 }).toBe('completed');
-	await checked(await page.request.get(`/api/v1/me/annotation-assets/${asset}`));
-	await checked(await page.request.get(`/api/v1/me/annotation-assets/${orphan}`), 404);
-});
-
-test('downloaded PDF queues marks, text and ink offline and syncs them on reconnect', async ({ page, context }) => {
+test('downloaded PDF queues marks offline and syncs them on reconnect', async ({ page, context }) => {
 	test.setTimeout(180_000);
 	const library = await createLibrary(page);
 	const { book } = await upload(page, library, 'PV11 Offline', pdfFixture(2));
@@ -538,47 +401,17 @@ test('downloaded PDF queues marks, text and ink offline and syncs them on reconn
 	await selectPdfText(page, 'First PDF page text');
 	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
 	await expect(page.locator('.reader-pdf-highlight[data-style="underline"]')).toBeVisible();
-	await addText(page, 'PV11 offline text');
-	await addInk(page);
-	await page.locator('#reader-surface').focus();
-	await page.keyboard.press('i');
-	await expect(page.getByRole('menuitem', { name: 'Image', exact: true })).toBeDisabled();
-	await expect(page.getByRole('menuitem', { name: 'Image', exact: true }).locator('..')).toHaveAttribute('title', 'Attaching images needs a connection');
-	await page.keyboard.press('Escape');
 	await page.reload();
 	await openedPdf(page, 1, 'First PDF page text');
-	await expect(page.getByRole('img', { name: 'Text note: PV11 offline text' })).toBeVisible();
-	await expect(page.getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
 	await expect(page.locator('.reader-pdf-highlight[data-style="underline"]')).toBeVisible();
 	const beforeReconnect = await state(page.request, book.id);
 	expect(beforeReconnect.highlights).toHaveLength(0);
-	expect(beforeReconnect.page_annotations ?? []).toHaveLength(0);
 	await context.setOffline(false);
-	await expect.poll(async () => {
-		const saved = await state(page.request, book.id);
-		return {
-			highlights: saved.highlights,
-			annotations: saved.page_annotations
-		};
-	}, { timeout: 30_000 }).toMatchObject({
-		highlights: [{
-			book_id: book.id, book_file_id: book.files[0].id, text: 'First PDF page text', style: 'underline',
-			locator: { type: 'pdf', page: 1, rects: expect.any(Array) }
-		}],
-		annotations: expect.arrayContaining([
-			expect.objectContaining({
-				book_id: book.id, book_file_id: book.files[0].id, kind: 'text',
-				locator: { type: 'pdf', page: 1, rect: expect.any(Object) },
-				data: expect.objectContaining({ text: 'PV11 offline text' })
-			}),
-			expect.objectContaining({
-				book_id: book.id, book_file_id: book.files[0].id, kind: 'ink',
-				locator: { type: 'pdf', page: 1, rect: expect.any(Object) },
-				data: expect.objectContaining({ strokes: expect.any(Array) })
-			})
-		])
-	});
-	expect((await state(page.request, book.id)).page_annotations).toHaveLength(2);
+	await expect.poll(async () => (await state(page.request, book.id)).highlights, { timeout: 30_000 }).toMatchObject([{
+		book_id: book.id, book_file_id: book.files[0].id, text: 'First PDF page text', style: 'underline',
+		locator: { type: 'pdf', page: 1, rects: expect.any(Array) }
+	}]);
+	expect((await state(page.request, book.id)).highlights).toHaveLength(1);
 });
 
 test('a 300-page PDF navigates and persists its final page', async ({ page }) => {
@@ -643,7 +476,7 @@ test('mobile OCR status preserves reader controls and its accessible failure mes
 			expect(retryBox.width).toBeGreaterThanOrEqual(36);
 			expect(retryBox.height).toBeGreaterThanOrEqual(36);
 			for (const name of [
-				'Reader sync status', 'Select tool', 'Insert Text, Drawing or Image', 'Close reader',
+				'Reader sync status', 'Select tool', 'Close reader',
 				...(width < 640 ? ['More View Options'] : ['Zoom', 'Page Display', 'Rotate'])
 			]) {
 				const control = reader.getByRole('button', { name, exact: true });
@@ -781,12 +614,12 @@ test('migration from version 7 preserves highlights and progress without new rev
 		const full = await checked(await api.get('/api/v1/sync/pull?cursor=0'));
 		expect(await full.json()).toMatchObject({
 			cursor: 2, highlights: [expect.objectContaining({ style: 'highlight', rev: 1 })],
-			reading_progress: [expect.objectContaining({ rev: 2 })], page_annotations: []
+			reading_progress: [expect.objectContaining({ rev: 2 })]
 		});
 		for (let i = 0; i < 2; i++) {
 			const incremental = await checked(await api.get('/api/v1/sync/pull?cursor=2'));
 			expect(await incremental.json()).toMatchObject({
-				cursor: 2, highlights: [], reading_progress: [], page_annotations: []
+				cursor: 2, highlights: [], reading_progress: []
 			});
 		}
 	} finally {
@@ -1211,12 +1044,6 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 	await selectPdfText(page, 'First PDF page text');
 	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
-	const chooser = page.waitForEvent('filechooser');
-	await chooseInsert(page, 'Image', 0.35, 0.6);
-	await (await chooser).setFiles({
-		name: 'pv11-visual.png', mimeType: 'image/png', buffer: pngFixture(120, 80, [100, 160, 220])
-	});
-	await expect(page.getByRole('img', { name: 'Image', exact: true })).toBeVisible();
 	const shots: string[] = [];
 	async function shot(name: string) {
 		await page.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled' });
@@ -1276,28 +1103,6 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			await shot(`${prefix}-comment`);
 			await comment.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-			await page.locator('#reader-surface').focus();
-			await page.keyboard.press('i');
-			await expect(page.getByRole('menuitem', { name: 'Text', exact: true })).toBeVisible();
-			await shot(`${prefix}-insert-menu`);
-			await page.getByRole('menuitem', { name: 'Text', exact: true }).click();
-			const box = await page.locator('.reader-pdf-page[data-page="1"]').boundingBox();
-			if (!box) throw new Error('The visual fixture page is unavailable.');
-			await page.mouse.click(box.x + box.width * 0.15, box.y + Math.min(box.height * 0.55, 250));
-			const editor = page.getByRole('textbox', { name: 'Text', exact: true });
-			await editor.fill('A visual QA text note');
-			await shot(`${prefix}-text-box`);
-			await editor.fill('');
-			await editor.press('Escape');
-			await chooseInsert(page, 'Draw', 0.15, 0.55);
-			await expect(page.getByRole('toolbar', { name: 'Draw', exact: true })).toBeVisible();
-			await shot(`${prefix}-ink-bar`);
-			await page.keyboard.press('Escape');
-			await page.getByRole('img', { name: 'Image', exact: true }).click();
-			const imageFrame = page.getByRole('group', { name: 'Selected annotation', exact: true });
-			await expect(imageFrame).toBeVisible();
-			await expect(imageFrame).toBeInViewport({ ratio: 1 });
-			await shot(`${prefix}-image-frame`);
 			await openAnnotationsPanel(page);
 			await shot(`${prefix}-annotations-panel`);
 			await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
@@ -1328,7 +1133,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			await page.getByRole('menuitemcheckbox', { name: 'Auto OCR' }).click();
 			const ocr = page.locator('[role="status"]').filter({ hasText: /Loading OCR model|Recognizing text/ });
 			await expect(ocr).toBeVisible({ timeout: 30_000 });
-			for (const name of ['Insert Text, Drawing or Image', 'Close reader']) {
+			for (const name of ['Close reader']) {
 				await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
 			}
 			await expect(page.getByRole('tab', { name: 'Annotations', exact: true })).toBeInViewport({ ratio: 1 });
@@ -1354,14 +1159,7 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 	await expect(surface).toHaveAttribute('data-tool', 'hand');
 	await page.keyboard.press('v');
 	await expect(surface).toHaveAttribute('data-tool', 'select');
-	await page.keyboard.press('i');
-	await expect(page.getByRole('menuitem', { name: 'Text', exact: true })).toBeFocused();
-	await page.keyboard.press('Enter');
-	await expect(surface).toHaveAttribute('data-tool', 'insert');
-	await surface.focus();
-	await page.keyboard.press('Escape');
-	await expect(surface).toHaveAttribute('data-tool', 'select');
-	for (const name of ['Zoom', 'Page Display', 'Rotate', 'Select tool', 'Insert Text, Drawing or Image', 'Close reader']) {
+	for (const name of ['Zoom', 'Page Display', 'Rotate', 'Select tool', 'Close reader']) {
 		await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
 	}
 	await expect(page.getByRole('tab', { name: 'Annotations', exact: true })).toBeVisible();
@@ -1391,29 +1189,11 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 		});
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await expect.poll(async () => (await touchPage.boundingBox())?.width ?? 0).toBeGreaterThan(before);
-		await setZoom(touch, 'Fit Page');
-		await chooseInsert(touch, 'Draw', 0.2, 0.5);
-		const drawing = touch.getByRole('application', { name: 'Draw', exact: true });
-		const box = await drawing.boundingBox();
-		if (!box) throw new Error('The touch drawing surface is unavailable.');
-		const scroll = await touch.locator('#reader-surface').evaluate((node) => node.scrollTop);
-		await cdp.send('Input.dispatchTouchEvent', {
-			type: 'touchStart', touchPoints: [{ x: box.x + 50, y: box.y + 180, id: 3 }]
-		});
-		for (let i = 1; i <= 8; i++) {
-			await cdp.send('Input.dispatchTouchEvent', {
-				type: 'touchMove', touchPoints: [{ x: box.x + 50 + i * 5, y: box.y + 180 + i * 3, id: 3 }]
-			});
-		}
-		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-		expect(await touch.locator('#reader-surface').evaluate((node) => node.scrollTop)).toBe(scroll);
-		await touch.getByRole('button', { name: 'Done', exact: true }).click();
-		await expect(touch.getByRole('img', { name: 'Drawing', exact: true })).toBeVisible();
 		await cdp.detach();
 	} finally {
 		await mobile.close();
 	}
-	expect(shots).toHaveLength(108);
-	expect(new Set(shots).size).toBe(108);
-	console.log(`PV11_VISUAL ${JSON.stringify({ screenshots: shots.length, directory, keyboard: true, accessibleNames: true, reducedMotion: true, touch: ['pinch', 'ink'] })}`);
+	expect(shots).toHaveLength(84);
+	expect(new Set(shots).size).toBe(84);
+	console.log(`PV11_VISUAL ${JSON.stringify({ screenshots: shots.length, directory, keyboard: true, accessibleNames: true, reducedMotion: true, touch: ['pinch'] })}`);
 });

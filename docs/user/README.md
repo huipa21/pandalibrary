@@ -31,7 +31,7 @@ Installation, configuration, backups and upgrades are in the
 | Book page | Open any book | Details, reading status, rating, reviews, collections, files, activity, book-scoped annotations and saved Words |
 | Reader | **Read** on a book | Read in the browser and add highlights, passage comments and bookmarks |
 | Bookmarks | Open a book in the reader | Saved reading positions for that book |
-| Annotations | Sidebar → **Dashboard → Annotations** | Reviews, comments, highlights, inserted text and drawings in date order; consistent search results and direct navigation |
+| Annotations | Sidebar → **Dashboard → Annotations** | Reviews, comments, highlights and comment images in date order; consistent search results and direct navigation |
 | Collections | Sidebar → **Collections** | Logical containers across libraries, with manual additions and independent automatic rules |
 | Search | Header search | Find books by title, author or series |
 | Statistics | Sidebar → **Dashboard → Reading, Books** | Monthly reading summary, daily reading time, habits, per-book and all-time catalog totals |

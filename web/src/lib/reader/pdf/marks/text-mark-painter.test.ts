@@ -44,6 +44,14 @@ describe('textMarks', () => {
 		expect(marks.map((mark) => mark.hasNote)).toEqual([true, false, false]);
 	});
 
+	it('flags an image-only comment as a note', () => {
+		const marks = textMarks([
+			highlight('img1', { asset_sha256: 'a'.repeat(64) }),
+			highlight('none', { asset_sha256: null })
+		], 31);
+		expect(marks.map((mark) => mark.hasNote)).toEqual([true, false]);
+	});
+
 	it('is empty without a file', () => {
 		expect(textMarks([highlight('a')], null)).toEqual([]);
 	});
@@ -135,6 +143,12 @@ describe('textMarkPainter', () => {
 		expect(painted[0]!.dataset.markColor).toBe('#4ade80');
 		expect(painted[0]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#4ade80');
 		expect(painted[1]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#d9f2d0');
+	});
+
+	it('paints a comment marker for an image-only comment', () => {
+		const painted = paint([highlight('a', { asset_sha256: 'a'.repeat(64) })], 600, 800);
+		expect(painted).toHaveLength(2);
+		expect(painted[1]).toMatchObject({ className: 'pv-mark-comment', dataset: { annotationId: 'a' } });
 	});
 
 	it('places the comment marker in the gap after the last rect, centred on the line', () => {

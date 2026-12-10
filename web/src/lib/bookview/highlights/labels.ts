@@ -28,7 +28,7 @@ const STYLE_NAMES: Record<string, () => string> = {
 	strikeout: m['pv10.strikeout']
 };
 
-/** Filter-option label per annotation type; `inserts` covers text, ink and image page annotations. */
+/** Filter-option label per annotation type. */
 export function typeOptionLabel(type: AnnotationType): string {
 	switch (type) {
 		case 'comment':
@@ -39,14 +39,12 @@ export function typeOptionLabel(type: AnnotationType): string {
 			return m['pv10.underline']();
 		case 'strikeout':
 			return m['pv10.strikeout']();
-		case 'inserts':
-			return m['bv9.type_inserts']();
 	}
 }
 
-/** One type label per mark: a mark carrying a comment body reads as a comment, otherwise its style. */
-export function typeLabel(style: string | undefined, body: string): string {
-	if (body.trim()) return m['notes.kind.note']();
+/** One type label per mark: a mark carrying a comment body or an image reads as a comment, otherwise its style. */
+export function typeLabel(style: string | undefined, body: string, hasImage = false): string {
+	if (hasImage || body.trim()) return m['notes.kind.note']();
 	return style !== undefined && Object.hasOwn(STYLE_NAMES, style) ? STYLE_NAMES[style]() : m['pv10.highlight']();
 }
 

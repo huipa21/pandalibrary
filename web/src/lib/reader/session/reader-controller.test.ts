@@ -8,9 +8,8 @@ import { createReader } from '../index.js';
 import { currentAccount, offlineAvailable, offlineStatus, saveMutation } from '#lib/sync/client.js';
 import { downloadedFile } from '#lib/sync/db.js';
 import { loadBook as loadSavedBook, loadFile, loadReaderState } from '#lib/sync/library.js';
-import { readerState } from '#lib/sync/state.js';
 import type { Book } from '#lib/catalog/types.js';
-import type { BookState, Highlight, PageAnnotationInput, ReaderEvents, Setting } from '../types.js';
+import type { BookState, Highlight, ReaderEvents, Setting } from '../types.js';
 import * as m from '#lib/paraglide/messages.js';
 import { createReaderController } from './reader-controller.svelte.js';
 import { wordbooks } from '#lib/wordbooks/api.js';
@@ -66,11 +65,7 @@ const book: Book = {
 	files: [{ id: 31, format: 'pdf', size_bytes: 0, download_url: `/api/v1/books/21/files/31?v=${'a'.repeat(64)}`, original_filename: 'book.pdf', created_at: '' }],
 	created_at: '', updated_at: ''
 };
-const input: PageAnnotationInput = {
-	kind: 'text', locator: { type: 'pdf', page: 1, rect: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 } },
-	position: 0, data: { text: 'Note', color: '#112233', size: 0.02 }
-};
-const empty: BookState = { user_book: null, progress: null, highlights: [], bookmarks: [], page_annotations: [] };
+const empty: BookState = { user_book: null, progress: null, highlights: [], bookmarks: [] };
 const params = () => ({ bookId: '21', fileId: '31', bookmarkId: null, highlightId: null });
 
 beforeEach(() => {
@@ -311,77 +306,6 @@ describe('reader controller PDF extensions', () => {
 		expect(controller.pendingError).toBe('');
 		controller.dispose();
 	});
-	it.each(['epub', 'mobi', 'azw3', 'fb2', 'fbz', 'cbz'])('persists CFI inserts for %s and rolls back failed offline writes', async (format) => {
-		vi.mocked(getBook).mockResolvedValue({
-			...book, files: [{ ...book.files[0], format }]
-		});
-		const controller = createReaderController(params);
-		await controller.retry();
-		const cfi: PageAnnotationInput = { ...input, locator: {
-			type: 'cfi', value: 'epubcfi(/6/2!/4/2:5)', rect: input.locator.rect
-		} };
-		vi.mocked(saveMutation).mockResolvedValue('queued');
-		expect(await controller.addPageAnnotation(cfi)).toBe(true);
-		expect(controller.pageAnnotations).toMatchObject([{ ...cfi, book_file_id: 31 }]);
-		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({
-			entity: 'page_annotations', data: expect.objectContaining({ locator: cfi.locator })
-		}));
-		const saved = controller.pageAnnotations[0];
-		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Offline storage unavailable'));
-		expect(await controller.updatePageAnnotation(saved, { data: { ...input.data, text: 'Changed' } })).toBe(false);
-		expect(controller.pageAnnotations).toEqual([saved]);
-		expect(controller.actionError).not.toBe('');
-		expect(await controller.addPageAnnotation(input)).toBe(false);
-		expect(controller.pageAnnotations).toEqual([saved]);
-		controller.dispose();
-	});
-
-	it.each(['text', 'ink', 'image'] as const)('opens a linked %s annotation at its rectangle instead of saved progress', async (kind) => {
-		const row = {
-			...input, id: 'target', book_id: 21, book_file_id: 31,
-			created_at: '', updated_at: '', deleted_at: null, rev: 1
-		};
-		const locator = { ...input.locator, page: 5 };
-		const annotation = kind === 'text' ? { ...row, locator }
-			: kind === 'ink' ? { ...row, kind, locator, data: { color: '#000000', width: 0.01, strokes: [[0.1, 0.2, 0.3, 0.4]] } }
-			: { ...row, kind, locator, data: { asset: 'a'.repeat(64), media_type: 'image/png' as const, width: 100, height: 100 } };
-		vi.mocked(getBookState).mockResolvedValue({ ...empty, page_annotations: [annotation] });
-		let events: ReaderEvents;
-		const goTo = vi.fn(async () => events.relocate({ fraction: 0.8, locator: { type: 'pdf', page: 5 } }));
-		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
-			events = next;
-			return { open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
-				destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(), goTo };
-		});
-		const controller = createReaderController(() => ({ ...params(), annotationId: 'target' }));
-		await controller.retry();
-		vi.stubGlobal('document', { hidden: true });
-		await controller.attach({} as HTMLElement);
-		expect(goTo).toHaveBeenLastCalledWith({ type: 'pdf', page: 5, rects: [locator.rect] });
-		expect(controller.actionError).toBe('');
-		controller.dispose();
-	});
-
-	it('reports a linked annotation from a different file as unavailable', async () => {
-		vi.mocked(getBookState).mockResolvedValue({ ...empty, page_annotations: [{
-			...input, id: 'target', book_id: 21, book_file_id: 32,
-			created_at: '', updated_at: '', deleted_at: null, rev: 1
-		}] });
-		let events: ReaderEvents;
-		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
-			events = next;
-			return { open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
-				destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
-				goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } })) };
-		});
-		const controller = createReaderController(() => ({ ...params(), annotationId: 'target' }));
-		await controller.retry();
-		vi.stubGlobal('document', { hidden: true });
-		await controller.attach({} as HTMLElement);
-		expect(controller.actionError).not.toBe('');
-		controller.dispose();
-	});
-
 	it('awaits an in-app draft confirmation before resuming navigation', async () => {
 		const controller = createReaderController(params);
 		const cancel = vi.fn();
@@ -419,7 +343,7 @@ describe('reader controller PDF extensions', () => {
 		controller.dispose();
 	});
 
-	it('restores deleted marks with comments, bookmarks and inserts through the outbox writer', async () => {
+	it('restores deleted marks with comments and bookmarks through the outbox writer', async () => {
 		let events: ReaderEvents;
 		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
 			events = next;
@@ -463,63 +387,8 @@ describe('reader controller PDF extensions', () => {
 		expect(controller.highlights).toEqual([]);
 		expect(await controller.restoreDeletedAnnotation({ kind: 'mark', row: commented, rows: [commented] })).toBe(true);
 		expect(controller.highlights[0]).toMatchObject({ id: mark.id, body_md: 'Comment' });
-		await controller.addPageAnnotation(input);
-		const insert = controller.pageAnnotations[0];
-		await controller.removePageAnnotation(insert);
-		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Restore failed'));
-		expect(await controller.restoreDeletedAnnotation({ kind: 'insert', row: insert })).toBe(false);
-		expect(controller.pageAnnotations).toEqual([]);
-		expect(controller.actionError).not.toBe('');
-		expect(await controller.restoreDeletedAnnotation({ kind: 'insert', row: insert })).toBe(true);
-		expect(controller.pageAnnotations).toEqual([insert]);
-		expect(await controller.restoreDeletedAnnotation({ kind: 'insert', row: { ...insert, book_file_id: 32 } })).toBe(false);
-		log.mockRestore();
 		controller.dispose();
 	});
-	it('optimistically adds page annotations and rolls back failed writes', async () => {
-		const controller = createReaderController(params);
-		await controller.retry();
-		let reject!: (error: Error) => void;
-		vi.mocked(saveMutation).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
-		const pending = controller.addPageAnnotation(input);
-		expect(controller.pageAnnotations).toHaveLength(1);
-		expect(controller.pageAnnotations[0]).toMatchObject({ ...input, book_id: 21, book_file_id: 31 });
-		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-		reject(new Error('Rejected write'));
-		expect(await pending).toBe(false);
-		expect(controller.pageAnnotations).toEqual([]);
-		expect(controller.actionError).not.toBe('');
-		log.mockRestore();
-		controller.dispose();
-	});
-
-	it('updates and deletes annotations with rollback, and rejects kind changes', async () => {
-		const controller = createReaderController(params);
-		await controller.retry();
-		expect(await controller.addPageAnnotation(input)).toBe(true);
-		const row = controller.pageAnnotations[0];
-		expect(await controller.updatePageAnnotation(row, { data: { ...input.data, text: 'Edited' } })).toBe(true);
-		const edited = controller.pageAnnotations[0];
-		expect(edited.data).toMatchObject({ text: 'Edited' });
-		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Rejected update'));
-		expect(await controller.updatePageAnnotation(edited, { position: 0.5 })).toBe(false);
-		expect(controller.pageAnnotations).toEqual([edited]);
-		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Rejected delete'));
-		expect(await controller.removePageAnnotation(edited)).toBe(false);
-		expect(controller.pageAnnotations).toEqual([edited]);
-		expect(await controller.updatePageAnnotation(edited, { kind: 'ink' })).toBe(false);
-		expect(controller.pageAnnotations).toEqual([edited]);
-		log.mockRestore();
-		expect(await controller.removePageAnnotation(edited)).toBe(true);
-		expect(controller.pageAnnotations).toEqual([]);
-		expect(await controller.restorePageAnnotation(edited)).toBe(true);
-		expect(controller.pageAnnotations[0]).toMatchObject({ id: edited.id, created_at: edited.created_at, deleted_at: null });
-		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({ id: edited.id, op: 'upsert', entity: 'page_annotations' }));
-		controller.dispose();
-	});
-
 	it('reports a settings failure without discarding the view or unknown fields', async () => {
 		const controller = createReaderController(params);
 		await controller.retry();
@@ -532,51 +401,6 @@ describe('reader controller PDF extensions', () => {
 		expect(await controller.saveSettings({}, { scope: 'both' })).toBe(true);
 		expect(controller.settingsWarning).toBe('');
 		log.mockRestore();
-		controller.dispose();
-	});
-
-	it('separates live current-file and other-file page annotations when opening files', async () => {
-		const row = { ...input, id: '019a501b-2c3d-7e4f-8a5b-6c7d8e9f0011', book_id: 21, book_file_id: 31, created_at: '', updated_at: '', deleted_at: null, rev: 1 };
-		const other = { ...row, id: 'other', book_file_id: 32 };
-		vi.mocked(getBook).mockResolvedValue({ ...book, files: [...book.files, { ...book.files[0], id: 32, download_url: `/api/v1/books/21/files/32?v=${'a'.repeat(64)}` }] });
-		vi.mocked(getBookState).mockResolvedValue({ ...empty, page_annotations: [row, other, { ...row, id: 'deleted', deleted_at: 'today' }] });
-		let fileId = '31';
-		const controller = createReaderController(() => ({ ...params(), fileId }));
-		await controller.retry();
-		expect(controller.pageAnnotations).toEqual([row]);
-		expect(controller.otherPageAnnotations).toEqual([other]);
-		fileId = '32';
-		await controller.retry();
-		expect(controller.pageAnnotations).toEqual([other]);
-		expect(controller.otherPageAnnotations).toEqual([row]);
-		controller.dispose();
-	});
-
-	it('refreshes both files after sync without replacing an in-flight local edit', async () => {
-		const controller = createReaderController(params);
-		await controller.retry();
-		vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
-		vi.stubGlobal('document', { hidden: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
-		vi.mocked(offlineAvailable).mockReturnValue(true);
-		const release = controller.mount();
-		let resolve!: (outcome: 'applied') => void;
-		vi.mocked(saveMutation).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
-		const saving = controller.addPageAnnotation(input);
-		const row = controller.pageAnnotations[0];
-		const other = { ...row, id: 'other', book_file_id: 32 };
-		vi.mocked(readerState).mockResolvedValue({
-			state: { ...empty, page_annotations: [row, other, { ...other, id: 'deleted', deleted_at: 'today' }] }, settings: []
-		});
-		offlineStatus.update((status) => ({ ...status, syncing: true }));
-		offlineStatus.update((status) => ({ ...status, syncing: false }));
-		expect(readerState).not.toHaveBeenCalled();
-		expect(controller.pageAnnotations).toEqual([row]);
-		resolve('applied');
-		await saving;
-		await expect.poll(() => vi.mocked(readerState).mock.calls.length).toBe(1);
-		expect(controller.pageAnnotations).toEqual([row]);
-		await expect.poll(() => controller.otherPageAnnotations).toEqual([other]);
-		release();
 		controller.dispose();
 	});
 
@@ -1233,42 +1057,9 @@ describe('reader controller PDF extensions', () => {
 		controller.dispose();
 	});
 
-	it('reveals a URL-driven annotation only after its goTo succeeds and numbers each request', async () => {
-		const row = {
-			...input, id: 'target', book_id: 21, book_file_id: 31,
-			created_at: '', updated_at: '', deleted_at: null, rev: 1
-		};
-		vi.mocked(getBookState).mockResolvedValue({ ...empty, page_annotations: [row, { ...row, id: 'second' }] });
-		let events!: ReaderEvents;
-		const goTo = vi.fn(async () => events.relocate({ fraction: 0.8, locator: { type: 'pdf', page: 1 } }));
-		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
-			events = next;
-			return { open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
-				destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(), goTo };
-		});
-		let current = { ...params(), annotationId: 'target' };
-		const controller = createReaderController(() => current);
-		await controller.retry();
-		vi.stubGlobal('document', { hidden: true });
-		await controller.attach({} as HTMLElement);
-		expect(controller.activeAnnotation).toEqual({ id: 'target', kind: 'insert' });
-		const first = controller.revealRequest;
-		expect(first).toMatchObject({ id: 'target', kind: 'insert' });
-
-		// Opening another link clears both fields, then the next successful jump numbers higher.
-		current = { ...current, annotationId: 'second' };
-		await controller.retry();
-		expect(controller.activeAnnotation).toBeNull();
-		expect(controller.revealRequest).toBeNull();
-		await controller.attach({} as HTMLElement);
-		expect(controller.activeAnnotation).toEqual({ id: 'second', kind: 'insert' });
-		expect(controller.revealRequest?.seq).toBeGreaterThan(first!.seq);
-		controller.dispose();
-	});
-
 	it('records no reveal when the URL-driven jump fails and marks a highlight reveal as a mark', async () => {
 		const highlight: Highlight = {
-			id: 'mark', book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 2, rects: [{ ...input.locator.rect }] },
+			id: 'mark', book_id: 21, book_file_id: 31, locator: { type: 'pdf', page: 2, rects: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.1 }] },
 			position: 0, text: 'Passage', body_md: '', color: 'green', style: 'highlight', chapter: null,
 			created_at: '', updated_at: '', deleted_at: null, rev: 1
 		};
@@ -1328,25 +1119,6 @@ describe('reader controller PDF extensions', () => {
 		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Rejected delete'));
 		expect(await controller.removeHighlight(mark, { confirm: false })).toBe(false);
-		expect(controller.activeAnnotation).toEqual(active);
-		log.mockRestore();
-		controller.dispose();
-	});
-
-	it('clears the active insert on a successful delete and restores it when the delete fails', async () => {
-		const controller = createReaderController(params);
-		await controller.retry();
-		expect(await controller.addPageAnnotation(input)).toBe(true);
-		const row = controller.pageAnnotations[0];
-		const active = { id: row.id, kind: 'insert' as const };
-		controller.setActiveAnnotation(active);
-		expect(await controller.removePageAnnotation(row)).toBe(true);
-		expect(controller.activeAnnotation).toBeNull();
-		expect(await controller.restorePageAnnotation(row)).toBe(true);
-		controller.setActiveAnnotation(active);
-		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.mocked(saveMutation).mockRejectedValueOnce(new Error('Rejected delete'));
-		expect(await controller.removePageAnnotation(row)).toBe(false);
 		expect(controller.activeAnnotation).toEqual(active);
 		log.mockRestore();
 		controller.dispose();

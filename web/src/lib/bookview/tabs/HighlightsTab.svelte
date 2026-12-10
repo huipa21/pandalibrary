@@ -11,12 +11,10 @@
 	import type { BookFile } from '#lib/catalog/types.js';
 	import { getBookState } from '#lib/reader/api.js';
 	import { isPdfLocator, type BookState, type Highlight } from '#lib/reader/types.js';
-	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
 	import { currentAccount, offlineAvailable } from '#lib/sync/client.js';
 	import { readerState } from '#lib/sync/state.js';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
-	import { filterBookAnnotations, otherBookAnnotations, type BookAnnotation } from '../highlights/book-annotations.js';
 	import HighlightList from '../highlights/HighlightList.svelte';
 	import HighlightsSidebar from '../highlights/HighlightsSidebar.svelte';
 	import HighlightsToolbar from '../highlights/HighlightsToolbar.svelte';
@@ -40,7 +38,6 @@
 	const locale = $derived(getLocale());
 
 	let highlights = $state<Highlight[]>([]);
-	let otherAnnotations = $state<BookAnnotation[]>([]);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let colors = $state<ReadonlySet<string>>(new Set());
 	let types = $state<ReadonlySet<AnnotationType>>(new Set());
@@ -71,12 +68,11 @@
 	const readingOrder = $derived(sortMarks(marks, 'reading'));
 	const allChapters = $derived(groupByChapter(readingOrder, untitled, sectionResolver));
 	const chapterIds = $derived(new Map(allChapters.map((group, index) => [chapterKey(group), `highlights-chapter-${index}`])));
-	const stats = $derived(markStats(marks, now, files, otherAnnotations, sectionResolver));
-	const total = $derived(marks.length + otherAnnotations.length);
+	const stats = $derived(markStats(marks, now, files, [], sectionResolver));
+	const total = $derived(marks.length);
 	const colorOptions = $derived(colorCounts(marks));
 	const visible = $derived(sortMarks(filterMarks(marks, { query, colors, types }), sort));
-	const visibleOther = $derived(filterBookAnnotations(otherAnnotations, { query, types, sort }));
-	const shown = $derived(visible.length + visibleOther.length);
+	const shown = $derived(visible.length);
 	const groups = $derived(groupByChapter(visible, untitled, sectionResolver));
 	const filtered = $derived(query !== '' || colors.size > 0 || types.size > 0);
 	const offline = $derived(context.offline || !online);
@@ -104,7 +100,6 @@
 			const state = await fetchState(id);
 			if (version !== requestVersion) return;
 			highlights = state.highlights.filter((row) => row.book_id === id);
-			otherAnnotations = otherBookAnnotations(currentBook, state);
 			now = new Date();
 			status = 'ready';
 		} catch (cause) {
@@ -328,13 +323,6 @@
 						<div class="card px-4 py-5 sm:px-6">
 							<HighlightList {groups} {chapterIds} {bookId} {files} {query} {compact} {locale} />
 						</div>
-					{/if}
-					{#if visibleOther.length > 0}
-						<ol class="card divide-y divide-slate-200 px-4 sm:px-6" aria-label={m['notes.title']()}>
-							{#each visibleOther as item (`${item.kind}:${item.id}`)}
-								<li><AnnotationEntry {item} /></li>
-							{/each}
-						</ol>
 					{/if}
 				</div>
 			</div>

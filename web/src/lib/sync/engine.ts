@@ -2,7 +2,6 @@ import { ApiError, api } from '#lib/api/client.js';
 import type { JsonValue } from '#lib/api/client.js';
 import type { Bookmark, Highlight, Setting } from '#lib/reader/types.js';
 import { isHighlightStyle } from '#lib/reader/annotations.js';
-import { isPageAnnotation } from '#lib/reader/page-annotations.js';
 import {
 	activeViewer,
 	AccountChangedError,
@@ -113,6 +112,7 @@ function validHighlight(value: unknown): value is Highlight {
 		nullableNumber(value.book_file_id) && isJson(value.locator) &&
 		typeof value.position === 'number' && Number.isFinite(value.position) &&
 		typeof value.text === 'string' && typeof value.body_md === 'string' &&
+		(value.asset_sha256 === undefined || value.asset_sha256 === null || typeof value.asset_sha256 === 'string') &&
 		typeof value.color === 'string' && nullableString(value.chapter) &&
 		(value.style === undefined || isHighlightStyle(value.style)) &&
 		typeof value.created_at === 'string' && nullableString(value.deleted_at);
@@ -138,7 +138,6 @@ function isPullResponse(value: Record<string, unknown>): value is Record<string,
 		Array.isArray(value.reading_progress) && value.reading_progress.every(validProgress) &&
 		Array.isArray(value.highlights) && value.highlights.every(validHighlight) &&
 		Array.isArray(value.bookmarks) && value.bookmarks.every(validBookmark) &&
-		Array.isArray(value.page_annotations) && value.page_annotations.every(isPageAnnotation) &&
 		Array.isArray(value.user_settings) && value.user_settings.every(validSetting);
 }
 
@@ -169,11 +168,10 @@ export function parsePullResponse(value: unknown, requestedCursor: number): Pull
 	}
 	const normalized: Record<string, unknown> = {
 		...value,
-		bookmarks: value.bookmarks === undefined ? [] : value.bookmarks,
-		page_annotations: value.page_annotations === undefined ? [] : value.page_annotations
+		bookmarks: value.bookmarks === undefined ? [] : value.bookmarks
 	};
 	const high = value.cursor;
-	const collections = ['user_books', 'reading_progress', 'highlights', 'bookmarks', 'page_annotations', 'user_settings'] as const;
+	const collections = ['user_books', 'reading_progress', 'highlights', 'bookmarks', 'user_settings'] as const;
 	for (const entity of collections) {
 		const rows = normalized[entity];
 		if (!Array.isArray(rows)) throw new SyncProtocolError(`The pull response is missing ${entity}.`);
@@ -192,7 +190,7 @@ export function parsePullResponse(value: unknown, requestedCursor: number): Pull
 			}
 			if (keys.has(String(key))) throw new SyncProtocolError(`The pull response contains duplicate ${entity} keys.`);
 			keys.add(String(key));
-			if ((entity === 'highlights' || entity === 'bookmarks' || entity === 'page_annotations') &&
+			if ((entity === 'highlights' || entity === 'bookmarks') &&
 				(typeof row.book_id !== 'number' || !Number.isSafeInteger(row.book_id) || row.book_id < 1)) {
 				throw new SyncProtocolError(`The pull response contains an invalid ${entity} book.`);
 			}

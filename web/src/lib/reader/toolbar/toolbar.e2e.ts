@@ -106,7 +106,6 @@ test('progress is bilingual and handles NaN; disabled controls emit nothing', as
 	await update(page, { fraction: NaN, disabled: true });
 	await expect(page.getByLabel('阅读进度 0.00%')).toHaveText('0.00%');
 	await expect(page.getByRole('textbox')).toBeDisabled();
-	await expect(page.getByRole('button', { name: '插入文字、绘图或图片' })).toBeDisabled();
 	await page.getByRole('button', { name: '缩放', exact: true }).click();
 	await expect(page.getByRole('menuitemradio', { name: '自动', exact: true })).toBeChecked();
 	await page.keyboard.press('Escape');
@@ -248,14 +247,6 @@ test('four layouts, optional OCR, rotate and toggles follow props', async ({ pag
 	expect(await hand.locator('svg').innerHTML()).not.toBe(originalIcon);
 	await hand.click();
 	await expect(select).toHaveAttribute('aria-pressed', 'false');
-	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image' });
-	await insert.click();
-	await expect(insert).toHaveAttribute('aria-expanded', 'true');
-	await expect(page.getByRole('menuitem')).toHaveText(['Text', 'Draw', 'Image']);
-	await page.getByRole('menuitem', { name: 'Text', exact: true }).click();
-	await expectLog(page, 'insert', 'text');
-	await expect(insert).toHaveAttribute('aria-expanded', 'false');
-	await expect(insert).toBeFocused();
 	await expect(page.getByRole('button', { name: 'Annotations', exact: true })).toHaveCount(0);
 });
 
@@ -282,16 +273,11 @@ test('all toolbar menu entries have leading decorative icons, including numeric 
 		}
 	}
 
-	for (const name of ['Zoom', 'Page Display', 'Rotate', 'Insert Text, Drawing or Image']) {
+	for (const name of ['Zoom', 'Page Display', 'Rotate']) {
 		await page.getByRole('button', { name, exact: true }).click();
 		await expectLeadingIcons();
 		await page.keyboard.press('Escape');
 	}
-	await update(page, { offline: true });
-	await page.getByRole('button', { name: 'Insert Text, Drawing or Image' }).click();
-	await expect(page.getByRole('menuitem', { name: 'Image', exact: true })).toBeDisabled();
-	await expectLeadingIcons();
-	await page.keyboard.press('Escape');
 
 	for (const typography of [true, false]) {
 		await update(page, { reflowSize: true, typography });
@@ -312,25 +298,6 @@ test('all toolbar menu entries have leading decorative icons, including numeric 
 			await page.keyboard.press('Escape');
 		}
 	}
-});
-
-test('insert menu skips offline images, selects with the keyboard, and dismisses without a selection', async ({ page }) => {
-	await mount(page);
-	await update(page, { offline: true });
-	const insert = page.getByRole('button', { name: 'Insert Text, Drawing or Image', exact: true });
-	await insert.focus();
-	await insert.press('ArrowUp');
-	await expect(page.getByRole('menuitem', { name: 'Draw', exact: true })).toBeFocused();
-	await expect(page.getByRole('menuitem', { name: 'Image', exact: true })).toBeDisabled();
-	await page.keyboard.press('ArrowDown');
-	await expect(page.getByRole('menuitem', { name: 'Text', exact: true })).toBeFocused();
-	await page.keyboard.press('Enter');
-	await expectLog(page, 'insert', 'text');
-	await expect(insert).toBeFocused();
-	await insert.click();
-	await page.getByText('PDF page fixture').click();
-	await expect(insert).toHaveAttribute('aria-expanded', 'false');
-	await expectLog(page, 'insert', 'text');
 });
 
 test('menus skip disabled items and remain usable in short viewports', async ({ page }) => {
