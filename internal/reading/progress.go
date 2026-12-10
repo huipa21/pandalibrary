@@ -45,7 +45,7 @@ func (s *Service) GetProgress(ctx context.Context, viewer Viewer, bookID int64) 
 	}
 	err := readSnapshot(ctx, s.reader, func(tx *sql.Tx) error {
 		row, err := sqlc.New(tx).ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -78,8 +78,7 @@ func (s *Service) UpsertProgress(ctx context.Context, viewer Viewer, input Progr
 		}
 		if input.BookFileID != nil {
 			if _, err := q.ReadingVisibleBookFile(ctx, sqlc.ReadingVisibleBookFileParams{
-				BookID: input.BookID, BookFileID: *input.BookFileID, UserID: viewer.UserID,
-				IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				BookID: input.BookID, BookFileID: *input.BookFileID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 			}); errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: book file is unavailable", ErrInvalid)
 			} else if err != nil {
@@ -96,7 +95,7 @@ func (s *Service) UpsertProgress(ctx context.Context, viewer Viewer, input Progr
 		}
 		if !exists || updatedAt > clock {
 			previous, err := q.ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-				UserID: viewer.UserID, BookID: input.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				UserID: viewer.UserID, BookID: input.BookID, IncludeHidden: hiddenFlag(viewer),
 			})
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("get previous progress: %w", err)
@@ -110,7 +109,7 @@ func (s *Service) UpsertProgress(ctx context.Context, viewer Viewer, input Progr
 				return err
 			}
 			rows, err := q.ReadingUpsertProgress(ctx, sqlc.ReadingUpsertProgressParams{
-				UserID: viewer.UserID, BookID: input.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				UserID: viewer.UserID, BookID: input.BookID, IncludeHidden: hiddenFlag(viewer),
 				BookFileID: nullableIntInput(input.BookFileID), Source: "web",
 				Locator: nullableJSONInput(input.Locator), Percentage: percentage,
 				Device: input.Device, DeviceID: input.DeviceID, UpdatedAt: updatedAt, Rev: rev,
@@ -131,7 +130,7 @@ func (s *Service) UpsertProgress(ctx context.Context, viewer Viewer, input Progr
 			}
 		}
 		row, err := q.ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-			UserID: viewer.UserID, BookID: input.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: input.BookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -183,7 +182,7 @@ func insertProgressSession(
 	startedAt := min(session.StartedAt, endedAt)
 	activeSeconds := max(int64(0), (endedAt-startedAt)/1000)
 	rows, err := q.ReadingInsertSession(ctx, sqlc.ReadingInsertSessionParams{
-		ID: id, UserID: viewer.UserID, BookID: input.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+		ID: id, UserID: viewer.UserID, BookID: input.BookID, IncludeHidden: hiddenFlag(viewer),
 		Source: "web", Device: input.Device, StartedAt: startedAt, EndedAt: endedAt,
 		ActiveSeconds: activeSeconds, StartPercentage: nullableFloatInput(&input.Percentage),
 		EndPercentage: nullableFloatInput(&input.Percentage), CreatedAt: now,

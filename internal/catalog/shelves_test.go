@@ -258,7 +258,7 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		count  int64
 		want   []int64
 	}{
-		{reader, 2, []int64{101, 104}},
+		{reader, 3, []int64{101, 103, 104}},
 	} {
 		got, err := fixture.service.GetShelf(ctx, test.viewer, shelf.ID)
 		if err != nil || got.VisibleBookCount != test.count {
@@ -317,7 +317,7 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		viewer Viewer
 		bookID int64
 	}{
-		{reader, 102}, {reader, 103}, {reader, 9999}, {admin, 103},
+		{reader, 102}, {reader, 9999},
 	} {
 		if err := fixture.service.PutShelfBook(ctx, test.viewer, shelf.ID, test.bookID, nil); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("add invisible book %d for %d = %v", test.bookID, test.viewer.UserID, err)
@@ -410,7 +410,7 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 	}{
 		// The administrator sees the two public books (103, 104); 102 and 105 are
 		// reader's private personal-shelf books.
-		{admin, 2}, {reader, 4}, {other, 1}, {Viewer{UserID: 4}, 0},
+		{admin, 2}, {reader, 4}, {other, 2}, {Viewer{UserID: 4}, 2},
 	} {
 		owned := createTestShelf(t, fixture.service, test.viewer, "private", "Counts")
 		if _, err := fixture.db.Writer.ExecContext(ctx, `

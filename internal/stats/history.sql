@@ -10,10 +10,7 @@ WITH visible_sessions AS (
         AND rs.started_at < CAST(json_extract(d.value, '$.end') AS INTEGER)
     JOIN active_books b ON b.id = rs.book_id
     WHERE (b.visibility = 'public' OR b.owner_id = @user_id OR
-        (b.visibility = 'library' AND (CAST(@is_admin AS INTEGER) = 1 OR EXISTS (
-            SELECT 1 FROM library_access la
-            WHERE la.library_id = b.library_id AND la.user_id = @user_id
-        ))))
+        b.visibility = 'library')
     AND (CAST(@include_hidden AS INTEGER) = 1 OR NOT EXISTS (
         SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = @user_id
     ))

@@ -243,7 +243,7 @@ func setManualSource(ctx context.Context, queries *sqlc.Queries, viewer Viewer, 
 
 func replaceAuthors(ctx context.Context, queries *sqlc.Queries, viewer Viewer, bookID, now int64, authors []AuthorInput) error {
 	old, err := queries.CatalogBookAuthors(ctx, sqlc.CatalogBookAuthorsParams{
-		BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
+		BookID: bookID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
 		return fmt.Errorf("load existing authors: %w", err)
@@ -490,8 +490,10 @@ func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID, destinati
 			if target.Kind != "public" {
 				return invalid("books can only move from the personal shelf to a public library")
 			}
-			if err := requireLibraryRoleInTx(ctx, queries, viewer, destinationLibraryID, target, LibraryRoleEditor); err != nil {
-				return err
+			// Only the book's uploader or an administrator returns it to the
+			// public library; membership roles no longer grant write access.
+			if !viewer.IsAdmin && (!row.AddedBy.Valid || row.AddedBy.Int64 != viewer.UserID) {
+				return ErrForbidden
 			}
 			if err := checkMoveConflict(ctx, queries, bookID, destinationLibraryID); err != nil {
 				return err

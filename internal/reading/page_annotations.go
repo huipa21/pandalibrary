@@ -181,7 +181,7 @@ func (s *Service) applyPageAnnotation(
 	var existing sqlc.PageAnnotation
 	if exists {
 		existing, err = q.ReadingGetOwnedPageAnnotation(ctx, sqlc.ReadingGetOwnedPageAnnotationParams{
-			ID: id, UserID: viewer.UserID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			ID: id, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return reject("page annotation book is unavailable")
@@ -244,8 +244,7 @@ func (s *Service) applyPageAnnotation(
 	}
 	if data.BookFileID != nil {
 		if _, err := q.ReadingVisibleBookFile(ctx, sqlc.ReadingVisibleBookFileParams{
-			BookID: data.BookID, BookFileID: *data.BookFileID, UserID: viewer.UserID,
-			IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			BookID: data.BookID, BookFileID: *data.BookFileID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 		}); errors.Is(err, sql.ErrNoRows) {
 			return reject("book file is unavailable")
 		} else if err != nil {
@@ -275,7 +274,7 @@ func (s *Service) applyPageAnnotation(
 		return "", "", err
 	}
 	rows, err := q.ReadingUpsertPageAnnotation(ctx, sqlc.ReadingUpsertPageAnnotationParams{
-		ID: id, UserID: viewer.UserID, BookID: data.BookID, IsAdmin: adminFlag(viewer),
+		ID: id, UserID: viewer.UserID, BookID: data.BookID,
 		IncludeHidden: hiddenFlag(viewer),
 		BookFileID:    nullableIntInput(data.BookFileID), Kind: data.Kind, Locator: string(data.Locator),
 		Position: *data.Position, Data: string(data.Data), AssetSha256: nullableStringInput(asset),

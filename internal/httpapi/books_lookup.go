@@ -108,7 +108,7 @@ func (h *booksLookupHTTP) byHash(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, err := sqlc.New(h.reader).BookBySHA256(r.Context(), sqlc.BookBySHA256Params{
-		Sha256: hash, UserID: viewer.UserID, IsAdmin: lookupAdminFlag(viewer),
+		Sha256: hash, UserID: viewer.UserID,
 		IncludeHidden: lookupHiddenFlag(viewer),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -163,7 +163,7 @@ func (h *booksLookupHTTP) match(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := sqlc.New(h.reader).MatchBooks(r.Context(), sqlc.MatchBooksParams{
-		UserID: viewer.UserID, IsAdmin: lookupAdminFlag(viewer),
+		UserID:        viewer.UserID,
 		IncludeHidden: lookupHiddenFlag(viewer), Pattern: likePattern(query),
 	})
 	if err != nil {
@@ -211,13 +211,6 @@ func (h *booksLookupHTTP) writeJSON(w http.ResponseWriter, status int, value any
 	if err := json.NewEncoder(w).Encode(value); err != nil {
 		h.logger.Error("write books lookup response", "error", err)
 	}
-}
-
-func lookupAdminFlag(viewer reading.Viewer) int64 {
-	if viewer.IsAdmin {
-		return 1
-	}
-	return 0
 }
 
 // lookupHiddenFlag includes the viewer's own hidden personal-shelf books only

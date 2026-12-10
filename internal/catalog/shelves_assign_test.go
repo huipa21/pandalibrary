@@ -73,7 +73,8 @@ func TestAssignableShelves(t *testing.T) {
 	if err := add(admin, automatic, 101); !errors.Is(err, ErrConflict) {
 		t.Fatalf("add to automatic shelf = %v", err)
 	}
-	if err := add(reader, readerPrivate, 103); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("reader add invisible book = %v", err)
+	// Public library books are visible to every reader and may be shelved.
+	if err := add(reader, readerPrivate, 103); err != nil {
+		t.Fatalf("reader add public library book = %v", err)
 	}
 }

@@ -127,58 +127,6 @@ func TestPublicToPersonalRequiresUploader(t *testing.T) {
 	}
 }
 
-func TestEditorMetadataWrites(t *testing.T) {
-	fixture := newCatalogFixture(t)
-	ctx := context.Background()
-	admin := Viewer{UserID: 1, IsAdmin: true}
-	reader := Viewer{UserID: 2}
-	title := "Edited"
-	patch := BookPatch{Title: Optional[string]{Set: true, Value: &title}}
-
-	if _, err := fixture.service.UpdateBook(ctx, reader, 101, patch); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader updated book = %v", err)
-	}
-	if err := fixture.service.DeleteBook(ctx, reader, 101); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader deleted book = %v", err)
-	}
-	if _, err := fixture.service.SetDefaultFile(ctx, reader, 101, nil); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader set default file = %v", err)
-	}
-	if _, err := fixture.service.UpdateCover(ctx, reader, 101, "upload", nil); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader updated cover = %v", err)
-	}
-
-	if err := fixture.service.SetMemberRole(ctx, admin, 10, reader.UserID, LibraryRoleEditor); err != nil {
-		t.Fatal(err)
-	}
-	book, err := fixture.service.UpdateBook(ctx, reader, 101, patch)
-	if err != nil || book.Title != title {
-		t.Fatalf("editor update = %+v, %v", book, err)
-	}
-	if _, err := fixture.service.SetDefaultFile(ctx, reader, 101, nil); err != nil {
-		t.Fatalf("editor default file = %v", err)
-	}
-
-	personal, err := fixture.service.EnsurePersonalLibrary(ctx, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO books (id,library_id,title,sort_title,owner_id,visibility,created_at,updated_at)
-		VALUES (170,?,'Personal','personal',3,'private',1,1)`, personal); err != nil {
-		t.Fatal(err)
-	}
-	owner := Viewer{UserID: 3}
-	if updated, err := fixture.service.UpdateBook(ctx, owner, 170, patch); err != nil || updated.Title != title {
-		t.Fatalf("personal owner update = %+v, %v", updated, err)
-	}
-	if _, err := fixture.service.UpdateBook(ctx, reader, 170, patch); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("editor wrote another user's personal book = %v", err)
-	}
-	if err := fixture.service.DeleteBook(ctx, reader, 170); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("editor deleted another user's personal book = %v", err)
-	}
-}
-
 func TestMoveBookRejectsTrashedBook(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()

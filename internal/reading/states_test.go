@@ -41,8 +41,8 @@ func TestListBookStatesVisibilityOwnershipAndShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 3 {
-		t.Fatalf("items = %+v, want books 101, 104 and 105", items)
+	if len(items) != 4 {
+		t.Fatalf("items = %+v, want books 101, 103, 104 and 105", items)
 	}
 	first := items[0]
 	if first.BookID != 101 || first.Status != "reading" || first.Percentage == nil || *first.Percentage != 0.42 ||
@@ -50,13 +50,19 @@ func TestListBookStatesVisibilityOwnershipAndShape(t *testing.T) {
 		first.UpdatedAt.Location() != time.UTC {
 		t.Errorf("status and progress row = %+v", first)
 	}
-	progressOnly := items[1]
+	// Book 103 lives in another public library and is readable by every signed-in user.
+	crossLibrary := items[1]
+	if crossLibrary.BookID != 103 || crossLibrary.Status != "finished" || crossLibrary.Percentage != nil ||
+		crossLibrary.BookFileID != nil || !crossLibrary.UpdatedAt.Equal(time.UnixMilli(5000)) {
+		t.Errorf("cross-library row = %+v", crossLibrary)
+	}
+	progressOnly := items[2]
 	if progressOnly.BookID != 104 || progressOnly.Status != "unread" || progressOnly.Percentage == nil ||
 		*progressOnly.Percentage != 0.1 || progressOnly.BookFileID != nil ||
 		!progressOnly.UpdatedAt.Equal(time.UnixMilli(3000)) {
 		t.Errorf("progress-only row = %+v", progressOnly)
 	}
-	statusOnly := items[2]
+	statusOnly := items[3]
 	if statusOnly.BookID != 105 || statusOnly.Status != "finished" || statusOnly.Percentage != nil ||
 		statusOnly.BookFileID != nil || !statusOnly.UpdatedAt.Equal(time.UnixMilli(4000)) {
 		t.Errorf("status-only row = %+v", statusOnly)
@@ -67,8 +73,9 @@ func TestListBookStatesVisibilityOwnershipAndShape(t *testing.T) {
 		t.Errorf("admin states = %+v, %v", admin, err)
 	}
 	other, err := fixture.service.ListBookStates(ctx, Viewer{UserID: 3}, []int64{101, 106})
-	if err != nil || len(other) != 0 {
-		t.Errorf("states in an inaccessible library = %+v, %v", other, err)
+	if err != nil || len(other) != 2 || other[0].BookID != 101 || other[0].Status != "abandoned" ||
+		other[1].BookID != 106 || other[1].Status != "want_to_read" {
+		t.Errorf("states in another public library = %+v, %v", other, err)
 	}
 }
 

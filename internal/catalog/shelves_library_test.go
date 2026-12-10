@@ -347,15 +347,15 @@ func TestLibraryVisibleBookCounts(t *testing.T) {
 		want   map[int64]int64
 	}{
 		// Reader also owns the fixture's empty personal library 40.
-		{Viewer{UserID: 2}, map[int64]int64{10: 4, 30: 0, 40: 0}},
+		{Viewer{UserID: 2}, map[int64]int64{10: 4, 20: 1, 30: 0, 40: 0}},
 		// Book 102 moved to reader's personal shelf; public library 20's book 103 is
 		// now visible to the administrator as well.
 		{Viewer{UserID: 1, IsAdmin: true}, map[int64]int64{10: 3, 20: 1, 30: 0}},
-		{Viewer{UserID: 3}, map[int64]int64{20: 1}},
+		{Viewer{UserID: 3}, map[int64]int64{10: 4, 20: 1, 30: 0}},
 	} {
 		page, err := f.service.ListLibraries(ctx, test.viewer, PageOptions{})
 		if err != nil || len(page.Items) != len(test.want) {
-			t.Fatalf("libraries = %+v, %v", page, err)
+			t.Fatalf("viewer %d libraries = %+v, %v; want %d entries", test.viewer.UserID, page, err, len(test.want))
 		}
 		for _, library := range page.Items {
 			want := test.want[library.ID]

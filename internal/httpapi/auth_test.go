@@ -21,6 +21,7 @@ import (
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
 	"pandalibrary/internal/stats"
+	"pandalibrary/internal/testutil"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -402,8 +403,8 @@ func TestPendingGateCoversEverySecuredRoute(t *testing.T) {
 		WordsMount(nil, service, logger),
 		TrashMount(nil, service, logger),
 		ImportMount(nil, nil, service, logger),
-		BookheapMount(nil, nil, service, logger),
-		BookheapAssignMount(nil, service, logger),
+		UploadsMount(nil, nil, nil, service, logger),
+		MessagesMount(nil, nil, service, logger),
 		ShelfMount(nil, service, logger),
 		ReviewMount(nil, service, logger),
 		DashboardMount(nil, service, logger),
@@ -599,6 +600,9 @@ func openHTTPTestDatabase(t *testing.T) *db.DB {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	return databases

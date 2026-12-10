@@ -12,6 +12,7 @@ import (
 
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 type statsFixture struct {
@@ -38,6 +39,9 @@ func newStatsFixture(t *testing.T) *statsFixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	service, err := NewService(databases.Reader)
@@ -402,9 +406,9 @@ func TestEveryStatsAggregateUsesCurrentVisibilityAndOwnership(t *testing.T) {
 		viewer Viewer
 		books  []int64
 	}{
-		{"reader", Viewer{UserID: 2}, []int64{101, 104}},
+		{"reader", Viewer{UserID: 2}, []int64{101, 103, 104}},
 		{"admin", Viewer{UserID: 1, IsAdmin: true}, []int64{101, 103, 104}},
-		{"ungranted", Viewer{UserID: 4}, []int64{}},
+		{"ungranted", Viewer{UserID: 4}, []int64{101, 103, 104}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newStatsFixture(t)
@@ -440,9 +444,14 @@ func TestEveryStatsAggregateUsesCurrentVisibilityAndOwnership(t *testing.T) {
 			if test.name == "reader" {
 				f.exec(t, "DELETE FROM library_access WHERE user_id = 2")
 				got, err = f.service.Get(context.Background(), test.viewer, "2026-01-02", "2026-01-02", "UTC")
-				if err != nil || len(got.TimePerBook) != 0 || got.Daily[0].SessionCount != 0 ||
-					got.FinishedPerMonth[0].BooksFinished != 0 || got.Streaks != (Streaks{}) {
-					t.Fatalf("revoked visibility stats = %+v, %v", got, err)
+				ids = ids[:0]
+				for _, book := range got.TimePerBook {
+					ids = append(ids, book.BookID)
+				}
+				if err != nil || !reflect.DeepEqual(ids, test.books) || got.Daily[0].ActiveSeconds != 30*count ||
+					got.Daily[0].SessionCount != count || got.FinishedPerMonth[0].BooksFinished != 2*count ||
+					got.Streaks != wantStreak {
+					t.Fatalf("membership-free visibility stats = %+v, book IDs %v, %v", got, ids, err)
 				}
 			}
 		})

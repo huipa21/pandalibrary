@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import { primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { confirmation, cancelConfirmation } from './confirmation.js';
 
 	onDestroy(cancelConfirmation);
 </script>
 
-<HeapDialog open={$confirmation !== null} id="app-confirmation" title={m['common.confirm_title']()}
+<DialogShell open={$confirmation !== null} id="app-confirmation" title={m['common.confirm_title']()}
 	onclose={cancelConfirmation} initialFocus="#app-confirmation-cancel">
 	<p class="mt-4 whitespace-pre-wrap" id="app-confirmation-message">{$confirmation?.message}</p>
 	<div class="mt-6 flex justify-end gap-3">
 		<button id="app-confirmation-cancel" type="button" class={secondaryButton} onclick={cancelConfirmation}>{m['admin.cancel']()}</button>
 		<button id="app-confirmation-confirm" type="button" class={primaryButton} onclick={() => $confirmation?.resolve(true)}>{m['common.confirm']()}</button>
 	</div>
-</HeapDialog>
+</DialogShell>

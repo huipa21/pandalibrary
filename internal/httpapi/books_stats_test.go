@@ -30,8 +30,8 @@ func TestBooksStatsHTTPAuthenticationDTOAndQuery(t *testing.T) {
 	if err := decoder.Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got.TotalBooks != 1 || got.Timezone != "Asia/Shanghai" || len(got.PageCounts) != 7 ||
-		len(got.AddedOverTime) != 1 || got.AddedOverTime[0].Count != 1 ||
+	if got.TotalBooks != 2 || got.Timezone != "Asia/Shanghai" || len(got.PageCounts) != 7 ||
+		len(got.AddedOverTime) != 1 || got.AddedOverTime[0].Count != 2 ||
 		len(got.Languages) != 1 || got.Languages[0].Key != "unknown" {
 		t.Fatalf("DTO = %+v", got)
 	}

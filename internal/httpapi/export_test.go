@@ -98,7 +98,7 @@ func TestNotesExportHTTPAuthenticationSelectionAndAttachments(t *testing.T) {
 		t.Fatalf("over-limit request = %d, want 400", response.Code)
 	}
 
-	for _, ids := range []string{"102", "103", "101,102", "105"} {
+	for _, ids := range []string{"102", "101,102", "105"} {
 		response := notesExportHTTPRequest(router, "/api/v1/me/notes/export?book_ids="+ids, cookie)
 		if response.Code != http.StatusNotFound {
 			t.Errorf("inaccessible selection %q returned %d, want 404", ids, response.Code)

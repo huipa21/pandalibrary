@@ -69,7 +69,8 @@ func TestLibraryTrashScopeHidesAndRestoresBooks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := newTestRunner(t, d.Writer, path, embedded, DefaultOptions()).Up(ctx); err != nil {
+	// 00043 collapses public libraries, so pin the view contract at 42.
+	if err := newTestRunner(t, d.Writer, path, embeddedPrefixFS(t, 42), DefaultOptions()).Up(ctx); err != nil {
 		t.Fatal(err)
 	}
 	visible := func() string {
@@ -131,7 +132,8 @@ func TestWordbookEntryTrashColumnUpgrade(t *testing.T) {
 	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('wordbook_entries') WHERE name = 'deleted_at'`).Scan(&columns); err != nil || columns != 0 {
 		t.Fatalf("pre-upgrade deleted_at columns = %d, %v", columns, err)
 	}
-	if err := newTestRunner(t, d.Writer, path, embedded, DefaultOptions()).Up(ctx); err != nil {
+	// 00043 collapses public libraries, so pin the view contract at 42.
+	if err := newTestRunner(t, d.Writer, path, embeddedPrefixFS(t, 42), DefaultOptions()).Up(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var deleted *int64

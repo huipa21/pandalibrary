@@ -42,12 +42,16 @@ func TestReadingRecentBookVisibilityValidation(t *testing.T) {
 		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "Unknown/Zone"},
 		{Viewer{UserID: 2}, 101, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, " UTC"},
 		{Viewer{UserID: 2}, 102, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
-		{Viewer{UserID: 2}, 103, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
 		{Viewer{UserID: 2}, 999, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
 	} {
 		if _, err := f.service.ReadingRecentBook(context.Background(), test.viewer, test.bookID, test.period, test.zone); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("ReadingRecentBook(%+v, %d, %+v, %q) error = %v, want invalid", test.viewer, test.bookID, test.period, test.zone, err)
 		}
+	}
+	// Book 103 lives in another public library and is readable by every signed-in user.
+	if _, err := f.service.ReadingRecentBook(context.Background(), Viewer{UserID: 2}, 103,
+		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"); err != nil {
+		t.Fatalf("cross-library book error = %v", err)
 	}
 	// 115 is the admin's own private personal book, hidden by the admin's row in
 	// the fixture, so the admin cannot read it even though they own it.

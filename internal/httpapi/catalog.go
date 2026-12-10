@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"pandalibrary/internal/auth"
+	"pandalibrary/internal/bookheap"
 	"pandalibrary/internal/catalog"
 
 	"github.com/go-chi/chi/v5"
@@ -55,19 +56,12 @@ func CatalogMount(service *catalog.Service, authentication *auth.Service, logger
 				secured.Get("/api/v1/"+kind, handler.withViewer(handler.listEntities(kind)))
 				secured.Get("/api/v1/"+kind+"/{id}", handler.withViewer(handler.getEntity(kind)))
 			}
-			// Library owners manage editor and reader memberships on public libraries.
-			secured.Get("/api/v1/libraries/{id}/members", handler.withViewer(handler.listAccess))
-			secured.With(cookieProtection).Put("/api/v1/libraries/{id}/members/{userID}", handler.withViewer(handler.setAccess))
-			secured.With(cookieProtection).Delete("/api/v1/libraries/{id}/members/{userID}", handler.withViewer(handler.removeAccess))
+			// The public library is fixed and has no membership grants; every
+			// signed-in user may read it and submit uploads for review.
 			secured.Group(func(admin chi.Router) {
 				admin.Use(RequireRole("admin", logger))
 				admin.Get("/api/v1/admin/libraries", handler.withViewer(handler.listLibraries))
-				admin.With(cookieProtection).Post("/api/v1/admin/libraries", handler.withViewer(handler.createLibrary))
 				admin.With(cookieProtection).Patch("/api/v1/admin/libraries/{id}", handler.withViewer(handler.updateLibrary))
-				admin.With(cookieProtection).Delete("/api/v1/admin/libraries/{id}", handler.withViewer(handler.deleteLibrary))
-				admin.Get("/api/v1/admin/libraries/{id}/access", handler.withViewer(handler.listAccess))
-				admin.With(cookieProtection).Put("/api/v1/admin/libraries/{id}/access/{userID}", handler.withViewer(handler.setAccess))
-				admin.With(cookieProtection).Delete("/api/v1/admin/libraries/{id}/access/{userID}", handler.withViewer(handler.removeAccess))
 			})
 		})
 	}
@@ -591,6 +585,9 @@ func (h *catalogHTTP) writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func (h *catalogHTTP) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	if writeUploadLimitProblem(w, h.logger, err) {
+		return
+	}
 	if writeQuotaProblem(w, h.logger, err) {
 		return
 	}
@@ -604,8 +601,10 @@ func (h *catalogHTTP) writeError(w http.ResponseWriter, r *http.Request, err err
 		WriteProblem(w, h.logger, http.StatusForbidden, "")
 	case errors.Is(err, catalog.ErrConflict):
 		WriteProblem(w, h.logger, http.StatusConflict, strings.TrimPrefix(err.Error(), "conflict: "))
-	case errors.Is(err, catalog.ErrTooLarge):
+	case errors.Is(err, catalog.ErrTooLarge), errors.Is(err, bookheap.ErrTooLarge):
 		WriteProblem(w, h.logger, http.StatusRequestEntityTooLarge, "")
+	case errors.Is(err, bookheap.ErrUnsupported):
+		WriteProblem(w, h.logger, http.StatusUnsupportedMediaType, "")
 	default:
 		h.logger.Error("catalog request failed", "request_id", RequestID(r), "error", err)
 		WriteProblem(w, h.logger, http.StatusInternalServerError, "")

@@ -121,17 +121,17 @@ func TestReadingRecentSummaryPeriodAndPreviousTotals(t *testing.T) {
 		got.To != "2026-02-28" || got.Timezone != "Asia/Shanghai" {
 		t.Fatalf("bounds = %+v", got)
 	}
-	if got.Summary.ActiveSeconds != 5400 || got.Summary.SessionCount != 3 ||
-		got.Summary.Books != 2 || got.Summary.ActiveDays != 2 || got.Summary.AvgActiveDaySeconds != 2700 {
+	if got.Summary.ActiveSeconds != 6399 || got.Summary.SessionCount != 4 ||
+		got.Summary.Books != 3 || got.Summary.ActiveDays != 2 || got.Summary.AvgActiveDaySeconds != 3199 {
 		t.Fatalf("summary = %+v", got.Summary)
 	}
 	if got.Summary.Previous.ActiveSeconds != 1800 || got.Summary.Previous.SessionCount != 2 ||
 		got.Summary.Previous.Books != 1 || got.Summary.Previous.ActiveDays != 2 {
 		t.Fatalf("previous = %+v", got.Summary.Previous)
 	}
-	if len(got.Books) != 2 || got.Books[0].BookID != 101 || got.Books[1].BookID != 104 ||
+	if len(got.Books) != 3 || got.Books[0].BookID != 101 || got.Books[1].BookID != 103 || got.Books[2].BookID != 104 ||
 		got.Books[0].LastRead != "2026-02-05" || got.Books[0].ActiveSeconds != 3600 ||
-		got.Books[1].ActiveSeconds != 1800 ||
+		got.Books[1].ActiveSeconds != 999 || got.Books[2].ActiveSeconds != 1800 ||
 		got.Books[0].StartedAt != nil {
 		t.Fatalf("books = %+v", got.Books)
 	}
@@ -325,16 +325,19 @@ func TestReadingRecentCurrentUsesAllHistoryAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Current) != 2 {
+	if len(got.Current) != 3 {
 		t.Fatalf("current = %+v", got.Current)
 	}
-	first, second := got.Current[0], got.Current[1]
+	first, second, third := got.Current[0], got.Current[1], got.Current[2]
 	if first.BookID != 101 || first.Title != "Visible" ||
 		first.LastRead == nil || *first.LastRead != "2025-12-20" {
 		t.Fatalf("read book = %+v", first)
 	}
-	if second.BookID != 104 || second.LastRead != nil || second.CoverURL != nil {
-		t.Fatalf("never read book = %+v", second)
+	if second.BookID != 103 || second.LastRead == nil || *second.LastRead != "2025-12-20" {
+		t.Fatalf("cross-library read book = %+v", second)
+	}
+	if third.BookID != 104 || third.LastRead != nil || third.CoverURL != nil {
+		t.Fatalf("never read book = %+v", third)
 	}
 }
 

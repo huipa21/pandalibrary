@@ -153,7 +153,7 @@ async function mockCollectionPage(page: Page, options: CollectionPageOptions = {
 			}], next_cursor: null } });
 		}
 		if (path === '/books/count') return route.fulfill({ json: { count: books.length } });
-		if (path === '/me/notes' || path === '/admin/bookheap/items') {
+		if (path === '/me/notes') {
 			return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
 		}
 		if (path.startsWith('/shelves/system/')) {

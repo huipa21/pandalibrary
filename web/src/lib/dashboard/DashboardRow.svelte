@@ -7,10 +7,9 @@
 	import { rememberBrowseContext } from '#lib/bookview/browse-context.js';
 	import { rememberOriginScroll } from '#lib/bookview/book-origin.js';
 	import { BOOK_STATE_CHANGED_EVENT } from '#lib/bookview/events.js';
-	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
+	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import BookCard from '#lib/catalog/BookCard.svelte';
 	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
-	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import type { Book } from '#lib/catalog/types.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import { getShelf, listShelfBooks } from '#lib/shelves/api.js';
@@ -67,7 +66,6 @@
 		window.addEventListener('pandalibrary-shelves-changed', refreshShelf);
 		window.addEventListener(BOOK_STATE_CHANGED_EVENT, refreshBookState);
 		window.addEventListener(BOOKS_CHANGED_EVENT, refreshBooks);
-		window.addEventListener(BOOKHEAP_CHANGED_EVENT, refreshBooks);
 		window.addEventListener('online', reconnect);
 		document.addEventListener('visibilitychange', visible);
 		return () => {
@@ -77,7 +75,6 @@
 			window.removeEventListener('pandalibrary-shelves-changed', refreshShelf);
 			window.removeEventListener(BOOK_STATE_CHANGED_EVENT, refreshBookState);
 			window.removeEventListener(BOOKS_CHANGED_EVENT, refreshBooks);
-			window.removeEventListener(BOOKHEAP_CHANGED_EVENT, refreshBooks);
 			window.removeEventListener('online', reconnect);
 			document.removeEventListener('visibilitychange', visible);
 		};

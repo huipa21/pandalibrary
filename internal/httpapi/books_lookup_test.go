@@ -116,7 +116,7 @@ func TestBooksLookupByHashContractAndVisibility(t *testing.T) {
 		body.LibraryID != 10 || !body.VisibilityCheckPassed || body.Progress != nil {
 		t.Fatalf("by-hash body = %+v", body)
 	}
-	for _, hash := range []string{secretHash, strings.Repeat("c", 64), "not-a-hash"} {
+	for _, hash := range []string{strings.Repeat("c", 64), "not-a-hash"} {
 		response := readingHTTPRequest(t, router, http.MethodGet, "/api/v1/books/by-hash/"+hash, "", cookie, "")
 		if response.Code != http.StatusNotFound {
 			t.Errorf("by-hash %q = %d %s, want 404", hash, response.Code, response.Body.String())
@@ -189,14 +189,14 @@ func TestBooksMatchTitleAuthorISBNAndVisibility(t *testing.T) {
 		want  []int64
 	}{
 		{"", nil},
-		{"café", []int64{101}},
-		{"cafe", []int64{101}},
-		{"CAFÉ", []int64{101}},
+		{"café", []int64{101, 102}},
+		{"cafe", []int64{101, 102}},
+		{"CAFÉ", []int64{101, 102}},
 		{"odyssey", []int64{101}},
 		{"élodie", []int64{101}},
 		{"9780306406157", []int64{103}},
 		{"978-0-306-40615-7", []int64{103}},
-		{"secret", nil},
+		{"secret", []int64{102}},
 	} {
 		name := test.query
 		if name == "" {

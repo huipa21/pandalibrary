@@ -36,7 +36,7 @@ func (s *Service) ListBookStates(ctx context.Context, viewer Viewer, bookIDs []i
 		return nil, fmt.Errorf("encode book state IDs: %w", err)
 	}
 	rows, err := sqlc.New(s.reader).ReadingListBookStates(ctx, sqlc.ReadingListBookStatesParams{
-		UserID: viewer.UserID, BookIdsJson: string(encoded), IsAdmin: adminFlag(viewer),
+		UserID: viewer.UserID, BookIdsJson: string(encoded),
 		IncludeHidden: hiddenFlag(viewer),
 	})
 	if err != nil {

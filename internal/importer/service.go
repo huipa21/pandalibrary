@@ -244,8 +244,7 @@ func (s *Service) History(ctx context.Context, viewer catalog.Viewer, before int
 	if before < 0 || limit < 1 || limit > 100 || len(search) > 256 || !utf8.ValidString(search) {
 		return page, catalog.ErrInvalid
 	}
-	rows, err := sqlc.New(s.options.Reader).ImportHistory(ctx, sqlc.ImportHistoryParams{
-		IsAdmin: boolFlag(viewer.IsAdmin), UserID: nullID(viewer.UserID), BeforeID: before, Search: search,
+	rows, err := sqlc.New(s.options.Reader).ImportHistory(ctx, sqlc.ImportHistoryParams{UserID: nullID(viewer.UserID), IsAdmin: boolFlag(viewer.IsAdmin), BeforeID: before, Search: search,
 		PageLimit: int64(limit + 1),
 	})
 	if err != nil {

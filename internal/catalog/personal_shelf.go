@@ -25,7 +25,7 @@ func (s *Service) PersonalLibrary(ctx context.Context, viewer Viewer) (Library, 
 			return Library{}, fmt.Errorf("find personal library: %w", err)
 		}
 		row, err := queries.CatalogGetLibrary(ctx, sqlc.CatalogGetLibraryParams{
-			LibraryID: libraryID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			LibraryID: libraryID, UserID: viewer.UserID,
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return Library{}, ErrNotFound

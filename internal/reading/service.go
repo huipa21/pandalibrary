@@ -192,7 +192,7 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 	err := readSnapshot(ctx, s.reader, func(tx *sql.Tx) error {
 		q := sqlc.New(tx)
 		args := sqlc.ReadingVisibleBookParams{
-			BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
+			BookID: bookID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 		}
 		if _, err := q.ReadingVisibleBook(ctx, args); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -200,7 +200,7 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 			return fmt.Errorf("check reading book visibility: %w", err)
 		}
 		userBook, err := q.ReadingGetUserBook(ctx, sqlc.ReadingGetUserBookParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err == nil {
 			value := toUserBook(userBook)
@@ -210,7 +210,7 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 			return fmt.Errorf("get user book state: %w", err)
 		}
 		progress, err := q.ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err == nil {
 			value := toProgress(progress)
@@ -219,7 +219,7 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 			return fmt.Errorf("get reading progress: %w", err)
 		}
 		highlights, err := q.ReadingListHighlights(ctx, sqlc.ReadingListHighlightsParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil {
 			return fmt.Errorf("list reading highlights: %w", err)
@@ -228,7 +228,7 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 			state.Highlights = append(state.Highlights, toHighlight(row))
 		}
 		bookmarks, err := q.ReadingListBookmarksByBookID(ctx, sqlc.ReadingListBookmarksByBookIDParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil {
 			return fmt.Errorf("list bookmarks: %w", err)
@@ -237,7 +237,7 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 			state.Bookmarks = append(state.Bookmarks, toBookmark(row))
 		}
 		pageAnnotations, err := q.ReadingListPageAnnotations(ctx, sqlc.ReadingListPageAnnotationsParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil {
 			return fmt.Errorf("list page annotations: %w", err)
@@ -537,13 +537,13 @@ func (s *Service) applyMutation(
 			return stale()
 		}
 		previous, err := q.ReadingGetUserBook(ctx, sqlc.ReadingGetUserBookParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", "", fmt.Errorf("get previous reading status: %w", err)
 		}
 		progress, err := q.ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", "", fmt.Errorf("get lifecycle progress: %w", err)
@@ -598,7 +598,7 @@ func (s *Service) applyMutation(
 			return "", "", err
 		}
 		rows, err := q.ReadingUpsertUserBook(ctx, sqlc.ReadingUpsertUserBookParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer), Status: data.Status,
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer), Status: data.Status,
 			Rating: nullableIntInput(data.Rating), StartedAt: nullableIntInput(data.StartedAt),
 			FinishedAt: nullableIntInput(data.FinishedAt), UpdatedAt: updatedAt, Rev: rev,
 		})
@@ -654,8 +654,7 @@ func (s *Service) applyMutation(
 		}
 		if data.BookFileID != nil {
 			if _, err := q.ReadingVisibleBookFile(ctx, sqlc.ReadingVisibleBookFileParams{
-				BookID: bookID, BookFileID: *data.BookFileID, UserID: viewer.UserID,
-				IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				BookID: bookID, BookFileID: *data.BookFileID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 			}); errors.Is(err, sql.ErrNoRows) {
 				return reject("book file is unavailable")
 			} else if err != nil {
@@ -674,7 +673,7 @@ func (s *Service) applyMutation(
 			return stale()
 		}
 		previousProgress, err := q.ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", "", fmt.Errorf("get previous progress: %w", err)
@@ -688,7 +687,7 @@ func (s *Service) applyMutation(
 			return "", "", err
 		}
 		rows, err := q.ReadingUpsertProgress(ctx, sqlc.ReadingUpsertProgressParams{
-			UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 			BookFileID: nullableIntInput(data.BookFileID), Source: data.Source,
 			Locator: nullableJSONInput(data.Locator), Percentage: percentage,
 			Device: data.Device, DeviceID: data.DeviceID, UpdatedAt: updatedAt, Rev: rev,
@@ -717,7 +716,7 @@ func (s *Service) applyMutation(
 		var existing sqlc.Highlight
 		if exists {
 			existing, err = q.ReadingGetOwnedHighlight(ctx, sqlc.ReadingGetOwnedHighlightParams{
-				ID: id, UserID: viewer.UserID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				ID: id, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 			})
 			if errors.Is(err, sql.ErrNoRows) {
 				return reject("highlight book is unavailable")
@@ -765,8 +764,7 @@ func (s *Service) applyMutation(
 		}
 		if data.BookFileID != nil {
 			if _, err := q.ReadingVisibleBookFile(ctx, sqlc.ReadingVisibleBookFileParams{
-				BookID: data.BookID, BookFileID: *data.BookFileID, UserID: viewer.UserID,
-				IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				BookID: data.BookID, BookFileID: *data.BookFileID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 			}); errors.Is(err, sql.ErrNoRows) {
 				return reject("book file is unavailable")
 			} else if err != nil {
@@ -794,7 +792,7 @@ func (s *Service) applyMutation(
 			return "", "", err
 		}
 		rows, err := q.ReadingUpsertHighlight(ctx, sqlc.ReadingUpsertHighlightParams{
-			ID: id, UserID: viewer.UserID, BookID: data.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			ID: id, UserID: viewer.UserID, BookID: data.BookID, IncludeHidden: hiddenFlag(viewer),
 			BookFileID: nullableIntInput(data.BookFileID), Locator: string(data.Locator),
 			Position: data.Position, Text: data.Text, Color: data.Color, Style: style,
 			Chapter: nullableStringInput(data.Chapter), BodyMd: body, CreatedAt: createdAt,
@@ -899,7 +897,7 @@ func (s *Service) applyMutation(
 		}
 		startedAt, endedAt := min(data.StartedAt, now), min(data.EndedAt, now)
 		rows, err := q.ReadingInsertSession(ctx, sqlc.ReadingInsertSessionParams{
-			ID: id, UserID: viewer.UserID, BookID: data.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			ID: id, UserID: viewer.UserID, BookID: data.BookID, IncludeHidden: hiddenFlag(viewer),
 			Source: data.Source, Device: data.Device, StartedAt: startedAt, EndedAt: endedAt,
 			ActiveSeconds: data.ActiveSeconds, StartPercentage: nullableFloatInput(data.StartPercentage),
 			EndPercentage: nullableFloatInput(data.EndPercentage), PagesTurned: nullableIntInput(data.PagesTurned),
@@ -932,7 +930,7 @@ func (s *Service) applyMutation(
 		var existing sqlc.Bookmark
 		if exists {
 			existing, err = q.ReadingGetOwnedBookmark(ctx, sqlc.ReadingGetOwnedBookmarkParams{
-				ID: id, UserID: viewer.UserID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				ID: id, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 			})
 			if errors.Is(err, sql.ErrNoRows) {
 				return reject("bookmark book is unavailable")
@@ -973,8 +971,7 @@ func (s *Service) applyMutation(
 			return "", "", err
 		}
 		format, err := q.ReadingVisibleBookmarkFileFormat(ctx, sqlc.ReadingVisibleBookmarkFileFormatParams{
-			BookID: data.BookID, BookFileID: *data.BookFileID, UserID: viewer.UserID,
-			IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			BookID: data.BookID, BookFileID: *data.BookFileID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return reject("book file is unavailable")
@@ -999,7 +996,7 @@ func (s *Service) applyMutation(
 			return "", "", err
 		}
 		rows, err := q.ReadingUpsertBookmark(ctx, sqlc.ReadingUpsertBookmarkParams{
-			ID: id, UserID: viewer.UserID, BookID: data.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			ID: id, UserID: viewer.UserID, BookID: data.BookID, IncludeHidden: hiddenFlag(viewer),
 			BookFileID: nullableIntInput(data.BookFileID), Locator: string(data.Locator),
 			Position: data.Position, Label: data.Label, Chapter: nullableStringInput(data.Chapter),
 			CreatedAt: createdAt, UpdatedAt: updatedAt, Rev: rev,
@@ -1022,7 +1019,7 @@ func (s *Service) requireVisibleBook(ctx context.Context, q *sqlc.Queries, viewe
 		return ErrNotFound
 	}
 	_, err := q.ReadingVisibleBook(ctx, sqlc.ReadingVisibleBookParams{
-		BookID: bookID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
+		BookID: bookID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -1077,7 +1074,7 @@ func (s *Service) deleteHighlight(
 		return "", "", err
 	}
 	rows, err := q.ReadingUpsertHighlight(ctx, sqlc.ReadingUpsertHighlightParams{
-		ID: highlight.ID, UserID: viewer.UserID, BookID: highlight.BookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+		ID: highlight.ID, UserID: viewer.UserID, BookID: highlight.BookID, IncludeHidden: hiddenFlag(viewer),
 		BookFileID: highlight.BookFileID, Locator: highlight.Locator, Position: highlight.Position,
 		Text: highlight.Text, Color: highlight.Color, Style: highlight.Style, Chapter: highlight.Chapter,
 		BodyMd: highlight.BodyMd, CreatedAt: highlight.CreatedAt, UpdatedAt: updatedAt,
@@ -1134,7 +1131,7 @@ func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullRe
 		}
 		result.Cursor = highWater
 		args := sqlc.ReadingPullUserBooksParams{
-			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IncludeHidden: hiddenFlag(viewer),
 		}
 		userBooks, err := q.ReadingPullUserBooks(ctx, args)
 		if err != nil {
@@ -1146,7 +1143,7 @@ func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullRe
 			result.UserBooks = append(result.UserBooks, value)
 		}
 		progress, err := q.ReadingPullProgress(ctx, sqlc.ReadingPullProgressParams{
-			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil {
 			return fmt.Errorf("pull reading progress: %w", err)
@@ -1155,7 +1152,7 @@ func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullRe
 			result.Progress = append(result.Progress, toProgressRow(row))
 		}
 		highlights, err := q.ReadingPullHighlights(ctx, sqlc.ReadingPullHighlightsParams{
-			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil {
 			return fmt.Errorf("pull highlights: %w", err)
@@ -1164,7 +1161,7 @@ func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullRe
 			result.Highlights = append(result.Highlights, toHighlight(row))
 		}
 		bookmarks, err := q.ReadingPullBookmarks(ctx, sqlc.ReadingPullBookmarksParams{
-			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil {
 			return fmt.Errorf("pull bookmarks: %w", err)
@@ -1173,7 +1170,7 @@ func (s *Service) Pull(ctx context.Context, viewer Viewer, cursor int64) (PullRe
 			result.Bookmarks = append(result.Bookmarks, toBookmark(row))
 		}
 		pageAnnotations, err := q.ReadingPullPageAnnotations(ctx, sqlc.ReadingPullPageAnnotationsParams{
-			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, Cursor: cursor, HighWater: highWater, IncludeHidden: hiddenFlag(viewer),
 		})
 		if err != nil {
 			return fmt.Errorf("pull page annotations: %w", err)
@@ -1217,7 +1214,7 @@ func (s *Service) SearchAnnotations(
 		if utf8.RuneCountInString(query) >= 3 {
 			phrase := `"` + strings.ReplaceAll(query, `"`, `""`) + `"`
 			highlights, err := q.ReadingSearchHighlightsFTS(ctx, sqlc.ReadingSearchHighlightsFTSParams{
-				Query: phrase, UserID: viewer.UserID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				Query: phrase, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 				PageSize: 100, Kind: kind,
 			})
 			if err != nil {
@@ -1232,7 +1229,7 @@ func (s *Service) SearchAnnotations(
 		} else {
 			pattern := "%" + escapeLike(query) + "%"
 			highlights, err := q.ReadingSearchHighlightsLike(ctx, sqlc.ReadingSearchHighlightsLikeParams{
-				UserID: viewer.UserID, Pattern: pattern, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+				UserID: viewer.UserID, Pattern: pattern, IncludeHidden: hiddenFlag(viewer),
 				PageSize: 100, Kind: kind,
 			})
 			if err != nil {

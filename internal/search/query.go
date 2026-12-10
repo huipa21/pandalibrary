@@ -153,15 +153,11 @@ func (s *Service) Search(ctx context.Context, viewer Viewer, text string, option
 		return Page{}, invalid("cursor does not match this search")
 	}
 
-	admin := int64(0)
-	if viewer.IsAdmin {
-		admin = 1
-	}
 	queries := sqlc.New(s.reader)
 	var rows []sqlc.SearchBooksFTSRow
 	if query.match != "" {
 		rows, err = queries.SearchBooksFTS(ctx, sqlc.SearchBooksFTSParams{
-			MatchQuery: query.match, IsAdmin: admin, UserID: viewer.UserID,
+			MatchQuery: query.match, UserID: viewer.UserID,
 			IncludeHidden: hiddenFlag(viewer.IncludeHidden),
 			Patterns:      query.patterns, AfterID: after.ID, AfterScore: after.Rank,
 			PageSize: int64(limit + 1),
@@ -169,7 +165,7 @@ func (s *Service) Search(ctx context.Context, viewer Viewer, text string, option
 	} else {
 		var matches []sqlc.SearchBooksLikeRow
 		matches, err = queries.SearchBooksLike(ctx, sqlc.SearchBooksLikeParams{
-			IsAdmin: admin, UserID: viewer.UserID, Patterns: query.patterns,
+			UserID: viewer.UserID, Patterns: query.patterns,
 			IncludeHidden: hiddenFlag(viewer.IncludeHidden),
 			AfterID:       after.ID, PageSize: int64(limit + 1),
 		})

@@ -25,116 +25,105 @@ use the admin account UI for changes while the server is running.
 
 ## Roles and permissions
 
-Every account has a global role: **Administrator** or **Reader**. Administrators
-manage server-wide settings and are implicit owners of every public library.
+Every account has a global role: **Administrator** or **Reader**.
+Administrators manage the catalog, the upload review queue and every
+server-wide setting. Readers browse the public library, read its books, keep a
+private shelf and submit books for review.
 
-Each public library grants a role: **owner**, **editor** or **reader**. The owner
-manages editor and reader access and can purge trashed books, but cannot edit the
-library's name, slug or icon; only administrators change library information and
-delete libraries. Editors upload books, edit metadata, soft-delete and restore
-books, but cannot purge them. Readers browse the library's books.
+PandaLibrary keeps exactly one public library. It cannot be created, deleted or
+archived from the interface, and it is visible to every signed-in account. Each
+account also has one private library, called the **Private Library** in the
+sidebar. Private-shelf books are private to their owner and stay invisible to
+administrators.
 
-Book visibility follows the library: a public-library book is visible to that
-library's members only. Personal-shelf books are private to their owner and stay
-invisible to administrators.
+Public-library books are readable by every signed-in user. Editing, deleting and
+moving them is an administrator action.
 
 ## Adding books
 
-There are four ways to add books:
+There are three ways to add books:
 
-- **Upload to a library:** upload books on **Admin → Uploads**.
-- **Header upload:** the **Upload** button in the header opens the upload dialog.
-  Pick the files and press **Upload**; the dialog only sends files into the
-  Bookheap. It checks each file's name, format, size and SHA-256, then flags
-  duplicates already in the Bookheap, duplicates within the selection, and files
-  that cannot be sent. Flagged files stay in the list with a reason and are not
-  uploaded. Every accepted file waits in the Bookheap until you assign it to a
-  public library from the Bookheap dialog, where you also choose the collections.
-  The assign dialog preselects the library you used last, or the only library
-  when there is just one. Assigned books are public-library books; upload to your
-  personal shelf to keep a book private. Completed uploads have a green
-  checkmark and a results summary.
-- **Bookheap folder:** copy files into the Bookheap folder (subfolders are
-  fine), then select **Scan** in the Bookheap dialog.
-- **Drop folder:** files copied into the drop folder are imported automatically
-  once they have stopped changing for three seconds. A subfolder named after a
-  library's slug imports into that library; files at the top level need a
-  default library.
+- **Upload in a library.** Open the public library or your private library and
+  use the upload button in its toolbar. The target is always that library.
+  Administrators upload straight into the public library; readers use
+  **Submit A Book**, and their submission waits for review. Private-library
+  uploads are imported immediately.
+- **Drop folder.** Files copied into the drop folder are imported
+  automatically once they have stopped changing for three seconds. A subfolder
+  named after a library's slug imports into that library; files at the top level
+  need a default library.
+- **Existing books** stay where they are; only administrators change library
+  information.
+
+The upload dialog checks each file's name, format and size, shows progress and
+keeps failures in the list so they can be retried. Accepted uploads are
+imported one by one; successful imports refresh the library, the sidebar and
+any open shelf lists.
 
 Book details are read from the files and can be filled in from online metadata
 providers.
 
-Books in a public library are visible only to that library's members. The
-personal shelf is separate: its books are private to their owner and invisible
-to administrators, who cannot see or manage personal shelves or the books
-hidden on them. Every account has one personal shelf, which it unlocks with the
-account password to reveal hidden books for the current browser session. Hiding
-is personal and applies only to private-shelf books; each reader can hide books
-on their own private shelf, and that filter changes nothing about who else can
-see a public-library book.
+## Reviewing submissions
 
-Moving a book between a public library and a personal shelf changes its
-visibility. Move your own personal book to a public library where you are an
-editor to publish it, or move a public book you uploaded back to your personal
-shelf to make it private. A book can enter only its owner's personal shelf, and
-administrators cannot move books into or out of another reader's shelf.
+Reader submissions never create a book until an administrator approves them.
+They wait in a sandbox, so they do not appear in the catalog, search,
+statistics, reading history, OPDS or sync.
 
-Existing books and books discovered in folders remain public-library books.
-Only administrators change library information or delete libraries.
+Open **Admin → Uploads → Pending Review** to see the queue. Each row shows the
+title, submitter, file size and submission time. **Preview** opens the cover and
+a PDF preview without touching reading data (other formats show metadata only);
+**Approve** imports the submission into the public library and records the
+submitter as the book's uploader; **Reject** requires a reason and notifies the
+submitter. **Delete** removes a rejected submission and its sandbox file. Several pending
+submissions can be approved together. A failed or duplicate import returns to
+the queue so it can be retried or rejected.
 
-## Library ownership
+Submitters and administrators receive a message for each outcome.
 
-Use the sidebar's **Libraries → ⋮** menu for **New Library** and
-**All Libraries**, rather than looking for a Libraries tab in Admin.
-**New Library** opens a dialog with the library name, slug and icon. **All Libraries**
-shows cover cards; open a cover to edit that library's settings and manage access.
-The access picker lists eligible readers in a scrollable dropdown and narrows
-the list as you type. Administrators create, edit and delete libraries. A library
-owner may manage editor and reader access but cannot edit the library's name,
-slug or icon; only administrators replace an owner or assign one.
+## Upload limits
 
-Each book belongs to exactly one library. Changing its library moves the book
-and all its formats; it does not add a second library membership. Collections
-are logical groups and can include books from different libraries.
+Uploads are limited per account and per target: the public library and the
+private library have separate sliding windows, so using one never consumes the
+other. Administrators are exempt.
 
-Identical files imported into different libraries create separate books.
-Duplicate detection applies within the selected destination library. A move
-is rejected if that library already contains one of the book's files.
-Library-based access follows the destination; visibility follows the destination
-library or personal shelf, and a hidden state is cleared on a move.
+**Admin → Uploads → Upload Limits** configures, for each scope, the number of
+books and the total size allowed in one hour and in six hours, plus the number
+of public submissions that may wait for review at once. Sizes are entered in
+MiB. The six-hour limit cannot be lower than the hourly limit.
 
-On disk, immutable content-addressed files and covers are shared between library
-copies, rather than duplicated into per-library folders. Moving a book does not
-rename its blobs. Deleting a book never immediately deletes shared media;
-orphan cleanup retains blobs while any book still references them.
+Limits only affect new uploads. Rejecting, approving or deleting a submission
+does not refund the used quota, and failed requests do not consume it. A
+refused upload returns a message that names the scope, the window, the limit
+and the time to wait.
 
-## Bookheap
+## Messages
 
-The Bookheap is a staging area for books that are not in a library yet. Each
-account sees only the items it uploaded; administrators also see legacy items
-with no uploader. Users who can upload to a public library open it with the
-**Bookheap** icon in the header; it is a dialog over the current page, not a
-separate page.
+The envelope button in the header opens the persistent message center. It shows
+**All**, **Unread** and **Read** messages with an unread badge that refreshes on
+focus and every minute while the page is visible. Open a message to mark it
+read. Administrators can send a message to all users or to specific accounts
+with **New Message**.
 
-The dialog lists each file's title, format and status: Ready, Duplicate, Invalid,
-Queued/Importing or Failed. Filter by status or search, and switch between grid
-and list view. The filters apply inside the dialog and leave the page address
-unchanged.
+System messages cover new submissions (to administrators) and approval or
+rejection results (to the submitter). Messages are stored, so they survive
+navigation and restarts; an approved book link is still shown when the message
+is opened after the book was removed.
 
-Select items (across pages if needed), then:
+## Moving books
 
-- **Assign…** them to one library and, optionally, collections. Assigned books
-  are imported and leave the heap.
-- **Delete…** them.
+Each book belongs to exactly one library. Moving your own private book back to
+the public library publishes it; administrators can move any book they can see
+into a public library. A book can enter only its owner's private library, and
+administrators cannot move books into or out of another reader's private shelf.
 
-Duplicates and failures stay in the heap with a reason. Failed items can be
-assigned again. Bookheap and collection counters refresh automatically while queued
-imports finish, including when a status filter hides those books.
+Collections are logical groups and can include books from different libraries.
+Duplicate detection applies within the destination library. A hidden state is
+cleared on a move.
 
-Uploading or scanning into the heap checks for duplicates among unassigned heap items.
-Existing library copies are checked only after a destination library is chosen.
-An item found to duplicate a book in one library can be reassigned to a different
-library through the assignment API.
+On disk, immutable content-addressed files and covers are shared between
+library copies, rather than duplicated into per-library folders. Moving a book
+does not rename its blobs. Deleting a book never immediately deletes shared
+media; orphan cleanup retains blobs while any book still references them.
 
 ## Storage
 
@@ -165,9 +154,8 @@ seconds, the report shows **—** rather than an incomplete figure.
 unlimited) and **Max Size** (default 1 GiB) for non-administrator private
 shelves. Enter **0** to make a limit unlimited. Public-library uploads do not
 count toward the private quota, and an administrator's own private shelf is
-exempt. Private uploads are imported into the private shelf automatically; items
-that stay in the Bookheap (failed or duplicate imports) count toward the file
-and size limits.
+exempt. Private uploads are imported into the private shelf automatically; staged
+files that have not been imported yet count toward the file and size limits.
 
 Books and files in the Trash continue to count toward the quota — book count,
 file count and bytes — until the Trash is emptied or the items are deleted
@@ -181,7 +169,7 @@ values before saving.
 |---|---|
 | **Users** | Search accounts by category; select numbered rows for single-account editing or bulk enable, disable, revoke and delete actions. Server CLI help is at the bottom |
 | **Appearance** | Set the server-wide default cover size and spacing for phone, tablet, small-screen desktop and large-screen desktop layouts |
-| **Uploads** | Upload books into public libraries and view processing history, including failures and their reasons. Administrators see public-library import tasks only; a private-shelf task is visible only to its owner |
+| **Uploads** | Three tabs: **Uploads History** lists every accepted upload with its status; **Pending Review** previews, approves and rejects reader submissions; **Upload Limits** sets the per-scope sliding windows and the pending-review cap |
 | **Metadata providers** | Configure the nine built-in online sources, which are defined in server code; the page only offers enabled-state, priority and credential settings, with no controls to add or remove sources. Amazon, Open Library, Goodreads and Google Books are enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and Hardcover need an API token and start disabled. Select a source to enable or disable it, change its priority or API token, and set its base URL (NeoDB only). See [Metadata providers](#metadata-providers) |
 | **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization and search index checks |

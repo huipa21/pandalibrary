@@ -252,6 +252,11 @@ func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, scope S
 			if updated == 0 {
 				return s.queueSkipped(ctx, tx, viewer, scope, row.ID, libraryID)
 			}
+			if binder, ok := s.policy.(jobBinder); ok {
+				if err := binder.BindJob(ctx, tx, row.ID, job.ID); err != nil {
+					return err
+				}
+			}
 			return nil
 		})
 	if err != nil {

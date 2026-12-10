@@ -39,8 +39,7 @@ func (s *Service) ListDashboardBooks(ctx context.Context, viewer Viewer, section
 		positions := make([]dashboardPosition, 0, limit+1)
 		switch section {
 		case "continue_reading":
-			rows, err := queries.DashboardContinueReadingBooks(ctx, sqlc.DashboardContinueReadingBooksParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
+			rows, err := queries.DashboardContinueReadingBooks(ctx, sqlc.DashboardContinueReadingBooksParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
 				AfterTime: after.Time, PageSize: int64(limit + 1),
 			})
 			if err != nil {
@@ -51,8 +50,7 @@ func (s *Service) ListDashboardBooks(ctx context.Context, viewer Viewer, section
 			}
 
 		case "recently_added":
-			rows, err := queries.DashboardRecentlyAddedBooks(ctx, sqlc.DashboardRecentlyAddedBooksParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
+			rows, err := queries.DashboardRecentlyAddedBooks(ctx, sqlc.DashboardRecentlyAddedBooksParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
 				AfterTime: after.Time, PageSize: int64(limit + 1),
 			})
 			if err != nil {
@@ -63,8 +61,7 @@ func (s *Service) ListDashboardBooks(ctx context.Context, viewer Viewer, section
 			}
 
 		case "read":
-			rows, err := queries.DashboardReadBooks(ctx, sqlc.DashboardReadBooksParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
+			rows, err := queries.DashboardReadBooks(ctx, sqlc.DashboardReadBooksParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
 				AfterTime: after.Time, PageSize: int64(limit + 1),
 			})
 			if err != nil {
@@ -75,8 +72,7 @@ func (s *Service) ListDashboardBooks(ctx context.Context, viewer Viewer, section
 			}
 
 		case "unread":
-			rows, err := queries.DashboardUnreadBooks(ctx, sqlc.DashboardUnreadBooksParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
+			rows, err := queries.DashboardUnreadBooks(ctx, sqlc.DashboardUnreadBooksParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
 				AfterTitle: after.Text, PageSize: int64(limit + 1),
 			})
 			if err != nil {
@@ -87,8 +83,7 @@ func (s *Service) ListDashboardBooks(ctx context.Context, viewer Viewer, section
 			}
 
 		case "want_to_read":
-			rows, err := queries.DashboardWantToReadBooks(ctx, sqlc.DashboardWantToReadBooksParams{
-				IsAdmin: adminFlag(viewer), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
+			rows, err := queries.DashboardWantToReadBooks(ctx, sqlc.DashboardWantToReadBooksParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
 				AfterTime: after.Time, PageSize: int64(limit + 1),
 			})
 			if err != nil {

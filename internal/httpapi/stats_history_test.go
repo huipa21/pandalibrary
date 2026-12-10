@@ -36,19 +36,19 @@ func TestStatsHistoryHTTPContractAndAuthentication(t *testing.T) {
 		if timezone != "UTC" {
 			date = "2026-01-31"
 		}
-		if got.Year != 2026 || len(got.Items) != 1 || got.NextCursor != nil ||
+		if got.Year != 2026 || len(got.Items) != 1 || got.NextCursor == nil ||
 			got.Items[0].Date != date || got.Items[0].BookID != 101 || got.Items[0].Title != "Visible" ||
 			got.Items[0].Cycle != 1 || got.Items[0].Authors == nil || got.Items[0].CoverURL != nil ||
 			got.Items[0].ActiveSeconds != 60 || got.Items[0].SessionCount != 1 ||
-			got.Items[0].DayActiveSeconds != 60 || got.Items[0].DaySessionCount != 1 ||
-			got.Summary.Books != 1 || got.Summary.SessionCount != 1 || len(got.Summary.Months) != 12 {
+			got.Items[0].DayActiveSeconds != 120 || got.Items[0].DaySessionCount != 2 ||
+			got.Summary.Books != 2 || got.Summary.SessionCount != 2 || len(got.Summary.Months) != 12 {
 			t.Fatalf("history = %+v", got)
 		}
 		var object map[string]json.RawMessage
 		if err := json.Unmarshal(response.Body.Bytes(), &object); err != nil {
 			t.Fatal(err)
 		}
-		if len(object) != 5 || string(object["next_cursor"]) != "null" {
+		if len(object) != 5 {
 			t.Fatalf("contract = %s", response.Body.String())
 		}
 		var rows []map[string]json.RawMessage
@@ -73,9 +73,9 @@ func TestStatsHistoryHTTPContractAndAuthentication(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &second); err != nil {
 		t.Fatal(err)
 	}
-	if response.Code != http.StatusOK || second.NextCursor != nil || len(second.Items) != 1 ||
-		first.Items[0].Date <= second.Items[0].Date || first.Summary.SessionCount != 2 ||
-		first.Summary.ActiveSeconds != 180 || !reflect.DeepEqual(first.Summary, second.Summary) {
+	if response.Code != http.StatusOK || len(second.Items) != 1 ||
+		first.Summary.SessionCount != 3 || first.Summary.ActiveSeconds != 240 ||
+		!reflect.DeepEqual(first.Summary, second.Summary) {
 		t.Fatalf("pages = %+v / %+v", first, second)
 	}
 }
@@ -92,7 +92,7 @@ func TestStatsHistoryHTTPAllScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := time.Now().UTC().Year()
-	if got.Year != 0 || len(got.Items) != 1 || got.Summary.SessionCount != 1 ||
+	if got.Year != 0 || len(got.Items) != 1 || got.Summary.SessionCount != 2 ||
 		len(got.Summary.Months) != 0 || len(got.Summary.Years) == 0 ||
 		got.Summary.Years[len(got.Summary.Years)-1].Year != current {
 		t.Fatalf("all history = %+v", got)

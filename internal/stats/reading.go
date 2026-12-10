@@ -48,15 +48,11 @@ func (s *Service) Reading(ctx context.Context, viewer Viewer, year int, timezone
 	for i := range result.Hours {
 		result.Hours[i].Month, result.Hours[i].Hour = i/24+1, i%24
 	}
-	var admin int64
-	if viewer.IsAdmin {
-		admin = 1
-	}
 	hidden := hiddenFlag(viewer)
 	var bucketJSON, completionJSON string
 	// A single statement keeps activity, counts and completions in one snapshot.
 	err = s.reader.QueryRowContext(ctx, readingQuery,
-		sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
+		sql.Named("user_id", viewer.UserID),
 		sql.Named("include_hidden", hidden),
 		sql.Named("days", string(days)), sql.Named("zones", zones),
 		sql.Named("start", start), sql.Named("end", end),

@@ -21,18 +21,14 @@ type importHTTP struct {
 	catalog *catalogHTTP
 }
 
+// ImportMount registers file attachments for existing books and the import
+// history. New uploads go through UploadsMount.
 func ImportMount(service *importer.Service, catalogService *catalog.Service, authentication *auth.Service, logger *slog.Logger) Mount {
 	handler := &importHTTP{service: service, catalog: &catalogHTTP{service: catalogService, logger: logger}}
 	return func(router chi.Router, cookieProtection Middleware) {
 		router.Group(func(secured chi.Router) {
 			secured.Use(SessionMiddleware(authentication, logger))
-			// Direct library uploads remain administrator-only; owners and editors use
-			// the bookheap. File attachments and the personal shelf are role-scoped.
-			secured.Group(func(admin chi.Router) {
-				admin.Use(RequireRole("admin", logger))
-				admin.With(cookieProtection).Post("/api/v1/uploads", handler.catalog.withViewer(handler.upload(false)))
-			})
-			secured.With(cookieProtection).Post("/api/v1/books/{id}/files", handler.catalog.withViewer(handler.upload(true)))
+			secured.With(cookieProtection).Post("/api/v1/books/{id}/files", handler.catalog.withViewer(handler.attachment))
 			secured.Get("/api/v1/imports", handler.catalog.withViewer(handler.history))
 		})
 	}
@@ -67,122 +63,76 @@ func (h *importHTTP) history(w http.ResponseWriter, r *http.Request, viewer cata
 	h.catalog.writeJSON(w, http.StatusOK, page)
 }
 
-func (h *importHTTP) upload(attachment bool) catalogHandler {
-	return func(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-		var libraryID, bookID int64
-		if attachment {
-			id, ok := h.catalog.pathID(w, r, "id")
-			if !ok {
-				return
+// attachment streams one file into an existing book.
+func (h *importHTTP) attachment(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	id, ok := h.catalog.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	book, err := h.catalog.service.GetBook(r.Context(), viewer, id)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	reader, err := r.MultipartReader()
+	if err != nil {
+		h.multipartError(w, r, err)
+		return
+	}
+	var staged blobstore.StagedBook
+	queued := false
+	defer func() {
+		if !queued && staged.Token != "" {
+			if err := h.service.Discard(staged); err != nil {
+				h.catalog.logger.Error("discard upload", "request_id", RequestID(r), "error", err)
 			}
-			book, err := h.catalog.service.GetBook(r.Context(), viewer, id)
-			if err != nil {
-				h.writeError(w, r, err)
-				return
-			}
-			libraryID, bookID = book.LibraryID, book.ID
 		}
-		reader, err := r.MultipartReader()
+	}()
+	fileName := ""
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
 		if err != nil {
 			h.multipartError(w, r, err)
 			return
 		}
-		var staged blobstore.StagedBook
-		queued := false
-		defer func() {
-			if !queued && staged.Token != "" {
-				if err := h.service.Discard(staged); err != nil {
-					h.catalog.logger.Error("discard upload", "request_id", RequestID(r), "error", err)
-				}
-			}
-		}()
-		fileName := ""
-		seenLibrary := false
-		visibility := "public"
-		seenVisibility := false
-		for {
-			part, err := reader.NextPart()
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				h.multipartError(w, r, err)
-				return
-			}
-			disposition, params, err := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
-			if err != nil || disposition != "form-data" {
-				h.multipartError(w, r, catalog.ErrInvalid)
-				return
-			}
-			switch params["name"] {
-			case "visibility":
-				value, err := io.ReadAll(io.LimitReader(part, 16))
-				if err != nil || attachment || seenVisibility || params["filename"] != "" || (string(value) != "public" && string(value) != "private") {
-					h.multipartError(w, r, catalog.ErrInvalid)
-					return
-				}
-				visibility, seenVisibility = string(value), true
-			case "library_id":
-				if attachment || seenLibrary || params["filename"] != "" {
-					h.multipartError(w, r, catalog.ErrInvalid)
-					return
-				}
-				value, err := io.ReadAll(io.LimitReader(part, 33))
-				if err != nil {
-					h.multipartError(w, r, err)
-					return
-				}
-				libraryID, err = strconv.ParseInt(string(value), 10, 64)
-				if err != nil || libraryID < 1 || len(value) > 32 {
-					h.multipartError(w, r, catalog.ErrInvalid)
-					return
-				}
-				if _, err := h.catalog.service.GetLibrary(r.Context(), viewer, libraryID); err != nil {
-					h.writeError(w, r, err)
-					return
-				}
-				seenLibrary = true
-			case "file":
-				if fileName != "" || !importer.ValidFilename(params["filename"]) {
-					h.multipartError(w, r, catalog.ErrInvalid)
-					return
-				}
-				fileName = params["filename"]
-				staged, err = h.service.Stage(r.Context(), multipartInput{Reader: part})
-				if err != nil {
-					h.writeError(w, r, err)
-					return
-				}
-			default:
-				h.multipartError(w, r, catalog.ErrInvalid)
-				return
-			}
-			if err := part.Close(); err != nil {
-				h.multipartError(w, r, err)
-				return
-			}
-		}
-		if fileName == "" || !attachment && !seenLibrary {
+		disposition, params, err := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+		if err != nil || disposition != "form-data" {
 			h.multipartError(w, r, catalog.ErrInvalid)
 			return
 		}
-		if _, err := io.Copy(io.Discard, r.Body); err != nil {
-			h.multipartError(w, r, err)
+		if params["name"] != "file" || fileName != "" || !importer.ValidFilename(params["filename"]) {
+			h.multipartError(w, r, catalog.ErrInvalid)
 			return
 		}
-		var job importer.Job
-		if attachment {
-			job, err = h.service.QueueBookUpload(r.Context(), viewer, libraryID, bookID, fileName, staged)
-		} else {
-			job, err = h.service.QueueUpload(r.Context(), viewer, libraryID, bookID, fileName, staged, visibility)
-		}
+		fileName = params["filename"]
+		staged, err = h.service.Stage(r.Context(), multipartInput{Reader: part})
 		if err != nil {
 			h.writeError(w, r, err)
 			return
 		}
-		queued = true
-		h.catalog.writeJSON(w, http.StatusAccepted, map[string]importer.Job{"job": job})
+		if err := part.Close(); err != nil {
+			h.multipartError(w, r, err)
+			return
+		}
 	}
+	if fileName == "" {
+		h.multipartError(w, r, catalog.ErrInvalid)
+		return
+	}
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		h.multipartError(w, r, err)
+		return
+	}
+	job, err := h.service.QueueBookUpload(r.Context(), viewer, book.LibraryID, book.ID, fileName, staged)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	queued = true
+	h.catalog.writeJSON(w, http.StatusAccepted, map[string]importer.Job{"job": job})
 }
 
 type multipartInput struct{ io.Reader }

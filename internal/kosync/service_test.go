@@ -16,6 +16,7 @@ import (
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
 	"pandalibrary/internal/reading"
+	"pandalibrary/internal/testutil"
 )
 
 type fixture struct {
@@ -43,6 +44,9 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, database.Writer); err != nil {
 		t.Fatal(err)
 	}
 	state, err := reading.NewService(database.Writer, database.Reader)

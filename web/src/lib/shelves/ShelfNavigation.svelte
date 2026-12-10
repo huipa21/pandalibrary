@@ -8,8 +8,6 @@
 	import { catalogErrorMessage } from '#lib/catalog/errors.js';
 	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import type { Library } from '#lib/catalog/types.js';
-	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
-	import LibraryActionsMenu from '#lib/libraries/LibraryActionsMenu.svelte';
 	import { selectedLibrary } from '#lib/libraries/context.js';
 	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import { translate } from '#lib/paging/translate.js';
@@ -68,12 +66,7 @@
 
 	onMount(() => {
 		const refresh = () => { refreshVersion += 1; };
-		const events = [
-			'pandalibrary-shelves-changed',
-			'pandalibrary-libraries-changed',
-			BOOKS_CHANGED_EVENT,
-			BOOKHEAP_CHANGED_EVENT
-		];
+		const events = ['pandalibrary-shelves-changed', 'pandalibrary-libraries-changed', BOOKS_CHANGED_EVENT];
 		for (const event of events) window.addEventListener(event, refresh);
 		return () => {
 			for (const event of events) window.removeEventListener(event, refresh);
@@ -86,7 +79,6 @@
 		<h2 id="sidebar-libraries-heading" class="shell-heading min-w-0 flex-1">
 			{m['organize.libraries']()}
 		</h2>
-		<LibraryActionsMenu {role} />
 	</div>
 	<div id="sidebar-library-list">
 		{#if libraryError}

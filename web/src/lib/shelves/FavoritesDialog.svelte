@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import type { Book } from '#lib/catalog/types.js';
 	import { translate } from '#lib/paging/translate.js';
@@ -121,7 +121,7 @@
 	});
 </script>
 
-<HeapDialog
+<DialogShell
 	{open}
 	id="favorites-dialog"
 	title={m['ux3.shelves.favorites']()}
@@ -164,4 +164,4 @@
 			{/if}
 		{/if}
 	</div>
-</HeapDialog>
+</DialogShell>

@@ -9,6 +9,7 @@ import (
 
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 func TestIndexBookUsesCurrentMetadataAndTransaction(t *testing.T) {
@@ -28,6 +29,9 @@ func TestIndexBookUsesCurrentMetadataAndTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{

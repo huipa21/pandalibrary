@@ -11,6 +11,7 @@ import (
 
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 type readingFixture struct {
@@ -38,6 +39,9 @@ func newReadingFixture(t *testing.T) readingFixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	service, err := NewService(databases.Writer, databases.Reader)
@@ -88,17 +92,22 @@ func TestReadingVisibilityOwnershipAndEmptyState(t *testing.T) {
 		visible.Highlights == nil {
 		t.Fatalf("empty visible state = %+v, %v", visible, err)
 	}
-	for _, bookID := range []int64{102, 103, 999} {
+	for _, bookID := range []int64{102, 999} {
 		if _, err := fixture.service.GetBookState(ctx, Viewer{UserID: 2}, bookID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("GetBookState(%d) error = %v, want not found", bookID, err)
 		}
+	}
+	// Book 103 lives in another public library and is readable by every signed-in user.
+	if state, err := fixture.service.GetBookState(ctx, Viewer{UserID: 2}, 103); err != nil ||
+		state.UserBook != nil || state.Progress != nil || state.Highlights == nil {
+		t.Fatalf("cross-library state = %+v, %v", state, err)
 	}
 	response, err := fixture.service.Push(ctx, Viewer{UserID: 2}, PushRequest{Mutations: []Mutation{
 		mutation("user_books", "", "103", "upsert",
 			`{"status":"reading","book_id":103}`, 1000),
 	}})
-	if err != nil || response.Results[0].Status != "rejected" {
-		t.Fatalf("write to inaccessible book = %+v, %v", response, err)
+	if err != nil || response.Results[0].Status != "applied" {
+		t.Fatalf("write to cross-library book = %+v, %v", response, err)
 	}
 }
 
@@ -271,7 +280,7 @@ func TestPushRejectsForeignRowsAndFiltersSyncVisibility(t *testing.T) {
 	}})
 	if err != nil || result.Results[0].Status != "rejected" ||
 		result.Results[1].Reason != "notes are merged into highlights" ||
-		result.Results[2].Status != "rejected" || result.Results[3].Status != "rejected" {
+		result.Results[2].Status != "applied" || result.Results[3].Status != "rejected" {
 		t.Fatalf("rejected hidden/foreign writes = %+v, %v", result, err)
 	}
 	// A private book on another user's personal shelf is invisible to admin even
@@ -296,13 +305,13 @@ func TestPushRejectsForeignRowsAndFiltersSyncVisibility(t *testing.T) {
 	for _, test := range []struct {
 		query string
 		count int
-	}{{"alpha", 1}, {"al", 2}} {
+	}{{"alpha", 2}, {"al", 3}} {
 		results, err := fixture.service.SearchAnnotations(ctx, Viewer{UserID: 2}, test.query, "")
 		if err != nil || len(results) != test.count {
 			t.Fatalf("visible-only search %q = %+v, %v", test.query, results, err)
 		}
 		for _, row := range results {
-			if row.BookID != 101 || row.Kind == "" {
+			if row.BookID != 101 && row.BookID != 103 || row.Kind == "" {
 				t.Errorf("search %q exposed an annotation: %+v", test.query, row)
 			}
 		}

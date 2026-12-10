@@ -70,12 +70,8 @@ func (s *Service) HistoryAll(ctx context.Context, viewer Viewer, timezone string
 		return HistoryResponse{}, err
 	}
 	now := time.Now().In(location)
-	var admin int64
-	if viewer.IsAdmin {
-		admin = 1
-	}
 	bounds, err := sqlc.New(s.reader).StatsHistoryBounds(ctx, sqlc.StatsHistoryBoundsParams{
-		EndAt: now.UnixMilli(), UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hiddenFlag(viewer),
+		EndAt: now.UnixMilli(), UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 	})
 	if err != nil {
 		return HistoryResponse{}, fmt.Errorf("find stats history bounds: %w", err)
@@ -134,17 +130,13 @@ func (s *Service) history(ctx context.Context, viewer Viewer, year int, timezone
 	if err != nil {
 		return HistoryResponse{}, fmt.Errorf("encode history calendar: %w", err)
 	}
-	var admin int64
-	if viewer.IsAdmin {
-		admin = 1
-	}
 	hidden := hiddenFlag(viewer)
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	// A single statement gives the page, its day totals, and full summaries one snapshot.
 	var items, summary string
 	err = s.reader.QueryRowContext(ctx, historyQuery,
-		sql.Named("days", string(days)), sql.Named("user_id", viewer.UserID), sql.Named("is_admin", admin),
+		sql.Named("days", string(days)), sql.Named("user_id", viewer.UserID),
 		sql.Named("include_hidden", hidden),
 		sql.Named("after_date", after.Date), sql.Named("after_book", after.BookID),
 		sql.Named("after_cycle", after.Cycle), sql.Named("after_latest", after.Latest),

@@ -110,12 +110,8 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 	if err != nil {
 		return Result{}, fmt.Errorf("encode export selection: %w", err)
 	}
-	isAdmin := int64(0)
-	if viewer.IsAdmin {
-		isAdmin = 1
-	}
 	bookRows, err := queries.ExportBooks(ctx, sqlc.ExportBooksParams{
-		Isadmin: isAdmin, Userid: viewer.UserID,
+		Userid:        viewer.UserID,
 		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
@@ -141,7 +137,7 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		})
 	}
 	contentBytes, err := queries.ExportContentBytes(ctx, sqlc.ExportContentBytesParams{
-		Userid: viewer.UserID, Isadmin: isAdmin,
+		Userid:        viewer.UserID,
 		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
@@ -151,7 +147,7 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		return Result{}, ErrTooLarge
 	}
 	highlightRows, err := queries.ExportHighlights(ctx, sqlc.ExportHighlightsParams{
-		Userid: viewer.UserID, Isadmin: isAdmin,
+		Userid:        viewer.UserID,
 		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {
@@ -161,7 +157,7 @@ func (s *Service) Export(ctx context.Context, viewer Viewer, bookIDs []int64) (r
 		return Result{}, ErrTooLarge
 	}
 	pageRows, err := queries.ExportPageAnnotations(ctx, sqlc.ExportPageAnnotationsParams{
-		Userid: viewer.UserID, Isadmin: isAdmin,
+		Userid:        viewer.UserID,
 		IncludeHidden: includeHiddenFlag(viewer.IncludeHidden), Bookidsjson: string(bookIDsJSON),
 	})
 	if err != nil {

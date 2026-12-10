@@ -18,7 +18,7 @@
 	import { isAdministrator } from '#lib/shelves/form.js';
 	import { inputClass, linkClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
 	import type { Library } from '#lib/catalog/types.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import { TrashState } from './TrashState.svelte.js';
 	import { formatDisplayDate, formatDisplayTime } from '#lib/display/preferences.svelte.js';
 	import BookCover from '#lib/bookview/BookCover.svelte';
@@ -351,7 +351,7 @@
 	</aside>
 </section>
 
-<HeapDialog open={decisionOpen} id="trash-library-decision" title={m['trash.library_decision_title']()} onclose={closeLibraryDecision}
+<DialogShell open={decisionOpen} id="trash-library-decision" title={m['trash.library_decision_title']()} onclose={closeLibraryDecision}
 	initialFocus="#trash-library-decision-restore">
 	<p class="mt-4 text-sm">{m['trash.library_decision_help']()}</p>
 	{#if choiceRequired}<p class={`mt-4 ${warningBox}`} role="alert">{m['trash.library_choice_required']()}</p>{/if}
@@ -378,7 +378,7 @@
 				<label class="grid gap-1 text-sm font-medium" for="trash-library-destination">
 					<span>{m['trash.library_destination']()}</span>
 					<select id="trash-library-destination" class={inputClass} bind:value={destination} required disabled={disabled}>
-						<option value="">{m['bh4.assign.library_choose']()}</option>
+						<option value="">{m['bv6.move_choose']()}</option>
 						{#each destinations as target (target.id)}<option value={String(target.id)}>{target.name}</option>{/each}
 					</select>
 				</label>
@@ -392,7 +392,7 @@
 			</button>
 		</div>
 	</form>
-</HeapDialog>
+</DialogShell>
 
 <style>
 	.trash-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.25rem; align-items: start; color: var(--shell-text); }

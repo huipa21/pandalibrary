@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"pandalibrary/internal/blobstore"
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 func fixture(t *testing.T) (*Service, *db.DB) {
@@ -31,6 +31,9 @@ func fixture(t *testing.T) (*Service, *db.DB) {
 		t.Fatal(err)
 	}
 	if err := r.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, d.Writer); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -1671,30 +1674,5 @@ func TestLibraryPurgeClearsBookheapReferences(t *testing.T) {
 		if target != tc.target || job != tc.job {
 			t.Fatalf("%s = target %v job %v, want %v %v", tc.comment, target, job, tc.target, tc.job)
 		}
-	}
-}
-
-// TestLibraryNameConflictNamesTrashOwner pins the create-path advice: a library in
-// the trash keeps its name, so the conflict detail must not imply a live library
-// owns it and must name the purge as the remedy.
-func TestLibraryNameConflictNamesTrashOwner(t *testing.T) {
-	_, d := fixture(t)
-	ctx := context.Background()
-	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
-	trashLibrary(t, d, 2, "Branch", 3, nil)
-	store, err := blobstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	libraries, err := catalog.NewService(d.Writer, d.Reader, store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = libraries.CreateLibrary(ctx, admin, "Branch", "branch-copy")
-	if !errors.Is(err, catalog.ErrConflict) {
-		t.Fatalf("create over a trashed name = %v", err)
-	}
-	if !strings.Contains(err.Error(), "Trash") || !strings.Contains(err.Error(), "purged") {
-		t.Fatalf("conflict detail = %q", err)
 	}
 }

@@ -18,11 +18,8 @@ CROSS JOIN reading_sessions rs ON rs.user_id = ?2
     AND rs.started_at >= CAST(json_extract(d.value, '$.start') AS INTEGER)
     AND rs.started_at < CAST(json_extract(d.value, '$.end') AS INTEGER)
 JOIN active_books b ON b.id = rs.book_id
-WHERE (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?2
 ))
@@ -32,7 +29,6 @@ GROUP BY date ORDER BY date
 type StatsDailyParams struct {
 	Days          string
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -43,12 +39,7 @@ type StatsDailyRow struct {
 }
 
 func (q *Queries) StatsDaily(ctx context.Context, arg StatsDailyParams) ([]StatsDailyRow, error) {
-	rows, err := q.db.QueryContext(ctx, statsDaily,
-		arg.Days,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, statsDaily, arg.Days, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -83,11 +74,8 @@ JOIN active_books b ON b.id = terminal_cycles.book_id
 CROSS JOIN json_each(CAST(?1 AS TEXT)) d
 WHERE terminal_cycles.ended_at >= CAST(json_extract(d.value, '$.start') AS INTEGER)
 AND terminal_cycles.ended_at < CAST(json_extract(d.value, '$.end') AS INTEGER)
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?2
 ))
@@ -97,7 +85,6 @@ GROUP BY date ORDER BY date
 type StatsFinishedDaysParams struct {
 	Days          string
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -107,12 +94,7 @@ type StatsFinishedDaysRow struct {
 }
 
 func (q *Queries) StatsFinishedDays(ctx context.Context, arg StatsFinishedDaysParams) ([]StatsFinishedDaysRow, error) {
-	rows, err := q.db.QueryContext(ctx, statsFinishedDays,
-		arg.Days,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, statsFinishedDays, arg.Days, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -140,11 +122,8 @@ SELECT CAST(COALESCE(MIN(rs.started_at), ?1) AS INTEGER) AS start_at,
 FROM reading_sessions rs JOIN active_books b ON b.id = rs.book_id
 WHERE rs.user_id = ?2 AND rs.started_at < ?1
 AND rs.active_seconds > 0
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?2
 ))
@@ -153,7 +132,6 @@ AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
 type StatsHistoryBoundsParams struct {
 	EndAt         int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -163,12 +141,7 @@ type StatsHistoryBoundsRow struct {
 }
 
 func (q *Queries) StatsHistoryBounds(ctx context.Context, arg StatsHistoryBoundsParams) (StatsHistoryBoundsRow, error) {
-	row := q.db.QueryRowContext(ctx, statsHistoryBounds,
-		arg.EndAt,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, statsHistoryBounds, arg.EndAt, arg.UserID, arg.IncludeHidden)
 	var i StatsHistoryBoundsRow
 	err := row.Scan(&i.StartAt, &i.EndAt)
 	return i, err
@@ -185,11 +158,8 @@ WITH local_days AS (
         AND rs.started_at < CAST(json_extract(z.value, '$.end') AS INTEGER)
     JOIN active_books b ON b.id = rs.book_id
     WHERE rs.active_seconds > 0
-    AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-        SELECT 1 FROM library_access la
-        WHERE la.library_id = b.library_id AND la.user_id = ?3
-    )))))
-    AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
+    AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+    AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
         SELECT 1 FROM book_hidden h
         WHERE h.book_id = b.id AND h.user_id = ?3
     ))
@@ -206,7 +176,6 @@ type StatsStreaksParams struct {
 	ToDay         int64
 	Zones         string
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -224,7 +193,6 @@ func (q *Queries) StatsStreaks(ctx context.Context, arg StatsStreaksParams) (Sta
 		arg.ToDay,
 		arg.Zones,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 	)
 	var i StatsStreaksRow
@@ -244,24 +212,20 @@ SELECT b.id AS book_id, b.title,
 FROM reading_sessions rs JOIN active_books b ON b.id = rs.book_id
 WHERE rs.user_id = ?1
 AND rs.started_at >= ?2 AND rs.started_at < ?3
-AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
 ))
 GROUP BY b.id
 ORDER BY active_seconds DESC, b.id
-LIMIT ?6
+LIMIT ?5
 `
 
 type StatsTimePerBookParams struct {
 	UserID        int64
 	StartAt       int64
 	EndAt         int64
-	IsAdmin       int64
 	IncludeHidden int64
 	ResultLimit   int64
 }
@@ -279,7 +243,6 @@ func (q *Queries) StatsTimePerBook(ctx context.Context, arg StatsTimePerBookPara
 		arg.UserID,
 		arg.StartAt,
 		arg.EndAt,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.ResultLimit,
 	)

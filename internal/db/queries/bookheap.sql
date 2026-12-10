@@ -1,8 +1,8 @@
 -- name: BookheapInsert :one
 INSERT INTO bookheap_items (rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors,
     language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id,
-    duplicate_of_item_id, added_by, created_at, updated_at, visibility)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    duplicate_of_item_id, added_by, created_at, updated_at, visibility, approval_state)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (rel_path) DO NOTHING
 RETURNING *;
 
@@ -69,3 +69,49 @@ WHERE visibility = sqlc.arg(visibility)
     OR instr(lower(file_name), lower(sqlc.arg(query))) > 0
     OR EXISTS (SELECT 1 FROM json_each(bookheap_items.authors) a
         WHERE instr(lower(a.value), lower(sqlc.arg(query))) > 0));
+
+-- name: BookheapSubmissionGet :one
+SELECT * FROM bookheap_items WHERE id = sqlc.arg(id);
+
+-- name: BookheapSubmissionList :many
+SELECT * FROM bookheap_items
+WHERE approval_state = sqlc.arg(approval_state)
+  AND (CAST(sqlc.arg(query) AS TEXT) = ''
+    OR instr(lower(title), lower(sqlc.arg(query))) > 0
+    OR instr(lower(file_name), lower(sqlc.arg(query))) > 0)
+  AND (CAST(sqlc.arg(cursor_id) AS INTEGER) = 0 OR id < sqlc.arg(cursor_id))
+ORDER BY id DESC
+LIMIT sqlc.arg(page_limit);
+
+-- name: BookheapSubmissionMarkApproving :execrows
+UPDATE bookheap_items
+SET approval_state = 'approving', approved_by = ?, approved_at = ?, updated_at = ?
+WHERE id = ? AND approval_state = 'pending_review';
+
+-- name: BookheapSubmissionQueue :execrows
+UPDATE bookheap_items
+SET status = 'queued', target_library_id = ?, target_shelf_ids = '[]', import_job_id = ?, error = NULL, updated_at = ?
+WHERE id = ? AND approval_state = 'approving' AND status IN ('ready', 'failed', 'duplicate');
+
+-- name: BookheapSubmissionReject :execrows
+UPDATE bookheap_items
+SET approval_state = 'rejected', rejected_reason = ?, approved_by = ?, approved_at = ?, updated_at = ?
+WHERE id = ? AND approval_state = 'pending_review';
+
+-- name: BookheapSubmissionReset :execrows
+UPDATE bookheap_items
+SET approval_state = 'pending_review'
+WHERE import_job_id = ? AND approval_state = 'approving';
+
+-- name: BookheapSubmissionReopen :execrows
+UPDATE bookheap_items
+SET approval_state = 'pending_review', approved_by = NULL, approved_at = NULL, updated_at = ?
+WHERE id = ? AND approval_state = 'approving';
+
+-- name: BookheapPendingCount :one
+SELECT count(*) FROM bookheap_items
+WHERE approval_state = 'pending_review' AND added_by = sqlc.arg(user_id);
+
+-- name: BookheapSubmissionDelete :execrows
+DELETE FROM bookheap_items
+WHERE id = sqlc.arg(id) AND approval_state <> 'approving' AND status NOT IN ('queued', 'importing');

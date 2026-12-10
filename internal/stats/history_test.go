@@ -243,8 +243,8 @@ func TestHistoryVisibilityAndViewerScope(t *testing.T) {
 		books  []int64
 	}{
 		{Viewer{UserID: 1, IsAdmin: true}, []int64{101, 103, 104, 105}},
-		{Viewer{UserID: 2}, []int64{101, 104, 105, 106}},
-		{Viewer{UserID: 4}, []int64{105}},
+		{Viewer{UserID: 2}, []int64{101, 103, 104, 105, 106}},
+		{Viewer{UserID: 4}, []int64{101, 103, 104, 105}},
 	} {
 		got, err := f.service.History(context.Background(), test.viewer, 2026, "UTC", 1, "")
 		if err != nil {

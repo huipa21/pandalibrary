@@ -39,7 +39,8 @@ func TestLibraryRolesAndPersonalShelfMigration(t *testing.T) {
 		}
 	}
 
-	runner := newTestRunner(t, databases.Writer, path, embedded, DefaultOptions())
+	// 00043 drops public membership rows; keep this test on the role migration.
+	runner := newTestRunner(t, databases.Writer, path, embeddedPrefixFS(t, 42), DefaultOptions())
 	if err := runner.Up(ctx); err != nil {
 		t.Fatal(err)
 	}

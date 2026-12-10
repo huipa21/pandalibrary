@@ -14,6 +14,7 @@ import (
 
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 type exportFixture struct {
@@ -39,6 +40,9 @@ func newExportFixture(t *testing.T) exportFixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	service, err := NewService(databases.Writer, databases.Reader)
@@ -215,10 +219,13 @@ func TestExportEmptySectionsAndSafeUniqueZIPEntries(t *testing.T) {
 
 func TestExportRejectsInvisibleBooksAndInvalidSelections(t *testing.T) {
 	fixture := newExportFixture(t)
-	for _, bookIDs := range [][]int64{{102}, {103}, {999}, {101, 103}} {
-		_, err := fixture.service.Export(context.Background(), Viewer{UserID: 2}, bookIDs)
-		if err != ErrNotFound {
-			t.Errorf("export %v error = %v, want not found", bookIDs, err)
+	if _, err := fixture.service.Export(context.Background(), Viewer{UserID: 2}, []int64{999}); err != ErrNotFound {
+		t.Errorf("export missing book error = %v, want not found", err)
+	}
+	// Books in any public library are readable by every signed-in user.
+	for _, bookIDs := range [][]int64{{102}, {103}, {101, 103}} {
+		if _, err := fixture.service.Export(context.Background(), Viewer{UserID: 2}, bookIDs); err != nil {
+			t.Errorf("export %v error = %v", bookIDs, err)
 		}
 	}
 	for _, bookIDs := range [][]int64{nil, {}, {0}, {101, 101}} {

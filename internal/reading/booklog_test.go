@@ -240,10 +240,15 @@ func TestReadingSummaryTotalsRecordsAndTimezoneDays(t *testing.T) {
 		t.Fatalf("UTC summary = %+v", utc)
 	}
 
-	for _, bookID := range []int64{102, 103, 999} {
+	for _, bookID := range []int64{102, 999} {
 		if _, err := fixture.service.GetReadingSummary(ctx, reader, bookID, "UTC"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("summary for book %d = %v, want not found", bookID, err)
 		}
+	}
+	// Book 103 lives in another public library and is readable by every signed-in user.
+	if summary, err := fixture.service.GetReadingSummary(ctx, reader, 103, "UTC"); err != nil ||
+		summary.Sessions != 0 || summary.TotalSeconds != 0 {
+		t.Fatalf("summary for cross-library book 103 = %+v, %v", summary, err)
 	}
 	for _, timezone := range []string{"", "Local", "Mars/Olympus", " UTC"} {
 		if _, err := fixture.service.GetReadingSummary(ctx, reader, 101, timezone); !errors.Is(err, ErrInvalid) {

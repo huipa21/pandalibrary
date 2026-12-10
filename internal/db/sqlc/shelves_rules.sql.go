@@ -13,16 +13,13 @@ import (
 const shelfAutomaticBookCount = `-- name: ShelfAutomaticBookCount :one
 SELECT count(*) FROM active_books b
 WHERE (CAST(?1 AS INTEGER) = 0 OR b.library_id = ?1)
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 AND (EXISTS (SELECT 1 FROM shelf_books sb
-    WHERE sb.shelf_id = ?5 AND sb.book_id = b.id)
-OR EXISTS (SELECT 1 FROM json_each(CAST(?6 AS TEXT)) g
+    WHERE sb.shelf_id = ?4 AND sb.book_id = b.id)
+OR EXISTS (SELECT 1 FROM json_each(CAST(?5 AS TEXT)) g
 WHERE (CASE json_extract(g.value, '$.rules.match')
     WHEN 'all' THEN NOT EXISTS (
         SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
@@ -60,7 +57,6 @@ WHERE (CASE json_extract(g.value, '$.rules.match')
 type ShelfAutomaticBookCountParams struct {
 	LibraryID     int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	ShelfID       int64
 	RuleGroups    string
@@ -70,7 +66,6 @@ func (q *Queries) ShelfAutomaticBookCount(ctx context.Context, arg ShelfAutomati
 	row := q.db.QueryRowContext(ctx, shelfAutomaticBookCount,
 		arg.LibraryID,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.ShelfID,
 		arg.RuleGroups,
@@ -84,16 +79,13 @@ const shelfAutomaticBooks = `-- name: ShelfAutomaticBooks :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 CROSS JOIN (SELECT CAST(?1 AS TEXT) AS sort_mode) browse
 WHERE (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
-AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?3
-)))))
-AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
 ))
 AND (EXISTS (SELECT 1 FROM shelf_books sb
-    WHERE sb.shelf_id = ?6 AND sb.book_id = b.id)
-OR EXISTS (SELECT 1 FROM json_each(CAST(?7 AS TEXT)) g
+    WHERE sb.shelf_id = ?5 AND sb.book_id = b.id)
+OR EXISTS (SELECT 1 FROM json_each(CAST(?6 AS TEXT)) g
 WHERE (CASE json_extract(g.value, '$.rules.match')
     WHEN 'all' THEN NOT EXISTS (
         SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
@@ -126,27 +118,27 @@ WHERE (CASE json_extract(g.value, '$.rules.match')
                 WHERE ub.user_id = ?3 AND ub.book_id = b.id), 'unread') = json_extract(c.value, '$.value')
             ELSE 0 END, 0) = (CASE WHEN json_extract(c.value, '$.not') = 1 THEN 0 ELSE 1 END))
     ELSE 0 END) = 1))
-AND (CAST(?8 AS INTEGER) = 0 OR b.series_id = ?8)
+AND (CAST(?7 AS INTEGER) = 0 OR b.series_id = ?7)
+AND (CAST(?8 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?8
+))
 AND (CAST(?9 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?9
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?9
 ))
-AND (CAST(?10 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?10
-))
-AND (CAST(?11 AS INTEGER) = 0
+AND (CAST(?10 AS INTEGER) = 0
     OR (browse.sort_mode = 'title' AND (
-        b.sort_title > CAST(?12 AS TEXT)
-        OR (b.sort_title = CAST(?12 AS TEXT) AND b.id > ?11)))
+        b.sort_title > CAST(?11 AS TEXT)
+        OR (b.sort_title = CAST(?11 AS TEXT) AND b.id > ?10)))
     OR (browse.sort_mode = 'added' AND (
-        b.created_at < CAST(?13 AS INTEGER)
-        OR (b.created_at = CAST(?13 AS INTEGER) AND b.id < ?11)))
+        b.created_at < CAST(?12 AS INTEGER)
+        OR (b.created_at = CAST(?12 AS INTEGER) AND b.id < ?10)))
     OR (browse.sort_mode = 'series' AND (
-        (CAST(?14 AS INTEGER) = 0 AND (
+        (CAST(?13 AS INTEGER) = 0 AND (
             b.series_index IS NULL
-            OR b.series_index > CAST(?15 AS REAL)
-            OR (b.series_index = CAST(?15 AS REAL) AND b.id > ?11)))
-        OR (CAST(?14 AS INTEGER) = 1
-            AND b.series_index IS NULL AND b.id > ?11))))
+            OR b.series_index > CAST(?14 AS REAL)
+            OR (b.series_index = CAST(?14 AS REAL) AND b.id > ?10)))
+        OR (CAST(?13 AS INTEGER) = 1
+            AND b.series_index IS NULL AND b.id > ?10))))
 ORDER BY
     CASE WHEN browse.sort_mode = 'title' THEN b.sort_title END,
     CASE WHEN browse.sort_mode = 'added' THEN b.created_at END DESC,
@@ -154,14 +146,13 @@ ORDER BY
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index END,
     CASE WHEN browse.sort_mode = 'added' THEN b.id END DESC,
     b.id
-LIMIT CAST(?16 AS INTEGER)
+LIMIT CAST(?15 AS INTEGER)
 `
 
 type ShelfAutomaticBooksParams struct {
 	SortMode       string
 	LibraryID      int64
 	UserID         int64
-	IsAdmin        int64
 	IncludeHidden  int64
 	ShelfID        int64
 	RuleGroups     string
@@ -181,7 +172,6 @@ func (q *Queries) ShelfAutomaticBooks(ctx context.Context, arg ShelfAutomaticBoo
 		arg.SortMode,
 		arg.LibraryID,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.ShelfID,
 		arg.RuleGroups,
@@ -241,14 +231,11 @@ func (q *Queries) ShelfAutomaticBooks(ctx context.Context, arg ShelfAutomaticBoo
 
 const shelfRuleMatchingBookIDs = `-- name: ShelfRuleMatchingBookIDs :many
 SELECT b.id FROM active_books b
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 ))
-AND EXISTS (SELECT 1 FROM json_each(CAST(?4 AS TEXT)) g
+AND EXISTS (SELECT 1 FROM json_each(CAST(?3 AS TEXT)) g
 WHERE (CASE json_extract(g.value, '$.rules.match')
     WHEN 'all' THEN NOT EXISTS (
         SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
@@ -286,18 +273,12 @@ ORDER BY b.sort_title, b.id
 
 type ShelfRuleMatchingBookIDsParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	RuleGroups    string
 }
 
 func (q *Queries) ShelfRuleMatchingBookIDs(ctx context.Context, arg ShelfRuleMatchingBookIDsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, shelfRuleMatchingBookIDs,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-		arg.RuleGroups,
-	)
+	rows, err := q.db.QueryContext(ctx, shelfRuleMatchingBookIDs, arg.UserID, arg.IncludeHidden, arg.RuleGroups)
 	if err != nil {
 		return nil, err
 	}
@@ -381,11 +362,8 @@ func (q *Queries) ShelfSystemGet(ctx context.Context, arg ShelfSystemGetParams) 
 const shelfUnshelvedBookCount = `-- name: ShelfUnshelvedBookCount :one
 SELECT count(*) FROM active_books b
 WHERE (CAST(?1 AS INTEGER) = 0 OR b.library_id = ?1)
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 AND NOT EXISTS (
@@ -398,17 +376,11 @@ AND NOT EXISTS (
 type ShelfUnshelvedBookCountParams struct {
 	LibraryID     int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
 func (q *Queries) ShelfUnshelvedBookCount(ctx context.Context, arg ShelfUnshelvedBookCountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, shelfUnshelvedBookCount,
-		arg.LibraryID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, shelfUnshelvedBookCount, arg.LibraryID, arg.UserID, arg.IncludeHidden)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -418,11 +390,8 @@ const shelfUnshelvedBooks = `-- name: ShelfUnshelvedBooks :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 CROSS JOIN (SELECT CAST(?1 AS TEXT) AS sort_mode) browse
 WHERE (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
-AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?3
-)))))
-AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
 ))
 AND NOT EXISTS (
@@ -430,27 +399,27 @@ AND NOT EXISTS (
     WHERE sb.book_id = b.id AND s.kind = 'private' AND s.owner_id = ?3
     AND s.system_key IS NULL
 )
-AND (CAST(?6 AS INTEGER) = 0 OR b.series_id = ?6)
+AND (CAST(?5 AS INTEGER) = 0 OR b.series_id = ?5)
+AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
+))
 AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?7
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
 ))
-AND (CAST(?8 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?8
-))
-AND (CAST(?9 AS INTEGER) = 0
+AND (CAST(?8 AS INTEGER) = 0
     OR (browse.sort_mode = 'title' AND (
-        b.sort_title > CAST(?10 AS TEXT)
-        OR (b.sort_title = CAST(?10 AS TEXT) AND b.id > ?9)))
+        b.sort_title > CAST(?9 AS TEXT)
+        OR (b.sort_title = CAST(?9 AS TEXT) AND b.id > ?8)))
     OR (browse.sort_mode = 'added' AND (
-        b.created_at < CAST(?11 AS INTEGER)
-        OR (b.created_at = CAST(?11 AS INTEGER) AND b.id < ?9)))
+        b.created_at < CAST(?10 AS INTEGER)
+        OR (b.created_at = CAST(?10 AS INTEGER) AND b.id < ?8)))
     OR (browse.sort_mode = 'series' AND (
-        (CAST(?12 AS INTEGER) = 0 AND (
+        (CAST(?11 AS INTEGER) = 0 AND (
             b.series_index IS NULL
-            OR b.series_index > CAST(?13 AS REAL)
-            OR (b.series_index = CAST(?13 AS REAL) AND b.id > ?9)))
-        OR (CAST(?12 AS INTEGER) = 1
-            AND b.series_index IS NULL AND b.id > ?9))))
+            OR b.series_index > CAST(?12 AS REAL)
+            OR (b.series_index = CAST(?12 AS REAL) AND b.id > ?8)))
+        OR (CAST(?11 AS INTEGER) = 1
+            AND b.series_index IS NULL AND b.id > ?8))))
 ORDER BY
     CASE WHEN browse.sort_mode = 'title' THEN b.sort_title END,
     CASE WHEN browse.sort_mode = 'added' THEN b.created_at END DESC,
@@ -458,14 +427,13 @@ ORDER BY
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index END,
     CASE WHEN browse.sort_mode = 'added' THEN b.id END DESC,
     b.id
-LIMIT CAST(?14 AS INTEGER)
+LIMIT CAST(?13 AS INTEGER)
 `
 
 type ShelfUnshelvedBooksParams struct {
 	SortMode       string
 	LibraryID      int64
 	UserID         int64
-	IsAdmin        int64
 	IncludeHidden  int64
 	SeriesID       int64
 	AuthorID       int64
@@ -483,7 +451,6 @@ func (q *Queries) ShelfUnshelvedBooks(ctx context.Context, arg ShelfUnshelvedBoo
 		arg.SortMode,
 		arg.LibraryID,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.SeriesID,
 		arg.AuthorID,

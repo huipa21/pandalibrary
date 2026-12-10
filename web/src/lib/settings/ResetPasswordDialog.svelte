@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ApiError, api } from '#lib/api/client.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -59,7 +59,7 @@
 	}
 </script>
 
-<HeapDialog
+<DialogShell
 	id="reset-password-dialog"
 	title={m['auth.password.title']()}
 	{open}
@@ -92,4 +92,4 @@
 			</button>
 		</div>
 	</form>
-</HeapDialog>
+</DialogShell>

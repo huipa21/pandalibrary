@@ -28,6 +28,7 @@ import (
 	"pandalibrary/internal/db/migrations"
 	"pandalibrary/internal/httpapi"
 	"pandalibrary/internal/search"
+	"pandalibrary/internal/testutil"
 )
 
 var fixedNow = time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
@@ -65,6 +66,9 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, database.Writer); err != nil {
 		t.Fatal(err)
 	}
 	blobs, err := blobstore.New(dataDir)
@@ -461,10 +465,11 @@ func TestRootNavigationAndOpenSearch(t *testing.T) {
 func TestNavigationFeedsApplyVisibility(t *testing.T) {
 	f := newFixture(t, fixtureOptions{})
 	libraries := f.feed("reader", "/opds/libraries", "navigation")
-	// Reader sees the public Main library plus their own personal shelf.
-	if len(libraries.Entries) != 2 ||
+	// Reader sees every public library plus their own personal shelf.
+	if len(libraries.Entries) != 3 ||
 		libraries.Entries[0].Title != "Main & <Co>" || libraries.Entries[0].Links[0].Href != "/opds/libraries/10" ||
-		libraries.Entries[1].Title != "Reader Shelf 1" || libraries.Entries[1].Links[0].Href != "/opds/libraries/30" {
+		libraries.Entries[1].Title != "Private" || libraries.Entries[1].Links[0].Href != "/opds/libraries/20" ||
+		libraries.Entries[2].Title != "Reader Shelf 1" || libraries.Entries[2].Links[0].Href != "/opds/libraries/30" {
 		t.Fatalf("reader libraries = %+v", libraries.Entries)
 	}
 	if up, _ := libraries.link("up"); up.Href != "/opds" {
@@ -494,7 +499,7 @@ func TestNavigationFeedsApplyVisibility(t *testing.T) {
 	for _, entry := range shelves.Entries {
 		names = append(names, entry.Title+"="+entry.Content)
 	}
-	if !slices.Equal(names, []string{"Favorites=0 books", "Mine=1 book", "Second=1 book"}) {
+	if !slices.Equal(names, []string{"Favorites=0 books", "Mine=1 book", "Second=2 books"}) {
 		t.Fatalf("reader shelves = %v", names)
 	}
 	adminShelves := f.feed("admin", "/opds/shelves", "navigation")
@@ -507,13 +512,18 @@ func TestNavigationFeedsApplyVisibility(t *testing.T) {
 		t.Fatalf("admin libraries = %+v", adminLibraries.Entries)
 	}
 	for _, target := range []string{
-		"/opds/libraries/20", "/opds/authors/3", "/opds/tags/2", "/opds/shelves/2", "/opds/shelves/999",
-		"/opds/books/106/files/206", "/opds/books/103/cover", "/opds/books/101/files/203",
+		"/opds/libraries/31", "/opds/authors/3", "/opds/tags/2", "/opds/shelves/2", "/opds/shelves/999",
+		"/opds/books/106/files/206", "/opds/books/106/cover", "/opds/books/101/files/203",
 	} {
 		if response := f.get("reader", target); response.Code != http.StatusNotFound ||
 			strings.Contains(response.Body.String(), "Panda") {
 			t.Fatalf("reader %s = %d %s", target, response.Code, response.Body.String())
 		}
+	}
+	// Book 103 lives in the second public library, which every reader may browse.
+	if response := f.get("reader", "/opds/libraries/20"); response.Code != http.StatusOK ||
+		!strings.Contains(response.Body.String(), "Private Panda") {
+		t.Fatalf("reader second public library = %d %s", response.Code, response.Body.String())
 	}
 }
 
@@ -528,9 +538,9 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 		t.Fatalf("next link = %+v", next)
 	}
 	second := f.feed("reader", next.Href, "acquisition")
-	// 101, 102 and 104 plus the 60 public fillers: the hidden personal book 106 is
-	// excluded, and the metadata-only 105 has no acquisition link.
-	if _, ok := second.link("next"); ok || len(second.Entries) != 63-pageSize {
+	// 101, 102, 103 and 104 plus the 60 public fillers: the hidden personal book
+	// 106 is excluded, and the metadata-only 105 has no acquisition link.
+	if _, ok := second.link("next"); ok || len(second.Entries) != 64-pageSize {
 		t.Fatalf("second page = %d entries, links %+v", len(second.Entries), second.Links)
 	}
 	if self, _ := second.link("self"); self.Href != next.Href {
@@ -544,14 +554,14 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 		}
 		seen[id] = true
 	}
-	for _, hidden := range []int64{103, 105, 106} {
+	for _, hidden := range []int64{105, 106} {
 		if seen[bookID(hidden)] {
 			t.Fatalf("reader recent feed exposed book %d", hidden)
 		}
 	}
-	// 104 is a public book the reader may see; 106 is the reader's hidden personal book.
-	if !seen[bookID(104)] {
-		t.Fatal("reader should see public book 104")
+	// 103 and 104 are public books the reader may see; 106 is the reader's hidden personal book.
+	if !seen[bookID(103)] || !seen[bookID(104)] {
+		t.Fatal("reader should see public books 103 and 104")
 	}
 
 	adminFirst := f.feed("admin", "/opds/recent", "acquisition")
@@ -594,9 +604,9 @@ func TestAcquisitionFeedsPaginateAndHideInvisibleBooks(t *testing.T) {
 		"/opds/series/1":    {bookID(101)},
 		"/opds/tags/1":      {bookID(101)},
 		"/opds/shelves/1":   {bookID(101)},
-		"/opds/shelves/3":   {bookID(1002)},
-		"/opds/reading":     {bookID(101)},
-		"/opds/search?q=pa": {bookID(101), bookID(102), bookID(104)},
+		"/opds/shelves/3":   {bookID(1002), bookID(103)},
+		"/opds/reading":     {bookID(101), bookID(103)},
+		"/opds/search?q=pa": {bookID(101), bookID(102), bookID(103), bookID(104)},
 	} {
 		got := f.feed("reader", target, "acquisition").entryIDs()
 		slices.Sort(got)
@@ -661,7 +671,7 @@ func TestReadingFeedIncludesExtendedStatusesAcrossPages(t *testing.T) {
 	for id := int64(1053); id >= 1001; id-- {
 		want = append(want, bookID(id))
 	}
-	want = append(want, bookID(101))
+	want = append(want, bookID(103), bookID(101))
 	if !slices.Equal(got, want) {
 		t.Fatalf("reading feed = %v, want %v", got, want)
 	}
@@ -697,10 +707,10 @@ func TestSearchUsesSearchServiceAndPreservesQuery(t *testing.T) {
 			t.Fatalf("%s = %d", target, response.Code)
 		}
 	}
-	// 102 and 104 are public books now that hidden rows live on the personal shelf.
+	// 102, 103 and 104 are public books now that hidden rows live on the personal shelf.
 	got := f.feed("reader", "/opds/search?q=panda", "acquisition").entryIDs()
 	slices.Sort(got)
-	if !slices.Equal(got, []string{bookID(101), bookID(102), bookID(104)}) {
+	if !slices.Equal(got, []string{bookID(101), bookID(102), bookID(103), bookID(104)}) {
 		t.Fatalf("reader panda search = %v", got)
 	}
 	if got := f.feed("admin", "/opds/search?q=panda", "acquisition").entryIDs(); !slices.Contains(got, bookID(104)) || len(got) != 4 {

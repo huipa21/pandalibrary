@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"pandalibrary/internal/bookheap"
 	"pandalibrary/internal/catalog"
 )
 
@@ -69,10 +70,11 @@ func TestBookVisibilityHTTP(t *testing.T) {
 			}
 		})
 	}
+	// The public library is readable by every signed-in user.
 	for _, suffix := range []string{"", "/cover", "/files/201"} {
 		response := f.request(http.MethodGet, "/api/v1/books/101"+suffix, nil, f.other, nil)
-		if response.Code != 404 {
-			t.Fatalf("inaccessible %s: %d %s", suffix, response.Code, response.Body.String())
+		if response.Code != http.StatusOK {
+			t.Fatalf("public book %s: %d %s", suffix, response.Code, response.Body.String())
 		}
 	}
 }
@@ -152,111 +154,72 @@ func TestOwnerlessBookVisibilityHTTP(t *testing.T) {
 	}
 }
 
-func TestDirectUploadRejectsPersonalAndPrivate(t *testing.T) {
+func TestUploadTargetsPublicAndPersonalLibraries(t *testing.T) {
 	f, _, _ := importFixture(t, 1<<20)
 	ctx := context.Background()
 	personal, err := f.service.EnsurePersonalLibrary(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	upload := func(library, visibility string) int {
-		parts := []uploadPart{{name: "library_id", data: library}, {name: "file", filename: "Reject.fb2",
+	upload := func(library string) int {
+		parts := []uploadPart{{name: "library_id", data: library}, {name: "file", filename: "Target.fb2",
 			data: `<FictionBook><description><title-info/></description></FictionBook>`}}
-		if visibility != "" {
-			parts = append(parts, uploadPart{name: "visibility", data: visibility})
-		}
 		body, kind := multipartBody(t, parts...)
 		return f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.admin, map[string]string{"Content-Type": kind}).Code
 	}
-	if code := upload(fmt.Sprintf("%d", personal), ""); code != http.StatusBadRequest {
-		t.Fatalf("admin direct upload to own personal library = %d, want 400", code)
+	if code := upload(fmt.Sprintf("%d", personal)); code != http.StatusAccepted {
+		t.Fatalf("admin upload to own personal library = %d, want 202", code)
 	}
-	if code := upload("10", "private"); code != http.StatusBadRequest {
-		t.Fatalf("admin private direct upload = %d, want 400", code)
-	}
-	if code := upload("10", "public"); code != http.StatusAccepted {
-		t.Fatalf("admin public direct upload = %d, want 202", code)
+	if code := upload("10"); code != http.StatusAccepted {
+		t.Fatalf("admin upload to public library = %d, want 202", code)
 	}
 }
 
 func TestUploadHTTPVisibilityPersistence(t *testing.T) {
-	for _, visibility := range []string{"public", "private", ""} {
-		t.Run("direct-"+visibility, func(t *testing.T) {
-			f, service, _ := importFixture(t, 1<<20)
-			parts := []uploadPart{{name: "library_id", data: "10"}, {name: "file", filename: "Visibility.fb2", data: `<FictionBook><description><title-info><book-title>Sharing</book-title></title-info></description></FictionBook>`}}
-			if visibility != "" {
-				parts = append(parts, uploadPart{name: "visibility", data: visibility})
-			}
-
-			body, kind := multipartBody(t, parts...)
-			response := f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.admin, map[string]string{"Content-Type": kind})
-			if visibility == "private" {
-				// A public library only accepts shared uploads; a private book
-				// belongs on the personal shelf endpoint.
-				requireProblem(t, response, http.StatusBadRequest)
-				return
-			}
-			if response.Code != 202 {
-				t.Fatalf("upload=%d %s", response.Code, response.Body.String())
-			}
-			if err := service.Start(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			deadline := time.Now().Add(5 * time.Second)
-			for {
-				var owner int64
-				var got string
-				err := f.db.Reader.QueryRow(`SELECT owner_id,visibility FROM books WHERE title='Sharing'`).Scan(&owner, &got)
-				if err == nil {
-					want := visibility
-					if want == "" || want == "public" {
-						want = "library"
-					}
-					if owner != 1 || got != want {
-						t.Fatalf("owner=%d visibility=%s", owner, got)
-					}
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatal(err)
-				}
-				time.Sleep(10 * time.Millisecond)
-			}
-		})
-		t.Run("heap-"+visibility, func(t *testing.T) {
-			f, _ := bookheapFixture(t, 1<<20)
-			// Bookheap uploads stage as shared 'library' items; assignment keeps that.
-			response := f.heapUpload(t, uploadPart{name: "file", filename: "Visibility.epub", data: heapEPUB(t, visibility)})
-			defer response.Body.Close()
-			if response.StatusCode != 201 {
-				t.Fatalf("heap upload=%d", response.StatusCode)
-			}
-			var owner int64
-			var got string
-			if err := f.db.Reader.QueryRow(`SELECT added_by,visibility FROM bookheap_items`).Scan(&owner, &got); err != nil {
-				t.Fatal(err)
-			}
-			if owner != 1 || got != "library" {
-				t.Fatalf("owner=%d visibility=%s", owner, got)
-			}
-		})
+	f, service, _ := importFixture(t, 1<<20)
+	body, kind := multipartBody(t,
+		uploadPart{name: "library_id", data: "10"},
+		uploadPart{name: "file", filename: "Visibility.fb2", data: `<FictionBook><description><title-info><book-title>Sharing</book-title></title-info></description></FictionBook>`})
+	response := f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.admin, map[string]string{"Content-Type": kind})
+	if response.Code != 202 {
+		t.Fatalf("upload=%d %s", response.Code, response.Body.String())
 	}
-	for _, endpoint := range []string{"direct", "heap"} {
-		t.Run(endpoint+"-invalid", func(t *testing.T) {
-			f, _, _ := importFixture(t, 1<<20)
-			target := "/api/v1/uploads"
-			parts := []uploadPart{{name: "library_id", data: "10"}, {name: "visibility", data: "library"}, {name: "file", filename: "bad.fb2", data: "x"}}
-			if endpoint == "heap" {
-				f, _ = bookheapFixture(t, 1<<20)
-				target = "/api/v1/admin/bookheap/files"
-				parts = []uploadPart{{name: "file", filename: "bad.epub", data: heapEPUB(t, "bad")}, {name: "visibility", data: "library"}}
+	if err := service.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var addedBy int64
+		var owner sql.NullInt64
+		var visibility string
+		err := f.db.Reader.QueryRow(`SELECT added_by,owner_id,visibility FROM books WHERE title='Sharing'`).Scan(&addedBy, &owner, &visibility)
+		if err == nil {
+			if addedBy != 1 || owner.Valid || visibility != "library" {
+				t.Fatalf("added_by=%d owner=%v visibility=%s", addedBy, owner, visibility)
 			}
-			body, kind := multipartBody(t, parts...)
-			response := f.request(http.MethodPost, target, bytes.NewReader(body), f.admin, map[string]string{"Content-Type": kind})
-			if response.Code != 400 {
-				t.Fatal(fmt.Sprintf("invalid upload=%d %s", response.Code, response.Body.String()))
-			}
-		})
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// A reader submission waits in the sandbox without creating a book.
+	body, kind = multipartBody(t,
+		uploadPart{name: "library_id", data: "10"},
+		uploadPart{name: "file", filename: "Pending.fb2", data: `<FictionBook><description><title-info><book-title>Pending</book-title></title-info></description></FictionBook>`})
+	response = f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": kind})
+	if response.Code != 202 {
+		t.Fatalf("reader submission=%d %s", response.Code, response.Body.String())
+	}
+	var approval string
+	if err := f.db.Reader.QueryRow(`SELECT approval_state FROM bookheap_items WHERE title='Pending'`).Scan(&approval); err != nil || approval != bookheap.ApprovalPending {
+		t.Fatalf("pending submission approval = %q, %v", approval, err)
+	}
+	var count int
+	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM books WHERE title='Pending'`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("pending submission created %d books, %v", count, err)
 	}
 }
 
@@ -328,20 +291,18 @@ func TestPrivateShelfHTTPAndIncludeHidden(t *testing.T) {
 func TestBookFileUploadPermissionHTTP(t *testing.T) {
 	f, _, _ := importFixture(t, 1<<20)
 	ctx := context.Background()
-	upload := func(bookID string) *httptest.ResponseRecorder {
+	upload := func(bookID string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		body, kind := multipartBody(t, uploadPart{name: "file", filename: "Extra.fb2",
 			data: `<FictionBook><description><title-info/></description></FictionBook>`})
-		return f.request(http.MethodPost, "/api/v1/books/"+bookID+"/files", bytes.NewReader(body), f.reader,
+		return f.request(http.MethodPost, "/api/v1/books/"+bookID+"/files", bytes.NewReader(body), cookie,
 			map[string]string{"Content-Type": kind})
 	}
-	if response := upload("101"); response.Code != http.StatusForbidden {
+	if response := upload("101", f.reader); response.Code != http.StatusForbidden {
 		t.Fatalf("reader attached file = %d %s", response.Code, response.Body.String())
 	}
-	if err := f.service.SetMemberRole(ctx, catalog.Viewer{UserID: 1, IsAdmin: true}, 10, 2, catalog.LibraryRoleEditor); err != nil {
-		t.Fatal(err)
-	}
-	if response := upload("101"); response.Code != http.StatusAccepted {
-		t.Fatalf("editor attached file = %d %s", response.Code, response.Body.String())
+	// Public-library files are an administrator action now.
+	if response := upload("101", f.admin); response.Code != http.StatusAccepted {
+		t.Fatalf("admin attached file = %d %s", response.Code, response.Body.String())
 	}
 	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
 	if err != nil {
@@ -351,7 +312,7 @@ func TestBookFileUploadPermissionHTTP(t *testing.T) {
 		VALUES (150,?,'Mine','mine',2,'private',1,1)`, personal); err != nil {
 		t.Fatal(err)
 	}
-	if response := upload("150"); response.Code != http.StatusAccepted {
+	if response := upload("150", f.reader); response.Code != http.StatusAccepted {
 		t.Fatalf("personal owner attached file = %d %s", response.Code, response.Body.String())
 	}
 }
@@ -377,12 +338,7 @@ func TestBookMoveHTTP(t *testing.T) {
 	}
 	requireProblem(t, move(f.reader, fmt.Sprintf(`{"library_id":%d}`, personal)), http.StatusBadRequest)
 	requireProblem(t, move(f.reader, `{}`), http.StatusBadRequest)
-	// The reader is only a reader in library 10, so moving back needs an editor role.
-	requireProblem(t, move(f.reader, `{"library_id":10}`), http.StatusForbidden)
-	if response := f.request(http.MethodPut, "/api/v1/admin/libraries/10/access/2", strings.NewReader(`{"role":"editor"}`),
-		f.admin, map[string]string{"Content-Type": "application/json"}); response.Code != http.StatusOK {
-		t.Fatalf("grant editor = %d %s", response.Code, response.Body.String())
-	}
+	// The uploader may return their own book to the public library.
 	response = move(f.reader, `{"library_id":10}`)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"visibility":"public"`) {
 		t.Fatalf("move to public = %d %s", response.Code, response.Body.String())

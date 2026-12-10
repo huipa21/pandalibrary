@@ -288,8 +288,9 @@ func TestMoveBookPreservesContentAndProvenance(t *testing.T) {
 	if !reflect.DeepEqual(fields, []string{"title"}) {
 		t.Fatalf("field sources after move = %v", fields)
 	}
-	if _, err := fixture.service.GetBook(ctx, Viewer{UserID: 2}, 101); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("reader sees moved book: %v", err)
+	// Every signed-in user reads the public library, so the moved book is visible.
+	if moved, err := fixture.service.GetBook(ctx, Viewer{UserID: 2}, 101); err != nil || moved.LibraryID != 20 {
+		t.Fatalf("reader sees moved book: %+v, %v", moved, err)
 	}
 	if moved, err := fixture.service.GetBook(ctx, Viewer{UserID: 3}, 101); err != nil || moved.LibraryID != 20 {
 		t.Fatalf("destination reader cannot see moved book: %+v, %v", moved, err)

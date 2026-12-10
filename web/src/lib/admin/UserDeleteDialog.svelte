@@ -2,7 +2,7 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { ApiError, type ProblemDetails } from '#lib/api/client.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { deleteUser, getAdminUser } from '#lib/admin/api.js';
 	import { adminErrorKey } from '#lib/admin/form.js';
@@ -110,7 +110,7 @@
 	}
 </script>
 
-<HeapDialog open={open} id="user-delete" title={m['admin.users.delete_heading']()} {busy} {onclose}
+<DialogShell open={open} id="user-delete" title={m['admin.users.delete_heading']()} {busy} {onclose}
 	initialFocus="#user-delete-cancel">
 	<p class="mt-4">{m['admin.users.delete_intro']({ count: (details.length || users?.length || 0) })}</p>
 	{#if loading}
@@ -151,4 +151,4 @@
 			{busy ? m['admin.users.deleting']() : conflict || details.some(hasWarning) ? m['admin.users.delete_confirm']() : m['admin.users.delete']()}
 		</button>
 	</div>
-</HeapDialog>
+</DialogShell>

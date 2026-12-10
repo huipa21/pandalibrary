@@ -113,7 +113,7 @@ func (s *Service) ListUserBookmarks(ctx context.Context, viewer Viewer, options 
 			hasCursor = 1
 		}
 		rows, err := sqlc.New(tx).ReadingListUserBookmarks(ctx, sqlc.ReadingListUserBookmarksParams{
-			UserID: viewer.UserID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+			UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
 			BookFilter: options.BookID,
 			HasCursor:  hasCursor, CursorCreatedAt: after.CreatedAt, CursorID: after.ID,
 			Limit: int64(options.Limit + 1),

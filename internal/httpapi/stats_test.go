@@ -110,7 +110,7 @@ func TestStatsHTTPAuthenticatedStableDTOAndVisibility(t *testing.T) {
 		userID int64
 		count  int64
 	}{
-		{2, 1}, {1, 2},
+		{2, 2}, {1, 2},
 	} {
 		if _, err := f.db.Writer.ExecContext(context.Background(), "UPDATE sessions SET user_id = ?", test.userID); err != nil {
 			t.Fatal(err)
@@ -142,7 +142,7 @@ func TestStatsHTTPAuthenticatedStableDTOAndVisibility(t *testing.T) {
 		}
 		for _, book := range got.TimePerBook {
 			if book.BookID == 102 || book.Title == "Hidden" || book.Authors == nil || book.ActiveSeconds != 60 ||
-				book.SessionCount != 1 || (test.userID == 2 && book.BookID != 101) {
+				book.SessionCount != 1 || (book.BookID != 101 && book.BookID != 103) {
 				t.Fatalf("unexpected book = %+v", book)
 			}
 		}

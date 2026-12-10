@@ -109,7 +109,6 @@ func TestRecentBookHTTPAuthenticationAndArguments(t *testing.T) {
 		"book_id=101&unit=month&anchor=2026-02-01&timezone=Unknown%2FZone",
 		"book_id=101&unit=month&anchor=2026-02-01&timezone=UTC%20",
 		"book_id=102&unit=month&anchor=2026-02-01&timezone=UTC",
-		"book_id=103&unit=month&anchor=2026-02-01&timezone=UTC",
 		"book_id=999&unit=month&anchor=2026-02-01&timezone=UTC",
 	} {
 		response := authRequest(t, f.router, http.MethodGet, "/api/v1/stats/reading/recent/book?"+query, nil, f.cookie)

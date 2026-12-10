@@ -34,7 +34,7 @@ func updateAutoStatus(
 	ctx context.Context, q *sqlc.Queries, tx *sql.Tx, viewer Viewer, bookID int64, percentage float64, moved bool, now int64,
 ) error {
 	current, err := q.ReadingGetUserBook(ctx, sqlc.ReadingGetUserBookParams{
-		UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+		UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 	})
 	hasRow := err == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -58,7 +58,7 @@ func updateAutoStatus(
 	}
 	finishedAt := sql.NullInt64{Int64: now, Valid: next == "finished"}
 	_, err = q.ReadingAutoUpdateUserBookStatus(ctx, sqlc.ReadingAutoUpdateUserBookStatusParams{
-		UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+		UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 		Status: next, UpdatedAt: nullableIntInput(&now), FinishedAt: finishedAt, Rev: rev,
 	})
 	if err != nil {
@@ -80,7 +80,7 @@ func storedProgressPercentage(
 	ctx context.Context, q *sqlc.Queries, viewer Viewer, bookID int64, percentage float64,
 ) (float64, error) {
 	current, err := q.ReadingGetUserBook(ctx, sqlc.ReadingGetUserBookParams{
-		UserID: viewer.UserID, BookID: bookID, IsAdmin: adminFlag(viewer), IncludeHidden: hiddenFlag(viewer),
+		UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return percentage, nil

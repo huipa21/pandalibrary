@@ -18,6 +18,7 @@ import (
 	"pandalibrary/internal/db/migrations"
 	"pandalibrary/internal/db/sqlc"
 	"pandalibrary/internal/reading"
+	"pandalibrary/internal/testutil"
 )
 
 type catalogFixture struct {
@@ -47,6 +48,9 @@ func newCatalogFixture(t *testing.T) catalogFixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	store, err := blobstore.New(root)
@@ -138,10 +142,12 @@ type visibilityCase struct {
 
 func visibilityCases() []visibilityCase {
 	return []visibilityCase{
+		// The public library and its shared books are readable by every
+		// signed-in user; the hidden private book stays invisible to its owner.
 		{"admin", Viewer{UserID: 1, IsAdmin: true}, map[int64]bool{101: true, 103: true, 104: true}},
-		{"reader", Viewer{UserID: 2}, map[int64]bool{101: true, 104: true}},
-		{"other", Viewer{UserID: 3}, map[int64]bool{103: true}},
-		{"ungranted", Viewer{UserID: 4}, map[int64]bool{}},
+		{"reader", Viewer{UserID: 2}, map[int64]bool{101: true, 103: true, 104: true}},
+		{"other", Viewer{UserID: 3}, map[int64]bool{101: true, 103: true, 104: true}},
+		{"ungranted", Viewer{UserID: 4}, map[int64]bool{101: true, 103: true, 104: true}},
 	}
 }
 
@@ -163,31 +169,31 @@ func oneVisible[T any](_ T, err error) (bool, error) {
 
 // Keep this list in sync with all book-derived single-book sqlc reads.
 func bookVisibilityReads(ctx context.Context, queries *sqlc.Queries, viewer Viewer, bookID, fileID int64) []visibilityRead {
-	admin, userID := adminFlag(viewer), viewer.UserID
+	userID := viewer.UserID
 	return []visibilityRead{
 		{"CatalogGetBook", func() (bool, error) {
-			return oneVisible(queries.CatalogGetBook(ctx, sqlc.CatalogGetBookParams{BookID: bookID, IsAdmin: admin, UserID: userID}))
+			return oneVisible(queries.CatalogGetBook(ctx, sqlc.CatalogGetBookParams{BookID: bookID, UserID: userID}))
 		}},
 		{"CatalogBookAuthors", func() (bool, error) {
-			return manyVisible(queries.CatalogBookAuthors(ctx, sqlc.CatalogBookAuthorsParams{BookID: bookID, IsAdmin: admin, UserID: userID}))
+			return manyVisible(queries.CatalogBookAuthors(ctx, sqlc.CatalogBookAuthorsParams{BookID: bookID, UserID: userID}))
 		}},
 		{"CatalogBookSeries", func() (bool, error) {
-			return oneVisible(queries.CatalogBookSeries(ctx, sqlc.CatalogBookSeriesParams{BookID: bookID, IsAdmin: admin, UserID: userID}))
+			return oneVisible(queries.CatalogBookSeries(ctx, sqlc.CatalogBookSeriesParams{BookID: bookID, UserID: userID}))
 		}},
 		{"CatalogBookTags", func() (bool, error) {
-			return manyVisible(queries.CatalogBookTags(ctx, sqlc.CatalogBookTagsParams{BookID: bookID, IsAdmin: admin, UserID: userID}))
+			return manyVisible(queries.CatalogBookTags(ctx, sqlc.CatalogBookTagsParams{BookID: bookID, UserID: userID}))
 		}},
 		{"CatalogBookIdentifiers", func() (bool, error) {
-			return manyVisible(queries.CatalogBookIdentifiers(ctx, sqlc.CatalogBookIdentifiersParams{BookID: bookID, IsAdmin: admin, UserID: userID}))
+			return manyVisible(queries.CatalogBookIdentifiers(ctx, sqlc.CatalogBookIdentifiersParams{BookID: bookID, UserID: userID}))
 		}},
 		{"CatalogBookFiles", func() (bool, error) {
-			return manyVisible(queries.CatalogBookFiles(ctx, sqlc.CatalogBookFilesParams{BookID: bookID, IsAdmin: admin, UserID: userID}))
+			return manyVisible(queries.CatalogBookFiles(ctx, sqlc.CatalogBookFilesParams{BookID: bookID, UserID: userID}))
 		}},
 		{"CatalogBookFile", func() (bool, error) {
-			return oneVisible(queries.CatalogBookFile(ctx, sqlc.CatalogBookFileParams{BookID: bookID, FileID: fileID, IsAdmin: admin, UserID: userID}))
+			return oneVisible(queries.CatalogBookFile(ctx, sqlc.CatalogBookFileParams{BookID: bookID, FileID: fileID, UserID: userID}))
 		}},
 		{"CatalogBookFieldSources", func() (bool, error) {
-			return manyVisible(queries.CatalogBookFieldSources(ctx, sqlc.CatalogBookFieldSourcesParams{BookID: bookID, IsAdmin: admin, UserID: userID}))
+			return manyVisible(queries.CatalogBookFieldSources(ctx, sqlc.CatalogBookFieldSourcesParams{BookID: bookID, UserID: userID}))
 		}},
 	}
 }
@@ -319,8 +325,8 @@ func TestCountBooksVisibility(t *testing.T) {
 	if count, err := fixture.service.CountBooks(ctx, admin); err != nil || count != 3 {
 		t.Fatalf("admin count after unhide = %d, %v, want 3", count, err)
 	}
-	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 2}); err != nil || count != 3 {
-		t.Fatalf("reader count after unhide = %d, %v, want 3", count, err)
+	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 2}); err != nil || count != 4 {
+		t.Fatalf("reader count after unhide = %d, %v, want 4", count, err)
 	}
 	if err := fixture.service.SetAccess(ctx, admin, 10, 3, true); err != nil {
 		t.Fatal(err)
@@ -424,12 +430,13 @@ func TestCatalogFilteredListsAndEntityCounts(t *testing.T) {
 	}
 	readerLibraries, err := fixture.service.ListLibraries(ctx, Viewer{UserID: 2}, PageOptions{})
 	// Reader now also owns the personal shelf provisioned by the fixture.
-	if err != nil || len(readerLibraries.Items) != 3 || readerLibraries.Items[0].ID != 30 ||
-		readerLibraries.Items[1].ID != 10 || readerLibraries.Items[2].ID != 40 {
+	if err != nil || len(readerLibraries.Items) != 4 || readerLibraries.Items[0].ID != 30 ||
+		readerLibraries.Items[1].ID != 10 || readerLibraries.Items[2].ID != 20 || readerLibraries.Items[3].ID != 40 {
 		t.Fatalf("reader libraries = %+v, %v", readerLibraries, err)
 	}
-	if _, err := fixture.service.GetLibrary(ctx, Viewer{UserID: 2}, 20); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("inaccessible library error = %v", err)
+	// The public library is readable by every signed-in user.
+	if library, err := fixture.service.GetLibrary(ctx, Viewer{UserID: 2}, 20); err != nil || library.ID != 20 {
+		t.Fatalf("public library read error = %+v, %v", library, err)
 	}
 }
 

@@ -209,15 +209,15 @@ func TestUnshelvedSystemShelf(t *testing.T) {
 			t.Fatalf("viewer %d unshelved metadata = %+v, %v", viewer.UserID, meta, err)
 		}
 	}
-	assertUnshelved(reader, []int64{101, 104})
+	assertUnshelved(reader, []int64{103, 101, 104})
 	assertUnshelved(admin, []int64{103, 101, 104})
-	assertUnshelved(other, []int64{103})
+	assertUnshelved(other, []int64{103, 101, 104})
 
 	mine := createTestShelf(t, fixture.service, reader, "private", "Mine")
 	if err := fixture.service.PutShelfBook(ctx, reader, mine.ID, 101, nil); err != nil {
 		t.Fatal(err)
 	}
-	assertUnshelved(reader, []int64{104})
+	assertUnshelved(reader, []int64{103, 104})
 	assertUnshelved(admin, []int64{103, 101, 104})
 
 	if err := fixture.service.PutShelfBook(ctx, reader, favoritesID(t, fixture.service, reader), 104, nil); err != nil {
@@ -229,7 +229,7 @@ func TestUnshelvedSystemShelf(t *testing.T) {
 		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES (900, 104, 0, 3, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	assertUnshelved(reader, []int64{104})
+	assertUnshelved(reader, []int64{103, 104})
 
 	// A hidden book on the reader's own shelf neither appears nor counts.
 	if _, err := fixture.db.Writer.ExecContext(ctx,
@@ -237,7 +237,7 @@ func TestUnshelvedSystemShelf(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertUnshelved(admin, []int64{103, 101, 104})
-	assertUnshelved(reader, []int64{104})
+	assertUnshelved(reader, []int64{103, 104})
 
 	first, err := fixture.service.ListSystemShelfBooks(ctx, admin, SystemShelfUnshelved, PageOptions{Limit: 1})
 	if err != nil || first.NextCursor == nil {
@@ -441,11 +441,11 @@ func TestAutomaticShelfRuleEvaluation(t *testing.T) {
 	// Membership is computed for the reading viewer: the reader cannot see 102, and
 	// the reader's own reading status (not the admin's) applies.
 	readerShelf := createAutomaticShelf(t, fixture.service, reader, "Reader auto", rules("all", condition("author_id", "eq", `1`)))
-	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 1); !reflect.DeepEqual(got, []int64{101, 104}) {
+	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 1); !reflect.DeepEqual(got, []int64{103, 101, 104}) {
 		t.Fatalf("reader automatic books = %v", got)
 	}
 	unread := createAutomaticShelf(t, fixture.service, reader, "Reader unread", rules("all", condition("reading_status", "eq", `"unread"`)))
-	if got := shelfBookIDs(t, fixture.service, reader, unread.ID, 100); !reflect.DeepEqual(got, []int64{101, 104}) {
+	if got := shelfBookIDs(t, fixture.service, reader, unread.ID, 100); !reflect.DeepEqual(got, []int64{103, 101, 104}) {
 		t.Fatalf("reader unread books = %v", got)
 	}
 	if _, err := fixture.service.GetShelf(ctx, admin, readerShelf.ID); !errors.Is(err, ErrNotFound) {
@@ -470,16 +470,16 @@ func TestAutomaticShelfRuleEvaluation(t *testing.T) {
 		INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES (2, 104, 'reading', 1, 2)`); err != nil {
 		t.Fatal(err)
 	}
-	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 2); !reflect.DeepEqual(got, []int64{105, 101, 104}) {
+	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 2); !reflect.DeepEqual(got, []int64{105, 103, 101, 104}) {
 		t.Fatalf("automatic books after new book = %v", got)
 	}
-	if got := shelfBookIDs(t, fixture.service, reader, unread.ID, 2); !reflect.DeepEqual(got, []int64{105, 101}) {
+	if got := shelfBookIDs(t, fixture.service, reader, unread.ID, 2); !reflect.DeepEqual(got, []int64{105, 103, 101}) {
 		t.Fatalf("unread books after status change = %v", got)
 	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM book_authors WHERE book_id = 101`); err != nil {
 		t.Fatal(err)
 	}
-	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 100); !reflect.DeepEqual(got, []int64{105, 104}) {
+	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 100); !reflect.DeepEqual(got, []int64{105, 103, 104}) {
 		t.Fatalf("automatic books after metadata change = %v", got)
 	}
 
@@ -491,13 +491,13 @@ func TestAutomaticShelfRuleEvaluation(t *testing.T) {
 	updated, err := fixture.service.UpdateShelf(ctx, reader, readerShelf.ID, ShelfPatch{
 		Rules: Optional[RuleSet]{Set: true, Value: rules("any", condition("tag_id", "eq", `1`))},
 	})
-	if err != nil || updated.Rules == nil || updated.Rules.Match != "any" || updated.VisibleBookCount != 2 {
+	if err != nil || updated.Rules == nil || updated.Rules.Match != "any" || updated.VisibleBookCount != 3 {
 		t.Fatalf("rules update = %+v, %v", updated, err)
 	}
 	if _, err := fixture.service.ListShelfBooks(ctx, reader, readerShelf.ID, PageOptions{Cursor: *page.NextCursor}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cursor after rules change = %v, want invalid", err)
 	}
-	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 1); !reflect.DeepEqual(got, []int64{101, 104}) {
+	if got := shelfBookIDs(t, fixture.service, reader, readerShelf.ID, 1); !reflect.DeepEqual(got, []int64{103, 101, 104}) {
 		t.Fatalf("books after rules change = %v", got)
 	}
 }

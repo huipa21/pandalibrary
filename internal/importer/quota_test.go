@@ -138,8 +138,9 @@ func TestQueuePersonalHookedScopesToOwnShelf(t *testing.T) {
 		return staged
 	}
 
-	if _, err := f.service.QueueHooked(ctx, viewer, "bookheap", personalTwo, "mine.fb2", stage(), payload, nil); !errors.Is(err, catalog.ErrForbidden) {
-		t.Fatalf("plain user queued public hook = %v", err)
+	if job, err := f.service.QueueHooked(ctx, viewer, "bookheap", personalTwo, "mine.fb2", stage(), payload, nil); err != nil ||
+		job.LibraryID != personalTwo || job.UserID == nil || *job.UserID != 2 {
+		t.Fatalf("plain user queued public hook = %+v, %v", job, err)
 	}
 	job, err := f.service.QueuePersonalHooked(ctx, viewer, "bookheap", personalTwo, "mine.fb2", stage(), payload, nil)
 	if err != nil || job.LibraryID != personalTwo || job.UserID == nil || *job.UserID != 2 {

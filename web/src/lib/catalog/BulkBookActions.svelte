@@ -3,8 +3,8 @@
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onDestroy } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
-	import { shelfLabel } from '#lib/bookheap/targets.js';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
+	import { shelfLabel } from '#lib/shelves/form.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { controlButtonClass, controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
@@ -248,7 +248,7 @@
 	</button>
 </div>
 
-<HeapDialog open={dialog === 'move'} id={moveDialogId} title={mode === 'library' ? m['catalog.selection.move_title']() : m['shelves.bulk.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-destination`} onclose={close}>
+<DialogShell open={dialog === 'move'} id={moveDialogId} title={mode === 'library' ? m['catalog.selection.move_title']() : m['shelves.bulk.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-destination`} onclose={close}>
 	<form onsubmit={submitMove} novalidate>
 		<p class="mt-3 text-sm text-slate-600">
 			{mode === 'library'
@@ -280,46 +280,46 @@
 			</AppMessage>
 		{/if}
 		<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
-			<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+			<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 			<button type="submit" class={primaryButton} disabled={busy || loading || !destination}>
 				{mode === 'library' ? m['catalog.selection.move']() : m['shelves.bulk.move']()}
 			</button>
 		</div>
 	</form>
-</HeapDialog>
+</DialogShell>
 
-<HeapDialog open={dialog === 'hide'} id="catalog-bulk-hide" title={m['catalog.selection.hide_title']({ count })} busy={busy} initialFocus="#catalog-bulk-hide-cancel" onclose={close}>
+<DialogShell open={dialog === 'hide'} id="catalog-bulk-hide" title={m['catalog.selection.hide_title']({ count })} busy={busy} initialFocus="#catalog-bulk-hide-cancel" onclose={close}>
 	<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.hide_description']({ count })}</p>
 	<p class="mt-1 text-sm text-slate-700">{m['catalog.selection.hide_confirm']({ count })}</p>
 	{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
 	<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-		<button id="catalog-bulk-hide-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+		<button id="catalog-bulk-hide-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 		<button type="button" class={primaryButton} disabled={busy} onclick={submitHide}>
 			{m['catalog.selection.hide']()}
 		</button>
 	</div>
-</HeapDialog>
+</DialogShell>
 
 {#if mode === 'library'}
-	<HeapDialog open={dialog === 'delete'} id="catalog-bulk-delete" title={m['catalog.selection.delete_title']()} busy={busy} initialFocus="#catalog-bulk-delete-cancel" onclose={close}>
+	<DialogShell open={dialog === 'delete'} id="catalog-bulk-delete" title={m['catalog.selection.delete_title']()} busy={busy} initialFocus="#catalog-bulk-delete-cancel" onclose={close}>
 		<p class="mt-3 text-sm text-slate-700">{m['catalog.selection.delete_confirm']({ count })}</p>
 		{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
 		<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-			<button id="catalog-bulk-delete-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+			<button id="catalog-bulk-delete-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 			<button type="button" class={dangerButton} disabled={busy} onclick={submitDelete}>
 				{m['catalog.selection.delete']()}
 			</button>
 		</div>
-	</HeapDialog>
+	</DialogShell>
 {:else}
-	<HeapDialog open={dialog === 'remove'} id="collection-bulk-remove" title={m['shelves.bulk.remove_title']()} busy={busy} initialFocus="#collection-bulk-remove-cancel" onclose={close}>
+	<DialogShell open={dialog === 'remove'} id="collection-bulk-remove" title={m['shelves.bulk.remove_title']()} busy={busy} initialFocus="#collection-bulk-remove-cancel" onclose={close}>
 		<p class="mt-3 text-sm text-slate-700">{m['shelves.bulk.remove_confirm']({ count })}</p>
 		{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
 		<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-			<button id="collection-bulk-remove-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+			<button id="collection-bulk-remove-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 			<button type="button" class={primaryButton} disabled={busy} onclick={submitRemove}>
 				{m['shelves.bulk.remove']()}
 			</button>
 		</div>
-	</HeapDialog>
+	</DialogShell>
 {/if}

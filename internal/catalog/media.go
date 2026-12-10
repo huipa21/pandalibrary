@@ -78,7 +78,7 @@ func (s *Service) OpenBookFile(ctx context.Context, viewer Viewer, bookID, fileI
 		}
 	}
 	row, err := sqlc.New(s.reader).CatalogBookFile(ctx, sqlc.CatalogBookFileParams{
-		BookID: bookID, FileID: fileID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		BookID: bookID, FileID: fileID, UserID: viewer.UserID,
 		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {

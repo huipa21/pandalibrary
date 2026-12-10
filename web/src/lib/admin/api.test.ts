@@ -10,10 +10,8 @@ import {
 	createUser,
 	clearDictionaryCache,
 	createDictionaryProvider,
-	createLibrary,
 	createProvider,
 	deleteUser,
-	deleteLibrary,
 	deleteDictionaryProvider,
 	deleteProvider,
 	fetchMetadataSettings,
@@ -25,18 +23,14 @@ import {
 	listMaintenanceJobs,
 	listProviders,
 	problemCode,
-	revokeLibraryAccess,
 	revokeUserCredentials,
 	resetUserPassword,
 	runMaintenanceJob,
 	saveMetadataSettings,
-	setLibraryAccessRole,
 	testDictionaryProvider,
 	updateDictionaryProvider,
-	updateLibrary,
 	updateUser,
 	updateProvider,
-	uploadBook
 } from './api.js';
 import type { AdminUserDetail, CheckReport, ImportJob, Library, MetadataSettings, SourceCheck } from './types.js';
 
@@ -90,36 +84,6 @@ describe('admin paths', () => {
 	});
 });
 
-describe('library and access requests', () => {
-	it('sends selected icons and explicit clears while omitting unchanged icons', async () => {
-		const request = vi.spyOn(api, 'request').mockResolvedValue({ library: library(4) });
-		await createLibrary('Fiction', 'fiction', 'star');
-		await updateLibrary(4, { icon: 'bookmark' });
-		await updateLibrary(4, { icon: '' });
-		await updateLibrary(4, { name: 'Renamed' });
-		expect(request.mock.calls.map((call) => call[1]?.body)).toEqual([
-			{ name: 'Fiction', slug: 'fiction', icon: 'star' },
-			{ icon: 'bookmark' }, { icon: '' }, { name: 'Renamed' }
-		]);
-	});
-
-	it('sends the documented methods and bodies', async () => {
-		const request = vi.spyOn(api, 'request').mockResolvedValue({ library: library(4) });
-		await createLibrary('Fiction', 'fiction');
-		expect(request).toHaveBeenLastCalledWith('/admin/libraries', { method: 'POST', body: { name: 'Fiction', slug: 'fiction' } });
-		await updateLibrary(4, { slug: 'novels' });
-		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4', { method: 'PATCH', body: { slug: 'novels' } });
-		request.mockResolvedValue({ deleted: true });
-		await deleteLibrary(4);
-		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4', { method: 'DELETE' });
-		request.mockResolvedValue({ role: 'owner' });
-		await setLibraryAccessRole(4, 7, 'owner');
-		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4/access/7', { method: 'PUT', body: { role: 'owner' } });
-		request.mockResolvedValue({ removed: true });
-		await revokeLibraryAccess(4, 7);
-		expect(request).toHaveBeenLastCalledWith('/admin/libraries/4/access/7', { method: 'DELETE' });
-	});
-
 	describe('account requests', () => {
 		it('uses the UX7 endpoints and sends only the documented fields', async () => {
 			const request = vi.spyOn(api, 'request').mockResolvedValue({ items: [], next_cursor: null });
@@ -157,6 +121,7 @@ describe('library and access requests', () => {
 		});
 	});
 
+describe('library destination list', () => {
 	it('follows library cursors and rejects a repeated cursor', async () => {
 		const request = vi
 			.spyOn(api, 'request')
@@ -177,46 +142,6 @@ describe('library and access requests', () => {
 		const request = vi.spyOn(api, 'request').mockResolvedValue({ items: [job], next_cursor: null });
 		await listImports({ cursor: '12', q: 'Dune' });
 		expect(request.mock.calls[0][0]).toBe('/imports?limit=50&cursor=12&q=Dune');
-	});
-});
-
-describe('uploadBook', () => {
-	it('posts one file as multipart with the library ID', async () => {
-		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-			new Response(JSON.stringify({ job }), { status: 202, headers: { 'content-type': 'application/json' } })
-		);
-		const file = new File(['epub'], 'Book.epub', { type: 'application/epub+zip' });
-		await expect(uploadBook(1, file, { fetcher })).resolves.toEqual(job);
-		const [url, init] = fetcher.mock.calls[0];
-		expect(url).toBe('/api/v1/uploads');
-		expect(init?.method).toBe('POST');
-		expect(init?.headers).toBeUndefined();
-		const form = init?.body as FormData;
-		expect([...form.keys()]).toEqual(['library_id', 'file', 'visibility']);
-		expect(form.get('library_id')).toBe('1');
-		expect(form.get('visibility')).toBe('public');
-		expect((form.get('file') as File).name).toBe('Book.epub');
-	});
-
-	it('includes the selected private visibility in direct uploads', async () => {
-		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-			new Response(JSON.stringify({ job }), { status: 202 })
-		);
-		await uploadBook(1, new File(['x'], 'a.epub'), { fetcher, visibility: 'private' });
-		expect((fetcher.mock.calls[0][1]?.body as FormData).get('visibility')).toBe('private');
-	});
-
-	it('turns problem responses into ApiError', async () => {
-		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-			new Response(JSON.stringify({ status: 413, detail: 'too large' }), {
-				status: 413,
-				headers: { 'content-type': 'application/problem+json' }
-			})
-		);
-		const error = await uploadBook(1, new File(['x'], 'a.epub'), { fetcher }).catch((cause: unknown) => cause);
-		expect(error).toBeInstanceOf(ApiError);
-		expect((error as ApiError).status).toBe(413);
-		expect((error as ApiError).problem?.detail).toBe('too large');
 	});
 });
 

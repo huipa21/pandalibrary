@@ -15,7 +15,6 @@
 	} from '#lib/reader/range-cache.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { personalShelfStorage, type PersonalShelfStorage } from '#lib/catalog/api.js';
-	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
 	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import { currentAccount, offlineAvailable, offlineStatus, refreshStatus } from './client.js';
 	import { downloadedBooks, removeAllBooks, removeBook } from './db.js';
@@ -49,14 +48,12 @@
 		const shelfChanged = () => void refreshShelfStorage();
 		void refresh();
 		void refreshShelfStorage();
-		window.addEventListener(BOOKHEAP_CHANGED_EVENT, shelfChanged);
 		window.addEventListener(BOOKS_CHANGED_EVENT, shelfChanged);
 		return () => {
 			refreshVersion += 1;
 			shelfVersion += 1;
 			unsubscribe();
 			shelfController?.abort();
-			window.removeEventListener(BOOKHEAP_CHANGED_EVENT, shelfChanged);
 			window.removeEventListener(BOOKS_CHANGED_EVENT, shelfChanged);
 		};
 	});

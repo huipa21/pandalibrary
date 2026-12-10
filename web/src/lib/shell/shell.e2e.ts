@@ -360,32 +360,25 @@ test('administrators see the Admin entry with localized Chinese navigation', asy
 	const sidebar = page.getByRole('navigation', { name: '主导航' });
 	await expect(sidebar.getByRole('region', { name: '主页' }).getByRole('link')).toHaveText([/仪表盘/, /收藏/, /批注/]);
 	await expect(sidebar.locator('a[href="/bookmarks"]')).toHaveCount(0);
-	await expect(page.getByRole('banner').getByRole('button', { name: '打开书堆', exact: true })).toBeVisible();
+	await expect(page.getByRole('banner').getByRole('button', { name: '消息', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: '管理面板', exact: true })).toHaveAttribute('href', '/admin');
-	await sidebar.getByRole('button', { name: '书库操作' }).click();
-	await expect(sidebar.getByRole('menuitem', { name: '新建书库' })).toBeVisible();
-	await expect(sidebar.getByRole('menuitem', { name: '全部书库' })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: '仪表盘' })).toHaveAttribute('aria-current', 'page');
 });
 
-test('keeps the mobile search and upload controls separate and usable', async ({ page }) => {
+test('keeps the mobile search and messages controls separate and usable', async ({ page }) => {
 	await authenticate(page, 'admin');
 	await mockCatalog(page);
 	await page.setViewportSize({ width: 360, height: 844 });
 	await page.goto('/books');
 	const header = page.getByRole('banner');
 	const search = header.getByRole('searchbox', { name: 'Search Books' });
-	const heap = header.getByRole('button', { name: 'Open the Bookheap', exact: true });
-	const upload = header.getByRole('button', { name: 'Upload', exact: true });
+	const messages = header.getByRole('button', { name: 'Messages', exact: true });
 	for (const width of [320, 360, 768]) {
 		await page.setViewportSize({ width, height: 844 });
-		const [inputBox, heapBox, uploadBox] = await Promise.all([
-			search.boundingBox(), heap.boundingBox(), upload.boundingBox()
-		]);
-		if (!inputBox || !heapBox || !uploadBox) throw new Error('A header control is not visible');
+		const [inputBox, messagesBox] = await Promise.all([search.boundingBox(), messages.boundingBox()]);
+		if (!inputBox || !messagesBox) throw new Error('A header control is not visible');
 		expect(inputBox.width).toBeGreaterThanOrEqual(64);
-		expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(heapBox.x);
-		expect(heapBox.x + heapBox.width).toBeLessThanOrEqual(uploadBox.x);
+		expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(messagesBox.x);
 		await expectNoHorizontalOverflow(page);
 	}
 	await search.fill('panda');
@@ -672,9 +665,7 @@ test('header brand uses the favicon and weight feedback without shifting', async
 	await authenticate(page, 'admin');
 	await mockCatalog(page);
 	await page.route('**/api/v1/books/count', (route) => route.fulfill({ json: { count: 1 } }));
-	await page.route('**/api/v1/admin/bookheap/items?*', (route) =>
-		route.fulfill({ json: { items: [], total: 0, next_cursor: null } })
-	);
+	await page.route('**/api/v1/messages/unread-count', (route) => route.fulfill({ json: { unread: 0 } }));
 	await page.route('**/api/v1/version', (route) => route.fulfill({ json: {
 		version: 'test', commit: 'test', commit_date: '2026-11-09T00:00:00Z', dirty: false, release: null
 	} }));
