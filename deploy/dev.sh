@@ -15,6 +15,10 @@
 # Browser UI: use http://<host>:5173 (Vite, hot reload).
 # Port 8080 redirects browser navigations to Vite so it cannot show stale embedded UI.
 #
+# Dev hosts run several projects, so a busy port is never fatal: each port is
+# probed first and a random free one is used instead (the switch is printed).
+# Production runs in a container with pinned ports, so it never hits this path.
+#
 # Overrides (env):
 #   PANDA_DEV_LISTEN=127.0.0.1:8080         backend listen address
 #   PANDA_DEV_BASE_URL=http://...           backend public base URL / Vite proxy target
@@ -35,11 +39,12 @@ BIN="$RUN_DIR/pandalibrary"
 DEPS_STAMP="$WEB_DIR/node_modules/.panda-dev-install"
 
 LISTEN=${PANDA_DEV_LISTEN:-127.0.0.1:8080}
-BASE_URL=${PANDA_DEV_BASE_URL:-http://$LISTEN}
+BASE_URL=${PANDA_DEV_BASE_URL:-}
 DATA_DIR=${PANDA_DATA_DIR:-$ROOT_DIR/deploy/data}
 VITE_HOST=${PANDA_DEV_VITE_HOST:-0.0.0.0}
 VITE_PORT=${PANDA_DEV_VITE_PORT:-5173}
 DEV_FRONTEND_PORT=${PANDA_DEV_FRONTEND_PORT-$VITE_PORT}
+DEV_FRONTEND_PORT_SET=${PANDA_DEV_FRONTEND_PORT+x}
 READY_TIMEOUT=${PANDA_DEV_READY_TIMEOUT:-60}
 
 log() { printf '%s\n' "$*"; }
@@ -60,8 +65,6 @@ probe_host() {
 	fi
 	printf '%s:%s' "$host" "$port"
 }
-PROBE=$(probe_host)
-BACKEND_PORT=${LISTEN##*:}
 
 valid_port() {
 	[[ $1 =~ ^[0-9]+$ ]] || return 1
@@ -70,15 +73,71 @@ valid_port() {
 	((n >= 1 && n <= 65535))
 }
 
-valid_port "$VITE_PORT" || die "invalid PANDA_DEV_VITE_PORT '$VITE_PORT': expected 1-65535"
-if [[ "$VITE_PORT" == "$BACKEND_PORT" ]]; then
-	die "PANDA_DEV_VITE_PORT must differ from the backend port $BACKEND_PORT"
-fi
-if [[ -n $DEV_FRONTEND_PORT ]]; then
-	valid_port "$DEV_FRONTEND_PORT" || die "invalid PANDA_DEV_FRONTEND_PORT '$DEV_FRONTEND_PORT': expected 1-65535"
-	if [[ "$DEV_FRONTEND_PORT" == "$BACKEND_PORT" ]]; then
-		die "PANDA_DEV_FRONTEND_PORT must differ from the backend port $BACKEND_PORT"
+# 0 when something already listens on the port (any local address).
+port_in_use() {
+	local port=$1
+	if command -v ss >/dev/null 2>&1; then
+		if [[ $(ss -ltn 2>/dev/null | awk -v p="$port" '{ n = split($4, a, ":"); if (n > 1 && a[n] == p) found = 1 } END { print found + 0 }') == 1 ]]; then
+			return 0
+		fi
 	fi
+	(exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null
+}
+
+# Preferred port when free, otherwise a random free port in the 20000-29999 range.
+pick_free_port() {
+	local preferred=${1:-} candidate tries=0
+	if [[ -n $preferred ]] && ! port_in_use "$preferred"; then
+		printf '%s' "$preferred"
+		return 0
+	fi
+	while ((tries < 50)); do
+		candidate=$((RANDOM % 10000 + 20000))
+		if ! port_in_use "$candidate"; then
+			printf '%s' "$candidate"
+			return 0
+		fi
+		tries=$((tries + 1))
+	done
+	die "no free TCP port found after 50 attempts"
+}
+
+# Resolve every dev port before anything starts, so a busy port only shifts the URL.
+requested_backend=${LISTEN##*:}
+valid_port "$requested_backend" || die "invalid PANDA_DEV_LISTEN '$LISTEN': expected a port in 1-65535"
+BACKEND_PORT=$(pick_free_port "$requested_backend") || exit 1
+if [[ $BACKEND_PORT != "$requested_backend" ]]; then
+	log "backend: $requested_backend is in use, using $BACKEND_PORT"
+fi
+LISTEN=${LISTEN%:*}:$BACKEND_PORT
+PROBE=$(probe_host)
+BASE_URL=${BASE_URL:-http://$LISTEN}
+
+requested_vite=$VITE_PORT
+valid_port "$requested_vite" || die "invalid PANDA_DEV_VITE_PORT '$VITE_PORT': expected 1-65535"
+if [[ $requested_vite == "$BACKEND_PORT" ]]; then
+	requested_vite=
+	log "frontend: port $BACKEND_PORT is taken by the backend, using a random port"
+fi
+VITE_PORT=$(pick_free_port "$requested_vite") || exit 1
+if [[ -n $requested_vite && $VITE_PORT != "$requested_vite" ]]; then
+	log "frontend: $requested_vite is in use, using $VITE_PORT"
+fi
+
+if [[ -n $DEV_FRONTEND_PORT_SET ]]; then
+	if [[ -n $DEV_FRONTEND_PORT ]]; then
+		valid_port "$DEV_FRONTEND_PORT" || die "invalid PANDA_DEV_FRONTEND_PORT '$DEV_FRONTEND_PORT': expected 1-65535"
+		requested_dev_frontend=$DEV_FRONTEND_PORT
+		if [[ $requested_dev_frontend == "$BACKEND_PORT" ]]; then
+			requested_dev_frontend=
+		fi
+		DEV_FRONTEND_PORT=$(pick_free_port "$requested_dev_frontend") || exit 1
+		if [[ -n $requested_dev_frontend && $DEV_FRONTEND_PORT != "$requested_dev_frontend" ]]; then
+			log "redirect: $requested_dev_frontend is in use, using $DEV_FRONTEND_PORT"
+		fi
+	fi
+else
+	DEV_FRONTEND_PORT=$VITE_PORT
 fi
 
 pid_file() { printf '%s/%s.pid' "$RUN_DIR" "$1"; }
@@ -295,7 +354,7 @@ print_status() {
 	log "API              http://$PROBE   (data: $DATA_DIR)"
 	log "proxy            /api,/opds,/kosync -> $BASE_URL"
 	if [[ -n $DEV_FRONTEND_PORT ]]; then
-		log "8080 UI          redirects browser navigations to http://<same-host>:$DEV_FRONTEND_PORT"
+		log "$BACKEND_PORT UI redirects browser navigations to http://<same-host>:$DEV_FRONTEND_PORT"
 	fi
 	log "trusted origins  $TRUSTED_ORIGINS"
 	print_embedded_status

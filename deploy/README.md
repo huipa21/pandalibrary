@@ -16,10 +16,15 @@ UI state. There is no separate `restart` or `status` command.
 
 Frontend edits hot-reload through Vite while the servers run, which proxies
 `/api`, `/opds`, and `/kosync` to the backend. Opening `http://<host>:5173` in
-the Windows browser is enough for UI-only changes. Browser navigations to port
-8080 redirect to the Vite port, so the backend cannot show stale UI. The Go
-binary embeds `web/build`, so `start` rebuilds the binary after frontend changes
-instead of leaving a stale embedded UI running.
+the Windows browser is enough for UI-only changes. Browser navigations to the
+backend port redirect to the Vite port, so the backend cannot show stale UI. The
+Go binary embeds `web/build`, so `start` rebuilds the binary after frontend
+changes instead of leaving a stale embedded UI running.
+
+Dev hosts usually run several projects, so `start` never fails on a busy port:
+the backend, Vite, and the redirect port are probed first and fall back to a
+random free port (20000-29999), with the switch printed in the startup output.
+Container deployments pin their ports and never use this fallback.
 
 `stop` is the dev reset command. Besides stopping both processes, it deletes
 `deploy/.dev`, `web/build`, `.svelte-kit`, Paraglide output, and the Vite cache.
@@ -29,11 +34,12 @@ the generated files.
 Override defaults with environment variables: `PANDA_DEV_LISTEN`,
 `PANDA_DEV_BASE_URL`, `PANDA_DATA_DIR`, `PANDA_DEV_VITE_HOST`,
 `PANDA_DEV_VITE_PORT`, `PANDA_DEV_FRONTEND_PORT`, `PANDA_DEV_TRUSTED_ORIGINS`,
-`PANDA_DEV_READY_TIMEOUT`. Set `PANDA_DEV_FRONTEND_PORT=` empty to disable the
-port-8080 redirect. Extra trusted origins are normally auto-detected for
-loopback and the first LAN IPv4 address; set `PANDA_DEV_TRUSTED_ORIGINS` when
-the browser uses another hostname or proxy, or set it empty to trust only the
-backend base URL.
+`PANDA_DEV_READY_TIMEOUT`. A port that is already taken is replaced by a random
+free one, so the overrides act as preferences. Set `PANDA_DEV_FRONTEND_PORT=`
+empty to disable the backend-port redirect. Extra trusted origins are normally
+auto-detected for loopback and the first LAN IPv4 address; set
+`PANDA_DEV_TRUSTED_ORIGINS` when the browser uses another hostname or proxy, or
+set it empty to trust only the backend base URL.
 
 # Container deployment
 
