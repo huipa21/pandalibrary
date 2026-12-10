@@ -195,7 +195,6 @@ test('reading cards share yearly data, filter independently and expose exact cha
 	const heatmap = page.getByRole('region', { name: 'Reading Heatmap', exact: true });
 	const weekdaysCard = page.getByRole('region', { name: 'Weekdays', exact: true });
 	const hoursCard = page.getByRole('region', { name: 'Hours', exact: true });
-	const race = page.getByRole('region', { name: 'Reading Completion Race', exact: true });
 	await expect(weekdaysCard.getByLabel('Month', { exact: true }).locator('option').first()).toHaveText('All');
 	await expect(hoursCard.getByLabel('Month', { exact: true }).locator('option').nth(1)).toHaveText('Jan');
 	const titleBox = await hoursCard.locator('h2').boundingBox();
@@ -222,14 +221,8 @@ test('reading cards share yearly data, filter independently and expose exact cha
 	await expect(heatmap.getByText('Daily reading details', { exact: true })).toHaveCount(0);
 	await expect(weekdaysCard.getByLabel('Year', { exact: true })).not.toHaveValue('2024');
 	await expect(hoursCard.getByLabel('Year', { exact: true })).not.toHaveValue('2024');
-	await expect(race.getByLabel('Year', { exact: true })).not.toHaveValue('2024');
 	await weekdaysCard.getByLabel('Year', { exact: true }).selectOption('2024');
 	await hoursCard.getByLabel('Year', { exact: true }).selectOption('2024');
-	await race.getByLabel('Year', { exact: true }).selectOption('2024');
-	await expect(race.getByText('Average Days', { exact: true }).locator('..')).toContainText('5');
-	await expect(race.getByText('Median Days', { exact: true }).locator('..')).toContainText('5');
-	await expect(race.getByText('Fastest Days', { exact: true }).locator('..')).toContainText('0');
-	await expect(race.getByText('Slowest Days', { exact: true }).locator('..')).toContainText('10');
 	expect(requests).toHaveLength(2);
 	await expect(weekdaysCard.getByRole('img', { name: 'Weekdays', exact: true })).toBeVisible();
 	await expect(hoursCard.getByRole('img', { name: 'Hours', exact: true })).toBeVisible();
@@ -242,19 +235,6 @@ test('reading cards share yearly data, filter independently and expose exact cha
 	const weekdayBox = await weekdaysCard.boundingBox();
 	const hoursBox = await hoursCard.boundingBox();
 	expect(weekdayBox && hoursBox && Math.abs(weekdayBox.y - hoursBox.y) < 2 && hoursBox.x > weekdayBox.x).toBe(true);
-	await expect(race.getByRole('group', { name: 'Reading Progress by Book', exact: true })).toBeVisible();
-	await expect(race.locator('.book-series')).toHaveCount(3);
-	await expect(race.locator('.point')).toHaveCount(6);
-	await expect(race.locator('.book-series').nth(1).locator('path')).toHaveAttribute('d', /H .* V /);
-	for (let index = 1; index <= 3; index++) {
-		await expect(race.locator('.legend').getByRole('link', { name: `Completed book ${index}`, exact: true }))
-			.toHaveAttribute('href', `/books/${index}`);
-	}
-	await race.locator('.point').first().focus();
-	await expect(race.getByRole('tooltip')).toContainText('Completed book 1');
-	await expect(race.getByRole('tooltip')).toContainText('20%');
-	await race.getByText('Book Completion Details', { exact: true }).first().click();
-	await expect(race.getByRole('table').locator('tbody tr')).toHaveCount(3);
 	await expect(weekdaysCard.getByText('Reading hours by weekday', { exact: true })).toHaveCount(0);
 	await expect(hoursCard.getByText('Reading hours by time range', { exact: true })).toHaveCount(0);
 	await expect(weekdaysCard.locator('.weekday-chart rect title')).toHaveText([
@@ -275,7 +255,6 @@ test('reading cards share yearly data, filter independently and expose exact cha
 	await expect(heatmap.getByText('Reading Hours', { exact: true }).locator('..')).toContainText('9 h');
 	await expect(weekdaysCard.getByLabel('Year', { exact: true })).toHaveValue('2024');
 	await expect(hoursCard.getByLabel('Year', { exact: true })).toHaveValue('2024');
-	await expect(race.getByLabel('Year', { exact: true })).toHaveValue('2024');
 	expect(requests).toHaveLength(3);
 	const accessibility = await new AxeBuilder({ page }).include('main').analyze();
 	expect(accessibility.violations).toEqual([]);
@@ -301,36 +280,15 @@ test('reading cards recover from failures and show empty and localized results',
 		return route.fulfill({ json: stats(year, true) });
 	});
 	await page.goto('/stats/reading');
-	await expect(page.getByRole('alert')).toHaveCount(4);
+	await expect(page.getByRole('alert')).toHaveCount(3);
 	await page.getByRole('region', { name: '阅读热力图', exact: true }).getByRole('button', { name: '重试', exact: true }).click();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await expect(page.getByRole('region', { name: '阅读热力图', exact: true })).toBeVisible();
 	const heatmap = page.getByRole('region', { name: '阅读热力图', exact: true });
 	await expect(heatmap.getByText('每日阅读详情', { exact: true })).toHaveCount(0);
 	await expect(page.getByText('此期间没有阅读记录。')).toHaveCount(2);
-	await expect(page.getByText('此年份没有同时记录开始及完成日期的已读图书。')).toBeVisible();
 	expect(calls).toBe(2);
 });
-
-test('completed books without observed progress retain details without invented chart points', async ({ page }) => {
-	await authenticate(page);
-	await page.route('**/api/v1/stats/reading?*', (route) => {
-		const year = Number(new URL(route.request().url()).searchParams.get('year'));
-		const data = stats(year);
-		data.completions = data.completions.map(({ progress, first_session_on, ...completion }) => completion);
-		return route.fulfill({ json: data });
-	});
-	await page.goto('/stats/reading');
-	const race = page.getByRole('region', { name: 'Reading Completion Race', exact: true });
-	await expect(race.getByText('No recorded session progress for these completed books.', { exact: true })).toBeVisible();
-	await expect(race.locator('.book-series')).toHaveCount(0);
-	await expect(race.getByText('Completed Books with Duration', { exact: true }).locator('..')).toContainText('3');
-	await race.getByText('Book Completion Details', { exact: true }).first().click();
-	await expect(race.getByRole('table').locator('tbody tr')).toHaveCount(3);
-	await expect(race.getByRole('link', { name: 'Completed book 1', exact: true })).toHaveAttribute('href', '/books/1');
-	await expect(race.getByRole('table').locator('tbody tr').first()).toContainText('0 days');
-});
-
 
 test('recent reading panel renders a summary and table, switches period and sorts locally', async ({ page }) => {
 	await page.clock.setFixedTime(FIXED_AT);

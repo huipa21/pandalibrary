@@ -20,15 +20,20 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { entityIcon } from '#lib/navigation-icons.js';
 
+	/** Sidebar groups stay compact; the catalog pages carry the full list. */
+	const PREVIEW_LIMIT = 4;
+
 	let { pathname, role }: { pathname: string; role: string } = $props();
 	let libraries = $state<Library[]>([]);
 	let shelves = $state<Shelf[]>([]);
-	let expanded = $state(false);
+	let librariesOpen = $state(true);
+	let collectionsOpen = $state(true);
 	let loading = $state(true);
 	let libraryError = $state('');
 	let collectionError = $state('');
 	let refreshVersion = $state(0);
-	const visibleLibraries = $derived(expanded ? libraries : libraries.slice(0, 5));
+	const visibleLibraries = $derived(libraries.slice(0, PREVIEW_LIMIT));
+	const visibleShelves = $derived(shelves.slice(0, PREVIEW_LIMIT));
 	const currentLibraryID = $derived(
 		Number(/^\/library\/([1-9]\d*)\/?$/.exec(pathname)?.[1]) || undefined
 	);
@@ -84,11 +89,14 @@
 <section class="shell-section" aria-labelledby="sidebar-libraries-heading" data-slot="sidebar-libraries">
 	<div class="flex items-center justify-between gap-2 pr-1">
 		<h2 id="sidebar-libraries-heading" class="shell-heading min-w-0 flex-1">
-			{m['organize.libraries']()}
+			<button type="button" class="flex w-full items-center gap-1 text-left" aria-expanded={librariesOpen} aria-controls="sidebar-library-list" onclick={() => { librariesOpen = !librariesOpen; }}>
+				<span class="min-w-0 truncate">{m['organize.libraries']()}</span>
+				<span class="flex shrink-0 transition-transform" style:transform={librariesOpen ? undefined : 'rotate(-90deg)'}><Icon name="chevron-down" class="size-3.5" /></span>
+			</button>
 		</h2>
 		<LibraryActionsMenu {role} />
 	</div>
-	<div id="sidebar-library-list">
+	<div id="sidebar-library-list" hidden={!librariesOpen}>
 		{#if libraryError}
 			<AppMessage kind="error" inline class="mt-1" message={libraryError}
 				action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
@@ -101,15 +109,16 @@
 						<a class="shell-link" href={`/library/${library.id}`} aria-current={currentLibraryID === library.id ? 'page' : undefined}>
 							<Icon name={entityIcon(library.icon, `library:${library.id}`)} class="size-4 shrink-0" />
 							<span class="min-w-0 flex-1 truncate">{libraryDisplayName(library)}</span>
-							<span class="shell-count">{library.visible_book_count}</span>
+							<span class="shell-count-quiet">{library.visible_book_count}</span>
 						</a>
 					</li>
 				{/each}
-				{#if libraries.length > 5}
+				{#if libraries.length > PREVIEW_LIMIT}
 					<li>
-						<button type="button" class="shell-link w-full justify-center" aria-label={expanded ? m['bv3.show_less']() : m['bv3.show_more']()} title={expanded ? m['bv3.show_less']() : m['bv3.show_more']()} aria-expanded={expanded} aria-controls="sidebar-library-list" onclick={() => { expanded = !expanded; }}>
-							<span class="flex" style:transform={expanded ? 'rotate(180deg)' : undefined}><Icon name="chevron-down" class="size-4 shrink-0" /></span>
-						</button>
+						<a class="shell-link text-[color:var(--shell-muted)]" href="/libraries">
+							<Icon name="chevron-right" class="size-4 shrink-0" />
+							{m['organize.view_all']()}
+						</a>
 					</li>
 				{/if}
 			</ul>
@@ -121,29 +130,42 @@
 
 <section class="shell-section" aria-labelledby="sidebar-shelves-heading" data-slot="sidebar-shelves">
 	<div class="flex items-center justify-between gap-2 pr-1">
-		<h2 id="sidebar-shelves-heading" class="shell-heading min-w-0">
-			{m['organize.collections']()}
+		<h2 id="sidebar-shelves-heading" class="shell-heading min-w-0 flex-1">
+			<button type="button" class="flex w-full items-center gap-1 text-left" aria-expanded={collectionsOpen} aria-controls="sidebar-collection-list" onclick={() => { collectionsOpen = !collectionsOpen; }}>
+				<span class="min-w-0 truncate">{m['organize.collections']()}</span>
+				<span class="flex shrink-0 transition-transform" style:transform={collectionsOpen ? undefined : 'rotate(-90deg)'}><Icon name="chevron-down" class="size-3.5" /></span>
+			</button>
 		</h2>
 		<ShelfActionsMenu {pathname} {role} />
 	</div>
-	{#if collectionError}
-		<AppMessage kind="error" inline class="mt-1" message={collectionError}
-			action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
-	{:else if loading}
-		<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['ux1.shelves.loading']()}</p>
-	{:else if shelves.length}
-		<ul class="mt-1 space-y-0.5">
-			{#each shelves as shelf (shelf.id)}
-				<li>
-					<a class="shell-link" href={`/shelves/${shelf.id}`} aria-current={currentShelfID === shelf.id ? 'page' : undefined}>
-						<Icon name={entityIcon(shelf.icon, `collection:${shelf.id}`)} class="size-4 shrink-0" />
-						<span class="min-w-0 flex-1 truncate">{shelf.name}</span>
-						<span class="shell-count" title={m['ux1.shelves.count']({ count: shelf.visible_book_count })}>{shelf.visible_book_count}</span>
-					</a>
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<p class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]">{m['organize.collection_empty']()}</p>
-	{/if}
+	<div id="sidebar-collection-list" hidden={!collectionsOpen}>
+		{#if collectionError}
+			<AppMessage kind="error" inline class="mt-1" message={collectionError}
+				action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
+		{:else if loading}
+			<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['ux1.shelves.loading']()}</p>
+		{:else if shelves.length}
+			<ul class="mt-1 space-y-0.5">
+				{#each visibleShelves as shelf (shelf.id)}
+					<li>
+						<a class="shell-link" href={`/shelves/${shelf.id}`} aria-current={currentShelfID === shelf.id ? 'page' : undefined}>
+							<Icon name={entityIcon(shelf.icon, `collection:${shelf.id}`)} class="size-4 shrink-0" />
+							<span class="min-w-0 flex-1 truncate">{shelf.name}</span>
+							<span class="shell-count-quiet" title={m['ux1.shelves.count']({ count: shelf.visible_book_count })}>{shelf.visible_book_count}</span>
+						</a>
+					</li>
+				{/each}
+				{#if shelves.length > PREVIEW_LIMIT}
+					<li>
+						<a class="shell-link text-[color:var(--shell-muted)]" href="/shelves">
+							<Icon name="chevron-right" class="size-4 shrink-0" />
+							{m['organize.view_all']()}
+						</a>
+					</li>
+				{/if}
+			</ul>
+		{:else}
+			<p class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]">{m['organize.collection_empty']()}</p>
+		{/if}
+	</div>
 </section>

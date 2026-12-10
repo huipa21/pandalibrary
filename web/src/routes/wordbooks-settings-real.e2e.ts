@@ -32,7 +32,7 @@ test('meaning preferences persist and merge deletion preserves entries on the re
 	});
 	expect(captured.status()).toBe(201);
 	const entry = await captured.json() as WordbookEntry;
-	await page.goto(`/wordbooks?id=${source.id}`);
+	await page.goto(`/others/wordbooks?id=${source.id}`);
 	const preview = page.locator(`[data-entry-id="${entry.id}"]`);
 	await expect(preview).toContainText('苹果');
 	await expect(preview).not.toContainText('A round fruit');
@@ -112,6 +112,6 @@ test('meaning preferences persist and merge deletion preserves entries on the re
 	});
 	const deleted = await page.request.get(`/api/v1/wordbooks/${source.id}/entries`);
 	expect(deleted.status()).toBe(404);
-	await page.goto(`/wordbooks?id=${originalDefault.id}`);
+	await page.goto(`/others/wordbooks?id=${originalDefault.id}`);
 	await expect(page.locator(`[data-entry-id="${entry.id}"]`)).toBeVisible();
 });

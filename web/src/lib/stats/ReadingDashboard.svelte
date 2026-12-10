@@ -14,10 +14,10 @@
 	import YearSelect from './YearSelect.svelte';
 	import ReadingHeatmap from './ReadingHeatmap.svelte';
 	import ReadingHabits from './ReadingHabits.svelte';
-	import ReadingCompletionRace from './ReadingCompletionRace.svelte';
 	import RecentActivity from './RecentActivity.svelte';
+	import DashboardTabs from '#lib/dashboard/DashboardTabs.svelte';
 
-	type Track = 'heatmap' | 'weekdays' | 'hours' | 'race';
+	type Track = 'heatmap' | 'weekdays' | 'hours';
 	type HabitTrack = 'weekdays' | 'hours';
 	type LoadState =
 		| { status: 'loading' }
@@ -25,7 +25,7 @@
 		| { status: 'error'; error: unknown };
 	const timeZone = $derived(displayPreferences.timeZone);
 	const currentYear = new Date().getFullYear();
-	let years = $state<Record<Track, number>>({ heatmap: currentYear, weekdays: currentYear, hours: currentYear, race: currentYear });
+	let years = $state<Record<Track, number>>({ heatmap: currentYear, weekdays: currentYear, hours: currentYear });
 	let monthSelections = $state<Partial<Record<HabitTrack, { year: number; month: number }>>>({});
 	let results = $state<Record<number, LoadState>>({});
 	const controller = new AbortController();
@@ -113,12 +113,10 @@
 						{/if}
 					</div>
 				</AppMessage>
-			{:else if track === 'heatmap'}
-				<ReadingHeatmap data={result.data} />
 			{:else if track === 'weekdays' || track === 'hours'}
 				<ReadingHabits data={result.data} mode={track} month={monthFor(track, year)} />
 			{:else}
-				<ReadingCompletionRace data={result.data} />
+				<ReadingHeatmap data={result.data} />
 			{/if}
 		</div>
 	</section>
@@ -126,11 +124,11 @@
 
 <section class="space-y-6" aria-labelledby="reading-stats-heading">
 	<h1 id="reading-stats-heading" class="sr-only">{m['organize.reading']()}</h1>
+	<DashboardTabs />
 	<RecentActivity />
 	{@render panel('heatmap', m['stats.reading.heatmap']())}
 	<div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
 		{@render panel('weekdays', m['stats.reading.weekdays']())}
 		{@render panel('hours', m['stats.reading.time_range']())}
 	</div>
-	{@render panel('race', m['stats.reading.race']())}
 </section>

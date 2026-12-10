@@ -4,7 +4,7 @@
 	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import { listPersonalActivity } from './activity.js';
 
-	let { pathname }: { pathname: string } = $props();
+	let { pathname, quiet = false }: { pathname: string; quiet?: boolean } = $props();
 	let count = $state<number | null>(null);
 	let version = 0;
 	let controller: AbortController | null = null;
@@ -47,7 +47,7 @@
 </script>
 
 {#if count != null}
-	<span class="shell-count" data-testid="annotations-count" title={m['notes.nav_count']({ count })}>
+	<span class={quiet ? 'shell-count-quiet' : 'shell-count'} data-testid="annotations-count" title={m['notes.nav_count']({ count })}>
 		<span aria-hidden="true">{count}</span>
 		<span class="sr-only">{m['notes.nav_count']({ count })}</span>
 	</span>

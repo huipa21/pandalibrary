@@ -13,6 +13,7 @@
 	import AnnotationEntry from '#lib/notes/AnnotationEntry.svelte';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import KindFilter from '#lib/notes/KindFilter.svelte';
+	import DashboardTabs from '#lib/dashboard/DashboardTabs.svelte';
 	import { annotationKindFilter } from '#lib/notes/entry.js';
 	import {
 		annotationErrorKey, annotationQueryIssue, isShortQuery,
@@ -72,7 +73,10 @@
 	<title>{query ? `${query} · ${m['notes.title']()}` : m['notes.title']()} · {m['common.app_name']()}</title>
 </svelte:head>
 
-<section class="notes-layout">
+<div class="notes-page">
+	<DashboardTabs />
+
+	<section class="notes-layout">
 	<section class="notes-container card" aria-labelledby="notes-heading">
 		<header class="notes-toolbar">
 			<h1 id="notes-heading" class="sr-only">{m['notes.title']()}</h1>
@@ -136,10 +140,12 @@
 			{/if}
 		</div>
 	</section>
-	<AnnotationsSummary />
-</section>
+		<AnnotationsSummary />
+	</section>
+</div>
 
 <style>
+	.notes-page { display: grid; gap: .75rem; }
 	.notes-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.25rem; align-items: start; }
 	.notes-container { min-width: 0; overflow: hidden; }
 	.notes-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1rem; border-bottom: 1px solid var(--shell-border); }
@@ -149,7 +155,7 @@
 	@media (min-width: 40rem) { .notes-content { padding: 1.5rem; } }
 	/* Two-column layout: pin the toolbar and summary, scroll only the annotation list. */
 	@media (min-width: 60rem) {
-		.notes-layout { height: calc(100dvh - var(--shell-content-top) - var(--shell-gap)); min-height: 20rem; align-items: stretch; }
+		.notes-layout { height: calc(100dvh - var(--shell-content-top) - var(--shell-gap) - 3.75rem); min-height: 20rem; align-items: stretch; }
 		.notes-container { display: flex; flex-direction: column; max-height: 100%; }
 		.notes-toolbar { flex: none; }
 		.notes-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }

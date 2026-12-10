@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"reflect"
 	"testing"
 	"time"
 
@@ -178,191 +177,13 @@ func TestLocalMidnightsUseIANAOffsets(t *testing.T) {
 	}
 }
 
-func TestDailyDSTBoundariesAndSessionAttribution(t *testing.T) {
-	for _, test := range []struct {
-		date, start, end string
-	}{
-		{"2026-03-08", "2026-03-08T05:00:00Z", "2026-03-09T04:00:00Z"},
-		{"2026-11-01", "2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z"},
-	} {
-		t.Run(test.date, func(t *testing.T) {
-			f := newStatsFixture(t)
-			start, end := instant(t, test.start), instant(t, test.end)
-			f.session(t, 2, 101, start-1, 999)
-			f.session(t, 2, 101, start, 30)
-			// A session ending outside the range is wholly attributed to its start.
-			f.session(t, 2, 101, end-1, 90)
-			f.session(t, 2, 101, end, 888)
-			f.session(t, 3, 101, start, 777)
-			got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, test.date, test.date, "America/New_York")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(got.Daily, []Day{{Date: test.date, ActiveSeconds: 120, SessionCount: 2}}) ||
-				len(got.TimePerBook) != 1 || got.TimePerBook[0].ActiveSeconds != 120 ||
-				got.TimePerBook[0].SessionCount != 2 || got.Streaks != (Streaks{CurrentDays: 2, LongestDays: 2}) {
-				t.Fatalf("stats = %+v", got)
-			}
-		})
-	}
-}
-
-func TestZeroFillMonthsAuthorsAndDeterministicBookOrder(t *testing.T) {
-	f := newStatsFixture(t)
-	start := instant(t, "2026-01-30T16:00:00Z")
-	f.session(t, 2, 101, start, 30)
-	f.session(t, 2, 104, start, 30)
-	f.session(t, 2, 104, start+1, 0)
-	f.finish(t, 2, 101, start, "finished")
-	f.finish(t, 2, 104, instant(t, "2026-02-01T15:59:59.999Z"), "finished")
-	f.finish(t, 3, 101, start, "finished")
-	got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-31", "2026-02-01", "Asia/Shanghai")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Timezone != "Asia/Shanghai" || got.From != "2026-01-31" || got.To != "2026-02-01" ||
-		!reflect.DeepEqual(got.Daily, []Day{
-			{Date: "2026-01-31", ActiveSeconds: 60, SessionCount: 3}, {Date: "2026-02-01"},
-		}) || !reflect.DeepEqual(got.FinishedPerMonth, []FinishedMonth{
-		{Month: "2026-01", BooksFinished: 1}, {Month: "2026-02", BooksFinished: 1},
-	}) || !reflect.DeepEqual(got.TimePerBook, []BookTime{
-		{BookID: 101, Title: "Visible", Authors: []string{"First", "Later"}, ActiveSeconds: 30, SessionCount: 1},
-		{BookID: 104, Title: "Second", Authors: []string{}, ActiveSeconds: 30, SessionCount: 2},
-	}) || got.Streaks != (Streaks{LongestDays: 1}) {
-		t.Fatalf("stats = %+v", got)
-	}
-	// Counts use current status, not a stale finished_at on a now-reading book.
-	f.exec(t, "UPDATE user_books SET status = 'reading' WHERE user_id = 2 AND book_id = 101")
-	got, err = f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-31", "2026-02-01", "Asia/Shanghai")
-	if err != nil || got.FinishedPerMonth[0].BooksFinished != 0 {
-		t.Fatalf("current status stats = %+v, %v", got, err)
-	}
-	f.exec(t, "UPDATE user_books SET finished_at = ? WHERE user_id = 2 AND book_id = 104",
-		instant(t, "2026-02-01T16:00:00Z"))
-	got, err = f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-31", "2026-02-01", "Asia/Shanghai")
-	if err != nil || got.FinishedPerMonth[1].BooksFinished != 0 {
-		t.Fatalf("exclusive finished boundary = %+v, %v", got, err)
-	}
-}
-
-func TestTerminalStatusesCountOncePerCycle(t *testing.T) {
-	f := newStatsFixture(t)
-	at := instant(t, "2026-01-15T12:00:00Z")
-	f.finish(t, 2, 101, at, "finished")
-	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, updated_at, rev)
-		VALUES (2, 104, 'abandoned', ?, 1)`, at)
-	for _, status := range []string{"finished", "skimmed", "abandoned", "finished"} {
-		f.exec(t, `UPDATE user_books SET status = ?, updated_at = ? WHERE user_id = 2 AND book_id = 101`,
-			status, instant(t, "2026-02-01T12:00:00Z"))
-		got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-01", "2026-02-28", "UTC")
-		if err != nil || !reflect.DeepEqual(got.FinishedPerMonth, []FinishedMonth{
-			{Month: "2026-01", BooksFinished: 2}, {Month: "2026-02"},
-		}) {
-			t.Fatalf("%s cycle counts = %+v, %v", status, got.FinishedPerMonth, err)
-		}
-	}
-}
-
-func TestFinishedCyclesSurviveRepeatedRereading(t *testing.T) {
-	f := newStatsFixture(t)
-	f.archive(t, 2, 101, instant(t, "2026-01-31T15:59:59.999Z"), "finished")
-	f.archive(t, 2, 101, instant(t, "2026-01-31T16:00:00Z"), "skimmed")
-	f.finish(t, 2, 101, instant(t, "2026-02-28T16:00:00Z"), "abandoned")
-	want := []FinishedMonth{
-		{Month: "2026-01", BooksFinished: 1},
-		{Month: "2026-02", BooksFinished: 1},
-		{Month: "2026-03", BooksFinished: 1},
-	}
-	got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-01", "2026-03-31", "Asia/Shanghai")
-	if err != nil || !reflect.DeepEqual(got.FinishedPerMonth, want) {
-		t.Fatalf("three cycles = %+v, %v", got.FinishedPerMonth, err)
-	}
-	f.archive(t, 2, 101, instant(t, "2026-02-28T16:00:00Z"), "abandoned")
-	f.exec(t, `UPDATE user_books SET status = 'rereading', finished_at = NULL WHERE user_id = 2 AND book_id = 101`)
-	got, err = f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-01", "2026-03-31", "Asia/Shanghai")
-	if err != nil || !reflect.DeepEqual(got.FinishedPerMonth, want) {
-		t.Fatalf("reset preserves cycles = %+v, %v", got.FinishedPerMonth, err)
-	}
-}
-
-func TestSessionsAfterFinishingCountWithoutRefinishing(t *testing.T) {
-	f := newStatsFixture(t)
-	f.archive(t, 2, 101, instant(t, "2025-12-20T12:00:00Z"), "finished")
-	f.finish(t, 2, 101, instant(t, "2026-01-10T08:00:00Z"), "finished")
-	f.finish(t, 2, 104, instant(t, "2026-01-10T09:00:00Z"), "skimmed")
-	f.session(t, 2, 101, instant(t, "2026-01-10T10:00:00Z"), 60)
-	f.session(t, 2, 101, instant(t, "2026-01-11T10:00:00Z"), 120)
-	f.session(t, 2, 104, instant(t, "2026-01-11T11:00:00Z"), 30)
-	f.session(t, 2, 104, instant(t, "2026-01-12T10:00:00Z"), 45)
-	got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-10", "2026-01-12", "UTC")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got.Daily, []Day{
-		{Date: "2026-01-10", ActiveSeconds: 60, SessionCount: 1},
-		{Date: "2026-01-11", ActiveSeconds: 150, SessionCount: 2},
-		{Date: "2026-01-12", ActiveSeconds: 45, SessionCount: 1},
-	}) || got.Streaks != (Streaks{CurrentDays: 3, LongestDays: 3}) ||
-		!reflect.DeepEqual(got.FinishedPerMonth, []FinishedMonth{{Month: "2026-01", BooksFinished: 2}}) {
-		t.Fatalf("post-finish stats = %+v", got)
-	}
-}
-
-func TestStreaksUseDistinctPositiveDaysAndHistoryThroughTo(t *testing.T) {
-	f := newStatsFixture(t)
-	for _, date := range []string{
-		"2025-12-27", "2025-12-28", "2025-12-29", "2025-12-30",
-		"2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05",
-	} {
-		f.session(t, 2, 101, instant(t, date+"T00:00:00Z"), 30)
-	}
-	f.session(t, 2, 101, instant(t, "2026-01-03T12:00:00Z"), 60)
-	f.session(t, 2, 101, instant(t, "2026-01-01T00:00:00Z"), 0)
-	f.session(t, 2, 102, instant(t, "2025-12-31T00:00:00Z"), 99)
-	got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-03", "2026-01-03", "UTC")
-	if err != nil || got.Streaks != (Streaks{CurrentDays: 2, LongestDays: 4}) {
-		t.Fatalf("history streaks = %+v, %v", got, err)
-	}
-	got, err = f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-01", "2026-01-01", "UTC")
-	if err != nil || got.Streaks != (Streaks{LongestDays: 4}) || got.Daily[0].SessionCount != 1 {
-		t.Fatalf("zero-time day streaks = %+v, %v", got, err)
-	}
-	// No timezone intervals should be built for future dates without activity.
-	got, err = f.service.Get(context.Background(), Viewer{UserID: 2}, "9999-12-31", "9999-12-31", "America/New_York")
-	if err != nil || got.Streaks != (Streaks{LongestDays: 4}) {
-		t.Fatalf("future range streaks = %+v, %v", got, err)
-	}
-}
-
-func TestStreaksUseLocalDatesIncludingHistoricalOffsets(t *testing.T) {
-	for _, test := range []struct {
-		zone, from, to, first, second string
-	}{
-		{"America/New_York", "2026-01-01", "2026-01-01", "2026-01-01T00:30:00Z", "2026-01-01T23:30:00Z"},
-		// New York used a seconds-resolution local mean time before standard time.
-		{"America/New_York", "1880-01-01", "1880-01-01", "1880-01-01T00:30:00Z", "1880-01-01T23:30:00Z"},
-		{"Asia/Kathmandu", "2026-01-01", "2026-01-01", "2025-12-31T18:14:59Z", "2025-12-31T18:15:00Z"},
-	} {
-		t.Run(test.zone+"/"+test.to, func(t *testing.T) {
-			f := newStatsFixture(t)
-			f.session(t, 2, 101, instant(t, test.first), 30)
-			f.session(t, 2, 101, instant(t, test.second), 30)
-			got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, test.from, test.to, test.zone)
-			if err != nil || got.Streaks != (Streaks{CurrentDays: 2, LongestDays: 2}) ||
-				got.Daily[0].SessionCount != 1 {
-				t.Fatalf("local date stats = %+v, %v", got, err)
-			}
-		})
-	}
-}
-
-func TestHistoryZonesCrossLeapYearAndHonorBounds(t *testing.T) {
+func TestZoneIntervalsCrossLeapYearAndHonorBounds(t *testing.T) {
 	location, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Fatal(err)
 	}
 	start, end := instant(t, "2024-12-30T00:00:00Z"), instant(t, "2025-03-10T00:00:00Z")
-	encoded, err := historyZones(context.Background(), start, end, location)
+	encoded, err := zoneIntervals(context.Background(), start, end, location)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,120 +209,11 @@ func TestHistoryZonesCrossLeapYearAndHonorBounds(t *testing.T) {
 	}
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := historyZones(canceled, start, end, location); !errors.Is(err, context.Canceled) {
+	if _, err := zoneIntervals(canceled, start, end, location); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled timezone calculation = %v", err)
 	}
-	if _, err := historyZones(context.Background(), start, time.Date(15000, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), location); err == nil {
+	if _, err := zoneIntervals(context.Background(), start, time.Date(15000, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), location); err == nil {
 		t.Fatal("unbounded timezone history accepted")
 	}
 }
 
-func TestEveryStatsAggregateUsesCurrentVisibilityAndOwnership(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		viewer Viewer
-		books  []int64
-	}{
-		{"reader", Viewer{UserID: 2}, []int64{101, 104}},
-		{"admin", Viewer{UserID: 1, IsAdmin: true}, []int64{101, 103, 104}},
-		{"ungranted", Viewer{UserID: 4}, []int64{}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			f := newStatsFixture(t)
-			at := instant(t, "2026-01-02T00:00:00Z")
-			for _, user := range []int64{1, 2, 4} {
-				for _, book := range []int64{101, 102, 103, 104} {
-					f.session(t, user, book, at, 30)
-					f.finish(t, user, book, at, "finished")
-					f.archive(t, user, book, at+1, "skimmed")
-				}
-				// Invisible history must not lengthen either streak.
-				f.session(t, user, 102, at-86400000, 50)
-			}
-			f.session(t, 3, 101, at, 1000)
-			got, err := f.service.Get(context.Background(), test.viewer, "2026-01-02", "2026-01-02", "UTC")
-			if err != nil {
-				t.Fatal(err)
-			}
-			ids := []int64{}
-			for _, book := range got.TimePerBook {
-				ids = append(ids, book.BookID)
-			}
-			count := int64(len(test.books))
-			wantStreak := Streaks{}
-			if count > 0 {
-				wantStreak = Streaks{CurrentDays: 1, LongestDays: 1}
-			}
-			if !reflect.DeepEqual(ids, test.books) || got.Daily[0].ActiveSeconds != 30*count ||
-				got.Daily[0].SessionCount != count || got.FinishedPerMonth[0].BooksFinished != 2*count ||
-				got.Streaks != wantStreak {
-				t.Fatalf("visibility stats = %+v, book IDs %v", got, ids)
-			}
-			if test.name == "reader" {
-				f.exec(t, "DELETE FROM library_access WHERE user_id = 2")
-				got, err = f.service.Get(context.Background(), test.viewer, "2026-01-02", "2026-01-02", "UTC")
-				if err != nil || len(got.TimePerBook) != 0 || got.Daily[0].SessionCount != 0 ||
-					got.FinishedPerMonth[0].BooksFinished != 0 || got.Streaks != (Streaks{}) {
-					t.Fatalf("revoked visibility stats = %+v, %v", got, err)
-				}
-			}
-		})
-	}
-}
-
-func TestStatsEmptyErrorsAndLimits(t *testing.T) {
-	f := newStatsFixture(t)
-	ctx := context.Background()
-	got, err := f.service.Get(ctx, Viewer{UserID: 2}, "2026-01-01", "2026-02-01", "UTC")
-	if err != nil || len(got.Daily) != 32 || len(got.FinishedPerMonth) != 2 ||
-		got.TimePerBook == nil || got.Streaks != (Streaks{}) {
-		t.Fatalf("empty stats = %+v, %v", got, err)
-	}
-	encoded, err := json.Marshal(got)
-	if err != nil || len(encoded) == 0 {
-		t.Fatalf("encode DTO: %s, %v", encoded, err)
-	}
-	if _, err := f.service.Get(ctx, Viewer{}, "2026-01-01", "2026-01-01", "UTC"); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("invalid viewer = %v", err)
-	}
-	canceled, cancel := context.WithCancel(ctx)
-	cancel()
-	if _, err := f.service.Get(canceled, Viewer{UserID: 2}, "2026-01-01", "2026-01-01", "UTC"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled stats = %v", err)
-	}
-	// Aggregate overflow is a database failure, not a successful zero count.
-	at := instant(t, "2026-01-01T00:00:00Z")
-	f.exec(t, `INSERT INTO reading_sessions
-		(id, user_id, book_id, source, started_at, ended_at, active_seconds, created_at)
-		VALUES ('00000000-0000-7000-8000-000000000001', 2, 101, 'web', ?, ?, 9223372036854775807, 1),
-		       ('00000000-0000-7000-8000-000000000002', 2, 101, 'web', ?, ?, 1, 1)`, at, at, at, at)
-	if _, err := f.service.Get(ctx, Viewer{UserID: 2}, "2026-01-01", "2026-01-01", "UTC"); err == nil {
-		t.Fatal("overflow returned success")
-	}
-	f.exec(t, "DELETE FROM reading_sessions")
-	if err := f.db.Reader.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.service.Get(ctx, Viewer{UserID: 2}, "2026-01-01", "2026-01-01", "UTC"); err == nil {
-		t.Fatal("closed database returned success")
-	}
-}
-
-func TestBookResultLimitFailsWithoutTruncation(t *testing.T) {
-	f := newStatsFixture(t)
-	at := instant(t, "2026-01-01T00:00:00Z")
-	f.exec(t, `WITH RECURSIVE n(id) AS (SELECT 1000 UNION ALL SELECT id + 1 FROM n WHERE id < 1999)
-		 INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
-		 SELECT id, 10, 'Book', 'book', 1, 1 FROM n`)
-	f.exec(t, `INSERT INTO reading_sessions (id, user_id, book_id, source, started_at, ended_at, active_seconds, created_at)
-		 SELECT printf('00000000-0000-7000-8000-%012d', id), 2, id, 'web', ?, ?, 1, 1
-		 FROM books WHERE id >= 1000`, at, at)
-	got, err := f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-01", "2026-01-01", "UTC")
-	if err != nil || len(got.TimePerBook) != maxBooks {
-		t.Fatalf("1000 books = %d, %v", len(got.TimePerBook), err)
-	}
-	f.session(t, 2, 101, at, 1)
-	if _, err := f.service.Get(context.Background(), Viewer{UserID: 2}, "2026-01-01", "2026-01-01", "UTC"); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("1001 books error = %v", err)
-	}
-}

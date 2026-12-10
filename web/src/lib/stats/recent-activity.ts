@@ -1,4 +1,5 @@
 import { addDays, dayNumber } from './api.js';
+import * as m from '#lib/paraglide/messages.js';
 import type {
 	RecentBook, RecentBookProgress, RecentBookWeek, RecentDaily, RecentDailyBook
 } from './recent-activity-types.js';
@@ -23,6 +24,15 @@ export function formatDeltaPercent(delta: number | null): string {
 	const rounded = Math.round(delta);
 	if (rounded === 0) return '±0%';
 	return `${rounded > 0 ? '↑' : '↓'} ${Math.abs(rounded)}%`;
+}
+
+/** Comparison phrasing follows the calendar unit of the selected period. */
+export function previousPeriodLabel(value: string): string {
+	switch (value) {
+		case 'week': return m['stats.recent.previous.week']();
+		case 'year': return m['stats.recent.previous.year']();
+		default: return m['stats.recent.previous.month']();
+	}
 }
 
 /** Calendar-date arithmetic only, so DST transitions cannot shift relative labels. */

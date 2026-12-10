@@ -64,7 +64,7 @@ for (const width of [1280, 360]) {
 		test(`${mode} wordbook labels clear focused fields and cover controls at ${width}px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 900 });
 			await mockAPI(page);
-			await page.goto(mode === 'new' ? '/wordbooks' : '/wordbooks?id=1');
+			await page.goto(mode === 'new' ? '/others/wordbooks' : '/others/wordbooks?id=1');
 			const trigger = page.getByRole('button', { name: mode === 'new' ? 'New Wordbook' : 'Settings', exact: true });
 			await trigger.click();
 			const dialog = page.getByRole('dialog', { name: mode === 'new' ? 'New Wordbook' : 'Settings', exact: true });
@@ -153,7 +153,7 @@ for (const width of [1280, 360]) {
 	test(`dropping a cover image uses the upload frame and preserves validation and cropping at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		await mockAPI(page);
-		await page.goto('/wordbooks');
+		await page.goto('/others/wordbooks');
 		await page.getByRole('button', { name: 'New Wordbook', exact: true }).click();
 		const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
 		await dialog.getByLabel('Wordbook Name', { exact: true }).fill('Dropped cover');

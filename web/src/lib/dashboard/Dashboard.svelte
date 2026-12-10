@@ -19,6 +19,7 @@
 		moveSectionTo, parseSectionId, shelfId, type ParsedLayout, type SectionId
 	} from './layout.js';
 	import { LayoutNotSyncedError, readDashboardLayout, saveDashboardLayout } from './storage.js';
+	import OverviewSummary from '#lib/stats/OverviewSummary.svelte';
 
 	let { account }: { account: number } = $props();
 	let layout = $state<ParsedLayout | null>(null);
@@ -237,8 +238,12 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{m['stats.dashboard.overview']()} · {m['common.app_name']()}</title>
+</svelte:head>
+
 <section class="space-y-6" aria-labelledby="dashboard-heading" data-dashboard>
-	<h1 id="dashboard-heading" class="sr-only">{m['ux1.dashboard.title']()}</h1>
+	<h1 id="dashboard-heading" class="sr-only">{m['stats.dashboard.overview']()}</h1>
 
 	{#if notice}<AppMessage kind="success" message={notice} />{/if}
 	{#if conflict || $offlineStatus.issues}
@@ -259,6 +264,8 @@
 			<button class="font-medium underline focus-visible:outline-2" onclick={() => void refreshLayout()}>{m['ux5.retry']()}</button>
 		</AppMessage>
 	{/if}
+
+	<OverviewSummary />
 
 	{#if loading && !layout}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['ux5.layout_loading']()}</p>

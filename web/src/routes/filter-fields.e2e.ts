@@ -50,11 +50,6 @@ async function mockApi(page: Page) {
 		if (path === '/books/21/reviews') return route.fulfill({ json: {
 			mine: null, items: [], next_cursor: null, total: 0
 		} });
-		if (path === '/stats') return route.fulfill({ json: {
-			from: url.searchParams.get('from'), to: url.searchParams.get('to'),
-			timezone: url.searchParams.get('timezone'), daily: [], finished_per_month: [],
-			streaks: { current_days: 0, longest_days: 0 }, time_per_book: []
-		} });
 		if (path === '/books') return route.fulfill({ json: { items: [book], next_cursor: null } });
 		if ([
 			'/authors', '/series', '/tags', '/libraries', '/shelves', '/shelves/7/books',
@@ -84,13 +79,6 @@ async function fieldStyle(field: Locator) {
 			backgroundColor: style.backgroundColor,
 			color: style.color
 		};
-	});
-}
-
-async function labelStyle(field: Locator) {
-	return field.locator('xpath=..').evaluate((label) => {
-		const style = getComputedStyle(label);
-		return { display: style.display, gap: style.rowGap, fontSize: style.fontSize, fontWeight: style.fontWeight };
 	});
 }
 
@@ -163,7 +151,6 @@ for (const theme of ['light', 'dark']) {
 
 		const author = page.locator('#filter-author');
 		const standard = await fieldStyle(author);
-		const standardLabel = await labelStyle(author);
 		const standardSearch = await fieldStyle(page.getByRole('banner').getByRole('searchbox'));
 		expect(standard).toMatchObject({
 			height: 36, fontSize: '14px', fontWeight: '400', lineHeight: 'normal',
@@ -220,13 +207,6 @@ for (const theme of ['light', 'dark']) {
 		await expect(page).toHaveURL(heapURL);
 		await heap.getByTestId('bh4-dialog-close').click();
 		await expect(heap).toHaveCount(0);
-
-		await page.goto('/stats');
-		for (const field of [page.locator('#stats-from'), page.locator('#stats-to')]) {
-			expect.soft(await fieldStyle(field), 'Stats date').toEqual(standard);
-			expect.soft(await labelStyle(field), 'Stats date label').toEqual(standardLabel);
-		}
-		await checkNarrowLayout(page, page.locator('#stats-from'));
 
 		await page.goto('/notes');
 		const notes = page.locator('#notes-query');

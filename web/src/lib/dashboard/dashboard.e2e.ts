@@ -167,6 +167,19 @@ async function mockApi(page: Page, server: ServerState) {
 			}
 		} });
 		if (path === '/books/21') return route.fulfill({ json: { book: book(21, 'First Book') } });
+		if (path === '/me/notes') return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
+		if (path === '/stats/books') return route.fulfill({ json: {
+			timezone: url.searchParams.get('timezone'), total_books: 0,
+			added_over_time: [], publication_years: [], genres: [], languages: [], formats: [],
+			page_counts: [], top_authors: [], largest_books: [], most_pages: []
+		} });
+		if (path === '/stats/reading/recent') return route.fulfill({ json: {
+			unit: 'month', anchor: url.searchParams.get('anchor'), from: '', to: '',
+			timezone: url.searchParams.get('timezone'),
+			summary: { active_seconds: 0, session_count: 0, books: 0, active_days: 0, avg_active_day_seconds: 0,
+				previous: { active_seconds: 0, session_count: 0, books: 0, active_days: 0 } },
+			books: [], daily: [], current: []
+		} });
 		return problem(route, 404);
 	});
 }
@@ -687,7 +700,7 @@ test('localizes controls and fits a narrow viewport', async ({ page }) => {
 	await mockApi(page, server);
 	await page.setViewportSize({ width: 360, height: 740 });
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: '仪表盘', level: 1 })).toHaveClass('sr-only');
+	await expect(page.getByRole('heading', { name: '概览', level: 1 })).toHaveClass('sr-only');
 	await page.getByRole('button', { name: '打开导航菜单' }).click();
 	await page.getByRole('button', { name: '配置仪表盘' }).click();
 	await expect(page.getByRole('dialog', { name: '配置仪表盘' })).toBeVisible();

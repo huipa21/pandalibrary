@@ -131,11 +131,13 @@ function rereadSessions(bookID: number, now = Date.now()) {
 }
 
 async function bookSessionCount(api: APIRequestContext, bookID: number) {
-	const day = (offset: number) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
-	const response = await api.get(`/api/v1/stats?from=${day(-60)}&to=${day(1)}&timezone=UTC`);
+	const response = await api.get(`/api/v1/me/books/${bookID}/sessions?range=90d&timezone=UTC&limit=100`);
 	expect(response.ok()).toBe(true);
-	const stats = await response.json() as { time_per_book: Array<{ book_id: number; session_count: number; active_seconds: number }> };
-	return stats.time_per_book.find((item) => item.book_id === bookID) ?? { session_count: 0, active_seconds: 0 };
+	const page = await response.json() as { items: Array<{ active_seconds: number }> };
+	return {
+		session_count: page.items.length,
+		active_seconds: page.items.reduce((sum, session) => sum + session.active_seconds, 0)
+	};
 }
 
 const card = (scope: Page | Locator, title: string) => {

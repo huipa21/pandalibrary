@@ -116,9 +116,16 @@ async function openFilters(page: Page) {
 	return { trigger, panel };
 }
 
+test('the legacy trash route redirects to Others and keeps filters', async ({ page }) => {
+	await setup(page);
+	await page.goto('/trash?filter=library');
+	await expect(page).toHaveURL('/others/trash?filter=library');
+	await expect(page.getByRole('heading', { level: 1, name: 'Trash', exact: true })).toHaveClass(/sr-only/);
+});
+
 test('Trash toolbar orders select, search and filter controls and filters by repeated detail types', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	await expect(page.getByTestId('trash-row')).toHaveCount(7);
 	await expect(page.getByRole('heading', { level: 1, name: 'Trash', exact: true })).toHaveCount(1);
 	await expect(page.getByRole('heading', { level: 1, name: 'Trash', exact: true })).toHaveClass(/sr-only/);
@@ -177,7 +184,7 @@ test('Trash toolbar orders select, search and filter controls and filters by rep
 
 test('Trash reports no results for a detail type without deleted items', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const { panel } = await openFilters(page);
 	await panel.getByRole('checkbox', { name: 'Passage', exact: true }).check();
 	await expect(page.getByTestId('trash-row')).toHaveCount(0);
@@ -189,7 +196,7 @@ test('Trash reports no results for a detail type without deleted items', async (
 
 test('Trash keeps search alongside the active detail filters', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const { panel } = await openFilters(page);
 	await panel.getByRole('checkbox', { name: 'Notes', exact: true }).check();
 	await page.keyboard.press('Escape');
@@ -204,7 +211,7 @@ test('Trash keeps search alongside the active detail filters', async ({ page }) 
 
 test('Trash restores mixed selections from the header and permanently deletes a typed group', async ({ page }) => {
 	const state = await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	await expect(page.getByTestId('trash-row').getByRole('button')).toHaveCount(0);
 	await page.getByRole('checkbox', { name: 'Select Deleted book', exact: true }).check();
 	await page.getByRole('checkbox', { name: 'Select Deleted annotation', exact: true }).check();
@@ -229,7 +236,7 @@ test('Trash restores mixed selections from the header and permanently deletes a 
 
 test('Trash reveals row checkboxes on hover, keyboard focus and while a selection exists, and keeps retry after failures', async ({ page }) => {
 	const state = await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const header = page.locator('.trash-toolbar');
 	const boxes = page.getByTestId('trash-row').getByRole('checkbox');
 	await expect(boxes).toHaveCount(7);
@@ -264,7 +271,7 @@ test('Trash reveals row checkboxes on hover, keyboard focus and while a selectio
 
 test('Trash select-all checkbox covers every row and group actions require a selection', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const selectAll = page.getByRole('checkbox', { name: 'Select all results', exact: true });
 	const restoreSelected = page.getByRole('button', { name: 'Restore selected', exact: true });
 	const deleteSelected = page.getByRole('button', { name: 'Delete selected permanently', exact: true });
@@ -296,7 +303,7 @@ test('Trash select-all checkbox covers every row and group actions require a sel
 // The backend emits an empty restore target for entries, so the owning wordbook cover names the destination.
 test('Trash restore confirmation names the destination wordbook of an entry', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	await page.getByRole('checkbox', { name: 'Select Deleted word', exact: true }).check();
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click(), true, (message: string) => {
 		expect(message).toContain('Deleted word');
@@ -307,7 +314,7 @@ test('Trash restore confirmation names the destination wordbook of an entry', as
 
 test('Trash success receipts are app-level toasts that survive filter changes until dismissed', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	await page.getByRole('checkbox', { name: 'Select Deleted word', exact: true }).check();
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click());
 	const receipt = page.getByTestId('toast').getByText('Restored 1 item(s).', { exact: true });
@@ -326,7 +333,7 @@ test('Trash success receipts are app-level toasts that survive filter changes un
 test('Trash groups months with the display time zone used by row dates', async ({ page }) => {
 	const state = await setup(page, { timeZone: 'Pacific/Kiritimati' });
 	state.items = [{ id: 'note:9', type: 'note', title: 'Late October note', deletedAt: '2026-10-31T12:00:00Z' }];
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	// A note without a comment body still shows its title and renders no markdown body.
 	await expect(page.getByTestId('trash-row').locator('.item-name')).toHaveText('Late October note');
 	await expect(page.getByTestId('trash-row').locator('.note-body')).toHaveCount(0);
@@ -336,7 +343,7 @@ test('Trash groups months with the display time zone used by row dates', async (
 
 test('Trash rows show the deletion date, time, cover, detail tag and subtitle without row actions', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const book = page.getByTestId('trash-row').filter({ hasText: 'Deleted book' });
 	await expect(book.locator('.item-meta .item-date')).toHaveText(/2026/);
 	await expect(book.locator('.item-meta .item-time')).toHaveText(/\d{1,2}:\d{2}/);
@@ -378,7 +385,7 @@ test('Trash rows show the deletion date, time, cover, detail tag and subtitle wi
 
 test('Trash keeps entry, annotation and review rows free of subtitle and restore target', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	for (const title of ['Deleted word', 'Deleted highlight', 'Deleted annotation', 'Old review']) {
 		const row = page.getByTestId('trash-row').filter({ has: page.getByText(title, { exact: true }) });
 		await expect(row.locator('.subtitle')).toHaveCount(0);
@@ -392,7 +399,7 @@ test('Trash keeps entry, annotation and review rows free of subtitle and restore
 test('Trash hides a restore target that repeats the subtitle on a synthetic row', async ({ page }) => {
 	const state = await setup(page);
 	state.items = [{ id: 'note:5', type: 'note', title: 'Repeated target', subtitle: 'A book', restoreTo: 'A book', deletedAt: '2026-10-01T00:00:00Z' }];
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const row = page.getByTestId('trash-row');
 	await expect(row.locator('.item-name')).toHaveText('Repeated target');
 	// The note carries no comment body, so the markdown body element stays out of the row.
@@ -403,7 +410,7 @@ test('Trash hides a restore target that repeats the subtitle on a synthetic row'
 
 test('Trash rows keep the deletion time stacked under the date in one metadata cell', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const row = page.getByTestId('trash-row').filter({ hasText: 'Deleted book' });
 	const meta = row.locator('.item-meta');
 	const badge = row.locator('.type-badge');
@@ -457,7 +464,7 @@ test('Trash rows keep the deletion time stacked under the date in one metadata c
 
 test('Trash overview counts every top-level group', async ({ page }) => {
 	await setup(page);
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const summary = page.locator('.trash-summary');
 	await expect(summary.getByRole('heading', { level: 2, name: 'Trash Overview', exact: true })).toBeVisible();
 	await expect(summary.getByText('7 deleted item(s)', { exact: true })).toBeVisible();
@@ -470,7 +477,7 @@ test('Trash overview counts every top-level group', async ({ page }) => {
 
 test('Trash hides the admin-only Libraries group from readers', async ({ page }) => {
 	await setup(page, { role: 'user' });
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const summary = page.locator('.trash-summary');
 	await expect(summary.getByText('7 deleted item(s)', { exact: true })).toBeVisible();
 	// The server keeps the library branch behind admin, so a reader gets no summary row that can never fill.
@@ -487,7 +494,7 @@ test('Trash explains review restore conflicts without losing the selected review
 	state.failAction = true;
 	state.errorStatus = 409;
 	state.errorDetail = 'a review already exists for this book and user';
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const checkbox = page.getByRole('checkbox', { name: 'Select Old review', exact: true });
 	await checkbox.check();
 	await confirmInApp(page, () =>
@@ -525,7 +532,7 @@ const orphanedBook: TrashItem = {
 test('Trash lists a trashed library in the Libraries group and restores it by reference', async ({ page }) => {
 	const state = await setup(page);
 	state.items = [closedLibrary];
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const summary = page.locator('.trash-summary');
 	const libraries = summary.locator('dt').filter({ hasText: /^Libraries$/ }).locator('..');
 	await expect(libraries.locator('dd')).toHaveText('1');
@@ -554,7 +561,7 @@ test('Trash lists a trashed library in the Libraries group and restores it by re
 test('Trash purges a trashed library with the same item reference', async ({ page }) => {
 	const state = await setup(page);
 	state.items = [closedLibrary];
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	await page.getByRole('checkbox', { name: 'Select Closed library', exact: true }).check();
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Delete selected permanently', exact: true }).click(), true, (message: string) => {
 		expect(message).toBe('Permanently delete 1 item(s)? This cannot be undone.');
@@ -568,7 +575,7 @@ test('Trash purges a trashed library with the same item reference', async ({ pag
 test('Trash restores the library too when the library decision asks for it', async ({ page }) => {
 	const state = await setup(page);
 	state.items = [orphanedBook, closedLibrary];
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const dialog = page.getByRole('dialog', { name: 'Library in Trash', exact: true });
 	await page.getByRole('checkbox', { name: 'Select Orphaned book', exact: true }).check();
 	await page.getByRole('button', { name: 'Restore selected', exact: true }).click();
@@ -584,7 +591,7 @@ test('Trash restores the library too when the library decision asks for it', asy
 test('Trash moves the book to the chosen live library when the decision keeps the library trashed', async ({ page }) => {
 	const state = await setup(page);
 	state.items = [orphanedBook, closedLibrary];
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const dialog = page.getByRole('dialog', { name: 'Library in Trash', exact: true });
 	await page.getByRole('checkbox', { name: 'Select Orphaned book', exact: true }).check();
 	await page.getByRole('button', { name: 'Restore selected', exact: true }).click();
@@ -607,7 +614,7 @@ test('Trash re-opens the library decision when the restore answers library_choic
 	// A stale listing hides the libraryTrashed hint, so the restore reaches the server undecided.
 	state.items = [{ ...orphanedBook, libraryTrashed: false }];
 	state.libraryChoiceRequired = true;
-	await page.goto('/trash');
+	await page.goto('/others/trash');
 	const dialog = page.getByRole('dialog', { name: 'Library in Trash', exact: true });
 	await page.getByRole('checkbox', { name: 'Select Orphaned book', exact: true }).check();
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Restore selected', exact: true }).click());

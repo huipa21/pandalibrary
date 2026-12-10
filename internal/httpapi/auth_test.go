@@ -288,7 +288,7 @@ func TestPendingPasswordResetIsGated(t *testing.T) {
 	// Both representative gated routes sit behind SessionMiddleware: a reading-statistics
 	// route from a non-admin mount and an administrator account route.
 	requirePasswordChangeProblem(t, authRequest(t, router, http.MethodGet,
-		"/api/v1/stats?from=2026-01-01&to=2026-01-07&timezone=UTC", nil, cookie))
+		"/api/v1/stats/books?timezone=UTC", nil, cookie))
 	requirePasswordChangeProblem(t, authRequest(t, router, http.MethodGet, "/api/v1/admin/users", nil, cookie))
 
 	// The pending viewer is forbidden, never unauthenticated or disabled.
@@ -329,7 +329,7 @@ func TestPendingPasswordResetIsGated(t *testing.T) {
 		t.Fatalf("wrong current password: %d %s", wrong.Code, wrong.Body)
 	}
 	requirePasswordChangeProblem(t, authRequest(t, router, http.MethodGet,
-		"/api/v1/stats?from=2026-01-01&to=2026-01-07&timezone=UTC", nil, cookie))
+		"/api/v1/stats/books?timezone=UTC", nil, cookie))
 
 	changed := authRequest(t, router, http.MethodPost, "/api/v1/me/password", map[string]string{
 		"current_password": pendingViewerPassword, "new_password": pendingViewerNewPassword,
@@ -338,7 +338,7 @@ func TestPendingPasswordResetIsGated(t *testing.T) {
 		t.Fatalf("change password: %d %s", changed.Code, changed.Body)
 	}
 	statistics := authRequest(t, router, http.MethodGet,
-		"/api/v1/stats?from=2026-01-01&to=2026-01-07&timezone=UTC", nil, cookie)
+		"/api/v1/stats/books?timezone=UTC", nil, cookie)
 	if statistics.Code != http.StatusOK {
 		t.Fatalf("stats after change: %d %s", statistics.Code, statistics.Body)
 	}

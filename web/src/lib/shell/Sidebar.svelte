@@ -2,9 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
-	import { adminNavigationFor, homeNavigationFor, isActive, isAdminRoute, navigationFor, otherNavigationFor, type NavigationItem } from '#lib/nav.js';
-	import AnnotationsCount from '#lib/notes/AnnotationsCount.svelte';
-	import WordbooksCount from '#lib/wordbooks/WordbooksCount.svelte';
+	import { adminNavigationFor, homeNavigationFor, isActive, isAdminRoute, type NavigationItem } from '#lib/nav.js';
 	import { requestDashboardConfigure } from '#lib/dashboard/configure.svelte.js';
 	import SidebarShelves from './SidebarShelves.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
@@ -22,6 +20,9 @@
 
 	let { role, pathname, shelves, footer, account }: Props = $props();
 	const adminMode = $derived(role === 'admin' && isAdminRoute(pathname));
+	const entries = $derived(homeNavigationFor(role));
+	const dashboardEntry = $derived(entries.filter((item) => item.id === 'dashboard'));
+	const othersEntry = $derived(entries.filter((item) => item.id === 'others'));
 
 	function configureDashboard(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		requestDashboardConfigure(event.currentTarget);
@@ -35,15 +36,7 @@
 			<li class="relative">
 				<a class={item.id === 'dashboard' ? 'shell-link pr-9' : 'shell-link'} href={item.href} aria-current={isActive(item, pathname) ? 'page' : undefined}>
 					<Icon name={item.icon} class="size-4.5 shrink-0" />
-					{#if item.id === 'notes'}
-						<span class="min-w-0 flex-1 truncate">{item.label()}</span>
-						<AnnotationsCount {pathname} />
-					{:else if item.id === 'wordbooks'}
-						<span class="min-w-0 flex-1 truncate">{item.label()}</span>
-						<WordbooksCount />
-					{:else}
-						{item.label()}
-					{/if}
+					{item.label()}
 				</a>
 				{#if item.id === 'dashboard'}
 					<button type="button" class="sidebar-dots-button absolute top-1/2 right-1 -translate-y-1/2" aria-haspopup="dialog" aria-label={m['ux5.configure']()} title={m['ux5.configure']()} onclick={configureDashboard}>
@@ -57,27 +50,19 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<nav aria-label={adminMode ? m['admin.tabs.label']() : m['auth.navigation.label']()} class="flex min-h-0 flex-1 flex-col px-3 py-4">
-		<div class="shell-scroll min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain">
+		<div class="shell-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain">
 			{#if adminMode}
 				{@render links(adminNavigationFor(role))}
 			{:else}
-				<section class="shell-section" aria-labelledby="sidebar-home-heading">
-					<h2 id="sidebar-home-heading" class="shell-heading">{m['ux1.nav.home_heading']()}</h2>
-					{@render links(homeNavigationFor(role))}
-				</section>
+				{@render links(dashboardEntry)}
+				<div class="border-t border-[color:var(--shell-border)]" role="presentation"></div>
 				{#if shelves}
 					{@render shelves()}
 				{:else}
 					<SidebarShelves {pathname} {role} />
 				{/if}
-				<section class="shell-section" aria-labelledby="sidebar-statistics-heading">
-					<h2 id="sidebar-statistics-heading" class="shell-heading">{m['organize.statistics']()}</h2>
-					{@render links(navigationFor(role))}
-				</section>
-				<section class="shell-section" aria-labelledby="sidebar-others-heading">
-					<h2 id="sidebar-others-heading" class="shell-heading">{m['ux1.nav.others_heading']()}</h2>
-					{@render links(otherNavigationFor(role))}
-				</section>
+				<div class="border-t border-[color:var(--shell-border)]" role="presentation"></div>
+				{@render links(othersEntry)}
 			{/if}
 		</div>
 		{#if role === 'admin'}

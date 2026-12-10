@@ -13,7 +13,7 @@
 	import { currentPeriod, formatPeriodRange, type Period, type PeriodUnit } from './periods.js';
 	import {
 		deltaPercent, formatDeltaPercent, formatPercent, formatProgress, formatProgressGain,
-		relativeLastRead, sharePercent, sortRecentBooks,
+		previousPeriodLabel, relativeLastRead, sharePercent, sortRecentBooks,
 		type RecentSort, type RelativeRead
 	} from './recent-activity.js';
 	import type { RecentBook, RecentResponse } from './recent-activity-types.js';
@@ -108,15 +108,6 @@
 		void load(period);
 	}
 
-	/** Comparison phrasing follows the selected calendar unit. */
-	function previousLabel(value: string): string {
-		switch (value) {
-			case 'week': return m['stats.recent.previous.week']();
-			case 'year': return m['stats.recent.previous.year']();
-			default: return m['stats.recent.previous.month']();
-		}
-	}
-
 	function lastReadLabel(value: RelativeRead): string {
 		switch (value.kind) {
 			case 'today': return m['stats.recent.today']();
@@ -200,7 +191,7 @@
 						{m['stats.recent.no_previous']()}
 					{:else}
 						<strong class="font-semibold text-slate-900">{formatDeltaPercent(delta)}</strong>
-						{previousLabel(data.unit)}
+						{previousPeriodLabel(data.unit)}
 					{/if}
 				</p>
 			</div>

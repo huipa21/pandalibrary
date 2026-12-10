@@ -202,7 +202,7 @@ test('Bookheap, All Books and shelf counters follow imports hidden by a ready fi
 	await heapDialog.getByTestId('bh4-dialog-close').click();
 	await expect(heapDialog).toBeHidden();
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await expect(sidebar.getByRole('link', { name: /^Classics/ }).locator('.shell-count')).toHaveText('1');
+	await expect(sidebar.getByRole('link', { name: /^Classics/ }).locator('.shell-count-quiet')).toHaveText('1');
 });
 
 test('administrators open an empty Bookheap from the header and a scan refreshes the list', async ({ page }) => {
@@ -218,8 +218,8 @@ test('administrators open an empty Bookheap from the header and a scan refreshes
 	await page.goto('/notes');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const home = sidebar.getByRole('region', { name: 'Home' }).getByRole('link');
-	await expect(home).toHaveText([/Dashboard/, /Favorites/, /Annotations/]);
+	await expect(sidebar.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible();
+	await expect(sidebar.getByRole('link', { name: 'Others', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: /^Bookheap/ })).toHaveCount(0);
 	await expect(page.getByTestId('bh4-nav-count')).toHaveCount(0);
 
@@ -576,7 +576,8 @@ test('readers get no Bookheap header button and make no Bookheap requests', asyn
 	await page.goto('/notes');
 	await expect(page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true })).toHaveCount(0);
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await expect(sidebar.getByRole('region', { name: 'Home' }).getByRole('link')).toHaveText([/Dashboard/, /Favorites/, /Annotations/]);
+	await expect(sidebar.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible();
+	await expect(sidebar.getByRole('link', { name: 'Others', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: /^Bookheap/ })).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Bookheap', exact: true })).toHaveCount(0);
 	await expect(page.getByTestId('bh4-row')).toHaveCount(0);

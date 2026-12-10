@@ -420,7 +420,7 @@
 	.trash-content { padding: 0 1rem; }
 	/* Two-column layout: pin the toolbar and summary, scroll only the entry list. */
 	@media (min-width: 60rem) {
-		.trash-layout { height: calc(100dvh - var(--shell-content-top) - var(--shell-gap)); min-height: 20rem; align-items: stretch; }
+		.trash-layout { height: calc(100dvh - var(--shell-content-top) - var(--shell-gap) - 3.75rem); min-height: 20rem; align-items: stretch; }
 		.trash-container { display: flex; flex-direction: column; max-height: 100%; }
 		.trash-toolbar { flex: none; }
 		.trash-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }

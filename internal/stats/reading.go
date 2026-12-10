@@ -28,7 +28,7 @@ func (s *Service) Reading(ctx context.Context, viewer Viewer, year int, timezone
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	start, end := cal.days[0].Start, cal.days[len(cal.days)-1].End
-	zones, err := historyZones(ctx, start, end, cal.location)
+	zones, err := zoneIntervals(ctx, start, end, cal.location)
 	if err != nil {
 		return ReadingResponse{}, err
 	}

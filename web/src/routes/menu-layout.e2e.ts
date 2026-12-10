@@ -81,10 +81,17 @@ async function mockApi(page: Page, state: MockState) {
 			path.startsWith('/dashboard/sections/')) {
 			return route.fulfill({ json: { items: [], next_cursor: null } });
 		}
-		if (path === '/stats') return route.fulfill({ json: {
-			from: url.searchParams.get('from'), to: url.searchParams.get('to'),
-			timezone: url.searchParams.get('timezone'), daily: [], finished_per_month: [],
-			streaks: { current_days: 0, longest_days: 0 }, time_per_book: []
+		if (path === '/stats/books') return route.fulfill({ json: {
+			timezone: url.searchParams.get('timezone'), total_books: 0,
+			added_over_time: [], publication_years: [], genres: [], languages: [], formats: [],
+			page_counts: [], top_authors: [], largest_books: [], most_pages: []
+		} });
+		if (path === '/stats/reading/recent') return route.fulfill({ json: {
+			unit: 'month', anchor: url.searchParams.get('anchor'), from: '', to: '',
+			timezone: url.searchParams.get('timezone'),
+			summary: { active_seconds: 0, session_count: 0, books: 0, active_days: 0, avg_active_day_seconds: 0,
+				previous: { active_seconds: 0, session_count: 0, books: 0, active_days: 0 } },
+			books: [], daily: [], current: []
 		} });
 		unexpected.push(`${request.method()} ${path}`);
 		return route.fulfill({ status: 404, json: { title: 'Unexpected request', status: 404 } });
@@ -104,7 +111,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 	const unexpected = await mockApi(page, { locale: 'en' });
 	await page.setViewportSize({ width: 1600, height: 900 });
 	const destinations = [
-		{ path: '/', heading: 'Dashboard', description: 'Your books, arranged your way.' },
+		{ path: '/', heading: 'Overview' },
 		{ path: '/books', heading: 'All Books', description: 'Every book you can access, across all of your libraries.' },
 		{ path: '/notes', heading: 'Annotations', description: 'Browse your reviews, comments and reader annotations.' },
 		{ path: '/shelves', heading: 'All Collections', description: 'Organize books in your private collections across libraries.' },
@@ -116,7 +123,6 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/tags', heading: 'Tags' },
 		{ path: '/read', heading: 'Choose a Book to Read', description: 'Choose an available format to open it in your browser.' },
 		{ path: '/search', heading: 'Search', description: 'Find books by title, author, series, tag, or other details.' },
-		{ path: '/stats', heading: 'Reading Stats', description: 'See how much you read each day, which books you finished, and your reading streaks.' },
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
 		{ path: '/admin/appearance', heading: 'Appearance' },
 		{ path: '/admin/storage', heading: 'Storage' },
@@ -127,7 +133,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		const heading = main.getByRole('heading', { name: destination.heading, level: 1, exact: true });
 		await expect(heading).toHaveClass('sr-only');
 		// Every destination opens with a card surface; admin panels use `panelClass` instead of `.card`.
-		if (['/', '/notes', '/libraries', '/shelves', '/stats', '/search', '/shelves/11', '/shelves/system/unshelved'].includes(destination.path)) {
+		if (['/', '/notes', '/libraries', '/shelves', '/search', '/shelves/11', '/shelves/system/unshelved'].includes(destination.path)) {
 			await expect(main.locator('.card').first()).toBeVisible();
 		}
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);
@@ -137,13 +143,24 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		} else if (destination.path === '/admin/appearance') {
 			await expect(page.getByRole('navigation', { name: 'Administration sections' })
 				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
-		} else if (['/', '/notes', '/shelves/11'].includes(destination.path)) {
-			await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator(`a[href="${destination.path}"]`))
+		} else if (destination.path === '/shelves/11') {
+			await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator('a[href="/shelves/11"]'))
 				.toHaveAttribute('aria-current', 'page');
+		} else if (['/', '/notes'].includes(destination.path)) {
+			await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard', exact: true }))
+				.toHaveAttribute('aria-current', 'page');
+			await expect(page.getByRole('navigation', { name: 'Dashboard Sections' })
+				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
 		} else {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator(`a[href="${destination.path}"]`)).toHaveCount(0);
 		}
 	}
+
+	await page.goto('/stats');
+	await expect(page).toHaveURL('/');
+	await expect(page.getByRole('main').getByRole('heading', { name: 'Overview', level: 1, exact: true })).toHaveClass('sr-only');
+	await page.goto('/stats/history');
+	await expect(page).toHaveURL('/stats/reading');
 
 	await page.goto('/books');
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Books', level: 2 })).toHaveClass('sr-only');
@@ -151,6 +168,23 @@ test('menu destinations keep accessible titles without repeated visible introduc
 	await expect(page.getByRole('main').locator('.card').first()).toBeVisible();
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Fiction', level: 1 })).toHaveClass('sr-only');
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Books', level: 2 })).toHaveClass('sr-only');
+	expect(unexpected).toEqual([]);
+});
+
+test('Others opens Wordbooks, exposes both tabs and keeps the old wordbooks link', async ({ page }) => {
+	const unexpected = await mockApi(page, { locale: 'en' });
+	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
+	await page.goto('/others');
+	await expect(page).toHaveURL('/others/wordbooks');
+	const tabs = page.getByRole('navigation', { name: 'Others Sections' });
+	const wordbooks = tabs.getByRole('link', { name: /^Wordbooks/ });
+	await expect(wordbooks).toHaveAttribute('aria-current', 'page');
+	await expect(tabs.getByRole('link', { name: 'Trash', exact: true })).toHaveAttribute('href', '/others/trash');
+	await expect(sidebar.getByRole('link', { name: 'Others', exact: true })).toHaveAttribute('aria-current', 'page');
+
+	await page.goto('/wordbooks?id=5');
+	await expect(page).toHaveURL('/others/wordbooks?id=5');
+	await expect(wordbooks).toHaveAttribute('aria-current', 'page');
 	expect(unexpected).toEqual([]);
 });
 

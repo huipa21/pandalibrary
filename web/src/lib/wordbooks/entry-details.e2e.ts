@@ -22,7 +22,7 @@ test('entry summaries open accessible details and preserve the exact reader loca
 		return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
 	});
 
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const card = page.locator('[data-entry-id="1"]');
 	const button = card.getByRole('button', { name: 'apple', exact: true });
 	await expect(button).toContainText('Personal meaning');
@@ -84,7 +84,7 @@ test('dictionary meanings can be updated, removed, restored, and shown on multip
 		return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
 	});
 
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const card = page.locator('[data-entry-id="1"]');
 	await expect(card.locator('[data-entry-meaning] li')).toHaveText(['A fruit', 'A tree', 'A unit of weight']);
 	await expect(card.locator('[data-entry-metadata]')).toHaveText('noun · ˈæpəl');

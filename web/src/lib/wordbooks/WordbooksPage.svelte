@@ -23,6 +23,7 @@
 	} from '#lib/wordbooks/management.js';
 
 	let books = $state<Wordbook[]>([]);
+	let { basePath = '/others/wordbooks' }: { basePath?: string } = $props();
 	let cached = $state<Record<number, WordbookEntry[]>>({});
 	let loading = $state(true);
 	let busy = $state(false);
@@ -91,7 +92,7 @@
 	async function navigate(id: number | null) {
 		const params = new URLSearchParams(page.url.searchParams.toString());
 		if (id === null) params.delete('id'); else params.set('id', String(id));
-		try { await goto(`/wordbooks${params.size ? `?${params}` : ''}`, { reset: false }); }
+		try { await goto(`${basePath}${params.size ? `?${params}` : ''}`, { reset: false }); }
 		catch (cause) { showError(cause); }
 	}
 	async function operate(action: () => Promise<void>): Promise<boolean> {
@@ -259,7 +260,7 @@
 		<ul data-wordbooks data-view={view} class={view === 'cards' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={bookGridStyle()}>
 			{#each visibleBooks as book (book.id)}
 				<li class="min-w-0">
-					<a href="/wordbooks?id={book.id}" aria-label={book.name} class={view === 'cards' ? 'book-tile-lift group block min-w-0 focus-visible:outline-2' : 'group flex min-w-0 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 hover:border-slate-400 focus-visible:outline-2'}>
+					<a href={`${basePath}?id=${book.id}`} aria-label={book.name} class={view === 'cards' ? 'book-tile-lift group block min-w-0 focus-visible:outline-2' : 'group flex min-w-0 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 hover:border-slate-400 focus-visible:outline-2'}>
 						<div class="relative shrink-0" class:w-20={view === 'list'}>
 							<BookCover id={book.id} title={book.name} coverColor={book.cover_color} coverUrl={book.cover_image} centeredTitle size={view === 'cards' ? 'md' : 'sm'} />
 							<span data-entry-count class="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 text-xs text-slate-700" aria-label={m['wordbooks.entry_count']({ count: book.entry_count ?? cached[book.id]?.length ?? 0 })}>{book.entry_count ?? cached[book.id]?.length ?? 0}</span>

@@ -27,134 +27,6 @@ function problem(route: Route, status: number, detail = '') {
 	});
 }
 
-function days(from: string, to: string) {
-	const result: { date: string; active_seconds: number; session_count: number }[] = [];
-	for (let day = new Date(`${from}T00:00:00Z`); day <= new Date(`${to}T00:00:00Z`); day.setUTCDate(day.getUTCDate() + 1)) {
-		result.push({ date: day.toISOString().slice(0, 10), active_seconds: 0, session_count: 0 });
-	}
-	return result;
-}
-
-function statsFor(from: string, to: string, timezone: string, active = true) {
-	const daily = days(from, to);
-	if (active) {
-		daily[0].active_seconds = 3725;
-		daily[0].session_count = 2;
-		daily[daily.length - 1].active_seconds = 90;
-		daily[daily.length - 1].session_count = 1;
-	}
-	return {
-		timezone, from, to, daily,
-		finished_per_month: [...new Set(daily.map((day) => day.date.slice(0, 7)))].map((month, index) => ({
-			month, books_finished: active && index === 0 ? 2 : 0
-		})),
-		streaks: active ? { current_days: 1, longest_days: 4 } : { current_days: 0, longest_days: 0 },
-		time_per_book: active
-			? [{ book_id: 42, title: 'Dune', authors: ['Frank Herbert'], active_seconds: 3815, session_count: 3 }]
-			: []
-	};
-}
-
-test('stats use local inclusive dates and the browser timezone, with accessible tables and validation', async ({ page }) => {
-	await authenticate(page);
-	const requests: URLSearchParams[] = [];
-	await page.route('**/api/v1/stats?*', (route) => {
-		const params = new URL(route.request().url()).searchParams;
-		requests.push(params);
-		const from = params.get('from')!;
-		const to = params.get('to')!;
-		if (from === '2025-06-01') return problem(route, 400, 'Too many books in this range; narrow the range.');
-		return route.fulfill({ json: statsFor(from, to, params.get('timezone')!, from !== '2026-02-01') });
-	});
-
-	await page.goto('/');
-	await page.goto('/stats');
-	await expect(page).toHaveURL(/\/stats$/);
-	await expect(page.getByRole('heading', { name: 'Reading Stats' })).toHaveClass('sr-only');
-
-	await expect.poll(() => requests.length).toBe(1);
-	const initial = requests[0];
-	expect([...initial.keys()]).toEqual(['from', 'to', 'timezone']);
-	expect(initial.get('timezone')).toBe('America/New_York');
-	const today = await page.evaluate(() => {
-		const now = new Date();
-		return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-	});
-	expect(initial.get('to')).toBe(today);
-	await expect(page.getByLabel('From', { exact: true })).toHaveValue(initial.get('from')!);
-	await expect(page.getByText('Days follow your time zone (America/New_York).')).toBeVisible();
-
-	await page.getByLabel('From', { exact: true }).fill('2026-01-30');
-	await page.getByLabel('To', { exact: true }).fill('2026-02-02');
-	await page.getByRole('button', { name: 'Show stats' }).click();
-	await expect.poll(() => requests.length).toBe(2);
-	expect(requests[1].get('from')).toBe('2026-01-30');
-	expect(requests[1].get('to')).toBe('2026-02-02');
-
-	await expect(page.getByTestId('current-streak')).toHaveText('1');
-	await expect(page.getByTestId('longest-streak')).toHaveText('4');
-	const daily = page.getByRole('region', { name: 'Reading Time and Sessions for Each Day' });
-	await expect(daily.getByRole('row')).toHaveCount(5);
-	await expect(daily.getByRole('row', { name: /Jan 30, 2026/ })).toContainText('1 h 2 min');
-	await expect(daily.getByRole('row', { name: /Jan 31, 2026/ })).toContainText('0 min');
-	await expect(daily.getByRole('row', { name: /Feb 2, 2026/ })).toContainText('1 min');
-	await expect(page.getByRole('img', { name: /Bar chart of daily reading time/ })).toBeVisible();
-	const readingCard = page.locator('section').filter({ has: page.getByRole('img', { name: /Bar chart of daily reading time/ }) }).last();
-	await expect(readingCard).toHaveClass(/card/);
-	await expect(readingCard.getByRole('heading', { level: 2 })).toBeVisible();
-	const months = page.getByRole('table', { name: 'Reading Cycles Ended in Each Month of the Range' });
-	await expect(months.getByRole('row', { name: /Jan 2026/ })).toContainText('2');
-	await expect(months.getByRole('row', { name: /Feb 2026/ })).toContainText('0');
-	await expect(page.getByRole('link', { name: 'Dune' })).toHaveAttribute('href', '/books/42');
-
-	await daily.focus();
-	await expect(daily).toBeFocused();
-
-	await page.getByLabel('From', { exact: true }).fill('2026-02-05');
-	await page.getByRole('button', { name: 'Show stats' }).click();
-	await expect(page.getByRole('alert')).toHaveText('The start date must be on or before the end date.');
-	await page.getByLabel('From', { exact: true }).fill('2024-01-01');
-	await page.getByLabel('To', { exact: true }).fill('2025-01-01');
-	await page.getByRole('button', { name: 'Show stats' }).click();
-	await expect(page.getByRole('alert')).toHaveText('Choose a range of 366 days or fewer.');
-	expect(requests).toHaveLength(2);
-
-	await page.getByLabel('From', { exact: true }).fill('2025-06-01');
-	await page.getByLabel('To', { exact: true }).fill('2025-06-30');
-	await page.getByRole('button', { name: 'Show stats' }).click();
-	await expect(page.getByRole('alert')).toContainText('Too many books in this range; narrow the range.');
-	await expect(page.getByLabel('From', { exact: true })).toHaveValue('2025-06-01');
-	await expect(page.getByLabel('To', { exact: true })).toHaveValue('2025-06-30');
-
-	await page.getByLabel('From', { exact: true }).fill('2026-02-01');
-	await page.getByLabel('To', { exact: true }).fill('2026-02-03');
-	await page.getByRole('button', { name: 'Show stats' }).click();
-	await expect(page.getByText('No reading recorded in this range.')).toBeVisible();
-	await expect(page.getByText('No reading cycles ended in this range.')).toBeVisible();
-	await expect(page.getByText('No reading time recorded for any book in this range.')).toBeVisible();
-	await expect(page.getByRole('region', { name: 'Reading Time and Sessions for Each Day' }).getByRole('row')).toHaveCount(4);
-});
-
-test('stats recover from connection failures and expired sessions', async ({ page }) => {
-	await authenticate(page);
-	let calls = 0;
-	await page.route('**/api/v1/stats?*', (route) => {
-		calls += 1;
-		if (calls === 1) return route.abort('failed');
-		if (calls === 2) return problem(route, 401);
-		const params = new URL(route.request().url()).searchParams;
-		return route.fulfill({ json: statsFor(params.get('from')!, params.get('to')!, params.get('timezone')!) });
-	});
-
-	await page.goto('/stats');
-	await expect(page.getByRole('alert')).toContainText('Stats could not be reached');
-	await page.getByRole('button', { name: 'Try again' }).click();
-	await expect(page.getByRole('alert')).toContainText('Your session has ended');
-	await expect(page.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/login');
-	await page.getByRole('button', { name: 'Last 7 days' }).click();
-	await expect(page.getByRole('region', { name: 'Reading Time and Sessions for Each Day' }).getByRole('row')).toHaveCount(8);
-});
-
 const annotation = (id: string, bookId: number, kind: 'highlight' | 'comment' | 'review' | 'text', content: string, position = 0) => ({
 	id, book_id: bookId, book_title: `Book ${bookId}`, cover_url: null, kind, content, position,
 	book_file_id: kind === 'review' ? undefined : 31,
@@ -181,7 +53,7 @@ test('searches annotations with unified entries and no export panel', async ({ p
 	});
 	await page.goto('/notes');
 	await expect(page.getByText('You have no annotations yet.')).toBeVisible();
-	await expect(page.getByRole('link', { name: /^Annotations/ })).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Dashboard Sections' }).getByRole('link', { name: /^Annotations/ })).toBeVisible();
 	await expect(page.getByTestId('annotations-count')).toHaveAttribute('title', 'Total Annotations: 0');
 	expect(searches).toHaveLength(0);
 

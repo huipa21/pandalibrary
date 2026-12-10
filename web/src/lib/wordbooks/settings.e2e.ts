@@ -66,9 +66,9 @@ async function mockAPI(page: Page, initialBooks = [
 
 test('settings gear follows view toggle only inside a book; edits persist and unspecified meaning is preserved', async ({ page }) => {
 	const api = await mockAPI(page);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
-	await page.locator('[data-wordbooks] a[href="/wordbooks?id=1"]').click();
+	await page.locator('[data-wordbooks] a[href="/others/wordbooks?id=1"]').click();
 	const gear = page.getByRole('button', { name: 'Settings', exact: true });
 	await expect(gear).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Rename', exact: true })).toHaveCount(0);
@@ -113,7 +113,7 @@ test('settings gear follows view toggle only inside a book; edits persist and un
 
 test('settings preserves regional language tags and reports failed saves without closing', async ({ page }) => {
 	const api = await mockAPI(page, [makeBook(1, 'Regional', { language: 'en-GB', meaning_language: 'zh-Hant' }), makeBook(2, 'Study')]);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
 	await expect(dialog.getByLabel('Language', { exact: true })).toHaveValue('en-GB');
@@ -132,7 +132,7 @@ test('settings preserves regional language tags and reports failed saves without
 
 test('new meaning language array takes precedence over legacy preference and preserves custom languages', async ({ page }) => {
 	const api = await mockAPI(page, [makeBook(1, 'Custom', { meaning_language: 'ja', meaning_languages: ['fr', 'zh-Hant'] })]);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const meanings = dialog.getByRole('group', { name: 'Meaning Language', exact: true });
@@ -153,7 +153,7 @@ test('new meaning language array takes precedence over legacy preference and pre
 
 test('empty meaning language array overrides a legacy value', async ({ page }) => {
 	await mockAPI(page, [makeBook(1, 'Unspecified', { meaning_language: 'ja', meaning_languages: [] })]);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	const meanings = page.getByRole('group', { name: 'Meaning Language', exact: true });
 	await expect(meanings.getByRole('checkbox', { checked: true })).toHaveCount(0);
@@ -163,7 +163,7 @@ test('empty meaning language array overrides a legacy value', async ({ page }) =
 for (const choice of ['trash', 'merge'] as const) {
 	test(`delete ${choice} requires explicit confirmation, excludes archived targets, refreshes and notifies`, async ({ page }) => {
 		const api = await mockAPI(page);
-		await page.goto('/wordbooks?id=1');
+		await page.goto('/others/wordbooks?id=1');
 		await page.evaluate(() => {
 			document.documentElement.dataset.wordbookChanges = '0';
 			window.addEventListener('pandalibrary-wordbooks-changed', () => {
@@ -199,14 +199,14 @@ for (const choice of ['trash', 'merge'] as const) {
 		} else {
 			await expect(page).toHaveURL(/\/wordbooks$/);
 			await expect(page.locator('[data-wordbooks] a')).toHaveCount(1);
-			await expect(page.locator('[data-wordbooks] a')).toHaveAttribute('href', '/wordbooks?id=2');
+			await expect(page.locator('[data-wordbooks] a')).toHaveAttribute('href', '/others/wordbooks?id=2');
 		}
 	});
 }
 
 test('last book deletion is disabled and deletion cancellation returns focus to the toolbar', async ({ page }) => {
 	await mockAPI(page, [makeBook(1, 'Only book')]);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const remove = page.getByRole('button', { name: 'Delete Wordbook', exact: true });
 	await expect(remove).toBeDisabled();
 	await expect(page.getByText('Your last wordbook cannot be deleted.')).toHaveCount(0);

@@ -131,8 +131,8 @@ test('Words shows a searchable table and opens full details on demand', async ({
 	await expect(details).toContainText('Merriam-Webster');
 	await expect(details).toContainText('JMdict');
 	await expect(details).toContainText('Chapter 3');
-	await expect(details.getByRole('link', { name: 'Default', exact: true })).toHaveAttribute('href', '/wordbooks?id=10');
-	await expect(details.getByRole('link', { name: 'Old', exact: true })).toHaveAttribute('href', '/wordbooks?id=11');
+	await expect(details.getByRole('link', { name: 'Default', exact: true })).toHaveAttribute('href', '/others/wordbooks?id=10');
+	await expect(details.getByRole('link', { name: 'Old', exact: true })).toHaveAttribute('href', '/others/wordbooks?id=11');
 	await expect(details).toContainText('Archived');
 	const context = details.getByRole('link', { name: 'Read in context' });
 	const href = new URL((await context.getAttribute('href'))!, 'https://library.invalid');

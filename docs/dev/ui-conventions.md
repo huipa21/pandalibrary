@@ -129,10 +129,27 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
 
 - **Regression contract:** Extend `web/src/routes/menu-layout.e2e.ts` when adding a menu destination so repeated visible introductions cannot return. That test asserts the `sr-only` page `<h1>` for every destination and, for destinations listed in its `cardified` array, that `main` opens with a `.card` surface; add a route to that array in the same change that cardifies it.
 
+## Sidebar Navigation
+
+- The sidebar has two static destinations: **Dashboard** (`/`) and **Others**
+  (`/others`). Groups do not print a visible Home, Statistics or Others heading;
+  a divider separates the destination from the catalog sections.
+- Dashboard owns the statistics tabs (**Overview**, **Reading**, **Books**,
+  **Annotations**) and is marked `aria-current="page"` on all four routes through
+  the `sections` list in `web/src/lib/nav.ts`. Others owns **Wordbooks** and
+  **Trash** the same way. Tabs are route links with `aria-current`, never a
+  custom `role="tablist"`.
+- **Libraries** and **Collections** headings are disclosure buttons that keep the
+  `<h2>` semantics, `aria-expanded`/`aria-controls`, and a rotating chevron. They
+  open by default, preview four rows, and append **View All** to `/libraries` or
+  `/shelves` when more exist.
+- Row counts use `.shell-count-quiet` (muted `tabular-nums`, no capsule fill).
+  Annotations and Wordbooks counts live on their tab labels, not in the sidebar.
+
 ## Color Consistency (Statistics Charts)
 
 - **Single-metric fills:** Weekday/hour bars, heatmap cells, progress fills, and single-series lines/points use the `--chart-*` tokens defined in `web/src/routes/layout.css` only (`--chart-accent`, `--chart-level-1..4`).
-- **Categorical series:** Per-book/shelf/format segments (pie/treemap by value, per-book timeline, completion race) use the green depth ramp from `web/src/lib/stats/chart-colors.ts` only: `rampColor` built on `--chart-accent` and `--shell-surface`, assigned by value rank, activity rank, or series order. Deterministic for a fixed dataset and series order; not a per-book identity guarantee. Text on series fills uses a translucent `--shell-surface` scrim with `--shell-text`.
+- **Categorical series:** Per-book/shelf/format segments (pie/treemap by value, per-book timeline) use the green depth ramp from `web/src/lib/stats/chart-colors.ts` only: `rampColor` built on `--chart-accent` and `--shell-surface`, assigned by value rank, activity rank, or series order. Deterministic for a fixed dataset and series order; not a per-book identity guarantee. Text on series fills uses a translucent `--shell-surface` scrim with `--shell-text`.
 - **Chart chrome:** Axis text, gridlines, tooltips, borders, and focus rings use `--shell-*` tokens or theme-remapped Tailwind slate utilities.
 - **Forbidden:** Raw hex, `rgb()`, `hsl()`, and named-color literals in statistics chart data fills and chrome. `currentColor` and `transparent` are permitted.
 - **Exceptions:** Out of scope are the `layout.css` token definitions themselves, generated book-cover artwork (`cover.ts`, `BookCover.svelte`, and generated-cover overrides in `RecentActivity.svelte`), `web/src/lib/reader/**`, and semantic status colors (for example error borders).

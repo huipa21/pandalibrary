@@ -49,10 +49,12 @@ credentials return, including credentials revoked after the backup was created.
 
 ## Dashboard
 
-The dashboard is your home page. It shows reading feeds such as Continue
-Reading, Recently Added and Read, plus any collections you add.
+The dashboard is your home page and the statistics home. Four tabs sit at the
+top: **Overview**, **Reading**, **Books** and **Annotations**. **Overview** shows
+this month's reading summary and an all-time library summary above the reading
+feeds: Continue Reading, Recently Added and Read, plus any collections you add.
 
-To change it, use the **⋮** button next to **Dashboard** in the sidebar. Drag
+To change the feeds, use the **⋮** button next to **Dashboard** in the sidebar. Drag
 sections to reorder them (or focus a section and press Alt+Up/Alt+Down), remove
 one with its **×** button, and add a section from the last row with **+**. You
 can also save an empty dashboard. Select **Save** to keep your changes or
@@ -94,11 +96,11 @@ status.
 
 ### Libraries
 
-The **Libraries** section initially shows up to five libraries. If more are
-available, use the arrow after the fifth library to show the rest; the arrow
-at the end then collapses the list back to five. Select a library to browse
-only its books. **All Libraries** opens the library cards, each showing
-its visible book count.
+The **Libraries** heading is a disclosure button; select it to collapse or
+expand the list. Up to four libraries are previewed, and **View All** opens the
+full library cards when more exist. Select a library to browse only its books.
+**All Libraries** in the **⋮** menu opens the same cards, each showing its
+visible book count.
 
 Every catalog book belongs to exactly one library. A library is its physical
 ownership boundary, while a collection is a logical grouping that can span
@@ -676,8 +678,9 @@ To edit a collection, manage its rules, or add and remove books, choose
 **All Collections** from the **⋮** menu beside **Collections**, then open the
 collection's cover. Choose **Back to books** to return to browsing.
 
-- **Favorites** is a special collection under **Home** in the sidebar, not in the
-  collection list. It is created for you and cannot be renamed or deleted.
+- **Favorites** is a special collection opened from the star button in the
+  header, not from the sidebar or the collection list. It is created for you and
+  cannot be renamed or deleted.
   Use the star beside Download on a book page to add or remove a favorite.
 - Add books manually, automatically with rules, or both in the same collection.
 - Rules can match title, author, series, tag, language, format or reading status.
@@ -733,7 +736,16 @@ author exists for that book.
 
 ## Statistics
 
-The sidebar groups **Books**, **Reading** and **History** under **Statistics**.
+Statistics live on the Dashboard. Its tabs are **Overview**, **Reading**,
+**Books** and **Annotations**, and the sidebar highlights **Dashboard** for all
+four routes.
+
+**Overview** summarizes the current month's reading — total time, books,
+sessions, active days and average time per active day, with the change against
+the previous month — next to all-time library totals: books, languages, formats,
+the top author and books added this year. The reading feeds you configure with
+the **⋮** button appear below the summaries.
+
 **Books** shows all-time statistics for the catalog you can access, in responsive
 cards: books added by month (with counts), a publication-year area timeline,
 a genre treemap, language and format pies, page-count bars, and the top 20
@@ -767,40 +779,17 @@ intervals, so even sparse publication dates retain their chronological gaps.
   around a small hollow center, with labels 1 through 24 on the outside (midnight is 24,
   and single-digit hours have no leading zero).
   Reading time is assigned to the session's local start day and hour, matching
-  the heatmap and history.
-- **Reading Completion Race** shows a colored progress line for each book,
-  with book-title links in the legend and exact values on hover or keyboard focus.
-  The axes show days since the book's first recorded session and reading progress.
-  Only actual session observations are plotted; missing progress is not estimated.
-  Duration summaries retain the count, average, median, fastest and slowest days.
-  Each book appears once using its latest Read completion in the selected year,
-  including completed earlier reading cycles. Valid start and finish dates are
-  required for durations; same-day completion is 0 days.
+  the heatmap.
 
 Dates and hours follow your browser's time zone. Charts include expandable data
 tables that omit empty, zero-value entries; same-day book completions remain
-valid data. The heatmap itself still shows the full calendar. The combined
-date-range reading view, including sessions, streaks, ended
-reading cycles per month and time per book, remains at `/stats`.
+valid data. The heatmap itself still shows the full calendar.
 
-**History** shows a newest-first waterfall for the selected year, separated by
-month. Each row includes the date, cover, title, author and reading cycle.
-Sessions for the same book, cycle and local date are combined. The last row of
-each complete day shows that day's total time and session count. Month headings
-show distinct books, sessions and total time; durations use `123 h 04 m`.
-Days follow your browser's time zone, with sessions assigned to their start date.
+**Annotations** shows reviews, comments, highlights, inserted text and drawings
+in date order; the tab label carries the active annotation count. See
+[Annotations, reviews and comments](#annotations-reviews-and-comments).
 
-History loads 50 rows at a time and requests the next page as you scroll; **Load
-more history** is also available. Requested pages are cached locally for your
-account for five minutes. The history container's header includes a scrollable
-**Year** selector and **Search history** field. Selecting a year updates both the
-history and summary. Search matches book titles and authors, ignoring case, and
-loads remaining pages to search the entire selected year. Clear the search to
-restore all rows. Filtered rows show individual reading time and session counts
-rather than day totals. The right-hand yearly summary always covers the
-whole year, not just loaded rows: totals, monthly time and book counts, the busiest
-day, longest session and the book with the most sessions. On narrow screens the
-summary appears below the waterfall.
+Old links to `/stats` open the Dashboard, and `/stats/history` opens **Reading**.
 
 ## Settings
 

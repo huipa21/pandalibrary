@@ -169,7 +169,7 @@ test('searches only from the header, with a clear icon, opaque cursors, empty, a
 	await search.fill('dune');
 	await search.press('Enter');
 	await expect(clear).toBeVisible();
-	await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Annotations', exact: true }).click();
+	await page.getByRole('navigation', { name: 'Dashboard Sections' }).getByRole('link', { name: /^Annotations/ }).click();
 	await expect(page).toHaveURL(/\/notes$/);
 	await expect(search).toHaveValue('');
 	await expect(clear).toHaveCount(0);

@@ -70,11 +70,6 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 			: { items: [shelf(11, 'Weekend reads')], next_cursor: 'next-shelf-page' }
 		});
 		// Stats routes must win over the generic suffix match below: /stats/books ends in /books.
-		if (path === '/stats') return route.fulfill({ json: {
-			from: url.searchParams.get('from'), to: url.searchParams.get('to'),
-			timezone: url.searchParams.get('timezone'), daily: [], finished_per_month: [],
-			streaks: { current_days: 0, longest_days: 0 }, time_per_book: []
-		} });
 		if (path === '/stats/books') return route.fulfill({ json: {
 			timezone: url.searchParams.get('timezone'), total_books: 0,
 			added_over_time: [], publication_years: [], genres: [], languages: [], formats: [],
@@ -115,16 +110,14 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 	return { requests, unexpected };
 }
 
-test('Libraries and Collections use section headings while collection navigation remains global', async ({ page }) => {
+test('Libraries and Collections are disclosure headings while collection navigation remains global', async ({ page }) => {
 	const { requests, unexpected } = await mockLibraries(page);
 	await page.goto('/libraries');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	const heading = sidebar.getByRole('heading', { name: 'Libraries', exact: true });
-	await expect(heading).toHaveCSS('text-transform', 'uppercase');
-	await expect(heading.locator('button, svg')).toHaveCount(0);
+	await expect(heading.getByRole('button', { name: 'Libraries', exact: true })).toHaveAttribute('aria-expanded', 'true');
 	const collections = sidebar.getByRole('heading', { name: 'Collections', exact: true });
-	await expect(collections).toHaveCSS('text-transform', 'uppercase');
-	await expect(collections.locator('svg')).toHaveCount(0);
+	await expect(collections.getByRole('button', { name: 'Collections', exact: true })).toHaveAttribute('aria-expanded', 'true');
 	await expect(collections).toHaveText('Collections');
 	await expect(sidebar.getByRole('button', { name: 'Show more', exact: true })).toHaveCount(0);
 	await expect(sidebar.getByRole('link', { name: /^Fiction/ })).toBeVisible();
@@ -163,8 +156,8 @@ test('Libraries and Collections use section headings while collection navigation
 });
 
 for (const width of [1280, 390]) {
-	for (const count of [5, 7]) {
-		test(`Libraries shows five then an expand item with ${count} libraries at ${width}px`, async ({ page }) => {
+	for (const count of [4, 7]) {
+		test(`Libraries previews four rows and links to all libraries with ${count} libraries at ${width}px`, async ({ page }) => {
 			const { unexpected } = await mockLibraries(page);
 			const items = Array.from({ length: count }, (_, index) => ({
 				...libraries[0], id: index + 1, name: `Library ${index + 1}`, slug: `library-${index + 1}`
@@ -177,28 +170,21 @@ for (const width of [1280, 390]) {
 			await page.goto(`/library/${count}`);
 			if (width < 1024) await page.getByRole('button', { name: 'Open navigation menu', exact: true }).click();
 			const section = page.locator('[data-slot="sidebar-libraries"]');
-			await expect(section.getByRole('link')).toHaveCount(5);
-			const expand = section.getByRole('button', { name: 'Show more', exact: true });
-			if (count === 5) {
-				await expect(expand).toHaveCount(0);
+			await expect(section.getByRole('link', { name: /^Library \d/ })).toHaveCount(4);
+			const viewAll = section.getByRole('link', { name: 'View All', exact: true });
+			if (count === 4) {
+				await expect(viewAll).toHaveCount(0);
 				await expect(section.locator(`a[href="/library/${count}"]`)).toHaveAttribute('aria-current', 'page');
 			} else {
-				await expect(expand).toHaveAttribute('aria-expanded', 'false');
-				await expect(section.locator('li').last().getByRole('button')).toBeVisible();
-				await expand.focus();
-				await page.keyboard.press('Enter');
-				await expect(section.getByRole('link')).toHaveCount(count);
-				const active = section.locator(`a[href="/library/${count}"]`);
-				await expect(active).toHaveAttribute('aria-current', 'page');
-				const collapse = section.getByRole('button', { name: 'Show less', exact: true });
-				await expect(collapse).toHaveAttribute('aria-expanded', 'true');
-				await expect(collapse).toBeFocused();
-				await page.keyboard.press('Space');
-				await expect(section.getByRole('link')).toHaveCount(5);
-				await expect(expand).toBeFocused();
-				await expand.click();
-				await expect(active).toHaveAttribute('aria-current', 'page');
+				await expect(viewAll).toHaveAttribute('href', '/libraries');
+				await expect(section.locator(`a[href="/library/${count}"]`)).toHaveCount(0);
 			}
+			const toggle = section.getByRole('button', { name: 'Libraries', exact: true });
+			await toggle.click();
+			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+			await expect(section.locator('#sidebar-library-list')).toBeHidden();
+			await toggle.click();
+			await expect(section.locator('#sidebar-library-list')).toBeVisible();
 			expect(unexpected).toEqual([]);
 		});
 	}
@@ -248,7 +234,7 @@ test('navigation and popup items lead with icons, preserving selected and semant
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar.locator('a[href="/library/1"] > svg').first()).toHaveAttribute('data-icon', 'star');
 	await expect(sidebar.locator('a[href="/shelves/11"] > svg').first()).toHaveAttribute('data-icon', 'pen');
-	await expect(sidebar.locator('a[href="/wordbooks"] > svg').first()).toHaveAttribute('data-icon', 'notebook');
+	await expect(sidebar.locator('a[href="/others"] > svg').first()).toHaveAttribute('data-icon', 'notebook');
 	await expect(sidebar.locator('a[href="/shelves/12"] > svg').first()).toHaveAttribute('data-icon', 'folder');
 	const fallback = sidebar.locator('a[href="/library/2"] > svg').first();
 	await expect(fallback).toBeVisible();
@@ -327,21 +313,27 @@ test('editing the current library refreshes its sidebar name and New Library foc
 	expect(unexpected).toEqual([]);
 });
 
-test('statistics menu links open distinct Books, Reading and History views', async ({ page }) => {
+test('dashboard tabs open Overview, Reading, Books and Annotations with Dashboard highlighted', async ({ page }) => {
 	const { unexpected } = await mockLibraries(page);
 	await page.goto('/stats/books');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
+	const dashboard = sidebar.getByRole('link', { name: 'Dashboard', exact: true });
+	await expect(dashboard).toHaveAttribute('aria-current', 'page');
+	const tabs = page.getByRole('navigation', { name: 'Dashboard Sections' });
 	for (const [label, path, heading] of [
-		['Books', '/stats/books', 'Books'],
+		['Overview', '/', 'Overview'],
 		['Reading', '/stats/reading', 'Reading'],
-		['History', '/stats/history', 'History']
+		['Books', '/stats/books', 'Books'],
+		['Annotations', '/notes', 'Annotations']
 	]) {
-		await sidebar.getByRole('link', { name: label, exact: true }).click();
+		const tab = tabs.getByRole('link', { name: new RegExp(`^${label}`) });
+		await tab.click();
 		await expect(page).toHaveURL(path);
-		await expect(sidebar.getByRole('link', { name: label, exact: true })).toHaveAttribute('aria-current', 'page');
+		await expect(tab).toHaveAttribute('aria-current', 'page');
 		await expect(page.getByRole('main').getByRole('heading', { name: heading, level: 1, exact: true })).toBeAttached();
+		await expect(dashboard).toHaveAttribute('aria-current', 'page');
 	}
-	expect(unexpected.filter((entry) => !entry.startsWith('GET /stats/'))).toEqual([]);
+	expect(unexpected.filter((entry) => !entry.startsWith('GET /stats/') && entry !== 'GET /me/notes')).toEqual([]);
 });
 
 test('shared display controls change cover width and spacing and persist across views', async ({ page }) => {

@@ -21,9 +21,9 @@ Installation, configuration, backups and upgrades are in the
 
 | Part | Where | What it does |
 |---|---|---|
-| Dashboard | Sidebar → **Home → Dashboard** | Your home page: reading feeds and the collections you choose to show |
+| Dashboard | Sidebar → **Dashboard** | Statistics home with **Overview**, **Reading**, **Books** and **Annotations** tabs; Overview adds reading and library summaries above the feeds you choose to show |
 | All Books | `/books` (not a sidebar item) | Computed list of every book you can see, with filters and sorting |
-| Favorites | Sidebar → **Home → Favorites** | Your special collection of favorite books |
+| Favorites | Header → **Favorites** | Your special collection of favorite books |
 | Wordbooks | Sidebar → **Others → Wordbooks** | Browse and search private notebook covers; collect text with dictionary snapshots and source context; import, export and archive |
 | Trash | Sidebar → **Others → Trash** | Find deleted books, wordbooks and annotations, restore them or permanently delete them |
 | Libraries | Sidebar → **Libraries** | Expand or collapse all available libraries; each book belongs to one library |
@@ -31,10 +31,10 @@ Installation, configuration, backups and upgrades are in the
 | Book page | Open any book | Details, reading status, rating, reviews, collections, files, activity, book-scoped annotations and saved Words |
 | Reader | **Read** on a book | Read in the browser and add highlights, passage comments and bookmarks |
 | Bookmarks | Open a book in the reader | Saved reading positions for that book |
-| Annotations | Sidebar → **Annotations** | Reviews, comments, highlights, inserted text and drawings in date order; consistent search results and direct navigation |
+| Annotations | Sidebar → **Dashboard → Annotations** | Reviews, comments, highlights, inserted text and drawings in date order; consistent search results and direct navigation |
 | Collections | Sidebar → **Collections** | Logical containers across libraries, with manual additions and independent automatic rules |
 | Search | Header search | Find books by title, author or series |
-| Statistics | Sidebar → **Statistics → Books, Reading, History** | Per-book and monthly totals, daily reading time, streaks and reading history |
+| Statistics | Sidebar → **Dashboard → Reading, Books** | Monthly reading summary, daily reading time, habits, per-book and all-time catalog totals |
 | Settings | Account menu → **Profile** | Profile, language (system default, English, or Chinese), app passwords for devices, and offline storage |
 | Bookheap | Header → **Bookheap** icon (users who can upload) | Staging area for books that are not in a library yet, scoped to your uploads |
 | Admin | Account menu → **Admin** (admins) | Accounts, libraries and access, imports, metadata providers, dictionaries, maintenance |

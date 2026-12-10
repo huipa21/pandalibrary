@@ -73,7 +73,7 @@
 				</span>
 				{#each word.wordbooks as book, index (book.id)}
 					{#if index > 0}<span aria-hidden="true">·</span>{/if}
-					<a class="underline underline-offset-2 focus-visible:outline-2" href={`/wordbooks?id=${book.id}`}>{book.name}</a>
+					<a class="underline underline-offset-2 focus-visible:outline-2" href={`/others/wordbooks?id=${book.id}`}>{book.name}</a>
 					{#if book.archived}<span>({m['bv4.words.archived']()})</span>{/if}
 				{/each}
 			</div>

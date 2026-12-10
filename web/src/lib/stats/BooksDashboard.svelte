@@ -14,6 +14,7 @@
 	import type { BookStatsResponse, RankedBook } from './book-types.js';
 	import StatsCard from './StatsCard.svelte';
 	import DistributionChart from './DistributionChart.svelte';
+	import DashboardTabs from '#lib/dashboard/DashboardTabs.svelte';
 
 	const timeZone = $derived(displayPreferences.timeZone);
 	const locale = $derived(getLocale());
@@ -93,6 +94,7 @@
 
 <section class="space-y-6" aria-labelledby="books-stats-heading" aria-busy={status === 'loading'}>
 	<h1 id="books-stats-heading" class="sr-only">{m['organize.books']()}</h1>
+	<DashboardTabs />
 
 	{#if status === 'loading'}
 		<p use:showLoadingAfterDelay role="status" class="text-slate-600">{m['stats.catalog.loading']()}</p>

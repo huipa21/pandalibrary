@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"pandalibrary/internal/stats"
 )
 
 func percent(value float64) *float64 { return &value }
@@ -526,18 +525,14 @@ func TestDeleteBookSessionIsOwnerOnlyAndUpdatesStats(t *testing.T) {
 	fixture.insertSession(t, 1, 2, 101, "web", day, 600, nil, nil)
 	fixture.insertSession(t, 2, 2, 101, "web", day.Add(time.Hour), 300, nil, nil)
 	fixture.insertSession(t, 3, 1, 101, "web", day, 900, nil, nil)
-	statsService, err := stats.NewService(fixture.db.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	statsSeconds := func() int64 {
-		response, err := statsService.Get(ctx, stats.Viewer{UserID: 2}, "2026-05-20", "2026-05-20", "UTC")
-		if err != nil {
+	sessionSeconds := func() int64 {
+		var total int64
+		if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(SUM(active_seconds), 0) FROM reading_sessions WHERE user_id = 2`).Scan(&total); err != nil {
 			t.Fatal(err)
 		}
-		return response.Daily[0].ActiveSeconds
+		return total
 	}
-	if got := statsSeconds(); got != 900 {
+	if got := sessionSeconds(); got != 900 {
 		t.Fatalf("stats before delete = %d", got)
 	}
 	var revBefore int64
@@ -568,7 +563,7 @@ func TestDeleteBookSessionIsOwnerOnlyAndUpdatesStats(t *testing.T) {
 	if err := fixture.service.DeleteBookSession(ctx, reader, 101, sessionUUID(1)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("repeated delete = %v", err)
 	}
-	if got := statsSeconds(); got != 300 {
+	if got := sessionSeconds(); got != 300 {
 		t.Fatalf("stats after delete = %d", got)
 	}
 	var revAfter int64

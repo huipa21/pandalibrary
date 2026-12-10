@@ -32,8 +32,8 @@ test('wordbook cover choices persist through API updates and page reloads', asyn
 	expect(updated.ok()).toBe(true);
 	expect(await updated.json()).toMatchObject({ cover_color: 'forest', cover_image: image });
 
-	await page.goto('/wordbooks');
-	const cover = page.locator(`[data-wordbooks] a[href="/wordbooks?id=${created.id}"]`);
+	await page.goto('/others/wordbooks');
+	const cover = page.locator(`[data-wordbooks] a[href="/others/wordbooks?id=${created.id}"]`);
 	await expect(cover).toBeVisible();
 	await expect(cover.locator('img')).toHaveAttribute('src', image);
 	await expect(cover).toContainText('Persistent cover');
@@ -147,10 +147,10 @@ test('reader collection persists without dictionaries and wordbook context reope
 	expect(archive.ok()).toBe(true);
 
 	await jumpToPdfPage(page, 1);
-	await page.goto('/wordbooks');
-	await page.locator(`[data-wordbooks] a[href="/wordbooks?id=${defaultBook!.id}"]`).click();
+	await page.goto('/others/wordbooks');
+	await page.locator(`[data-wordbooks] a[href="/others/wordbooks?id=${defaultBook!.id}"]`).click();
 	await expect(page.getByText('My own interpretation', { exact: true })).toBeVisible();
-	await expect(page.locator(`[data-wordbooks] a[href="/wordbooks?id=${target.id}"]`)).toHaveCount(0);
+	await expect(page.locator(`[data-wordbooks] a[href="/others/wordbooks?id=${target.id}"]`)).toHaveCount(0);
 	await page.reload();
 	await expect(page.getByText('My own interpretation', { exact: true })).toBeVisible();
 	await page.locator(`[data-entry-id="${entries[0].id}"]`).getByRole('button', { name: selected, exact: true }).click();

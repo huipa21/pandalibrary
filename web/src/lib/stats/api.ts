@@ -1,17 +1,14 @@
-import { api } from '#lib/api/client.js';
 import { requestErrorKind } from '#lib/paging/errors.js';
 import * as m from '#lib/paraglide/messages.js';
-import type { DateRange, StatsDay, StatsResponse } from './types.js';
+import type { DateRange, StatsDay } from './types.js';
 
-/** ST1 accepts at most 366 inclusive local calendar dates. */
-export const MAX_RANGE_DAYS = 366;
-export const DEFAULT_RANGE_DAYS = 30;
-export const RANGE_PRESETS = [7, 30, 90, 365] as const;
+/** Upper bound for a single inclusive calendar range. */
+const maxRangeDays = 366;
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
 
-/** The browser's IANA zone; ST1 buckets sessions into local days for this zone. */
+/** The browser's IANA zone, used to bucket sessions into local days. */
 export function browserTimeZone(): string {
 	try {
 		return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -82,29 +79,7 @@ export function inclusiveDayCount(from: string, to: string): number | null {
 /** An inclusive range of `days` local dates ending today in the requested zone. */
 export function rangeEndingToday(days: number, now: Date = new Date(), timeZone?: string): DateRange {
 	const to = localDateString(now, timeZone);
-	return { from: addDays(to, -(Math.max(1, Math.min(days, MAX_RANGE_DAYS)) - 1)), to };
-}
-
-export type RangeIssue = 'invalid_from' | 'invalid_to' | 'reversed' | 'too_long';
-
-/** Mirrors ST1's range rules so obviously invalid requests are never sent. */
-export function validateRange({ from, to }: DateRange): RangeIssue | null {
-	const start = dayNumber(from);
-	if (start === null) return 'invalid_from';
-	const end = dayNumber(to);
-	if (end === null) return 'invalid_to';
-	if (end < start) return 'reversed';
-	if (end - start + 1 > MAX_RANGE_DAYS) return 'too_long';
-	return null;
-}
-
-/** Sends all three required parameters verbatim; dates are never converted to UTC. */
-export function buildStatsPath({ from, to }: DateRange, timeZone: string): string {
-	return `/stats?${new URLSearchParams({ from, to, timezone: timeZone })}`;
-}
-
-export function fetchStats(range: DateRange, timeZone: string, signal?: AbortSignal): Promise<StatsResponse> {
-	return api.request(buildStatsPath(range, timeZone), { signal, cache: 'no-store' });
+	return { from: addDays(to, -(Math.max(1, Math.min(days, maxRangeDays)) - 1)), to };
 }
 
 export function statsErrorKey(error: unknown): string {

@@ -18,37 +18,24 @@ export interface NavigationItem {
 }
 
 /**
- * Primary sidebar entries, in product order. The computed all-book list remains
- * available at `/books` but is not a physical library or a sidebar destination.
+ * Primary sidebar entries, in product order. Dashboard owns the statistics tabs
+ * (`/stats/reading`, `/stats/books`, `/notes`) so all four views highlight it.
+ * The computed all-book list remains available at `/books` but is not a physical
+ * library or a sidebar destination.
  */
 export const homeNavigation: readonly NavigationItem[] = [
-	{ id: 'dashboard', href: '/', label: m['ux1.nav.dashboard'], icon: 'home', match: 'exact' },
-	{ id: 'notes', href: '/notes', label: m['notes.nav'], icon: 'message' }
+	{
+		id: 'dashboard',
+		href: '/',
+		label: m['ux1.nav.dashboard'],
+		icon: 'home',
+		sections: ['/stats/reading', '/stats/books', '/notes']
+	},
+	{ id: 'others', href: '/others', label: m['ux1.nav.others_heading'], icon: 'notebook' }
 ];
 
 export function homeNavigationFor(role: string | null | undefined): readonly NavigationItem[] {
 	return homeNavigation.filter((item) => item.role === undefined || item.role === role);
-}
-
-/** Statistics are distinct views of the same visible reading data. */
-export const navigation: readonly NavigationItem[] = [
-	{ id: 'stats-books', href: '/stats/books', label: m['organize.books'], icon: 'book-open' },
-	{ id: 'stats-reading', href: '/stats/reading', label: m['organize.reading'], icon: 'chart' },
-	{ id: 'stats-history', href: '/stats/history', label: m['organize.history'], icon: 'clock' }
-];
-
-export function navigationFor(role: string | null | undefined): readonly NavigationItem[] {
-	return navigation.filter((item) => item.role === undefined || item.role === role);
-}
-
-/** Other sidebar destinations that are not part of Home or Statistics. */
-export const otherNavigation: readonly NavigationItem[] = [
-	{ id: 'wordbooks', href: '/wordbooks', label: m['wordbooks.nav'], icon: 'notebook' },
-	{ id: 'trash', href: '/trash', label: m['trash.nav'], icon: 'trash' }
-];
-
-export function otherNavigationFor(role: string | null | undefined): readonly NavigationItem[] {
-	return otherNavigation.filter((item) => item.role === undefined || item.role === role);
 }
 
 /** Administrator-only destinations, shown in the sidebar while browsing the admin area. */

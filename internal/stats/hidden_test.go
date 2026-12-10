@@ -31,33 +31,6 @@ func TestStatsIncludeHiddenPersonalBooksOnlyWhenUnlocked(t *testing.T) {
 	locked := Viewer{UserID: 2}
 	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
 
-	lockedStats, err := f.service.Get(ctx, locked, "2026-02-10", "2026-02-10", "UTC")
-	if err != nil {
-		t.Fatal(err)
-	}
-	unlockedStats, err := f.service.Get(ctx, unlocked, "2026-02-10", "2026-02-10", "UTC")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(lockedStats.Daily) != 1 || lockedStats.Daily[0].ActiveSeconds != 0 || lockedStats.Daily[0].SessionCount != 0 ||
-		len(lockedStats.TimePerBook) != 0 || lockedStats.Streaks.LongestDays != 0 {
-		t.Fatalf("locked stats = %+v", lockedStats)
-	}
-	if len(unlockedStats.Daily) != 1 || unlockedStats.Daily[0].ActiveSeconds != 120 || unlockedStats.Daily[0].SessionCount != 1 ||
-		len(unlockedStats.TimePerBook) != 1 || unlockedStats.TimePerBook[0].BookID != 105 ||
-		unlockedStats.Streaks.LongestDays != 1 {
-		t.Fatalf("unlocked stats = %+v", unlockedStats)
-	}
-
-	lockedHistory, err := f.service.History(ctx, locked, 2026, "UTC", 50, "")
-	if err != nil || len(lockedHistory.Items) != 0 {
-		t.Fatalf("locked history = %+v, %v", lockedHistory, err)
-	}
-	unlockedHistory, err := f.service.History(ctx, unlocked, 2026, "UTC", 50, "")
-	if err != nil || len(unlockedHistory.Items) != 1 || unlockedHistory.Items[0].BookID != 105 {
-		t.Fatalf("unlocked history = %+v, %v", unlockedHistory, err)
-	}
-
 	lockedReading, err := f.service.Reading(ctx, locked, 2026, "UTC")
 	if err != nil || lockedReading.Books.Read != 0 || len(lockedReading.Completions) != 0 {
 		t.Fatalf("locked reading = %+v, %v", lockedReading, err)

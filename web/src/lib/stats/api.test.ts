@@ -1,15 +1,13 @@
 import en from '../../../messages/en.json';
 import zh from '../../../messages/zh.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError } from '#lib/api/client.js';
+import { ApiError } from '#lib/api/client.js';
 import {
 	addDays,
 	barHeights,
 	browserTimeZone,
-	buildStatsPath,
 	dayNumber,
 	durationParts,
-	fetchStats,
 	formatCalendar,
 	formatDayMonth,
 	formatMonthShort,
@@ -17,28 +15,14 @@ import {
 	hasPositive,
 	inclusiveDayCount,
 	localDateString,
-	MAX_RANGE_DAYS,
 	rangeEndingToday,
 	statsErrorKey,
-	totals,
-	validateRange
+	totals
 } from './api.js';
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('stats date ranges', () => {
-	it('sends inclusive local dates and the IANA timezone without converting to UTC', () => {
-		const params = new URLSearchParams(buildStatsPath({ from: '2026-03-01', to: '2026-03-31' }, 'America/New_York').split('?')[1]);
-
-		expect(buildStatsPath({ from: '2026-01-01', to: '2026-01-31' }, 'Asia/Shanghai')).toBe(
-			'/stats?from=2026-01-01&to=2026-01-31&timezone=Asia%2FShanghai'
-		);
-		expect([...params.keys()]).toEqual(['from', 'to', 'timezone']);
-		expect(params.get('from')).toBe('2026-03-01');
-		expect(params.get('to')).toBe('2026-03-31');
-		expect(params.get('timezone')).toBe('America/New_York');
-	});
-
 	it('uses the browser-resolved IANA timezone', () => {
 		expect(browserTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
 		vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
@@ -73,29 +57,6 @@ describe('stats date ranges', () => {
 		expect(dayNumber('2026-02-30')).toBeNull();
 		expect(dayNumber('2026-1-01')).toBeNull();
 		expect(dayNumber('0000-01-01')).toBeNull();
-	});
-
-	it('enforces the 366-day inclusive limit and range order before submitting', () => {
-		expect(validateRange({ from: '2024-01-01', to: '2024-12-31' })).toBeNull();
-		expect(inclusiveDayCount('2024-01-01', '2024-12-31')).toBe(MAX_RANGE_DAYS);
-		expect(validateRange({ from: '2025-01-01', to: '2026-01-01' })).toBeNull();
-		expect(validateRange({ from: '2025-01-01', to: '2026-01-02' })).toBe('too_long');
-		expect(validateRange({ from: '2026-01-02', to: '2026-01-01' })).toBe('reversed');
-		expect(validateRange({ from: '2026-01-01', to: '2026-01-01' })).toBeNull();
-		expect(validateRange({ from: '', to: '2026-01-01' })).toBe('invalid_from');
-		expect(validateRange({ from: '2026-01-01', to: '2026-13-01' })).toBe('invalid_to');
-		expect(rangeEndingToday(1000, new Date(2026, 0, 1))).toEqual({ from: '2025-01-01', to: '2026-01-01' });
-	});
-
-	it('requests stats through the shared client without caching', async () => {
-		const request = vi.spyOn(api, 'request').mockResolvedValue({});
-		const controller = new AbortController();
-		await fetchStats({ from: '2026-01-01', to: '2026-01-02' }, 'UTC', controller.signal);
-
-		expect(request).toHaveBeenCalledWith('/stats?from=2026-01-01&to=2026-01-02&timezone=UTC', {
-			signal: controller.signal,
-			cache: 'no-store'
-		});
 	});
 
 	it('classifies validation, session, connection, and server failures', () => {

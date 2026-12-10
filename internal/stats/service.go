@@ -10,8 +10,6 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"pandalibrary/internal/db"
-	"pandalibrary/internal/db/sqlc"
 )
 
 var ErrInvalid = errors.New("invalid stats request")
@@ -148,118 +146,14 @@ func nextZoneEnd(instant time.Time) time.Time {
 	return end
 }
 
-// Get returns one consistent read snapshot, never raw session rows. Overlarge book
-// results fail explicitly instead of silently truncating the dashboard.
-func (s *Service) Get(ctx context.Context, viewer Viewer, from, to, timezone string) (Response, error) {
-	if viewer.UserID < 1 {
-		return Response{}, fmt.Errorf("%w: viewer is invalid", ErrInvalid)
-	}
-	cal, err := parseCalendar(from, to, timezone)
-	if err != nil {
-		return Response{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
-	defer cancel()
-	result := Response{
-		Timezone: timezone, From: from, To: to,
-		Daily: make([]Day, 0, len(cal.days)), FinishedPerMonth: []FinishedMonth{},
-		TimePerBook: []BookTime{},
-	}
-	dayIndex := make(map[string]int, len(cal.days))
-	monthIndex := make(map[string]int)
-	for _, day := range cal.days {
-		dayIndex[day.Date] = len(result.Daily)
-		result.Daily = append(result.Daily, Day{Date: day.Date})
-		month := day.Date[:7]
-		if _, ok := monthIndex[month]; !ok {
-			monthIndex[month] = len(result.FinishedPerMonth)
-			result.FinishedPerMonth = append(result.FinishedPerMonth, FinishedMonth{Month: month})
-		}
-	}
-	days, err := json.Marshal(cal.days)
-	if err != nil {
-		return Response{}, fmt.Errorf("encode stats calendar: %w", err)
-	}
-	var admin int64
-	if viewer.IsAdmin {
-		admin = 1
-	}
-	hidden := hiddenFlag(viewer)
-	start, end := cal.days[0].Start, cal.days[len(cal.days)-1].End
-	err = db.WithTx(ctx, s.reader, func(tx *sql.Tx) error {
-		queries := sqlc.New(tx)
-		daily, err := queries.StatsDaily(ctx, sqlc.StatsDailyParams{
-			Days: string(days), UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden,
-		})
-		if err != nil {
-			return fmt.Errorf("aggregate daily stats: %w", err)
-		}
-		for _, row := range daily {
-			result.Daily[dayIndex[row.Date]] = Day{
-				Date: row.Date, ActiveSeconds: row.ActiveSeconds, SessionCount: row.SessionCount,
-			}
-		}
-		finished, err := queries.StatsFinishedDays(ctx, sqlc.StatsFinishedDaysParams{
-			Days: string(days), UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden,
-		})
-		if err != nil {
-			return fmt.Errorf("aggregate finished stats: %w", err)
-		}
-		for _, row := range finished {
-			result.FinishedPerMonth[monthIndex[row.Date[:7]]].BooksFinished += row.BooksFinished
-		}
-		books, err := queries.StatsTimePerBook(ctx, sqlc.StatsTimePerBookParams{
-			UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden, StartAt: start, EndAt: end, ResultLimit: maxBooks + 1,
-		})
-		if err != nil {
-			return fmt.Errorf("aggregate book stats: %w", err)
-		}
-		if len(books) > maxBooks {
-			return fmt.Errorf("%w: range exceeds 1000 active books; request a smaller range", ErrInvalid)
-		}
-		for _, row := range books {
-			authors := []string{}
-			if err := json.Unmarshal([]byte(row.Authors), &authors); err != nil {
-				return fmt.Errorf("decode stats authors: %w", err)
-			}
-			result.TimePerBook = append(result.TimePerBook, BookTime{
-				BookID: row.BookID, Title: row.Title, Authors: authors,
-				ActiveSeconds: row.ActiveSeconds, SessionCount: row.SessionCount,
-			})
-		}
-		history, err := queries.StatsHistoryBounds(ctx, sqlc.StatsHistoryBoundsParams{
-			UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden, EndAt: end,
-		})
-		if err != nil {
-			return fmt.Errorf("find stats history: %w", err)
-		}
-		zones, err := historyZones(ctx, history.StartAt, history.EndAt, cal.location)
-		if err != nil {
-			return err
-		}
-		streaks, err := queries.StatsStreaks(ctx, sqlc.StatsStreaksParams{
-			Zones: zones, UserID: viewer.UserID, IsAdmin: admin, IncludeHidden: hidden, ToDay: cal.toDay,
-		})
-		if err != nil {
-			return fmt.Errorf("aggregate stats streaks: %w", err)
-		}
-		result.Streaks = Streaks{CurrentDays: streaks.CurrentDays, LongestDays: streaks.LongestDays}
-		return nil
-	})
-	if err != nil {
-		return Response{}, err
-	}
-	return result, nil
-}
-
-func historyZones(ctx context.Context, start, end int64, location *time.Location) (string, error) {
+func zoneIntervals(ctx context.Context, start, end int64, location *time.Location) (string, error) {
 	zones := []zoneInterval{}
 	for start < end {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
 		if len(zones) >= maxZoneIntervals {
-			return "", fmt.Errorf("stats history exceeds %d timezone intervals", maxZoneIntervals)
+			return "", fmt.Errorf("stats range exceeds %d timezone intervals", maxZoneIntervals)
 		}
 		instant := time.UnixMilli(start).In(location)
 		_, offset := instant.Zone()

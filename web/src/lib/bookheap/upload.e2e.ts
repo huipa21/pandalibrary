@@ -305,7 +305,7 @@ test('closing during an upload asks for confirmation and aborts in-flight files'
 test('non-administrators do not see the Upload button', async ({ page }) => {
 	await authenticate(page, 'user');
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
 	await expect(page.getByRole('banner').getByRole('button', { name: 'Upload' })).toHaveCount(0);
 });
 

@@ -35,7 +35,7 @@ async function mockEntries(page: Page, meaningLanguage = '') {
 
 test('compact entries reserve exactly four rows and retain full appropriate details', async ({ page }) => {
 	await mockEntries(page);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const cards = page.locator('[data-entry-preview]');
 	await expect(cards).toHaveCount(2);
 	const first = page.locator('[data-entry-id="1"] [data-entry-preview]');
@@ -83,7 +83,7 @@ test('compact entries reserve exactly four rows and retain full appropriate deta
 
 test('explicit meaning language selects translations instead of same-language meanings', async ({ page }) => {
 	await mockEntries(page, 'zh');
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const card = page.locator('[data-entry-id="1"] [data-entry-preview]');
 	await expect(card.locator('[data-entry-meaning]')).toHaveText('苹果');
 	await card.getByRole('button', { name: fullText, exact: true }).click();
@@ -99,7 +99,7 @@ test('unsupported pronunciation displays a notification without opening details'
 		Object.defineProperty(window, 'speechSynthesis', { value: undefined, configurable: true });
 	});
 	await mockEntries(page);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const card = page.locator('[data-entry-id="1"] [data-entry-preview]');
 	const speaker = card.getByRole('button', { name: 'Pronounce', exact: true });
 	await expect(speaker).toBeVisible();
@@ -120,7 +120,7 @@ test('pronunciation uses the book language and reports speech failures', async (
 		} });
 	});
 	await mockEntries(page);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const card = page.locator('[data-entry-id="1"] [data-entry-preview]');
 	await card.getByRole('button', { name: 'Pronounce', exact: true }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-speech-language', 'en');

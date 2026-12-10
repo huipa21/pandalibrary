@@ -105,7 +105,7 @@ test('overview offers five global sort orders and persistent All, Active and Arc
 		{ ...makeBook(2, 'apple'), created_at: '2026-11-01', updated_at: '2026-11-04' },
 		{ ...makeBook(3, 'Middle'), created_at: '2026-11-03', updated_at: '2026-11-03', archived: true }
 	]);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	const sort = page.getByRole('combobox', { name: 'Sort', exact: true });
 	const status = page.getByRole('combobox', { name: 'Status', exact: true });
 	const links = page.locator('[data-wordbooks] a');
@@ -147,7 +147,7 @@ test('overview offers five global sort orders and persistent All, Active and Arc
 	await links.first().click();
 	await expect(sort.locator('option')).toHaveText(['New - Old', 'Old - New', 'A - Z', 'Z - A']);
 	await expect(status).toHaveCount(0);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await expect(sort).toHaveValue('name-desc');
 	await expect(status).toHaveValue('archived');
 });
@@ -158,10 +158,10 @@ for (const operation of ['edit', 'delete', 'import'] as const) {
 			{ ...makeBook(1, 'Default', true), updated_at: '2026-11-01T00:00:00Z' },
 			{ ...makeBook(2, 'Study'), updated_at: '2099-01-01T00:00:00Z' }
 		]);
-		await page.goto('/wordbooks');
+		await page.goto('/others/wordbooks');
 		const links = page.locator('[data-wordbooks] a');
-		await expect(links.first()).toHaveAttribute('href', '/wordbooks?id=2');
-		await page.locator('[data-wordbooks] a[href="/wordbooks?id=1"]').click();
+		await expect(links.first()).toHaveAttribute('href', '/others/wordbooks?id=2');
+		await page.locator('[data-wordbooks] a[href="/others/wordbooks?id=1"]').click();
 		const apple = page.locator('[data-entry-id="1"]');
 		if (operation === 'edit') {
 			await apple.getByRole('button', { name: 'apple', exact: true }).click();
@@ -181,18 +181,18 @@ for (const operation of ['edit', 'delete', 'import'] as const) {
 			await expect(page.getByTestId('toast').getByRole('status')).toHaveText('Imported 1 entries');
 		}
 		await expect(page.locator('section[aria-busy]')).toHaveAttribute('aria-busy', 'false');
-		await page.goto('/wordbooks');
-		await expect(links.first()).toHaveAttribute('href', '/wordbooks?id=1');
+		await page.goto('/others/wordbooks');
+		await expect(links.first()).toHaveAttribute('href', '/others/wordbooks?id=1');
 		await page.reload();
-		await expect(links.first()).toHaveAttribute('href', '/wordbooks?id=1');
+		await expect(links.first()).toHaveAttribute('href', '/others/wordbooks?id=1');
 	});
 }
 
 test('wordbooks default to lists; cards, sorting, edit, archive, import/export and preferences work', async ({ page }) => {
 	await mockAPI(page);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await expect(page.locator('[data-wordbooks]')).toHaveAttribute('data-view', 'cards');
-	await page.locator('[data-wordbooks] a[href="/wordbooks?id=1"]').click();
+	await page.locator('[data-wordbooks] a[href="/others/wordbooks?id=1"]').click();
 	const list = page.locator('ol[data-view]');
 	await expect(list).toHaveAttribute('data-view', 'list');
 	await expect(list.locator('[data-entry-text]').first()).toHaveText('A sentence.');
@@ -239,13 +239,13 @@ test('wordbooks default to lists; cards, sorting, edit, archive, import/export a
 	await page.reload();
 	await expect(list).toHaveAttribute('data-view', 'cards');
 	await expect(page.getByRole('combobox', { name: 'Sort', exact: true })).toHaveValue('alphabetical');
-	await page.goto('/wordbooks');
-	await expect(page.locator('[data-wordbooks] a[href="/wordbooks?id=1"] [data-entry-count]')).toHaveText('6');
-	await page.locator('[data-wordbooks] a[href="/wordbooks?id=2"]').click();
+	await page.goto('/others/wordbooks');
+	await expect(page.locator('[data-wordbooks] a[href="/others/wordbooks?id=1"] [data-entry-count]')).toHaveText('6');
+	await page.locator('[data-wordbooks] a[href="/others/wordbooks?id=2"]').click();
 	await page.getByRole('button', { name: 'Archive', exact: true }).click();
-	await expect(page.locator('[data-wordbooks] a[href="/wordbooks?id=2"]')).toHaveCount(0);
+	await expect(page.locator('[data-wordbooks] a[href="/others/wordbooks?id=2"]')).toHaveCount(0);
 	await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('all');
-	await page.locator('[data-wordbooks] a[href="/wordbooks?id=2"]').click();
+	await page.locator('[data-wordbooks] a[href="/others/wordbooks?id=2"]').click();
 	await openTransfer(page);
 	await expect(page.getByRole('menuitem', { name: 'Import JSON', exact: true })).toHaveAttribute('aria-disabled', 'true');
 	await page.keyboard.press('Escape');
@@ -258,7 +258,7 @@ test('wordbooks default to lists; cards, sorting, edit, archive, import/export a
 	await rename.getByLabel('Wordbook Name', { exact: true }).fill('Renamed study');
 	await rename.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Renamed study', exact: true })).toBeVisible();
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await page.getByRole('button', { name: 'New Wordbook', exact: true }).click();
 	const create = page.getByRole('form', { name: 'New Wordbook', exact: true });
 	await create.getByLabel('Wordbook Name', { exact: true }).fill('New study');
@@ -269,7 +269,7 @@ test('wordbooks default to lists; cards, sorting, edit, archive, import/export a
 
 test('collection searches notebook descriptions and entry categories, preserving direct navigation and compact controls', async ({ page }) => {
 	await mockAPI(page);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	const collection = page.locator('[data-wordbooks]');
 	await page.getByRole('searchbox', { name: 'Search wordbook names and descriptions' }).fill('Study notes');
 	await expect(collection.locator('a')).toHaveCount(1);
@@ -298,7 +298,7 @@ test('collection searches notebook descriptions and entry categories, preserving
 	await page.getByRole('button', { name: 'Travel phrase', exact: true }).click();
 	await expect(page.getByText('Stored book title · Chapter 2', { exact: false })).toBeVisible();
 	await page.keyboard.press('Escape');
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption('passages');
 	await page.getByRole('searchbox', { name: 'Search entries' }).fill('sentence');
 	await expect(collection.locator('a')).toHaveCount(1);
@@ -313,7 +313,7 @@ test('collection searches notebook descriptions and entry categories, preserving
 
 test('new notebooks use a modal and persist their name, description and cover preset', async ({ page }) => {
 	await mockAPI(page);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await page.getByRole('button', { name: 'New Wordbook', exact: true }).click();
 	const form = page.getByRole('form', { name: 'New Wordbook', exact: true });
 	const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
@@ -343,9 +343,9 @@ test('new notebooks use a modal and persist their name, description and cover pr
 test('wordbook covers use book proportions, numeric badges and persistent display sizing', async ({ page }) => {
 	await mockAPI(page);
 	await page.setViewportSize({ width: 1024, height: 768 });
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	const collection = page.locator('[data-wordbooks]');
-	const defaultBook = collection.locator('a[href="/wordbooks?id=1"]');
+	const defaultBook = collection.locator('a[href="/others/wordbooks?id=1"]');
 	const cover = collection.locator('.book-cover').first();
 	await expect(collection).toHaveClass(/book-grid-configurable/);
 	await expect(defaultBook.locator('[data-entry-count]')).toHaveText('3');
@@ -365,7 +365,7 @@ test('wordbook covers use book proportions, numeric badges and persistent displa
 		localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 180, spacing: 32 }));
 	});
 	await page.goto('/libraries');
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await expect(collection).toHaveCSS('gap', '32px');
 	bounds = await cover.boundingBox();
 	expect(bounds?.width).toBeCloseTo(180, 0);
@@ -375,7 +375,7 @@ test('wordbook covers use book proportions, numeric badges and persistent displa
 
 test('wordbook modal traps focus, cancels without saving, restores focus and shows save failures in place', async ({ page }) => {
 	await mockAPI(page);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	const trigger = page.getByRole('button', { name: 'New Wordbook', exact: true });
 	const dialog = page.getByRole('dialog', { name: 'New Wordbook', exact: true });
 	let creates = 0;
@@ -410,7 +410,7 @@ test('wordbook modal traps focus, cancels without saving, restores focus and sho
 
 test('wordbook upload crops an image into a persistent 600 by 900 JPEG', async ({ page }) => {
 	await mockAPI(page);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	const png = await page.evaluate(() => {
 		const canvas = document.createElement('canvas');
 		canvas.width = 1200;
@@ -458,7 +458,7 @@ test('wordbook upload crops an image into a persistent 600 by 900 JPEG', async (
 	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Settings', exact: true }).locator('.preview .book-cover img')).toHaveAttribute('src', payload.cover_image);
 	await page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	const croppedLink = page.getByRole('link', { name: 'Cropped cover', exact: true });
 	await expect(croppedLink).toBeVisible({ timeout: 30_000 });
 	await expect(croppedLink.locator('.book-cover img')).toHaveAttribute('src', payload.cover_image, { timeout: 30_000 });
@@ -466,7 +466,7 @@ test('wordbook upload crops an image into a persistent 600 by 900 JPEG', async (
 
 test('failed crop encoding blocks saving but permits reverting and cancelling the modal', async ({ page }) => {
 	await mockAPI(page);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	const png = await page.evaluate(() => {
 		const canvas = document.createElement('canvas');
 		canvas.width = 20;
@@ -499,7 +499,7 @@ test('failed crop encoding blocks saving but permits reverting and cancelling th
 test('failed entry searches report an error rather than silently omitting the notebook', async ({ page }) => {
 	const api = await mockAPI(page);
 	api.failEntries(true);
-	await page.goto('/wordbooks');
+	await page.goto('/others/wordbooks');
 	await expect(page.getByRole('alert')).toContainText('Travel entries could not be loaded.');
 	await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption('lexical');
 	await page.getByRole('searchbox', { name: 'Search entries' }).fill('travel');
@@ -509,7 +509,7 @@ test('failed entry searches report an error rather than silently omitting the no
 test('failed edits/imports are visible, unsaved input survives, deletion requires confirmation, and mobile fits', async ({ page }) => {
 	const api = await mockAPI(page);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const apple = page.locator('[data-entry-id="1"]');
 	await apple.getByRole('button', { name: 'apple', exact: true }).click();
 	await apple.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -534,7 +534,7 @@ test('failed edits/imports are visible, unsaved input survives, deletion require
 
 test('wordbook toolbar keeps compact actions in order and supports keyboard menus and deletion cancel', async ({ page }) => {
 	await mockAPI(page);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const settings = page.getByRole('button', { name: 'Settings', exact: true });
 	const transfer = page.getByRole('button', { name: transferName, exact: true });
 	const remove = page.getByRole('button', { name: 'Delete Wordbook', exact: true });
@@ -565,7 +565,7 @@ test('wordbook toolbar keeps compact actions in order and supports keyboard menu
 
 test('specific wordbook has compact controls, metadata and four persistent entry sort orders', async ({ page }) => {
 	await mockAPI(page, [{ ...makeBook(1, 'English notebook', true), language: 'en' }]);
-	await page.goto('/wordbooks?id=1');
+	await page.goto('/others/wordbooks?id=1');
 	const main = page.getByRole('main');
 	const sort = main.getByRole('combobox', { name: 'Sort', exact: true });
 	const summary = page.locator('[data-wordbook-summary]');
@@ -605,6 +605,6 @@ test('specific wordbook has compact controls, metadata and four persistent entry
 	await expect(sort).toHaveValue('alphabetical-desc');
 	await expect(page.locator('ol[data-view]')).toHaveAttribute('data-view', 'cards');
 	await back.click();
-	await expect(page).toHaveURL('/wordbooks');
+	await expect(page).toHaveURL('/others/wordbooks');
 	await expect(main.getByRole('button', { name: 'New Wordbook', exact: true })).toBeVisible();
 });

@@ -38,6 +38,17 @@ async function authenticate(page: Page, role = 'user', locale = 'en') {
 		items: [{ id: 1, name: 'Fiction', slug: 'fiction', created_at: '2026-11-03T00:00:00Z', updated_at: '2026-11-03T00:00:00Z' }],
 		next_cursor: null
 	} }));
+	await page.route('**/api/v1/me/notes?*', (route) => route.fulfill({ json: { items: [], next_cursor: null, total: 0 } }));
+	await page.route('**/api/v1/stats/books?*', (route) => route.fulfill({ json: {
+		timezone: 'UTC', total_books: 0, added_over_time: [], publication_years: [], genres: [],
+		languages: [], formats: [], page_counts: [], top_authors: [], largest_books: [], most_pages: []
+	} }));
+	await page.route('**/api/v1/stats/reading/recent?*', (route) => route.fulfill({ json: {
+		unit: 'month', anchor: '2026-11-01', from: '2026-11-01', to: '2026-11-30', timezone: 'UTC',
+		summary: { active_seconds: 0, session_count: 0, books: 0, active_days: 0, avg_active_day_seconds: 0,
+			previous: { active_seconds: 0, session_count: 0, books: 0, active_days: 0 } },
+		books: [], daily: [], current: []
+	} }));
 }
 
 const book = {
@@ -114,23 +125,31 @@ test('Favorites opens from the header on desktop and mobile, never from the side
 	}
 });
 
-test('Collections is a non-linked sidebar heading with the same font size as other headings', async ({ page }) => {
+test('Libraries and Collections are disclosure headings sharing one heading size', async ({ page }) => {
 	await authenticate(page);
 	await mockCatalog(page);
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/books');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
+	const libraries = sidebar.locator('#sidebar-libraries-heading');
 	const collections = sidebar.locator('#sidebar-shelves-heading');
-	await expect(collections).toHaveText('Collections');
+	await expect(libraries).toContainText('Libraries');
+	await expect(collections).toContainText('Collections');
 	await expect(collections.locator('a')).toHaveCount(0);
 
+	const libraryToggle = libraries.getByRole('button', { name: 'Libraries', exact: true });
+	const collectionToggle = collections.getByRole('button', { name: 'Collections', exact: true });
+	await expect(libraryToggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(collectionToggle).toHaveAttribute('aria-expanded', 'true');
+	await libraryToggle.click();
+	await expect(libraryToggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(sidebar.locator('#sidebar-library-list')).toBeHidden();
+	await libraryToggle.click();
+	await expect(sidebar.locator('#sidebar-library-list')).toBeVisible();
+
 	const fontSizes = await sidebar.evaluate(() =>
-		[
-			'sidebar-home-heading',
-			'sidebar-libraries-heading',
-			'sidebar-shelves-heading'
-		].map((id) => {
+		['sidebar-libraries-heading', 'sidebar-shelves-heading'].map((id) => {
 			const heading = document.getElementById(id);
 			if (!heading) throw new Error(`Missing sidebar heading: ${id}`);
 			return getComputedStyle(heading).fontSize;
@@ -285,7 +304,7 @@ test('sidebar navigation keeps shell geometry stable between scrolling and non-s
 	}
 });
 
-test('desktop sidebar lists HOME links, Library, and All Books across every library', async ({ page }) => {
+test('desktop sidebar lists Dashboard, Others, Library, and All Books across every library', async ({ page }) => {
 	await authenticate(page);
 	const bookQueries = await mockCatalog(page);
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -294,15 +313,14 @@ test('desktop sidebar lists HOME links, Library, and All Books across every libr
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeHidden();
-	const home = sidebar.getByRole('region', { name: 'Home' }).getByRole('link');
-	await expect(home).toHaveText([/Dashboard/, /Annotations/]);
+	await expect(sidebar.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible();
+	await expect(sidebar.getByRole('link', { name: 'Others', exact: true })).toBeVisible();
+	await expect(sidebar.getByRole('link', { name: /^Annotations/ })).toHaveCount(0);
+	await expect(sidebar.getByRole('link', { name: 'History', exact: true })).toHaveCount(0);
 	await expect(sidebar.locator('a[href="/shelves/system/favorites"]')).toHaveCount(0);
 	await expect(sidebar.locator('a[href="/bookmarks"]')).toHaveCount(0);
 	await expect(sidebar.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current', 'page');
 	await expect(sidebar.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
-	for (const name of ['Books', 'Reading', 'History']) {
-		await expect(sidebar.getByRole('link', { name, exact: true })).toBeVisible();
-	}
 	await expect(sidebar.getByRole('link', { name: 'Search', exact: true })).toHaveCount(0);
 
 	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
@@ -351,7 +369,7 @@ test('desktop sidebar lists HOME links, Library, and All Books across every libr
 
 	await sidebar.getByRole('link', { name: 'Dashboard' }).click();
 	await expect(page).toHaveURL('/');
-	await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toHaveClass('sr-only');
+	await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toHaveClass('sr-only');
 });
 
 test('administrators see the Admin entry with localized Chinese navigation', async ({ page }) => {
@@ -398,7 +416,7 @@ test('mobile drawer toggles by keyboard, traps focus, closes on Escape and navig
 	await mockCatalog(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toHaveClass('sr-only');
+	await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toHaveClass('sr-only');
 
 	const toggle = page.getByRole('button', { name: 'Open navigation menu' });
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -640,9 +658,9 @@ test('device book display overrides control the shared book grid size and spacin
 		localStorage.setItem('pandalibrary.book-display', JSON.stringify({ size: 160, spacing: 12 }));
 	});
 
-	for (const path of ['/libraries', '/shelves', '/wordbooks']) {
+	for (const path of ['/libraries', '/shelves', '/others/wordbooks']) {
 		await page.goto(path);
-		const grid = path === '/wordbooks' ? page.locator('[data-wordbooks]') : page.locator('.book-grid-configurable');
+		const grid = path === '/others/wordbooks' ? page.locator('[data-wordbooks]') : page.locator('.book-grid-configurable');
 		await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*160px/);
 		await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*12px/);
 	}

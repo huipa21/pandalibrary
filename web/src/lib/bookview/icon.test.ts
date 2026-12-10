@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import Icon from './Icon.svelte';
-import { otherNavigation } from '#lib/nav.js';
 import { entityIcon, selectableIcons } from '#lib/navigation-icons.js';
 
 describe('semantic navigation icons', () => {
 	it('renders distinct decorative shapes for wordbooks, collections, libraries and involved books', () => {
 		const names = [
-			otherNavigation.find((item) => item.id === 'wordbooks')!.icon,
+			'notebook',
 			entityIcon('', 'collection:1'),
 			entityIcon('', 'library:1'),
 			'books'

@@ -1,83 +1,46 @@
 import en from '../../messages/en.json';
 import zh from '../../messages/zh.json';
 import { describe, expect, it } from 'vitest';
-import { homeNavigation, homeNavigationFor, isActive, isImmersiveRoute, navigation, navigationFor, otherNavigation, otherNavigationFor } from './nav.js';
+import { homeNavigation, homeNavigationFor, isActive, isImmersiveRoute } from './nav.js';
 
-const item = (id: string) => [...homeNavigation, ...navigation, ...otherNavigation].find((entry) => entry.id === id)!;
-
-describe('navigationFor', () => {
-	it('shows only Books, Reading and History under Statistics for every role', () => {
-		for (const role of ['admin', 'user', null]) {
-			expect(navigationFor(role).map((entry) => entry.href)).toEqual([
-				'/stats/books', '/stats/reading', '/stats/history'
-			]);
-		}
-	});
-
-	it('leaves search to the header search box', () => {
-		const entries = [...homeNavigation, ...navigationFor('admin')];
-		expect(entries.some((entry) => entry.id === 'search' || entry.href === '/search')).toBe(false);
-	});
-
-	it('does not expose a library-wide bookmarks destination', () => {
-		for (const role of ['admin', 'user', null]) {
-			const entries = [...homeNavigationFor(role), ...navigationFor(role), ...otherNavigationFor(role)];
-			expect(entries.some((entry) => entry.id === 'bookmarks' || entry.href === '/bookmarks')).toBe(false);
-		}
-	});
-});
+const item = (id: string) => homeNavigation.find((entry) => entry.id === id)!;
 
 describe('homeNavigation', () => {
-	it('lists Home destinations without Favorites or the computed All Books entry', () => {
+	it('lists Dashboard before Others and no separate statistics destinations', () => {
 		expect(homeNavigation.map((entry) => [entry.id, entry.href])).toEqual([
 			['dashboard', '/'],
-			['notes', '/notes']
+			['others', '/others']
 		]);
+		expect(homeNavigationFor('admin').map((entry) => entry.id)).toEqual(['dashboard', 'others']);
 	});
 
-	it('leaves Favorites to the header popup and Bookheap to the admin header button', () => {
-		for (const role of ['admin', 'user', null]) {
-			const entries = homeNavigationFor(role);
-			expect(entries.some((entry) => entry.id === 'favorites')).toBe(false);
-			expect(entries.some((entry) => entry.id === 'bookheap' || entry.href === '/bookheap')).toBe(false);
-		}
-		expect(homeNavigationFor('admin').map((entry) => entry.id)).toEqual(['dashboard', 'notes']);
-	});
-});
-
-describe('otherNavigation', () => {
-	it('places Wordbooks before Trash under Others for every role', () => {
-		for (const role of ['admin', 'user', null]) {
-			expect(otherNavigationFor(role).map((entry) => [entry.id, entry.href])).toEqual([
-				['wordbooks', '/wordbooks'],
-				['trash', '/trash']
-			]);
+	it('leaves Favorites, Bookheap and search to the header', () => {
+		for (const path of ['/favorites', '/bookheap', '/search']) {
+			expect(homeNavigation.some((entry) => entry.href === path || entry.id === path.slice(1))).toBe(false);
 		}
 	});
 });
 
 describe('isActive', () => {
-	it('marks Dashboard only on the root path', () => {
-		expect(isActive(item('dashboard'), '/')).toBe(true);
+	it('marks Dashboard on the root path and every dashboard tab', () => {
+		for (const path of ['/', '/stats/reading', '/stats/reading/', '/stats/books', '/notes']) {
+			expect(isActive(item('dashboard'), path), path).toBe(true);
+		}
 		expect(isActive(item('dashboard'), '/books')).toBe(false);
+		expect(isActive(item('dashboard'), '/notesxyz')).toBe(false);
+	});
+
+	it('marks Others on its own path and descendants', () => {
+		expect(isActive(item('others'), '/others')).toBe(true);
+		expect(isActive(item('others'), '/others/wordbooks')).toBe(true);
+		expect(isActive(item('others'), '/others/trash')).toBe(true);
+		expect(isActive(item('others'), '/otherside')).toBe(false);
 	});
 
 	it('does not imply a sidebar destination for computed or individual book pages', () => {
-		for (const path of ['/books', '/books/21', '/books/21/metadata', '/books/21/edit']) {
-			expect([...homeNavigation, ...navigation, ...otherNavigation].some((entry) => isActive(entry, path))).toBe(false);
+		for (const path of ['/books', '/books/21', '/books/21/metadata', '/books/21/edit', '/libraries', '/shelves']) {
+			expect(homeNavigation.some((entry) => isActive(entry, path)), path).toBe(false);
 		}
-	});
-
-	it('marks section entries on their descendants without prefix collisions', () => {
-		expect(isActive(item('stats-reading'), '/stats/reading/')).toBe(true);
-		expect(isActive(item('stats-reading'), '/stats/history')).toBe(false);
-		expect(isActive(item('notes'), '/notes')).toBe(true);
-		expect(isActive(item('notes'), '/notesxyz')).toBe(false);
-		expect(isActive(item('wordbooks'), '/wordbooks')).toBe(true);
-		expect(isActive(item('wordbooks'), '/wordbooks/2')).toBe(true);
-		expect(isActive(item('wordbooks'), '/wordbookshelf')).toBe(false);
-		expect(isActive(item('trash'), '/trash')).toBe(true);
-		expect(isActive(item('trash'), '/trash/')).toBe(true);
 	});
 });
 

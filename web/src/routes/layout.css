@@ -159,11 +159,18 @@ body {
 
 	.shell-heading {
 		padding-inline: 0.75rem;
-		font-size: 0.6875rem;
+		font-size: 0.75rem;
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--shell-muted);
+	}
+
+	.shell-heading button:hover {
+		color: var(--shell-text);
+	}
+
+	.shell-heading button:focus-visible {
+		outline: 2px solid var(--shell-active);
+		outline-offset: 2px;
 	}
 
 	.shell-link {
@@ -171,7 +178,7 @@ body {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		min-height: 2.25rem;
+		min-height: 2rem;
 		border-radius: 0.5rem;
 		padding: 0.375rem 0.75rem;
 		font-size: 0.875rem;
@@ -216,6 +223,15 @@ body {
 		padding: 0 0.5rem;
 		font-size: 0.75rem;
 		line-height: 1.25rem;
+		color: var(--shell-muted);
+	}
+
+	/* Muted, unframed count for sidebar rows and tab labels; no capsule fill. */
+	.shell-count-quiet {
+		flex-shrink: 0;
+		font-size: 0.75rem;
+		line-height: 1.25rem;
+		font-variant-numeric: tabular-nums;
 		color: var(--shell-muted);
 	}
 
