@@ -10,7 +10,7 @@ export interface DeriveSectionTitlesOptions {
 	signal?: AbortSignal;
 }
 
-type PdfjsModule = typeof import('pdfjs-dist');
+type PdfjsModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
 type PdfDocument = Awaited<ReturnType<PdfjsModule['getDocument']>['promise']>;
 
 const sectionCache = new Map<string, Promise<Map<number, string>>>();
@@ -81,8 +81,8 @@ export async function derivePdfChapterTitles(
 
 async function loadSectionTitles(bookId: number, file: BookFile): Promise<Map<number, string>> {
 	const url = validatedBookFileUrl(bookId, file, globalThis.location?.origin ?? 'http://localhost');
-	const pdfjs: PdfjsModule = await import('pdfjs-dist');
-	const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+	const pdfjs: PdfjsModule = await import('pdfjs-dist/legacy/build/pdf.mjs');
+	const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
 	pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
 	// No persisted RangeCache and no prefetch: this reader only needs the outline.
 	const source = new HttpRangeSource(url, file, fetch, null, { bookId, fileId: file.id });

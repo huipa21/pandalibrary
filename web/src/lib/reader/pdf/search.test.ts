@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import type { PDFLinkService } from 'pdfjs-dist/web/pdf_viewer.mjs';
+import type { PDFLinkService } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
 import { PdfSearch } from './search.js';
 
-let viewer: typeof import('pdfjs-dist/web/pdf_viewer.mjs');
+let viewer: typeof import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
 
 beforeAll(async () => {
 	// Only the find controller and event bus are instantiated. Supply the
@@ -13,7 +13,7 @@ beforeAll(async () => {
 	vi.stubGlobal('window', { requestAnimationFrame: (callback: () => void) => callback() });
 	vi.stubGlobal('document', { documentElement: { style: {} }, createElement: () => ({ style: {} }) });
 	vi.stubGlobal('navigator', { userAgent: '', platform: '', language: 'en-US' });
-	viewer = await import('pdfjs-dist/web/pdf_viewer.mjs');
+	viewer = await import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
 });
 
 afterAll(() => vi.unstubAllGlobals());

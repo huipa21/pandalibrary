@@ -1,5 +1,5 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import type { EventBus as PdfEventBus, PDFLinkService as PdfLinkService, PDFViewer as PdfJsViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
+import type { EventBus as PdfEventBus, PDFLinkService as PdfLinkService, PDFViewer as PdfJsViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
 import { fraction as clampFraction } from '../progress.js';
 import type { ReaderCacheBookMeta } from '../range-cache.js';
 import { isReaderSettings } from '../settings.js';
@@ -34,13 +34,13 @@ import { clampScale, nextScale, presetValue } from './zoom.js';
 import { readPdfViewState } from './view-state.js';
 import { PdfPageCache } from './page-cache.js';
 import { PdfSearch } from './search.js';
-import 'pdfjs-dist/web/pdf_viewer.css';
+import 'pdfjs-dist/legacy/web/pdf_viewer.css';
 import './pdf.css';
 
 export { PdfBinaryDataFactory };
 
-type ViewerModule = typeof import('pdfjs-dist/web/pdf_viewer.mjs');
-type PdfjsModule = typeof import('pdfjs-dist');
+type ViewerModule = typeof import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
+type PdfjsModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
 type PageView = {
 	id: number;
 	div: HTMLDivElement;
@@ -68,10 +68,10 @@ const MAX_PAGE_PREVIEW_PIXELS = 4_194_304;
 let viewerModule: Promise<ViewerModule> | null = null;
 
 /** pdf_viewer.mjs reads `globalThis.pdfjsLib` when it is evaluated. */
-async function loadViewer(): Promise<{ pdfjs: typeof import('pdfjs-dist'); viewer: ViewerModule }> {
-	const pdfjs = await import('pdfjs-dist');
+async function loadViewer(): Promise<{ pdfjs: PdfjsModule; viewer: ViewerModule }> {
+	const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
 	(globalThis as { pdfjsLib?: unknown }).pdfjsLib ??= pdfjs;
-	viewerModule ??= import('pdfjs-dist/web/pdf_viewer.mjs');
+	viewerModule ??= import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
 	return { pdfjs, viewer: await viewerModule };
 }
 
@@ -134,7 +134,7 @@ export class PdfViewerEngine implements Reader, ReaderSearchEngine {
 	private document: PDFDocumentProxy | null = null;
 	private loadingTask: PDFDocumentLoadingTask | null = null;
 	private source: ReaderSource | null = null;
-	private pdfjs: typeof import('pdfjs-dist') | null = null;
+	private pdfjs: PdfjsModule | null = null;
 	private disposed = false;
 	private settings: ReaderSettings | null = null;
 	private zoom: PdfZoom = 'auto';
@@ -265,7 +265,7 @@ export class PdfViewerEngine implements Reader, ReaderSearchEngine {
 		const warmupPromise = streamSource?.warmup ? streamSource.warmup().catch(() => null) : Promise.resolve(null);
 		const [{ pdfjs, viewer: module }, worker] = await Promise.all([
 			loadViewer(),
-			import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+			import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
 			warmupPromise
 		]);
 		if (this.disposed) return;

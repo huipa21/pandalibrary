@@ -84,6 +84,20 @@ async function open(page: Page) {
 	await expect(page.getByRole('textbox', { name: /^Page \d+ of \d+$/ })).toBeEnabled();
 }
 
+test('legacy PDF build opens when modern Map and Math helpers are absent', async ({ page }) => {
+	test.setTimeout(60_000);
+	await page.addInitScript(() => {
+		delete (Map.prototype as { getOrInsertComputed?: unknown }).getOrInsertComputed;
+		delete (Math as { sumPrecise?: unknown }).sumPrecise;
+		delete (Uint8Array.prototype as { toHex?: unknown }).toHex;
+	});
+	await setup(page, {}, 1);
+	await open(page);
+	expect(await page.evaluate(() => typeof (Map.prototype as { getOrInsertComputed?: unknown }).getOrInsertComputed)).toBe('function');
+	expect(await page.evaluate(() => typeof (Math as { sumPrecise?: unknown }).sumPrecise)).toBe('function');
+	expect(await page.evaluate(() => typeof (Uint8Array.prototype as { toHex?: unknown }).toHex)).toBe('function');
+});
+
 test('page 120, all layouts, scoped debounced saves and reopening', async ({ page }) => {
 	test.setTimeout(60_000);
 	await page.setViewportSize({ width: 1440, height: 900 });
