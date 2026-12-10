@@ -31,7 +31,9 @@ func GenerateSum(dir string) error {
 
 	var lines []string
 	for _, name := range names {
-		data, err := os.ReadFile(filepath.Join(dir, name))
+		// names come from os.ReadDir (never a path separator) and are filtered by
+		// migrationFilePattern, so Join cannot escape dir.
+		data, err := os.ReadFile(filepath.Join(dir, name)) // #nosec G304 -- directory entries cannot escape dir
 		if err != nil {
 			return fmt.Errorf("read migration %q: %w", name, err)
 		}
@@ -91,7 +93,9 @@ func CreateSQLMigration(dir, name string) (string, error) {
 	filename := fmt.Sprintf("%05d_%s.sql", version, name)
 	path := filepath.Join(dir, filename)
 	content := "-- +goose Up\n\n-- TODO: implement migration.\n\n-- +goose Down\n\n-- TODO: revert migration.\n"
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	// The generated file is a checked-in source file, so it keeps the
+	// repository's world-readable 0644 mode.
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil { // #nosec G306 -- source file, not a secret
 		return "", fmt.Errorf("create migration %q: %w", filename, err)
 	}
 	return path, nil

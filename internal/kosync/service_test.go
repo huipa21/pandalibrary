@@ -64,13 +64,12 @@ func newFixture(t *testing.T) *fixture {
 			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1),
 			(3, 'other', 'x', 'user', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
-			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Private', 'private', 'public', NULL, 1, 1),
+			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Other Private', 'personal-3', 'personal', 3, 1, 1),
 			(30, 'Reader Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, 'Visible', 'visible', 1, 1), (102, 10, 'Hidden', 'hidden', 1, 1),
-			(103, 20, 'Private', 'private', 1, 1), (104, 10, 'PDF', 'pdf', 1, 1),
-			(105, 10, 'CBZ', 'cbz', 1, 1)`,
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(101, 10, 'Visible', 'visible', NULL, 'library', 1, 1), (102, 10, 'Hidden', 'hidden', NULL, 'library', 1, 1),
+			(103, 20, 'Private', 'private', 3, 'private', 1, 1), (104, 10, 'PDF', 'pdf', NULL, 'library', 1, 1),
+			(105, 10, 'CBZ', 'cbz', NULL, 'library', 1, 1)`,
 		// book_hidden rows now require a private book in the hider's personal library.
 		`UPDATE books SET library_id = 30, visibility = 'private', owner_id = 2 WHERE id = 102`,
 		`INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at) VALUES (2, 102, 1, 1)`,

@@ -34,7 +34,7 @@ func checkSystemKey(key string) error {
 
 func systemShelfRow(ctx context.Context, queries *sqlc.Queries, ownerID int64, key string) (sqlc.Shelf, error) {
 	return queries.ShelfSystemGet(ctx, sqlc.ShelfSystemGetParams{
-		OwnerID: sql.NullInt64{Int64: ownerID, Valid: true}, SystemKey: sql.NullString{String: key, Valid: true},
+		OwnerID: ownerID, SystemKey: sql.NullString{String: key, Valid: true},
 	})
 }
 
@@ -59,7 +59,7 @@ func (s *Service) ensureFavorites(ctx context.Context, viewer Viewer) (int64, er
 		queries := sqlc.New(tx)
 		now := s.now().UnixMilli()
 		if err := queries.ShelfSystemEnsure(ctx, sqlc.ShelfSystemEnsureParams{
-			OwnerID: sql.NullInt64{Int64: viewer.UserID, Valid: true}, Name: favoritesDefaultName,
+			OwnerID: viewer.UserID, Name: favoritesDefaultName,
 			Now: now, SystemKey: sql.NullString{String: SystemShelfFavorites, Valid: true},
 		}); err != nil {
 			return fmt.Errorf("provision favorites shelf: %w", err)

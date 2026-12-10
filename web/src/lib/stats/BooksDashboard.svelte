@@ -92,7 +92,7 @@
 	{/if}
 {/snippet}
 
-<section class="space-y-6" aria-labelledby="books-stats-heading" aria-busy={status === 'loading'}>
+<section class="space-y-3" aria-labelledby="books-stats-heading" aria-busy={status === 'loading'}>
 	<h1 id="books-stats-heading" class="sr-only">{m['organize.books']()}</h1>
 	<DashboardTabs />
 
@@ -111,8 +111,7 @@
 			</div>
 		</AppMessage>
 	{:else if data}
-		{#if data.total_books === 0}<p class="text-slate-600">{m['stats.catalog.empty']()}</p>{/if}
-		<div class="grid min-w-0 gap-6 md:grid-cols-3">
+		<div class="grid min-w-0 gap-3 md:grid-cols-3">
 			<StatsCard title={m['stats.catalog.added.title']()} class="md:col-span-2">
 				<DistributionChart data={added} kind="bar" label={m['stats.catalog.added.title']()} empty={m['stats.catalog.distribution_empty']()} tableLabel={m['stats.catalog.details']()} interaction="hover" alignEnd />
 			</StatsCard>
@@ -127,7 +126,7 @@
 				<DistributionChart data={formats} kind="pie" label={m['stats.catalog.formats.title']()} empty={m['stats.catalog.distribution_empty']()} tableLabel={m['stats.catalog.details']()} interaction="click" />
 			</StatsCard>
 		</div>
-		<div class="grid min-w-0 gap-6 md:grid-cols-2">
+		<div class="grid min-w-0 gap-3 md:grid-cols-2">
 			<StatsCard title={m['stats.catalog.genres.title']()}>
 				<DistributionChart data={genres} kind="treemap" label={m['stats.catalog.genres.title']()} empty={m['stats.catalog.distribution_empty']()} tableLabel={m['stats.catalog.details']()} />
 			</StatsCard>
@@ -135,7 +134,7 @@
 				<DistributionChart data={pages} kind="bar" label={m['stats.catalog.page_counts.title']()} empty={m['stats.catalog.distribution_empty']()} tableLabel={m['stats.catalog.details']()} interaction="hover" />
 			</StatsCard>
 		</div>
-		<div class="grid min-w-0 gap-6 md:grid-cols-2 xl:grid-cols-3">
+		<div class="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">
 			<StatsCard title={m['stats.catalog.authors.title']()}>
 				{#if authors.length}
 					<ol class="space-y-3">

@@ -31,7 +31,6 @@ func TestReadingLogHTTPSummarySessionsAndDelete(t *testing.T) {
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
 			(30, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
 			(101, 10, 'Visible', 'visible', 1, 1)`,
 		// Book 102 is the reader's hidden personal book so it stays invisible

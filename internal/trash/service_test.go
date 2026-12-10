@@ -39,7 +39,6 @@ func fixture(t *testing.T) (*Service, *db.DB) {
 	for _, q := range []string{
 		`INSERT INTO users(id,username,password_hash,role,created_at,updated_at) VALUES (1,'admin','x','admin',1,1),(2,'reader','x','user',1,1),(3,'other','x','user',1,1)`,
 		`INSERT INTO libraries(id,name,slug,created_at,updated_at) VALUES (1,'Library','library',1,1)`,
-		`INSERT INTO library_access(library_id,user_id,granted_at) VALUES (1,2,1)`,
 		`INSERT INTO books(id,library_id,title,subtitle,sort_title,cover_sha256,created_at,updated_at,deleted_at) VALUES
 			(1,1,'Deleted book','A subtitle','deleted book','cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',1,1,123),
 			(2,1,'Active book','','active book','cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',1,1,NULL)`,
@@ -221,10 +220,7 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	editor := catalog.Viewer{UserID: 2}
 	owner := catalog.Viewer{UserID: 3}
 	for _, statement := range []string{
-		`UPDATE library_access SET role = 'editor' WHERE library_id = 1 AND user_id = 2`,
-		`INSERT INTO library_access(library_id,user_id,granted_at,role) VALUES (1,3,1,'owner')`,
 		`INSERT INTO users(id,username,password_hash,role,created_at,updated_at) VALUES (4,'reader4','x','user',1,1)`,
-		`INSERT INTO library_access(library_id,user_id,granted_at,role) VALUES (1,4,1,'reader')`,
 		`UPDATE book_files SET deleted_at = 500 WHERE id = 2`,
 	} {
 		if _, err := d.Writer.ExecContext(ctx, statement); err != nil {
@@ -236,12 +232,14 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	insertPersonalTrash(t, d, 11, 3, 11)
 	insertPersonalTrash(t, d, 12, 1, 12)
 
+	// Public-library book trash belongs to administrators; personal-library trash
+	// belongs only to its personal owner.
 	for _, tc := range []struct {
 		viewer catalog.Viewer
 		want   []string
 	}{
-		{editor, []string{"book/1", "book/10"}},
-		{owner, []string{"book/1", "book/11"}},
+		{editor, []string{"book/10"}},
+		{owner, []string{"book/11"}},
 		{reader, nil},
 		{admin, []string{"book/1", "book/12"}},
 	} {
@@ -257,7 +255,7 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 		viewer catalog.Viewer
 		want   []string
 	}{
-		{editor, []string{"format/2"}},
+		{editor, nil},
 		{reader, nil},
 		{admin, []string{"format/2"}},
 	} {
@@ -280,17 +278,20 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	if err := s.Apply(ctx, editor, []Ref{book}, false); !errors.Is(err, catalog.ErrForbidden) {
 		t.Fatalf("editor book purge = %v", err)
 	}
-	if err := s.Apply(ctx, editor, []Ref{book}, true); err != nil {
+	if err := s.Apply(ctx, editor, []Ref{book}, true); !errors.Is(err, catalog.ErrForbidden) {
 		t.Fatalf("editor book restore = %v", err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{book}, true); err != nil {
+		t.Fatalf("admin book restore = %v", err)
 	}
 	if _, err := d.Writer.ExecContext(ctx, `UPDATE books SET deleted_at = 300 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Apply(ctx, owner, []Ref{book}, false); err != nil {
-		t.Fatalf("owner book purge = %v", err)
+	if err := s.Apply(ctx, admin, []Ref{book}, false); err != nil {
+		t.Fatalf("admin book purge = %v", err)
 	}
 	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 1`); got != 0 {
-		t.Fatalf("owner purge left %d book rows", got)
+		t.Fatalf("admin purge left %d book rows", got)
 	}
 
 	file := Ref{Type: "format", ID: "2"}
@@ -300,14 +301,14 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	if err := s.Apply(ctx, editor, []Ref{file}, false); !errors.Is(err, catalog.ErrForbidden) {
 		t.Fatalf("editor file purge = %v", err)
 	}
-	if err := s.Apply(ctx, editor, []Ref{file}, true); err != nil {
-		t.Fatalf("editor file restore = %v", err)
+	if err := s.Apply(ctx, admin, []Ref{file}, true); err != nil {
+		t.Fatalf("admin file restore = %v", err)
 	}
 	if _, err := d.Writer.ExecContext(ctx, `UPDATE book_files SET deleted_at = 600 WHERE id = 2`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Apply(ctx, owner, []Ref{file}, false); err != nil {
-		t.Fatalf("owner file purge = %v", err)
+	if err := s.Apply(ctx, admin, []Ref{file}, false); err != nil {
+		t.Fatalf("admin file purge = %v", err)
 	}
 
 	// An administrator restores and purges their own personal-library trash.
@@ -413,19 +414,17 @@ func TestBookTrashBatchRollsBackOnForbiddenItem(t *testing.T) {
 	s, d := fixture(t)
 	ctx := context.Background()
 	editor := catalog.Viewer{UserID: 2}
-	if _, err := d.Writer.ExecContext(ctx, `UPDATE library_access SET role = 'editor' WHERE library_id = 1 AND user_id = 2`); err != nil {
-		t.Fatal(err)
-	}
+	insertPersonalTrash(t, d, 10, 2, 10)
 	insertPersonalTrash(t, d, 11, 3, 11)
 	err := s.Apply(ctx, editor, []Ref{
+		{Type: "book", ID: "10"},
 		{Type: "book", ID: "1"},
-		{Type: "book", ID: "11"},
 	}, true)
-	if !errors.Is(err, catalog.ErrNotFound) {
+	if !errors.Is(err, catalog.ErrForbidden) {
 		t.Fatalf("mixed batch = %v", err)
 	}
-	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 1 AND deleted_at IS NOT NULL`); got != 1 {
-		t.Fatalf("batch rollback left book 1 restored: %d", got)
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 10 AND deleted_at IS NOT NULL`); got != 1 {
+		t.Fatalf("batch rollback left book 10 restored: %d", got)
 	}
 }
 
@@ -1473,7 +1472,6 @@ func TestLibraryPurgeGuardsAndImportCascade(t *testing.T) {
 	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
 	trashLibrary(t, d, 2, "Branch", 3, nil)
 	for _, statement := range []string{
-		`INSERT INTO library_access(library_id,user_id,granted_at) VALUES (2,2,1)`,
 		`INSERT INTO import_jobs(id,source,library_id,user_id,original_name,status,created_at) VALUES (1,'upload',2,1,'branch.epub','imported',1)`,
 	} {
 		if _, err := d.Writer.ExecContext(ctx, statement); err != nil {
@@ -1495,7 +1493,6 @@ func TestLibraryPurgeGuardsAndImportCascade(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`SELECT count(*) FROM libraries WHERE id = 2`,
-		`SELECT count(*) FROM library_access WHERE library_id = 2`,
 		`SELECT count(*) FROM import_jobs WHERE id = 1`,
 	} {
 		if got := countRows(t, d, statement); got != 0 {

@@ -225,31 +225,26 @@ func TestTrashHTTPBookRoles(t *testing.T) {
 	requireProblem(t, f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.reader, nil), http.StatusForbidden)
 	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.reader, nil), http.StatusForbidden)
 
-	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE library_access SET role = 'editor' WHERE library_id = 10 AND user_id = 2`); err != nil {
-		t.Fatal(err)
+	// Only administrators may see, restore or purge public-library book trash.
+	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.other, nil)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), `"id":"101"`) {
+		t.Fatalf("non-admin book trash: %d %s", res.Code, res.Body.String())
 	}
-	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.reader, nil)
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"101"`) {
-		t.Fatalf("editor book trash: %d %s", res.Code, res.Body.String())
-	}
-	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.reader, nil), http.StatusForbidden)
-	if res = f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.reader, nil); res.Code != http.StatusNoContent {
-		t.Fatalf("editor restore: %d %s", res.Code, res.Body.String())
-	}
+	requireProblem(t, f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.other, nil), http.StatusForbidden)
+	requireProblem(t, f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.other, nil), http.StatusForbidden)
 
-	// Re-trash the book and promote the other account to the library owner.
+	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.admin, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"101"`) {
+		t.Fatalf("admin book trash: %d %s", res.Code, res.Body.String())
+	}
+	if res = f.request(http.MethodPost, "/api/v1/trash/restore", strings.NewReader(body), f.admin, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("admin restore: %d %s", res.Code, res.Body.String())
+	}
 	if res = f.request(http.MethodDelete, "/api/v1/books/101", nil, f.admin, nil); res.Code != http.StatusOK {
 		t.Fatalf("re-trash book: %d %s", res.Code, res.Body.String())
 	}
-	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO library_access(library_id,user_id,granted_at,role) VALUES (10,3,1,'owner')`); err != nil {
-		t.Fatal(err)
-	}
-	res = f.request(http.MethodGet, "/api/v1/trash?type=book", nil, f.other, nil)
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"id":"101"`) {
-		t.Fatalf("owner book trash: %d %s", res.Code, res.Body.String())
-	}
-	if res = f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.other, nil); res.Code != http.StatusNoContent {
-		t.Fatalf("owner purge: %d %s", res.Code, res.Body.String())
+	if res = f.request(http.MethodDelete, "/api/v1/trash", strings.NewReader(body), f.admin, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("admin purge: %d %s", res.Code, res.Body.String())
 	}
 }
 

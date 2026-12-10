@@ -58,8 +58,14 @@ func TestStartupMigratesAndCreatesRuntimeDirectories(t *testing.T) {
 	err = app.databases.Reader.QueryRow(
 		"SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1",
 	).Scan(&version)
-	if err != nil || version != 45 || !app.ready.Load() {
+	if err != nil || version != 1 || !app.ready.Load() {
 		t.Fatalf("migration version = %d, readiness = %v, error = %v", version, app.ready.Load(), err)
+	}
+	var publicLibraries int
+	if err := app.databases.Reader.QueryRow(
+		"SELECT count(*) FROM libraries WHERE kind = 'public'",
+	).Scan(&publicLibraries); err != nil || publicLibraries != 1 {
+		t.Fatalf("public libraries = %d, %v; want exactly one", publicLibraries, err)
 	}
 	setupResponse := httptest.NewRecorder()
 	app.handler.ServeHTTP(setupResponse, httptest.NewRequest(http.MethodGet, "/api/v1/setup", nil))

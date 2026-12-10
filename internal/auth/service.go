@@ -159,28 +159,22 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 	return count == 0, nil
 }
 
-// ensurePersonalLibraryTx provisions the account's private library and owner
-// membership inside the caller's transaction. It is idempotent: an existing
-// personal library is left untouched.
+// ensurePersonalLibraryTx provisions the account's private library inside the
+// caller's transaction. It is idempotent: an existing personal library is left
+// untouched.
 func ensurePersonalLibraryTx(ctx context.Context, queries *sqlc.Queries, userID, now int64) error {
 	if _, err := queries.CatalogPersonalLibraryID(ctx, userID); err == nil {
 		return nil
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("find personal library: %w", err)
 	}
-	libraryID, err := queries.CatalogCreatePersonalLibrary(ctx, sqlc.CatalogCreatePersonalLibraryParams{
-		Name:            fmt.Sprintf("Private Shelf %d", userID),
+	if _, err := queries.CatalogCreatePersonalLibrary(ctx, sqlc.CatalogCreatePersonalLibraryParams{
+		Name:            fmt.Sprintf("Private Library %d", userID),
 		Slug:            fmt.Sprintf("personal-%d", userID),
 		PersonalOwnerID: sql.NullInt64{Int64: userID, Valid: true},
 		CreatedAt:       now, UpdatedAt: now,
-	})
-	if err != nil {
-		return fmt.Errorf("create personal library: %w", err)
-	}
-	if err := queries.CatalogGrantLibraryOwnerAccess(ctx, sqlc.CatalogGrantLibraryOwnerAccessParams{
-		LibraryID: libraryID, UserID: userID, GrantedAt: now,
 	}); err != nil {
-		return fmt.Errorf("grant personal library ownership: %w", err)
+		return fmt.Errorf("create personal library: %w", err)
 	}
 	return nil
 }

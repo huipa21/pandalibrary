@@ -58,7 +58,6 @@ func newReadingFixture(t *testing.T) readingFixture {
 			(10, 'Main', 'main', 'public', NULL, 1, 1),
 			(20, 'Private', 'private', 'public', NULL, 1, 1),
 			(30, 'Private Shelf', 'personal-2', 'personal', 2, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
 		// Hidden rows are only valid for a user's own private book in their personal
 		// library (migration 00042), so book 102 lives on user 2's private shelf.
 		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES

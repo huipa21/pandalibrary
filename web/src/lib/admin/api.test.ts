@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '#lib/api/client.js';
 import {
-	buildAccessPath,
 	buildAdminLibrariesPath,
 	buildAdminUsersPath,
 	buildImportsPath,
@@ -74,11 +73,6 @@ describe('admin paths', () => {
 	});
 	it('builds paged paths with a bounded limit and verbatim cursor', () => {
 		expect(buildAdminLibrariesPath()).toBe('/admin/libraries?limit=50');
-		const cursor = 'b3BhcXVl/+==';
-		const params = new URLSearchParams(buildAccessPath(3, { cursor, limit: 999 }).split('?')[1]);
-		expect(buildAccessPath(3).startsWith('/admin/libraries/3/access?')).toBe(true);
-		expect(params.get('cursor')).toBe(cursor);
-		expect(params.get('limit')).toBe('100');
 		expect(buildImportsPath({ cursor: '40' })).toBe('/imports?limit=50&cursor=40');
 		expect(buildImportsPath({ cursor: '40', q: ' Dune ' })).toBe('/imports?limit=50&cursor=40&q=Dune');
 	});

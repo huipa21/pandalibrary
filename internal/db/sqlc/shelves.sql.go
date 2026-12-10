@@ -18,7 +18,7 @@ RETURNING id, kind, owner_id, name, description, created_by, created_at, updated
 
 type ShelfCreateParams struct {
 	Kind        string
-	OwnerID     sql.NullInt64
+	OwnerID     int64
 	Name        string
 	Description sql.NullString
 	CreatedBy   sql.NullInt64
@@ -262,7 +262,7 @@ type ShelfNameTakenParams struct {
 	Kind      string
 	Name      string
 	ExcludeID int64
-	OwnerID   sql.NullInt64
+	OwnerID   int64
 }
 
 func (q *Queries) ShelfNameTaken(ctx context.Context, arg ShelfNameTakenParams) (int64, error) {

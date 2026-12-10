@@ -70,8 +70,6 @@ func newCatalogFixture(t *testing.T) catalogFixture {
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
 			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Private', 'private', 'public', NULL, 1, 1),
 			(30, 'Empty', 'empty', 'public', NULL, 1, 1), (40, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES
-			(10, 2, 1, 'reader'), (20, 3, 1, 'reader'), (30, 2, 1, 'reader'), (40, 2, 1, 'owner')`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, 'Shared Author', 'Shared Author', 1), (2, 'Secret Author', 'Secret Author', 1)`,
 		`INSERT INTO series (id, name, created_at) VALUES (1, 'Shared Series', 1), (2, 'Secret Series', 1)`,
@@ -328,13 +326,11 @@ func TestCountBooksVisibility(t *testing.T) {
 	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 2}); err != nil || count != 4 {
 		t.Fatalf("reader count after unhide = %d, %v, want 4", count, err)
 	}
-	if err := fixture.service.SetAccess(ctx, admin, 10, 3, true); err != nil {
-		t.Fatal(err)
-	}
-	// Other gains library 10's public books but still cannot see reader's private
-	// personal shelf, so the total is library 10 (101, 104) plus library 20 (103).
+	// Every signed-in user sees all public-library books but never another user's
+	// private personal shelf, so "other" sees library 10 (101, 104) plus library
+	// 20 (103).
 	if count, err := fixture.service.CountBooks(ctx, Viewer{UserID: 3}); err != nil || count != 3 {
-		t.Fatalf("other reader count after grant = %d, %v, want 3", count, err)
+		t.Fatalf("other reader count = %d, %v, want 3", count, err)
 	}
 }
 

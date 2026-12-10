@@ -158,22 +158,15 @@ func (s *Service) AdminGetUser(ctx context.Context, token string, id int64) (Adm
 	}, nil
 }
 
-// adminDeletionWarning collects the public-library ownership list and a boolean
-// private-book signal, never the books themselves.
+// adminDeletionWarning collects a private-book signal, never the books
+// themselves. The public library is never owned by an account, so there is no
+// library ownership to warn about.
 func (s *Service) adminDeletionWarning(ctx context.Context, queries *sqlc.Queries, userID int64) (UserDeletionWarning, error) {
-	libraries, err := queries.AdminOwnedPublicLibraries(ctx, userID)
-	if err != nil {
-		return UserDeletionWarning{}, fmt.Errorf("list owned libraries: %w", err)
-	}
-	owned := make([]OwnedLibrary, 0, len(libraries))
-	for _, row := range libraries {
-		owned = append(owned, OwnedLibrary{ID: row.ID, Name: row.Name})
-	}
 	privateBooks, err := queries.AdminCountPrivateBooks(ctx, sql.NullInt64{Int64: userID, Valid: true})
 	if err != nil {
 		return UserDeletionWarning{}, fmt.Errorf("count private books: %w", err)
 	}
-	return UserDeletionWarning{OwnedLibraries: owned, HasPrivateBooks: privateBooks > 0}, nil
+	return UserDeletionWarning{OwnedLibraries: []OwnedLibrary{}, HasPrivateBooks: privateBooks > 0}, nil
 }
 
 // AdminCreateUser creates an enabled account with the same policies as the CLI.

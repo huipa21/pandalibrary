@@ -174,14 +174,7 @@ func (s *Service) checkAssignTarget(ctx context.Context, viewer catalog.Viewer, 
 	if library.Kind != "public" {
 		return fmt.Errorf("%w: books can only be assigned to public libraries", catalog.ErrInvalid)
 	}
-	role, err := s.catalog.LibraryRole(ctx, viewer, libraryID)
-	if err != nil {
-		return err
-	}
-	if role.Rank() < catalog.LibraryRoleEditor.Rank() {
-		return catalog.ErrForbidden
-	}
-	return nil
+	return s.catalog.RequireManageLibrary(ctx, viewer, libraryID)
 }
 
 func uniquePositive(values []int64) bool {

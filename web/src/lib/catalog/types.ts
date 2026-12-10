@@ -14,11 +14,6 @@ export interface Library {
 	/** Library kind reported by the viewer-scoped DTO; `personal` marks a private shelf. */
 	readonly kind?: string;
 	readonly personal?: boolean;
-	/** Viewer's effective role in this library (`owner`, `editor` or `reader`). */
-	readonly viewer_role?: string;
-	readonly can_manage_members?: boolean;
-	readonly can_upload?: boolean;
-	readonly can_purge?: boolean;
 }
 
 export interface Author {

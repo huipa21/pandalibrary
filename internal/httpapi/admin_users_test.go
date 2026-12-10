@@ -385,7 +385,6 @@ func TestAdminUsersHTTPDeleteWarningAndConfirm(t *testing.T) {
 		args  []any
 	}{
 		{query: `INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (100, 'Owned', 'owned', 1, 1)`},
-		{query: `INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (100, ?, 1, 'owner')`, args: []any{result.User.ID}},
 		{query: `INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
 			VALUES (900, ?, 'Secret', 'secret', ?, 'private', 1, 1)`, args: []any{personalID, result.User.ID}},
 	} {
@@ -410,8 +409,8 @@ func TestAdminUsersHTTPDeleteWarningAndConfirm(t *testing.T) {
 	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil {
 		t.Fatal(err)
 	}
-	if !detailBody.User.HasPrivateBooks || len(detailBody.User.OwnedLibraries) != 1 ||
-		detailBody.User.OwnedLibraries[0].ID != 100 || detailBody.User.OwnedLibraries[0].Name != "Owned" {
+	// Public libraries are never owned by an account, so the owned list is empty.
+	if !detailBody.User.HasPrivateBooks || len(detailBody.User.OwnedLibraries) != 0 {
 		t.Fatalf("warning detail = %s", detail.Body)
 	}
 	if strings.Contains(detail.Body.String(), "Secret") || strings.Contains(detail.Body.String(), `"book`) {
@@ -428,7 +427,7 @@ func TestAdminUsersHTTPDeleteWarningAndConfirm(t *testing.T) {
 	if problem["code"] != "user_deletion_requires_confirmation" || problem["has_private_books"] != true {
 		t.Fatalf("conflict payload = %s", denied.Body)
 	}
-	if libraries, ok := problem["owned_libraries"].([]any); !ok || len(libraries) != 1 {
+	if libraries, ok := problem["owned_libraries"].([]any); !ok || len(libraries) != 0 {
 		t.Fatalf("conflict owned_libraries = %v", problem["owned_libraries"])
 	}
 	for _, bad := range []string{"?confirm=0", "?confirm=yes", "?confirm=1&confirm=1", "?other=1"} {
@@ -450,8 +449,8 @@ func TestAdminUsersHTTPDeleteWarningAndConfirm(t *testing.T) {
 			t.Fatalf("personal data survived: %s: %d, %v", query, count, err)
 		}
 	}
-	var ownerRows int
-	if err := databases.Reader.QueryRow(`SELECT count(*) FROM library_access WHERE library_id = 100`).Scan(&ownerRows); err != nil || ownerRows != 0 {
-		t.Fatalf("public library owner rows = %d, %v", ownerRows, err)
+	var publicLibraries int
+	if err := databases.Reader.QueryRow(`SELECT count(*) FROM libraries WHERE id = 100`).Scan(&publicLibraries); err != nil || publicLibraries != 1 {
+		t.Fatalf("public library did not survive = %d, %v", publicLibraries, err)
 	}
 }

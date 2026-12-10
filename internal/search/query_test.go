@@ -52,8 +52,6 @@ func newSearchFixture(t *testing.T) searchFixture {
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
 			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Private', 'private', 'public', NULL, 1, 1),
 			(30, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES
-			(10, 2, 1, 'reader'), (20, 3, 1, 'reader'), (30, 2, 1, 'owner')`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, '刘慈欣', '刘慈欣', 1), (2, '李雷', '李雷', 1), (3, 'unicorn writer', 'unicorn writer', 1)`,
 		`INSERT INTO series (id, name, created_at) VALUES (1, 'unicorn series', 1)`,

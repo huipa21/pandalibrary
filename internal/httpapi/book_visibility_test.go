@@ -243,7 +243,7 @@ func TestPrivateShelfHTTPAndIncludeHidden(t *testing.T) {
 		Unlocked bool            `json:"unlocked"`
 	}
 	if shelf.Code != http.StatusOK || json.Unmarshal(shelf.Body.Bytes(), &shelfBody) != nil ||
-		shelfBody.Library.Kind != "personal" || shelfBody.Library.Name != "Private Shelf 2" || shelfBody.Unlocked {
+		shelfBody.Library.Kind != "personal" || shelfBody.Library.Name != "Private Library 2" || shelfBody.Unlocked {
 		t.Fatalf("private shelf = %d %+v", shelf.Code, shelfBody)
 	}
 	if response := f.request(http.MethodGet, fmt.Sprintf("/api/v1/books?library_id=%d", personal), nil, f.reader, nil); response.Code != http.StatusOK ||

@@ -22,7 +22,7 @@ func (s *Service) SetDefaultFile(ctx context.Context, viewer Viewer, bookID int6
 	if err != nil {
 		return Book{}, err
 	}
-	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+	if err := s.requireManageLibrary(ctx, viewer, book.LibraryID); err != nil {
 		return Book{}, err
 	}
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {

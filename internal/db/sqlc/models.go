@@ -327,13 +327,6 @@ type Library struct {
 	PersonalOwnerID sql.NullInt64
 }
 
-type LibraryAccess struct {
-	LibraryID int64
-	UserID    int64
-	GrantedAt int64
-	Role      string
-}
-
 type Message struct {
 	ID         int64
 	Kind       string
@@ -455,7 +448,7 @@ type Session struct {
 type Shelf struct {
 	ID          int64
 	Kind        string
-	OwnerID     sql.NullInt64
+	OwnerID     int64
 	Name        string
 	Description sql.NullString
 	CreatedBy   sql.NullInt64

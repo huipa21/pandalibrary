@@ -34,7 +34,6 @@ func newReadingProgressFixture(t *testing.T) readingProgressFixture {
 		`INSERT INTO users (id, username, display_name, password_hash, role, locale, created_at, updated_at) VALUES
 			(1, 'reader', 'Reader', 'test', 'user', 'en', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 1, 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (101, 10, 'Local Book', 'local book', 1, 1)`,
 		`INSERT INTO book_files (id, book_id, sha256, format, size_bytes, original_filename, created_at)
 			VALUES (201, 101, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'epub', 123, 'book.epub', 1)`,

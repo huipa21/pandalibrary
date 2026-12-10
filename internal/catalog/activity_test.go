@@ -15,6 +15,14 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE books SET cover_sha256 = ? WHERE id = 101`, strings.Repeat("a", 64)); err != nil {
 		t.Fatal(err)
 	}
+	// A private book on another user's personal library is invisible to viewer 2.
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at)
+		VALUES (50, 'Other Private', 'personal-3', 'personal', 3, 1, 1);
+		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
+		VALUES (190, 50, 'Other Secret', 'other secret', 3, 'private', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
 		(id, user_id, book_id, book_file_id, locator, position, text, body_md, created_at, updated_at, rev)
 		VALUES (?, 2, 101, 201, '{}', 0.2, 'Passage text', 'A passage comment', 300, 300, 1)`, highlightID); err != nil {
@@ -23,7 +31,7 @@ func TestListPersonalActivityNewestFirstAndPaginated(t *testing.T) {
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO highlights
 		(id, user_id, book_id, locator, position, text, body_md, created_at, updated_at, deleted_at, rev)
 		VALUES ('00000000-0000-7000-8000-000000000004', 2, 101, '{}', 0.6, 'Deleted passage', 'Deleted comment', 500, 500, 1, 1),
-		('00000000-0000-7000-8000-000000000005', 2, 103, '{}', 0.6, 'Inaccessible passage', 'Inaccessible comment', 600, 600, NULL, 1)`); err != nil {
+		('00000000-0000-7000-8000-000000000005', 2, 190, '{}', 0.6, 'Inaccessible passage', 'Inaccessible comment', 600, 600, NULL, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO book_reviews (id, book_id, user_id, body, created_at, updated_at)
@@ -261,6 +269,13 @@ func TestListPersonalActivityCollapsesGroupedPDFCommentParts(t *testing.T) {
 func TestPersonalActivityIncludesInsertedTextAndDrawingsWithVisibilityAndTies(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at)
+		VALUES (50, 'Other Private', 'personal-3', 'personal', 3, 1, 1);
+		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
+		VALUES (190, 50, 'Other Secret', 'other secret', 3, 'private', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
 	for index, row := range []struct {
 		user, book int
 		kind, data string
@@ -269,7 +284,7 @@ func TestPersonalActivityIncludesInsertedTextAndDrawingsWithVisibilityAndTies(t 
 		{2, 101, "text", `{"text":"扣子已经关闭了","color":"#000000","size":0.02}`, nil},
 		{2, 101, "ink", `{"color":"#000000","width":0.01,"strokes":[[0.1,0.2,0.3,0.4]]}`, nil},
 		{2, 102, "text", `{"text":"hidden"}`, nil},
-		{2, 103, "text", `{"text":"inaccessible"}`, nil},
+		{2, 190, "text", `{"text":"inaccessible"}`, nil},
 		{1, 101, "text", `{"text":"someone else's"}`, nil},
 		{2, 101, "text", `{"text":"deleted"}`, 1},
 	} {

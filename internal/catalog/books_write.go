@@ -35,7 +35,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 	if err != nil {
 		return Book{}, err
 	}
-	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+	if err := s.requireManageLibrary(ctx, viewer, book.LibraryID); err != nil {
 		return Book{}, err
 	}
 	patch, fields, err := normalizeBookPatch(patch, cover != nil)
@@ -357,7 +357,7 @@ func (s *Service) DeleteBook(ctx context.Context, viewer Viewer, id int64) error
 	if err != nil {
 		return err
 	}
-	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+	if err := s.requireManageLibrary(ctx, viewer, book.LibraryID); err != nil {
 		return err
 	}
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
@@ -406,7 +406,7 @@ func (s *Service) DeleteBookFile(ctx context.Context, viewer Viewer, bookID, fil
 	if err != nil {
 		return err
 	}
-	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+	if err := s.requireManageLibrary(ctx, viewer, book.LibraryID); err != nil {
 		return err
 	}
 	now := s.now().UnixMilli()
@@ -556,37 +556,6 @@ func libraryIdentityInTx(ctx context.Context, queries *sqlc.Queries, libraryID i
 		return sqlc.CatalogLibraryIdentityRow{}, fmt.Errorf("read library identity: %w", err)
 	}
 	return identity, nil
-}
-
-func requireLibraryRoleInTx(ctx context.Context, queries *sqlc.Queries, viewer Viewer, libraryID int64,
-	identity sqlc.CatalogLibraryIdentityRow, minimum LibraryRole) error {
-	if !minimum.Valid() {
-		return invalid("minimum library role is invalid")
-	}
-	role := LibraryRole("")
-	switch {
-	case identity.Kind == "personal":
-		if identity.PersonalOwnerID.Valid && identity.PersonalOwnerID.Int64 == viewer.UserID {
-			role = LibraryRoleOwner
-		}
-	case viewer.IsAdmin:
-		role = LibraryRoleOwner
-	default:
-		found, err := queries.CatalogLibraryRole(ctx, sqlc.CatalogLibraryRoleParams{
-			LibraryID: libraryID, UserID: viewer.UserID,
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("read library role: %w", err)
-		}
-		role = LibraryRole(found)
-	}
-	if role.Rank() < minimum.Rank() {
-		return ErrForbidden
-	}
-	return nil
 }
 
 func checkMoveConflict(ctx context.Context, queries *sqlc.Queries, bookID, destinationLibraryID int64) error {

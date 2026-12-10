@@ -85,10 +85,6 @@ func (s *Service) ListLibraries(ctx context.Context, viewer Viewer, options Page
 			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		})
 		item.VisibleBookCount = row.VisibleBookCount
-		item, err = s.applyLibraryPermissions(ctx, viewer, item)
-		if err != nil {
-			return Page[Library]{}, err
-		}
 		items = append(items, item)
 	}
 	return Page[Library]{Items: items, NextCursor: next}, nil
@@ -102,42 +98,13 @@ func (s *Service) GetLibrary(ctx context.Context, viewer Viewer, id int64) (Libr
 	if id < 1 {
 		return Library{}, invalid("library ID is invalid")
 	}
-	library, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Library, error) {
+	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Library, error) {
 		row, err := libraryInTx(ctx, queries, viewer, id)
 		if err != nil {
 			return Library{}, err
 		}
 		return libraryWithCount(ctx, queries, viewer, row)
 	})
-	if err != nil {
-		return Library{}, err
-	}
-	return s.applyLibraryPermissions(ctx, viewer, library)
-}
-
-// applyLibraryPermissions fills the viewer's role and capability flags on an
-// accessible library. The role comes from LibraryRole so the exposed flags agree
-// with the authorization checks on the write paths; a library list costs one
-// extra read per library.
-func (s *Service) applyLibraryPermissions(ctx context.Context, viewer Viewer, library Library) (Library, error) {
-	role, err := s.LibraryRole(ctx, viewer, library.ID)
-	if err != nil {
-		return Library{}, fmt.Errorf("resolve library role: %w", err)
-	}
-	library.ViewerRole = string(role)
-	// A personal library is managed only by its personal owner, so an
-	// administrator never manages someone else's shelf. On the public library
-	// only administrators manage the catalog; every signed-in user may submit.
-	if library.Personal {
-		library.CanManageMembers = role == LibraryRoleOwner
-		library.CanUpload = role == LibraryRoleOwner
-		library.CanPurge = false
-		return library, nil
-	}
-	library.CanManageMembers = false
-	library.CanUpload = viewer.UserID > 0
-	library.CanPurge = false
-	return library, nil
 }
 
 func libraryWithCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.Library) (Library, error) {
@@ -355,13 +322,6 @@ func (s *Service) GetBookIncludingHidden(ctx context.Context, viewer Viewer, id 
 // book detail. List DTOs leave them false so a list does not pay one read per
 // book.
 func (s *Service) applyBookPermissions(ctx context.Context, viewer Viewer, book Book, addedBy sql.NullInt64) (Book, error) {
-	role, err := s.LibraryRole(ctx, viewer, book.LibraryID)
-	// A legacy private book in a public library is visible to its owner through
-	// owner_id even when the owner has no membership in that library, so a missing
-	// role leaves the book readable but grants no library-derived capability.
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return Book{}, fmt.Errorf("resolve book library role: %w", err)
-	}
 	identity, err := s.libraryIdentity(ctx, book.LibraryID)
 	if err != nil {
 		return Book{}, err
@@ -369,11 +329,15 @@ func (s *Service) applyBookPermissions(ctx context.Context, viewer Viewer, book 
 	personalOwner := identity.Kind == "personal" && identity.PersonalOwnerID.Valid &&
 		identity.PersonalOwnerID.Int64 == viewer.UserID
 	public := identity.Kind == "public"
-	book.CanEdit = viewer.IsAdmin || role.Rank() >= LibraryRoleEditor.Rank()
-	book.CanDelete = book.CanEdit
+	// The personal owner manages their own library; administrators manage the
+	// public library. A regular user only sees their own uploaded public books
+	// as movable.
+	canManage := personalOwner || (public && viewer.IsAdmin)
+	book.CanEdit = canManage
+	book.CanDelete = canManage
 	book.CanHide = personalOwner
 	book.CanMove = personalOwner || viewer.IsAdmin ||
-		(public && (role.Rank() >= LibraryRoleEditor.Rank() || addedBy.Valid && addedBy.Int64 == viewer.UserID))
+		(public && addedBy.Valid && addedBy.Int64 == viewer.UserID)
 	hidden, err := s.bookHidden(ctx, viewer, book.ID)
 	if err != nil {
 		return Book{}, err

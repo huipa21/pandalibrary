@@ -134,7 +134,7 @@ private-shelf quota.
 Physical size and Staging size, then shows a Trash subtotal for books, files and
 bytes. The **Libraries** table repeats the figures for each library with Books,
 Files, Logical Size, Trash and Types. **Types** is the format distribution: each
-format's file count and size. Private shelves appear as **Private Shelf ·
+format's file count and size. Private shelves appear as **Private Library ·
 username** and show only the owner's username and usage; the table never shows
 their book titles, file names or covers. The **Staging** card separates the
 public heap from **Private Heap**, which lists each account's staged item count
@@ -150,7 +150,7 @@ seconds, the report shows **—** rather than an incomplete figure.
 
 ### Private-shelf quota
 
-**Private Shelf Quota** sets **Max Books** (default 100), **Max Files** (default
+**Private Library Quota** sets **Max Books** (default 100), **Max Files** (default
 unlimited) and **Max Size** (default 1 GiB) for non-administrator private
 shelves. Enter **0** to make a limit unlimited. Public-library uploads do not
 count toward the private quota, and an administrator's own private shelf is

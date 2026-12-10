@@ -12,7 +12,6 @@ func TestShelfLibraryScope(t *testing.T) {
 	ctx := context.Background()
 	reader := Viewer{UserID: 2}
 	if _, err := f.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at) VALUES (20, 2, 1);
 		INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
 			(105, 20, 'Second', 'second', 1, 1);
 		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
@@ -145,7 +144,6 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 	ctx := context.Background()
 	reader := Viewer{UserID: 2}
 	if _, err := f.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at) VALUES (20, 2, 1);
 		INSERT INTO books (id, library_id, title, sort_title, series_id, series_index, created_at, updated_at) VALUES
 			(105, 10, 'Tie C', 'tie', 1, 1, 150, 150),
 			(106, 10, 'Tie D', 'tie', 1, NULL, 150, 150),

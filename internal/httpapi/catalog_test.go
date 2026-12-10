@@ -91,7 +91,6 @@ func newCatalogHTTPFixture(t *testing.T) catalogHTTPFixture {
 			(3, 'other', 'Other', 'test', 'user', 'en', 1, 1)`},
 		{query: `INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
 			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1), (30, 'Empty', 'empty', 1, 1)`},
-		{query: `INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`},
 		{query: `INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, 'Shared Author', 'Shared Author', 1), (2, 'Secret Author', 'Secret Author', 1)`},
 		{query: `INSERT INTO series (id, name, created_at) VALUES (1, 'Visible Series', 1), (2, 'Secret Series', 1)`},

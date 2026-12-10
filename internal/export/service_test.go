@@ -57,7 +57,6 @@ func newExportFixture(t *testing.T) exportFixture {
 			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
 			(30, 'Private Shelf 2', 'personal-2', 'personal', 2, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
 		`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, 'First Author', 'First Author', 1), (2, 'Second: "Author"', 'Second', 1),
 			(3, 'Writer', 'Writer', 1)`,

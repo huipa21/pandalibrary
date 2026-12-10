@@ -194,7 +194,7 @@ func (s *Service) QueueBookUpload(ctx context.Context, viewer catalog.Viewer, li
 	if bookID < 1 {
 		return Job{}, catalog.ErrInvalid
 	}
-	if err := s.options.Catalog.RequireLibraryRole(ctx, viewer, libraryID, catalog.LibraryRoleEditor); err != nil {
+	if err := s.options.Catalog.RequireManageLibrary(ctx, viewer, libraryID); err != nil {
 		return Job{}, err
 	}
 	return s.queueUpload(ctx, viewer, libraryID, bookID, name, staged, "public", false)

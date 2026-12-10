@@ -21,7 +21,7 @@ AND s.owner_id = CAST(sqlc.arg(user_id) AS INTEGER);
 SELECT count(*) FROM shelves
 WHERE kind = sqlc.arg(kind) AND name = sqlc.arg(name) COLLATE NOCASE
 AND id != sqlc.arg(exclude_id) AND system_key IS NULL
-AND owner_id = sqlc.narg(owner_id);
+AND owner_id = sqlc.arg(owner_id);
 
 -- name: ShelfCreate :one
 INSERT INTO shelves (kind, owner_id, name, description, created_by, created_at, updated_at, mode, rules, rule_groups, icon)

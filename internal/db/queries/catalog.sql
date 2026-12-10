@@ -20,17 +20,9 @@ SELECT l.* FROM libraries l
 WHERE l.id = sqlc.arg(library_id) AND l.deleted_at IS NULL
 AND (l.kind = 'public' OR l.personal_owner_id = CAST(sqlc.arg(user_id) AS INTEGER));
 
--- name: CatalogCreateLibrary :one
-INSERT INTO libraries (name, slug, created_at, updated_at, icon)
-VALUES (?, ?, ?, ?, ?)
-RETURNING *;
-
 -- name: CatalogUpdateLibrary :one
 UPDATE libraries SET name = ?, slug = ?, icon = ?, updated_at = ? WHERE id = ?
 RETURNING *;
-
--- name: CatalogDeleteLibrary :execrows
-UPDATE libraries SET deleted_at = ?, updated_at = ? WHERE id = ? AND kind = 'public';
 
 -- name: CatalogPurgeLibrary :execrows
 DELETE FROM libraries WHERE id = ? AND deleted_at IS NOT NULL AND kind = 'public';
@@ -77,44 +69,12 @@ SELECT value FROM server_settings
 WHERE key = 'default_library_id'
 AND CAST(value AS INTEGER) IN (SELECT id FROM libraries WHERE deleted_at IS NULL);
 
--- name: CatalogUserRole :one
-SELECT role FROM users WHERE id = ?;
-
 -- name: CatalogBookExists :one
 SELECT count(*) FROM active_books WHERE id = ?;
-
--- name: CatalogListLibraryAccess :many
-SELECT user_id, granted_at, role FROM library_access
-WHERE library_id = sqlc.arg(library_id) AND user_id > sqlc.arg(after_id)
-AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL)
-ORDER BY user_id
-LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
 -- name: CatalogLibraryIdentity :one
 SELECT kind, personal_owner_id FROM libraries
 WHERE id = sqlc.arg(library_id) AND deleted_at IS NULL;
-
--- name: CatalogLibraryRole :one
-SELECT role FROM library_access
-WHERE library_id = sqlc.arg(library_id) AND user_id = sqlc.arg(user_id)
-AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL);
-
--- name: CatalogGrantLibraryAccess :exec
-INSERT INTO library_access (library_id, user_id, granted_at)
-VALUES (?, ?, ?)
-ON CONFLICT (library_id, user_id) DO NOTHING;
-
--- name: CatalogUpsertLibraryMember :exec
-INSERT INTO library_access (library_id, user_id, granted_at, role)
-VALUES (?, ?, ?, ?)
-ON CONFLICT (library_id, user_id) DO UPDATE SET role = excluded.role;
-
--- name: CatalogDemoteLibraryOwners :exec
-UPDATE library_access SET role = 'editor'
-WHERE library_id = ? AND role = 'owner' AND user_id != ?;
-
--- name: CatalogRevokeLibraryAccess :exec
-DELETE FROM library_access WHERE library_id = ? AND user_id = ?;
 
 -- name: CatalogPersonalLibraryID :one
 SELECT id FROM libraries WHERE personal_owner_id = CAST(sqlc.arg(user_id) AS INTEGER);
@@ -123,11 +83,6 @@ SELECT id FROM libraries WHERE personal_owner_id = CAST(sqlc.arg(user_id) AS INT
 INSERT INTO libraries (name, slug, kind, personal_owner_id, icon, created_at, updated_at)
 VALUES (?, ?, 'personal', ?, '', ?, ?)
 RETURNING id;
-
--- name: CatalogGrantLibraryOwnerAccess :exec
-INSERT INTO library_access (library_id, user_id, granted_at, role)
-VALUES (?, ?, ?, 'owner')
-ON CONFLICT (library_id, user_id) DO UPDATE SET role = 'owner';
 
 -- name: CatalogListHiddenBooks :many
 SELECT h.book_id, h.created_at AS hidden_at
@@ -566,3 +521,9 @@ SELECT id FROM libraries
 WHERE kind = 'public' AND deleted_at IS NULL
 ORDER BY id
 LIMIT 1;
+
+-- name: CatalogEnsurePublicLibrary :exec
+INSERT INTO libraries (name, slug, kind, icon, created_at, updated_at)
+SELECT 'Public Library', 'public', 'public', '',
+       CAST(unixepoch('subsec') * 1000 AS INTEGER), CAST(unixepoch('subsec') * 1000 AS INTEGER)
+WHERE NOT EXISTS (SELECT 1 FROM libraries WHERE kind = 'public');

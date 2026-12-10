@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { catalogErrorMessage } from '#lib/catalog/errors.js';
@@ -10,6 +10,8 @@
 	import type { Library, LibraryBookPermissions } from '#lib/catalog/types.js';
 	import { selectedLibrary, selectLibrary } from '#lib/libraries/context.js';
 	import PersonalShelfControls from '#lib/personal/PersonalShelfControls.svelte';
+	import { getSessionViewer } from '#lib/shelves/api.js';
+	import { isAdministrator } from '#lib/shelves/form.js';
 	import LibraryUploadButton from '#lib/upload/LibraryUploadButton.svelte';
 
 	let library = $state<Library | null>(null);
@@ -17,21 +19,22 @@
 	let error = $state('');
 	let unlocked = $state(false);
 	let refreshKey = $state(0);
+	let admin = $state(false);
 	let requestVersion = 0;
+
+	onMount(() => {
+		void getSessionViewer().then((viewer) => { admin = isAdministrator(viewer); }).catch(() => {});
+	});
 
 	const personal = $derived(library?.personal === true);
 	const displayName = $derived(personal ? m['catalog.private_shelf.title']() : library?.name ?? '');
-	const canEdit = $derived(
-		personal || library?.viewer_role === 'owner' || library?.viewer_role === 'editor'
+	// A private library is managed by its owner; the public library's edit/delete
+	// rights come from the viewer's administrator flag inside BookBrowser.
+	const permissions = $derived<LibraryBookPermissions | undefined>(
+		personal
+			? { canSelect: true, canEdit: true, canDelete: true, canMove: true, canUpload: true, canHide: true }
+			: undefined
 	);
-	const permissions = $derived<LibraryBookPermissions>({
-		canSelect: canEdit,
-		canEdit,
-		canDelete: canEdit,
-		canMove: canEdit,
-		canUpload: personal || library?.can_upload === true,
-		canHide: personal
-	});
 
 	$effect(() => {
 		const id = page.params.id ?? '';
@@ -107,7 +110,7 @@
 		{:else}
 			<LibraryUploadButton
 				libraryId={library.id}
-				submitForReview={library.viewer_role !== 'owner'}
+				submitForReview={!admin}
 				onuploaded={refresh}
 			/>
 		{/if}

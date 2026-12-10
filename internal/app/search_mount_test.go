@@ -32,17 +32,23 @@ func TestSearchRouteIsMountedInApplication(t *testing.T) {
 	}
 
 	ctx := context.Background()
+	var publicLibraryID int64
+	if err := application.databases.Writer.QueryRowContext(ctx,
+		`SELECT id FROM libraries WHERE kind = 'public'`).Scan(&publicLibraryID); err != nil {
+		t.Fatal(err)
+	}
 	for _, statement := range []string{
 		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at)
 			VALUES (1, 'reader', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 1, 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
-			VALUES (101, 10, 'Searchable Book', 'searchable', 1, 1)`,
 	} {
 		if _, err := application.databases.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := application.databases.Writer.ExecContext(ctx,
+		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+			VALUES (101, ?, 'Searchable Book', 'searchable', 1, 1)`, publicLibraryID); err != nil {
+		t.Fatal(err)
 	}
 	if err := db.WithTx(ctx, application.databases.Writer, func(tx *sql.Tx) error {
 		return search.IndexBook(ctx, tx, 101)

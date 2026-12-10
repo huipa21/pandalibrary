@@ -25,7 +25,7 @@ func (s *Service) SetVisibility(ctx context.Context, viewer Viewer, id int64, vi
 	if err != nil {
 		return Book{}, err
 	}
-	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+	if err := s.requireManageLibrary(ctx, viewer, book.LibraryID); err != nil {
 		return Book{}, err
 	}
 	identity, err := s.libraryIdentity(ctx, book.LibraryID)

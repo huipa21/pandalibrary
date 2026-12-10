@@ -80,13 +80,6 @@ func TestDashboardContinueReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at)
-		VALUES (100, 2, 123456789), (100, 3, 123456789)
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	// Create books in the test library
 	for i := 1; i <= 3; i++ {
@@ -184,13 +177,6 @@ func TestDashboardReadBooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at)
-		VALUES (102, 2, 123456789), (102, 3, 123456789)
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	// Create books
 	for i := 1; i <= 3; i++ {
@@ -227,7 +213,6 @@ func TestDashboardExtendedReadingStatuses(t *testing.T) {
 	viewer := Viewer{UserID: 2}
 	for _, statement := range []string{
 		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (150, 'Status', 'status', 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (150, 2, 1)`,
 	} {
 		if _, err := fixture.db.Writer.ExecContext(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -321,10 +306,7 @@ func TestDashboardReadRetainsLatestCompletedCycles(t *testing.T) {
 	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 4}, "read", 1); len(got) != 0 {
 		t.Fatalf("ungranted read = %v, want empty", got)
 	}
-	// Membership rows no longer gate reading: the public library stays visible.
-	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM library_access WHERE user_id = 2`); err != nil {
-		t.Fatal(err)
-	}
+	// Public libraries stay visible to every signed-in user without any grant.
 	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 2}, "read", 1); !reflect.DeepEqual(got, []int64{103, 104, 101}) {
 		t.Fatalf("read after membership removal = %v, want [103 104 101]", got)
 	}
@@ -339,13 +321,6 @@ func TestDashboardUnread(t *testing.T) {
 	_, err := fixture.db.Writer.ExecContext(ctx, `
 		INSERT INTO libraries (id, name, slug, created_at, updated_at)
 		VALUES (103, 'Test Lib 4', 'testlib4', 123456789, 123456789)
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at)
-		VALUES (103, 2, 123456789)
 	`)
 	if err != nil {
 		t.Fatal(err)
@@ -391,13 +366,6 @@ func TestDashboardWantToRead(t *testing.T) {
 	_, err := fixture.db.Writer.ExecContext(ctx, `
 		INSERT INTO libraries (id, name, slug, created_at, updated_at)
 		VALUES (104, 'Test Lib 5', 'testlib5', 123456789, 123456789)
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at)
-		VALUES (104, 2, 123456789), (104, 3, 123456789)
 	`)
 	if err != nil {
 		t.Fatal(err)
@@ -511,13 +479,6 @@ func TestDashboardLibraryAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = fixture.db.Writer.ExecContext(ctx, `
-		INSERT INTO library_access (library_id, user_id, granted_at)
-		VALUES (106, 2, 123456789), (107, 3, 123456789)
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	// Create books in each library
 	_, err = fixture.db.Writer.ExecContext(ctx, `
@@ -591,7 +552,6 @@ func TestDashboardKeysetsOrderingAndLiveChanges(t *testing.T) {
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
 				(200, 'Dashboard', 'dashboard', 'public', NULL, 1, 1),
 				(201, 'Private Shelf 4', 'personal-4', 'personal', 4, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (200, 4, 1, 'reader'), (201, 4, 1, 'owner')`,
 		// Books 302 and 305 are hidden personal-shelf books owned by viewer 4, so
 		// their book_hidden rows satisfy the private-personal-library invariant.
 		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
@@ -662,9 +622,6 @@ func TestDashboardKeysetsOrderingAndLiveChanges(t *testing.T) {
 func TestDashboardDefaultPageSize(t *testing.T) {
 	ctx := context.Background()
 	fixture := newCatalogFixture(t)
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO library_access (library_id, user_id, granted_at) VALUES (30, 4, 1)`); err != nil {
-		t.Fatal(err)
-	}
 	for i := 0; i < 21; i++ {
 		if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO books (library_id, title, sort_title, created_at, updated_at) VALUES (30, ?, ?, 1, 1)`, fmt.Sprintf("Book %02d", i), fmt.Sprintf("book %02d", i)); err != nil {
 			t.Fatal(err)

@@ -118,10 +118,9 @@ func visibleFile(ctx context.Context, database queryer, viewer reading.Viewer, d
 	err := database.QueryRowContext(ctx, `
 		SELECT f.id, f.book_id, f.format FROM book_files f JOIN active_books b ON b.id = f.book_id
 		WHERE f.koreader_md5 = ?
-		AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND
-			(? OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = b.library_id AND a.user_id = ?))))
+		AND (b.owner_id = ? OR b.visibility IN ('public', 'library'))
 		AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = f.book_id AND h.user_id = ?))
-		ORDER BY f.id LIMIT 1`, document, viewer.UserID, viewer.IsAdmin, viewer.UserID,
+		ORDER BY f.id LIMIT 1`, document, viewer.UserID,
 		hiddenFlag(viewer), viewer.UserID).
 		Scan(&result.id, &result.bookID, &result.format)
 	return result, err

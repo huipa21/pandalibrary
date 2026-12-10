@@ -372,7 +372,6 @@ func TestImportHistorySearchBookStateAndUploader(t *testing.T) {
 func TestImportHistoryOwnerEditorScoping(t *testing.T) {
 	f, _, _ := importFixture(t, 1<<20)
 	for _, statement := range []string{
-		`UPDATE library_access SET role = 'editor' WHERE library_id = 10 AND user_id = 2`,
 		`INSERT INTO import_jobs (id, source, library_id, user_id, original_name, status, created_at) VALUES
 			(1, 'upload', 10, 1, 'admin.epub', 'failed', 1000),
 			(2, 'upload', 10, 2, 'editor.epub', 'failed', 2000)`,

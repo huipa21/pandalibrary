@@ -87,8 +87,7 @@ func TestReviewsValidationAndUpdate(t *testing.T) {
 func TestReviewsPagingAndAdminDelete(t *testing.T) {
 	f := newCatalogFixture(t)
 	ctx := context.Background()
-	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 3, 1), (10, 4, 1);
-		UPDATE users SET display_name = 'Display' WHERE id = 3`); err != nil {
+	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE users SET display_name = 'Display' WHERE id = 3`); err != nil {
 		t.Fatal(err)
 	}
 	reviews := make([]Review, 0, 4)
@@ -196,9 +195,6 @@ func TestReviewsPageLimitsAndUpdatedOrdering(t *testing.T) {
 		if err != nil || len(next.Items) == 0 || next.Items[0].Author.ID != 55-int64(test.want) {
 			t.Fatalf("next page: %+v, %v", next, err)
 		}
-	}
-	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 5, 1)`); err != nil {
-		t.Fatal(err)
 	}
 	updated, err := f.service.SaveMyReview(ctx, Viewer{UserID: 5}, 101, "updated")
 	if err != nil {

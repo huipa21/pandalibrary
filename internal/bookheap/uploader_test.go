@@ -9,19 +9,9 @@ import (
 	"pandalibrary/internal/catalog"
 )
 
-func grantLibraryRole(t *testing.T, f assignFixture, libraryID, userID int64, role string) {
-	t.Helper()
-	if _, err := f.db.Writer.Exec(`
-		INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (?, ?, 1, ?)
-		ON CONFLICT (library_id, user_id) DO UPDATE SET role = excluded.role`, libraryID, userID, role); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestUploaderScoping(t *testing.T) {
 	f := newAssignFixture(t)
 	ctx := context.Background()
-	grantLibraryRole(t, f, 1, 2, "editor")
 	editor := catalog.Viewer{UserID: 2}
 
 	adminItem, err := f.service.Upload(ctx, admin, ScopePublic, "admin.epub", bytes.NewReader(testEPUB(t, "admin")))
@@ -67,7 +57,6 @@ func TestUploaderScoping(t *testing.T) {
 func TestDuplicateIsolationAndScanOwnership(t *testing.T) {
 	f := newAssignFixture(t)
 	ctx := context.Background()
-	grantLibraryRole(t, f, 1, 2, "editor")
 	editor := catalog.Viewer{UserID: 2}
 
 	data := testEPUB(t, "same")
@@ -101,14 +90,11 @@ func TestDuplicateIsolationAndScanOwnership(t *testing.T) {
 func TestAssignRoleChecks(t *testing.T) {
 	f := newAssignFixture(t)
 	ctx := context.Background()
-	grantLibraryRole(t, f, 1, 2, "editor")
 	editor := catalog.Viewer{UserID: 2}
 	for _, statement := range []string{
 		`INSERT INTO libraries (id,name,slug,created_at,updated_at) VALUES (2,'Other','other',1,1)`,
-		`INSERT INTO library_access (library_id,user_id,granted_at,role) VALUES (2,2,1,'reader')`,
 		`INSERT INTO libraries (id,name,slug,kind,personal_owner_id,created_at,updated_at)
 			VALUES (3,'Private Shelf','private-2','personal',2,1,1)`,
-		`INSERT INTO library_access (library_id,user_id,granted_at,role) VALUES (3,2,1,'owner')`,
 	} {
 		if _, err := f.db.Writer.Exec(statement); err != nil {
 			t.Fatal(err)

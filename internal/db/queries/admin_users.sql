@@ -26,16 +26,6 @@ DELETE FROM users WHERE id = ?;
 -- name: AdminRevokeAppPasswords :exec
 DELETE FROM app_passwords WHERE user_id = ?;
 
--- name: AdminOwnedPublicLibraries :many
-SELECT l.id, l.name
-FROM libraries l
-JOIN library_access la ON la.library_id = l.id
-WHERE la.user_id = sqlc.arg(user_id)
-  AND la.role = 'owner'
-  AND l.kind = 'public'
-  AND l.deleted_at IS NULL
-ORDER BY l.name COLLATE NOCASE, l.id;
-
 -- name: AdminCountPrivateBooks :one
 SELECT count(*) FROM books
 WHERE owner_id = sqlc.arg(user_id) AND visibility = 'private';

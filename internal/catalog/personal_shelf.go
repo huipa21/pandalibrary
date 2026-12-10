@@ -35,10 +35,7 @@ func (s *Service) PersonalLibrary(ctx context.Context, viewer Viewer) (Library, 
 		}
 		return libraryWithCount(ctx, queries, viewer, row)
 	})
-	if err != nil {
-		return Library{}, err
-	}
-	return s.applyLibraryPermissions(ctx, viewer, library)
+	return library, err
 }
 
 // PersonalLibraryID returns the viewer's personal library ID, or ErrNotFound

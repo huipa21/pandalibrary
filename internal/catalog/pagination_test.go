@@ -103,8 +103,6 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 			(3, 'Another', 'Shared Author', 1), (4, 'Third', 'Shared Author', 1);
 		INSERT INTO book_authors (book_id, author_id, role, position) VALUES
 			(101, 3, 'editor', 2), (101, 4, 'editor', 3);
-		INSERT INTO library_access (library_id, user_id, granted_at) VALUES
-			(10, 3, 1), (10, 4, 1);
 		INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
 			(150, ?, 'Hidden A', 'hidden a', 2, 'private', 1, 1),
 			(151, ?, 'Hidden B', 'hidden b', 2, 'private', 1, 1),
@@ -131,13 +129,6 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 				ids = append(ids, item.ID)
 			}
 			return ids, page.NextCursor, err
-		case "access":
-			page, err := fixture.service.ListAccess(ctx, admin, 10, options)
-			ids := make([]int64, 0, len(page.Items))
-			for _, item := range page.Items {
-				ids = append(ids, item.UserID)
-			}
-			return ids, page.NextCursor, err
 		default:
 			page, err := fixture.service.ListHiddenBooks(ctx, Viewer{UserID: 2, PrivateShelfUnlocked: true}, options)
 			ids := make([]int64, 0, len(page.Items))
@@ -158,7 +149,6 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 		{"authors", []int64{2, 1, 3, 4}},
 		{"series", []int64{2, 1}},
 		{"tags", []int64{2, 1}},
-		{"access", []int64{2, 3, 4}},
 		{"hidden", []int64{102, 150, 151, 152}},
 	} {
 		t.Run(test.kind, func(t *testing.T) {

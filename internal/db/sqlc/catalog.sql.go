@@ -575,43 +575,6 @@ func (q *Queries) CatalogClearBookTerms(ctx context.Context, arg CatalogClearBoo
 	return err
 }
 
-const catalogCreateLibrary = `-- name: CatalogCreateLibrary :one
-INSERT INTO libraries (name, slug, created_at, updated_at, icon)
-VALUES (?, ?, ?, ?, ?)
-RETURNING id, name, slug, created_at, updated_at, icon, deleted_at, kind, personal_owner_id
-`
-
-type CatalogCreateLibraryParams struct {
-	Name      string
-	Slug      string
-	CreatedAt int64
-	UpdatedAt int64
-	Icon      string
-}
-
-func (q *Queries) CatalogCreateLibrary(ctx context.Context, arg CatalogCreateLibraryParams) (Library, error) {
-	row := q.db.QueryRowContext(ctx, catalogCreateLibrary,
-		arg.Name,
-		arg.Slug,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-		arg.Icon,
-	)
-	var i Library
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Slug,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Icon,
-		&i.DeletedAt,
-		&i.Kind,
-		&i.PersonalOwnerID,
-	)
-	return i, err
-}
-
 const catalogCreatePersonalLibrary = `-- name: CatalogCreatePersonalLibrary :one
 INSERT INTO libraries (name, slug, kind, personal_owner_id, icon, created_at, updated_at)
 VALUES (?, ?, 'personal', ?, '', ?, ?)
@@ -673,24 +636,6 @@ func (q *Queries) CatalogDeleteBookHidden(ctx context.Context, bookID int64) err
 	return err
 }
 
-const catalogDeleteLibrary = `-- name: CatalogDeleteLibrary :execrows
-UPDATE libraries SET deleted_at = ?, updated_at = ? WHERE id = ? AND kind = 'public'
-`
-
-type CatalogDeleteLibraryParams struct {
-	DeletedAt sql.NullInt64
-	UpdatedAt int64
-	ID        int64
-}
-
-func (q *Queries) CatalogDeleteLibrary(ctx context.Context, arg CatalogDeleteLibraryParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, catalogDeleteLibrary, arg.DeletedAt, arg.UpdatedAt, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const catalogDeleteOrphanAuthor = `-- name: CatalogDeleteOrphanAuthor :exec
 DELETE FROM authors WHERE id = ? AND NOT EXISTS (
     SELECT 1 FROM book_authors WHERE author_id = authors.id
@@ -702,18 +647,15 @@ func (q *Queries) CatalogDeleteOrphanAuthor(ctx context.Context, id int64) error
 	return err
 }
 
-const catalogDemoteLibraryOwners = `-- name: CatalogDemoteLibraryOwners :exec
-UPDATE library_access SET role = 'editor'
-WHERE library_id = ? AND role = 'owner' AND user_id != ?
+const catalogEnsurePublicLibrary = `-- name: CatalogEnsurePublicLibrary :exec
+INSERT INTO libraries (name, slug, kind, icon, created_at, updated_at)
+SELECT 'Public Library', 'public', 'public', '',
+       CAST(unixepoch('subsec') * 1000 AS INTEGER), CAST(unixepoch('subsec') * 1000 AS INTEGER)
+WHERE NOT EXISTS (SELECT 1 FROM libraries WHERE kind = 'public')
 `
 
-type CatalogDemoteLibraryOwnersParams struct {
-	LibraryID int64
-	UserID    int64
-}
-
-func (q *Queries) CatalogDemoteLibraryOwners(ctx context.Context, arg CatalogDemoteLibraryOwnersParams) error {
-	_, err := q.db.ExecContext(ctx, catalogDemoteLibraryOwners, arg.LibraryID, arg.UserID)
+func (q *Queries) CatalogEnsurePublicLibrary(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, catalogEnsurePublicLibrary)
 	return err
 }
 
@@ -926,40 +868,6 @@ func (q *Queries) CatalogGetTag(ctx context.Context, arg CatalogGetTagParams) (C
 	return i, err
 }
 
-const catalogGrantLibraryAccess = `-- name: CatalogGrantLibraryAccess :exec
-INSERT INTO library_access (library_id, user_id, granted_at)
-VALUES (?, ?, ?)
-ON CONFLICT (library_id, user_id) DO NOTHING
-`
-
-type CatalogGrantLibraryAccessParams struct {
-	LibraryID int64
-	UserID    int64
-	GrantedAt int64
-}
-
-func (q *Queries) CatalogGrantLibraryAccess(ctx context.Context, arg CatalogGrantLibraryAccessParams) error {
-	_, err := q.db.ExecContext(ctx, catalogGrantLibraryAccess, arg.LibraryID, arg.UserID, arg.GrantedAt)
-	return err
-}
-
-const catalogGrantLibraryOwnerAccess = `-- name: CatalogGrantLibraryOwnerAccess :exec
-INSERT INTO library_access (library_id, user_id, granted_at, role)
-VALUES (?, ?, ?, 'owner')
-ON CONFLICT (library_id, user_id) DO UPDATE SET role = 'owner'
-`
-
-type CatalogGrantLibraryOwnerAccessParams struct {
-	LibraryID int64
-	UserID    int64
-	GrantedAt int64
-}
-
-func (q *Queries) CatalogGrantLibraryOwnerAccess(ctx context.Context, arg CatalogGrantLibraryOwnerAccessParams) error {
-	_, err := q.db.ExecContext(ctx, catalogGrantLibraryOwnerAccess, arg.LibraryID, arg.UserID, arg.GrantedAt)
-	return err
-}
-
 const catalogHideBook = `-- name: CatalogHideBook :exec
 INSERT INTO book_hidden (user_id, book_id, hidden_by, created_at)
 VALUES (?, ?, ?, ?)
@@ -1154,24 +1062,6 @@ func (q *Queries) CatalogLibraryNameTaken(ctx context.Context, arg CatalogLibrar
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const catalogLibraryRole = `-- name: CatalogLibraryRole :one
-SELECT role FROM library_access
-WHERE library_id = ?1 AND user_id = ?2
-AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL)
-`
-
-type CatalogLibraryRoleParams struct {
-	LibraryID int64
-	UserID    int64
-}
-
-func (q *Queries) CatalogLibraryRole(ctx context.Context, arg CatalogLibraryRoleParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, catalogLibraryRole, arg.LibraryID, arg.UserID)
-	var role string
-	err := row.Scan(&role)
-	return role, err
 }
 
 const catalogLibrarySlugTaken = `-- name: CatalogLibrarySlugTaken :one
@@ -1676,49 +1566,6 @@ func (q *Queries) CatalogListLibraries(ctx context.Context, arg CatalogListLibra
 	return items, nil
 }
 
-const catalogListLibraryAccess = `-- name: CatalogListLibraryAccess :many
-SELECT user_id, granted_at, role FROM library_access
-WHERE library_id = ?1 AND user_id > ?2
-AND library_id IN (SELECT id FROM libraries WHERE deleted_at IS NULL)
-ORDER BY user_id
-LIMIT CAST(?3 AS INTEGER)
-`
-
-type CatalogListLibraryAccessParams struct {
-	LibraryID int64
-	AfterID   int64
-	PageSize  int64
-}
-
-type CatalogListLibraryAccessRow struct {
-	UserID    int64
-	GrantedAt int64
-	Role      string
-}
-
-func (q *Queries) CatalogListLibraryAccess(ctx context.Context, arg CatalogListLibraryAccessParams) ([]CatalogListLibraryAccessRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogListLibraryAccess, arg.LibraryID, arg.AfterID, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CatalogListLibraryAccessRow{}
-	for rows.Next() {
-		var i CatalogListLibraryAccessRow
-		if err := rows.Scan(&i.UserID, &i.GrantedAt, &i.Role); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const catalogListSeries = `-- name: CatalogListSeries :many
 SELECT s.id, s.name, s.description, CAST(count(DISTINCT b.id) AS INTEGER) AS visible_book_count
 FROM series s JOIN active_books b ON b.series_id = s.id
@@ -2000,20 +1847,6 @@ func (q *Queries) CatalogReplaceDefaultLibrary(ctx context.Context, arg CatalogR
 	return err
 }
 
-const catalogRevokeLibraryAccess = `-- name: CatalogRevokeLibraryAccess :exec
-DELETE FROM library_access WHERE library_id = ? AND user_id = ?
-`
-
-type CatalogRevokeLibraryAccessParams struct {
-	LibraryID int64
-	UserID    int64
-}
-
-func (q *Queries) CatalogRevokeLibraryAccess(ctx context.Context, arg CatalogRevokeLibraryAccessParams) error {
-	_, err := q.db.ExecContext(ctx, catalogRevokeLibraryAccess, arg.LibraryID, arg.UserID)
-	return err
-}
-
 const catalogSeriesByName = `-- name: CatalogSeriesByName :one
 SELECT id FROM series WHERE name = ? COLLATE NOCASE
 `
@@ -2200,40 +2033,6 @@ func (q *Queries) CatalogUpsertFieldSource(ctx context.Context, arg CatalogUpser
 		arg.ChosenAt,
 	)
 	return err
-}
-
-const catalogUpsertLibraryMember = `-- name: CatalogUpsertLibraryMember :exec
-INSERT INTO library_access (library_id, user_id, granted_at, role)
-VALUES (?, ?, ?, ?)
-ON CONFLICT (library_id, user_id) DO UPDATE SET role = excluded.role
-`
-
-type CatalogUpsertLibraryMemberParams struct {
-	LibraryID int64
-	UserID    int64
-	GrantedAt int64
-	Role      string
-}
-
-func (q *Queries) CatalogUpsertLibraryMember(ctx context.Context, arg CatalogUpsertLibraryMemberParams) error {
-	_, err := q.db.ExecContext(ctx, catalogUpsertLibraryMember,
-		arg.LibraryID,
-		arg.UserID,
-		arg.GrantedAt,
-		arg.Role,
-	)
-	return err
-}
-
-const catalogUserRole = `-- name: CatalogUserRole :one
-SELECT role FROM users WHERE id = ?
-`
-
-func (q *Queries) CatalogUserRole(ctx context.Context, id int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, catalogUserRole, id)
-	var role string
-	err := row.Scan(&role)
-	return role, err
 }
 
 const catalogVisibleBookCount = `-- name: CatalogVisibleBookCount :one

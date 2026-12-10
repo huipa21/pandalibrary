@@ -168,7 +168,7 @@ func (s *Service) UpdateCover(ctx context.Context, viewer Viewer, bookID int64, 
 	if err != nil {
 		return CoverUpdate{}, err
 	}
-	if err := s.RequireLibraryRole(ctx, viewer, book.LibraryID, LibraryRoleEditor); err != nil {
+	if err := s.requireManageLibrary(ctx, viewer, book.LibraryID); err != nil {
 		return CoverUpdate{}, err
 	}
 	if len(image) > covers.MaxInputBytes {

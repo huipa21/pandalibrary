@@ -94,8 +94,6 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 		(10, 'Main & <Co>', 'main', 'public', NULL, 1, 1), (20, 'Private', 'private', 'public', NULL, 1, 1),
 		(30, 'Reader Shelf 1', 'personal-1', 'personal', 1, 1, 1),
 		(31, 'Admin Shelf 2', 'personal-2', 'personal', 2, 1, 1)`)
-	f.exec(`INSERT INTO library_access (library_id, user_id, granted_at) VALUES
-		(10, 1, 1), (10, 3, 1), (10, 4, 1), (30, 1, 1), (31, 2, 1)`)
 	f.exec(`INSERT INTO series (id, name, created_at) VALUES (1, 'Saga', 1)`)
 	f.exec(`INSERT INTO authors (id, name, sort_name, created_at) VALUES
 		(1, 'Ann Author', 'author, ann', 1), (2, 'Tran Slator', 'slator, tran', 1), (3, 'Hidden Author', 'author, hidden', 1)`)

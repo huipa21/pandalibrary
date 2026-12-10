@@ -76,7 +76,7 @@
 		try {
 			const items: Target[] = mode === 'library'
 				? (await listAllLibraries(request.signal))
-					.filter((library) => library.id !== excludeLibraryId && library.can_upload !== false && library.personal !== true)
+					.filter((library) => library.id !== excludeLibraryId && library.personal !== true)
 					.map(({ id, name }) => ({ id, name }))
 			: (await loadCollectionTargets(shelfID!, request.signal))
 				.map((shelf) => ({ id: shelf.id, name: shelfLabel(shelf) }));

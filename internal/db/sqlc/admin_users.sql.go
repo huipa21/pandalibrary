@@ -129,45 +129,6 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 	return items, nil
 }
 
-const adminOwnedPublicLibraries = `-- name: AdminOwnedPublicLibraries :many
-SELECT l.id, l.name
-FROM libraries l
-JOIN library_access la ON la.library_id = l.id
-WHERE la.user_id = ?1
-  AND la.role = 'owner'
-  AND l.kind = 'public'
-  AND l.deleted_at IS NULL
-ORDER BY l.name COLLATE NOCASE, l.id
-`
-
-type AdminOwnedPublicLibrariesRow struct {
-	ID   int64
-	Name string
-}
-
-func (q *Queries) AdminOwnedPublicLibraries(ctx context.Context, userID int64) ([]AdminOwnedPublicLibrariesRow, error) {
-	rows, err := q.db.QueryContext(ctx, adminOwnedPublicLibraries, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AdminOwnedPublicLibrariesRow{}
-	for rows.Next() {
-		var i AdminOwnedPublicLibrariesRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const adminRevokeAppPasswords = `-- name: AdminRevokeAppPasswords :exec
 DELETE FROM app_passwords WHERE user_id = ?
 `

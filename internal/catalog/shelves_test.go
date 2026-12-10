@@ -391,9 +391,6 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		`DELETE FROM book_hidden WHERE user_id = 2 AND book_id = 102`); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.service.SetAccess(ctx, admin, 20, reader.UserID, true); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := fixture.db.Writer.ExecContext(ctx,
 		`DELETE FROM book_hidden WHERE user_id = 2 AND book_id = 105`); err != nil {
 		t.Fatal(err)

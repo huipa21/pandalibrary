@@ -10,7 +10,6 @@ import (
 func TestMoveBookPermissionsHiddenCleanupAndConflict(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
-	admin := Viewer{UserID: 1, IsAdmin: true}
 	owner := Viewer{UserID: 2, PrivateShelfUnlocked: true}
 	stranger := Viewer{UserID: 3}
 	personal, err := fixture.service.EnsurePersonalLibrary(ctx, owner.UserID)
@@ -19,9 +18,6 @@ func TestMoveBookPermissionsHiddenCleanupAndConflict(t *testing.T) {
 	}
 	otherPersonal, err := fixture.service.EnsurePersonalLibrary(ctx, stranger.UserID)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := fixture.service.SetMemberRole(ctx, admin, 10, owner.UserID, LibraryRoleEditor); err != nil {
 		t.Fatal(err)
 	}
 	const fileHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -101,10 +97,7 @@ func TestPublicToPersonalRequiresUploader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.service.SetMemberRole(ctx, admin, 10, editor.UserID, LibraryRoleEditor); err != nil {
-		t.Fatal(err)
-	}
-	// Book 101 has no uploader, so an editor cannot claim it.
+	// Book 101 has no uploader, so a non-administrator cannot claim it.
 	if _, err := fixture.service.MoveBook(ctx, editor, 101, personal); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("editor moved unowned upload = %v", err)
 	}

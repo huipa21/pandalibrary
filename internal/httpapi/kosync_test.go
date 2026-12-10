@@ -38,13 +38,11 @@ func newKOSyncHTTPFixture(t *testing.T) *kosyncHTTPFixture {
 	for _, statement := range []string{
 		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
 			(1, 'reader', 'x', 'user', 1, 1), (2, 'other', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES
-			(10, 'Main', 'main', 1, 1), (20, 'Private', 'private', 1, 1)`,
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
+			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Other Private', 'personal-2', 'personal', 2, 1, 1),
 			(30, 'Private Shelf 1', 'personal-1', 'personal', 1, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 1, 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, 'Visible', 'visible', 1, 1), (103, 20, 'Private', 'private', 1, 1)`,
+		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
+			(101, 10, 'Visible', 'visible', NULL, 'library', 1, 1), (103, 20, 'Private', 'private', 2, 'private', 1, 1)`,
 		// Hidden per-user rows now require the book to live in the hider's own
 		// personal library, so book 102 is the reader's hidden personal book.
 		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES

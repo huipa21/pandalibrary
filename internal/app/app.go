@@ -184,6 +184,9 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		return nil, fmt.Errorf("configure catalog: %w", err)
 	}
 	catalogService.SetQuota(storageService)
+	if err := catalogService.EnsurePublicLibrary(ctx); err != nil {
+		return nil, fmt.Errorf("ensure public library: %w", err)
+	}
 	metadataService, err := metadata.NewService(databases.Writer, databases.Reader, catalogService)
 	if err != nil {
 		return nil, fmt.Errorf("configure metadata: %w", err)

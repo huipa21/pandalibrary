@@ -55,7 +55,7 @@
 			const libraries = await listAllLibraries(request.signal);
 			if (request.signal.aborted) return;
 			targets = libraries.filter((library) =>
-				library.personal !== true && library.can_upload !== false && library.id !== book.library_id
+				library.personal !== true && library.id !== book.library_id
 			);
 		} catch (cause) {
 			if (request.signal.aborted) return;

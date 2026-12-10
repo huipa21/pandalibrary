@@ -52,13 +52,6 @@ func checkViewer(viewer Viewer) error {
 	return nil
 }
 
-func adminFlag(viewer Viewer) int64 {
-	if viewer.IsAdmin {
-		return 1
-	}
-	return 0
-}
-
 func hiddenFlag(viewer Viewer) int64 {
 	if viewer.PrivateShelfUnlocked {
 		return 1
@@ -1256,12 +1249,10 @@ func (s *Service) SearchAnnotations(
 			) a JOIN active_books b ON b.id = a.book_id
 			WHERE a.user_id = ? AND a.content LIKE ? ESCAPE '\'
 			AND (? = '' OR a.kind = ?)
-			AND (b.owner_id = ? OR b.visibility = 'public' OR (b.visibility = 'library' AND (? = 1 OR EXISTS (
-				SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?
-			))))
+			AND (b.owner_id = ? OR b.visibility IN ('public', 'library'))
 			AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?))
 			ORDER BY a.created_at DESC, a.kind, a.id LIMIT 100`,
-			viewer.UserID, "%"+escapeLike(query)+"%", kind, kind, viewer.UserID, adminFlag(viewer), viewer.UserID,
+			viewer.UserID, "%"+escapeLike(query)+"%", kind, kind, viewer.UserID,
 			hiddenFlag(viewer), viewer.UserID)
 		if err != nil {
 			return fmt.Errorf("search reviews and inserted text: %w", err)

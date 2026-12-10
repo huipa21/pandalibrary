@@ -38,22 +38,23 @@ func TestSearchAnnotationsIncludesReviewsAndInsertedText(t *testing.T) {
 	}
 	for _, query := range []string{"扣子", "扣", "100%", "%", "literal"} {
 		results, err := f.service.SearchAnnotations(ctx, Viewer{UserID: 2}, query, "")
-		if err != nil || len(results) != 2 {
+		if err != nil || len(results) != 4 {
 			t.Fatalf("search %q = %+v, %v", query, results, err)
 		}
 		if results[0].Kind != "text" || results[0].Content != "扣子已经关闭了 100% literal" ||
-			results[0].Position != 0.5 || results[1].Kind != "review" {
+			results[0].Position != 0.5 || results[1].Kind != "text" ||
+			results[2].Kind != "review" || results[3].Kind != "review" {
 			t.Fatalf("search kinds/content = %+v", results)
 		}
 		for _, result := range results {
-			if result.BookID != 101 {
+			if result.BookID != 101 && result.BookID != 103 {
 				t.Fatalf("search exposed unavailable book: %+v", result)
 			}
 		}
 	}
 	for _, query := range []string{"扣子已经", "一个扣子"} {
 		results, err := f.service.SearchAnnotations(ctx, Viewer{UserID: 2}, query, "")
-		if err != nil || len(results) != 1 {
+		if err != nil || len(results) != 2 {
 			t.Fatalf("long CJK search %q = %+v, %v", query, results, err)
 		}
 	}

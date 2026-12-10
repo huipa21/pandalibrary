@@ -223,7 +223,9 @@ func (r *Runner) backup(ctx context.Context, current, latest int64) (string, err
 	if r.options.BackupDir == "" {
 		return "", errors.New("backup directory must not be empty")
 	}
-	if err := os.MkdirAll(r.options.BackupDir, 0o755); err != nil {
+	// Only the server process reads or writes backups, so keep the directory
+	// closed to other groups and users.
+	if err := os.MkdirAll(r.options.BackupDir, 0o750); err != nil {
 		return "", fmt.Errorf("create backup directory %q: %w", r.options.BackupDir, err)
 	}
 	name := fmt.Sprintf(

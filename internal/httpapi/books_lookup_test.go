@@ -43,7 +43,6 @@ func newBooksLookupFixture(t *testing.T) (http.Handler, *http.Cookie, *auth.Serv
 		{query: `INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
 			(10, 'Main', 'main', 'public', NULL, 1, 1), (20, 'Secret', 'secret', 'public', NULL, 1, 1),
 			(30, 'Private Shelf 1', 'personal-1', 'personal', 1, 1, 1)`},
-		{query: `INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (10, 1, 1, 'reader'), (30, 1, 1, 'owner')`},
 		{query: `INSERT INTO authors (id, name, sort_name, created_at) VALUES
 			(1, 'Élodie Writer', 'Élodie Writer', 1), (2, 'Secret Author', 'Secret Author', 1)`},
 		{query: `INSERT INTO books (id, library_id, title, sort_title, visibility, owner_id, created_at, updated_at) VALUES

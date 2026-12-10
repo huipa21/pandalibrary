@@ -307,7 +307,7 @@ VALUES ('private', ?1, ?2, NULL, ?1, ?3, ?3,
 `
 
 type ShelfSystemEnsureParams struct {
-	OwnerID   sql.NullInt64
+	OwnerID   int64
 	Name      string
 	Now       int64
 	SystemKey sql.NullString
@@ -330,7 +330,7 @@ WHERE s.owner_id = ?1 AND s.system_key = ?2
 `
 
 type ShelfSystemGetParams struct {
-	OwnerID   sql.NullInt64
+	OwnerID   int64
 	SystemKey sql.NullString
 }
 

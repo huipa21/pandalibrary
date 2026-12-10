@@ -459,7 +459,6 @@ func TestAdminDeletePreservesSharedCatalog(t *testing.T) {
 	}{
 		{query: `INSERT INTO libraries (id,name,slug,created_at,updated_at) VALUES (100,'Library','library',1,1)`},
 		{query: `INSERT INTO books (id,library_id,title,sort_title,added_by,created_at,updated_at) VALUES (1,100,'Book','book',?,1,1)`, args: []any{target.ID}},
-		{query: `INSERT INTO library_access (library_id,user_id,granted_at) VALUES (100,?,1)`, args: []any{target.ID}},
 		{query: `INSERT INTO shelves (id,kind,owner_id,name,created_by,created_at,updated_at) VALUES (1,'private',?,'Private',?,1,1)`, args: []any{target.ID, target.ID}},
 		{query: `INSERT INTO user_settings (user_id,key,value,updated_at,rev) VALUES (?,'test','{}',1,1)`, args: []any{target.ID}},
 	}
@@ -484,7 +483,6 @@ func TestAdminDeletePreservesSharedCatalog(t *testing.T) {
 	}{
 		{"sessions", `SELECT count(*) FROM sessions WHERE user_id = ?`},
 		{"app_passwords", `SELECT count(*) FROM app_passwords WHERE user_id = ?`},
-		{"library_access", `SELECT count(*) FROM library_access WHERE user_id = ?`},
 		{"user_settings", `SELECT count(*) FROM user_settings WHERE user_id = ?`},
 	} {
 		var count int
@@ -597,15 +595,10 @@ func TestAdminRoleChangeRollsBackWhenSessionRevocationFails(t *testing.T) {
 func assertPersonalLibrary(t *testing.T, databases *db.DB, userID int64) int64 {
 	t.Helper()
 	var libraryID int64
-	var role string
 	if err := databases.Reader.QueryRowContext(t.Context(), `
-		SELECT l.id, la.role FROM libraries l
-		JOIN library_access la ON la.library_id = l.id
-		WHERE l.kind = 'personal' AND l.personal_owner_id = ? AND la.user_id = ?`, userID, userID).Scan(&libraryID, &role); err != nil {
+		SELECT id FROM libraries
+		WHERE kind = 'personal' AND personal_owner_id = ?`, userID).Scan(&libraryID); err != nil {
 		t.Fatalf("personal library for user %d: %v", userID, err)
-	}
-	if role != "owner" {
-		t.Fatalf("personal library owner role = %s", role)
 	}
 	return libraryID
 }
@@ -655,7 +648,6 @@ func TestAdminDeleteUserWarningAndConfirm(t *testing.T) {
 		args  []any
 	}{
 		{query: `INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (100, 'Owned', 'owned', 1, 1)`},
-		{query: `INSERT INTO library_access (library_id, user_id, granted_at, role) VALUES (100, ?, 1, 'owner')`, args: []any{target.ID}},
 		{query: `INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at)
 			VALUES (900, ?, 'Secret', 'secret', ?, 'private', 1, 1)`, args: []any{personalID, target.ID}},
 	} {
@@ -667,8 +659,8 @@ func TestAdminDeleteUserWarningAndConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !detail.HasPrivateBooks || len(detail.OwnedLibraries) != 1 ||
-		detail.OwnedLibraries[0].ID != 100 || detail.OwnedLibraries[0].Name != "Owned" {
+	// Public libraries are never owned by an account, so only private books warn.
+	if !detail.HasPrivateBooks || len(detail.OwnedLibraries) != 0 {
 		t.Fatalf("deletion warning detail = %+v", detail)
 	}
 	err = service.AdminDeleteUser(ctx, actor.Token, target.ID)
@@ -676,8 +668,7 @@ func TestAdminDeleteUserWarningAndConfirm(t *testing.T) {
 	if !errors.As(err, &conflict) {
 		t.Fatalf("unconfirmed deletion = %v", err)
 	}
-	if !conflict.Warning.HasPrivateBooks || len(conflict.Warning.OwnedLibraries) != 1 ||
-		conflict.Warning.OwnedLibraries[0].ID != 100 {
+	if !conflict.Warning.HasPrivateBooks || len(conflict.Warning.OwnedLibraries) != 0 {
 		t.Fatalf("conflict warning = %+v", conflict.Warning)
 	}
 	if _, err := service.AdminGetUser(ctx, actor.Token, target.ID); err != nil {
@@ -689,20 +680,16 @@ func TestAdminDeleteUserWarningAndConfirm(t *testing.T) {
 	if _, err := service.AdminGetUser(ctx, actor.Token, target.ID); !errors.Is(err, ErrUserNotFound) {
 		t.Fatalf("confirmed deletion left the account: %v", err)
 	}
-	for _, query := range []string{
-		"SELECT count(*) FROM libraries WHERE id = ?",
-		"SELECT count(*) FROM books WHERE id = 900",
-		"SELECT count(*) FROM library_access WHERE library_id = 100",
+	for _, tc := range []struct {
+		query string
+		args  []any
+	}{
+		{"SELECT count(*) FROM libraries WHERE id = ?", []any{personalID}},
+		{"SELECT count(*) FROM books WHERE id = 900", nil},
 	} {
-		args := []any{personalID}
-		if strings.Contains(query, "900") {
-			args = nil
-		} else if strings.Contains(query, "100") {
-			args = nil
-		}
 		var count int
-		if err := databases.Reader.QueryRowContext(ctx, query, args...).Scan(&count); err != nil || count != 0 {
-			t.Fatalf("deleted personal data survived: %s: %d, %v", query, count, err)
+		if err := databases.Reader.QueryRowContext(ctx, tc.query, tc.args...).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("deleted personal data survived: %s: %d, %v", tc.query, count, err)
 		}
 	}
 	var publicLibraries int

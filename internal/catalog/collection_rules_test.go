@@ -30,9 +30,6 @@ func TestCollectionIndependentGroupsAndLiveMembership(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	viewer := Viewer{UserID: 2}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `INSERT INTO library_access (library_id, user_id, granted_at) VALUES (20, 2, 1)`); err != nil {
-		t.Fatal(err)
-	}
 	groups := []RuleGroup{
 		testRuleGroup("first", "all", condition("title", "contains", `"Tie A"`), condition("author_id", "eq", `1`)),
 		testRuleGroup("second", "any", condition("title", "contains", `"Secret"`), condition("reading_status", "eq", `"finished"`)),

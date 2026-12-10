@@ -331,23 +331,6 @@ func (h *catalogHTTP) getEntity(kind string) catalogHandler {
 	}
 }
 
-func (h *catalogHTTP) createLibrary(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	var request struct {
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Icon string `json:"icon"`
-	}
-	if !h.decodeJSON(w, r, &request) {
-		return
-	}
-	result, err := h.service.CreateLibrary(r.Context(), viewer, request.Name, request.Slug, request.Icon)
-	if err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	h.writeJSON(w, http.StatusCreated, map[string]catalog.Library{"library": result})
-}
-
 func (h *catalogHTTP) updateLibrary(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
@@ -363,91 +346,6 @@ func (h *catalogHTTP) updateLibrary(w http.ResponseWriter, r *http.Request, view
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]catalog.Library{"library": result})
-}
-
-func (h *catalogHTTP) deleteLibrary(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	id, ok := h.pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	values, ok := h.query(w, r, "destination_library_id")
-	if !ok {
-		return
-	}
-	var destinations []int64
-	if values.Has("destination_library_id") {
-		destination, err := strconv.ParseInt(values.Get("destination_library_id"), 10, 64)
-		if err != nil || destination < 1 {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Destination library ID must be positive.")
-			return
-		}
-		destinations = append(destinations, destination)
-	}
-	if err := h.service.DeleteLibrary(r.Context(), viewer, id, destinations...); err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	h.writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-}
-
-func (h *catalogHTTP) listAccess(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	id, ok := h.pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	values, ok := h.query(w, r, "limit", "cursor")
-	if !ok {
-		return
-	}
-	page, ok := h.pageOptions(w, values)
-	if !ok {
-		return
-	}
-	result, err := h.service.ListAccess(r.Context(), viewer, id, page)
-	if err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	h.writeJSON(w, http.StatusOK, result)
-}
-
-func (h *catalogHTTP) setAccess(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	libraryID, ok := h.pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	userID, ok := h.pathID(w, r, "userID")
-	if !ok {
-		return
-	}
-	var body struct {
-		Role string `json:"role"`
-	}
-	if !h.decodeJSON(w, r, &body) {
-		return
-	}
-	role := catalog.LibraryRole(body.Role)
-	if err := h.service.SetMemberRole(r.Context(), viewer, libraryID, userID, role); err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	h.writeJSON(w, http.StatusOK, map[string]string{"role": string(role)})
-}
-
-func (h *catalogHTTP) removeAccess(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	libraryID, ok := h.pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	userID, ok := h.pathID(w, r, "userID")
-	if !ok {
-		return
-	}
-	if err := h.service.RemoveAccess(r.Context(), viewer, libraryID, userID); err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	h.writeJSON(w, http.StatusOK, map[string]bool{"removed": true})
 }
 
 func (h *catalogHTTP) setHidden(hidden bool) catalogHandler {

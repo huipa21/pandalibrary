@@ -42,10 +42,6 @@ export function buildAdminLibrariesPath(options: PageOptions = {}): string {
 	return buildPagePath('/admin/libraries', options);
 }
 
-export function buildAccessPath(libraryID: number, options: PageOptions = {}): string {
-	return buildPagePath(`/admin/libraries/${libraryID}/access`, options);
-}
-
 export function buildImportsPath(options: ImportRequestOptions = {}): string {
 	const path = buildPagePath('/imports', options);
 	const params = new URLSearchParams();

@@ -35,10 +35,6 @@ type Library struct {
 	Icon             string    `json:"icon"`
 	Kind             string    `json:"kind"`
 	Personal         bool      `json:"personal"`
-	ViewerRole       string    `json:"viewer_role"`
-	CanManageMembers bool      `json:"can_manage_members"`
-	CanUpload        bool      `json:"can_upload"`
-	CanPurge         bool      `json:"can_purge"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
@@ -145,14 +141,6 @@ type Entity struct {
 	Name             string  `json:"name"`
 	Description      *string `json:"description,omitempty"`
 	VisibleBookCount int64   `json:"visible_book_count"`
-}
-
-// AccessEntry is a library membership grant visible to administrators and the
-// library's owner.
-type AccessEntry struct {
-	UserID    int64     `json:"user_id"`
-	Role      string    `json:"role"`
-	GrantedAt time.Time `json:"granted_at"`
 }
 
 // HiddenBook is one of the viewer's own hidden books and when it was hidden.

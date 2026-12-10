@@ -6,12 +6,14 @@
 	import { offlineStatus } from '#lib/sync/client.js';
 </script>
 
-<DashboardTabs />
+<div class="space-y-3">
+	<DashboardTabs />
 
-{#if $offlineStatus.account !== null}
-	{#key $offlineStatus.account}
-		<Dashboard account={$offlineStatus.account} />
-	{/key}
-{:else}
-	<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['auth.loading']()}</p>
-{/if}
+	{#if $offlineStatus.account !== null}
+		{#key $offlineStatus.account}
+			<Dashboard account={$offlineStatus.account} />
+		{/key}
+	{:else}
+		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['auth.loading']()}</p>
+	{/if}
+</div>

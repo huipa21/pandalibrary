@@ -66,7 +66,7 @@ type ShelfPatch struct {
 func shelfDTO(row sqlc.Shelf, count int64) (Shelf, error) {
 	shelf := Shelf{
 		ID: row.ID, Kind: row.Kind, Mode: row.Mode, SystemKey: stringPointer(row.SystemKey),
-		OwnerID: intPointer(row.OwnerID), Name: row.Name, Icon: row.Icon, Description: stringPointer(row.Description),
+		OwnerID: &row.OwnerID, Name: row.Name, Icon: row.Icon, Description: stringPointer(row.Description),
 		CreatedBy: intPointer(row.CreatedBy), VisibleBookCount: count,
 		CreatedAt: utcMillis(row.CreatedAt), UpdatedAt: utcMillis(row.UpdatedAt),
 	}
@@ -109,7 +109,7 @@ func shelfForViewer(ctx context.Context, queries *sqlc.Queries, viewer Viewer, i
 // checkShelfManager requires the viewer to own the collection. Collections are
 // personal, so administrators have no special access to another user's shelf.
 func checkShelfManager(viewer Viewer, shelf sqlc.Shelf) error {
-	if shelf.Kind == "private" && shelf.OwnerID.Valid && shelf.OwnerID.Int64 == viewer.UserID {
+	if shelf.Kind == "private" && shelf.OwnerID == viewer.UserID {
 		return nil
 	}
 	return ErrForbidden
@@ -340,7 +340,7 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 	if err != nil {
 		return Shelf{}, err
 	}
-	owner := sql.NullInt64{Int64: viewer.UserID, Valid: true}
+	owner := viewer.UserID
 	var result Shelf
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)

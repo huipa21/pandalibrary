@@ -9,80 +9,44 @@ import (
 	"pandalibrary/internal/db/sqlc"
 )
 
-// LibraryRole is a viewer's membership role inside one library.
-type LibraryRole string
-
-const (
-	LibraryRoleReader LibraryRole = "reader"
-	LibraryRoleEditor LibraryRole = "editor"
-	LibraryRoleOwner  LibraryRole = "owner"
-)
-
-// Rank orders roles from least to most privileged; unknown roles rank below reader.
-func (r LibraryRole) Rank() int {
-	switch r {
-	case LibraryRoleOwner:
-		return 3
-	case LibraryRoleEditor:
-		return 2
-	case LibraryRoleReader:
-		return 1
-	default:
-		return 0
-	}
-}
-
-// Valid reports whether the role is one of the stored membership roles.
-func (r LibraryRole) Valid() bool {
-	return r.Rank() > 0
-}
-
-// LibraryRole resolves the viewer's effective role in a library. Administrators
-// are implicit owners of public libraries, and a personal library's owner is its
-// owner. Personal libraries are invisible to everyone else, including admins.
-// Nonexistent or invisible libraries return ErrNotFound.
-func (s *Service) LibraryRole(ctx context.Context, viewer Viewer, libraryID int64) (LibraryRole, error) {
+// requireManageLibrary reports whether viewer may manage libraryID. Personal
+// libraries are managed only by their owner and are invisible to everyone else,
+// including administrators; the public library is managed by administrators.
+func (s *Service) requireManageLibrary(ctx context.Context, viewer Viewer, libraryID int64) error {
 	if err := checkViewer(viewer); err != nil {
-		return "", err
-	}
-	if libraryID < 1 {
-		return "", ErrNotFound
-	}
-	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (LibraryRole, error) {
-		identity, err := queries.CatalogLibraryIdentity(ctx, libraryID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", ErrNotFound
-		}
-		if err != nil {
-			return "", fmt.Errorf("read library identity: %w", err)
-		}
-		if identity.Kind == "personal" {
-			if identity.PersonalOwnerID.Valid && identity.PersonalOwnerID.Int64 == viewer.UserID {
-				return LibraryRoleOwner, nil
-			}
-			return "", ErrNotFound
-		}
-		if viewer.IsAdmin {
-			return LibraryRoleOwner, nil
-		}
-		// The public library is readable by every signed-in user; membership
-		// grants no longer exist, so non-administrators are readers.
-		return LibraryRoleReader, nil
-	})
-}
-
-// RequireLibraryRole returns ErrForbidden when the viewer's effective role ranks
-// below minimum.
-func (s *Service) RequireLibraryRole(ctx context.Context, viewer Viewer, libraryID int64, minimum LibraryRole) error {
-	if !minimum.Valid() {
-		return invalid("minimum library role is invalid")
-	}
-	role, err := s.LibraryRole(ctx, viewer, libraryID)
-	if err != nil {
 		return err
 	}
-	if role.Rank() < minimum.Rank() {
-		return ErrForbidden
+	_, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (struct{}, error) {
+		return struct{}{}, requireManageLibraryTx(ctx, queries, viewer, libraryID)
+	})
+	return err
+}
+
+// RequireManageLibrary exposes requireManageLibrary to callers outside the
+// catalog package (imports, bookheap).
+func (s *Service) RequireManageLibrary(ctx context.Context, viewer Viewer, libraryID int64) error {
+	return s.requireManageLibrary(ctx, viewer, libraryID)
+}
+
+func requireManageLibraryTx(ctx context.Context, queries *sqlc.Queries, viewer Viewer, libraryID int64) error {
+	if libraryID < 1 {
+		return ErrNotFound
 	}
-	return nil
+	identity, err := queries.CatalogLibraryIdentity(ctx, libraryID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("read library identity: %w", err)
+	}
+	if identity.Kind == "personal" {
+		if identity.PersonalOwnerID.Valid && identity.PersonalOwnerID.Int64 == viewer.UserID {
+			return nil
+		}
+		return ErrNotFound
+	}
+	if viewer.IsAdmin {
+		return nil
+	}
+	return ErrForbidden
 }

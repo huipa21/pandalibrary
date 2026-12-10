@@ -60,7 +60,6 @@ func newStatsFixture(t *testing.T) *statsFixture {
 		`INSERT INTO libraries (id, name, slug, kind, personal_owner_id, created_at, updated_at) VALUES
 			(30, 'Reader Shelf', 'personal-2', 'personal', 2, 1, 1),
 			(31, 'Admin Shelf', 'personal-1', 'personal', 1, 1, 1)`,
-		`INSERT INTO library_access (library_id, user_id, granted_at) VALUES (10, 2, 1), (20, 3, 1)`,
 		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
 			(101, 10, 'Visible', 'visible', 1, 1),
 			(103, 20, 'Private', 'private', 1, 1), (104, 10, 'Second', 'second', 1, 1)`,

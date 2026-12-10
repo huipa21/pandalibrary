@@ -21,12 +21,12 @@ func TestPersonalLibraryIsPrivateToItsOwner(t *testing.T) {
 	if err != nil || again != id {
 		t.Fatalf("EnsurePersonalLibrary idempotence = (%d, %v), want %d", again, err, id)
 	}
-	if role, err := fixture.service.LibraryRole(ctx, owner, id); err != nil || role != LibraryRoleOwner {
-		t.Fatalf("personal owner role = %q, %v", role, err)
+	if err := fixture.service.requireManageLibrary(ctx, owner, id); err != nil {
+		t.Fatalf("personal owner manage = %v", err)
 	}
 	for _, viewer := range []Viewer{admin, other} {
-		if _, err := fixture.service.LibraryRole(ctx, viewer, id); !errors.Is(err, ErrNotFound) {
-			t.Fatalf("personal library role for user %d = %v, want ErrNotFound", viewer.UserID, err)
+		if err := fixture.service.requireManageLibrary(ctx, viewer, id); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("personal library manage for user %d = %v, want ErrNotFound", viewer.UserID, err)
 		}
 		if _, err := fixture.service.GetLibrary(ctx, viewer, id); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("GetLibrary for user %d = %v, want ErrNotFound", viewer.UserID, err)

@@ -385,9 +385,6 @@ $env:PANDA_E2E_BINARY = (Resolve-Path .\pandalibrary.exe).Path
 pnpm --dir web test:e2e
 node --test scripts\build.test.mjs
 node web\scripts\build-version-check.mjs
-$env:PANDA_CANDIDATE_BINARY = $env:PANDA_E2E_BINARY
-# Optional: set PANDA_PREVIOUS_BINARY to a downloaded previous-release executable.
-node web\scripts\upgrade-check.mjs
 node web\scripts\bookheap-restart-check.mjs
 node web\scripts\container-check.mjs
 ```

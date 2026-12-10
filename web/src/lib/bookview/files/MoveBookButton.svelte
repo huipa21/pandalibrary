@@ -42,7 +42,7 @@
 			const fromPersonalShelf = book.visibility === 'private';
 			libraries = items.filter((library) => {
 				if (library.id === book.library_id) return false;
-				return library.personal === true ? !fromPersonalShelf : library.can_upload === true;
+				return library.personal === true ? !fromPersonalShelf : true;
 			});
 		} catch (cause) {
 			if (request.signal.aborted) return;

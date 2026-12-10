@@ -121,13 +121,6 @@ func checkAdmin(viewer Viewer) error {
 	return nil
 }
 
-func adminFlag(viewer Viewer) int64 {
-	if viewer.IsAdmin {
-		return 1
-	}
-	return 0
-}
-
 func hiddenFlag(includeHidden bool) int64 {
 	if includeHidden {
 		return 1

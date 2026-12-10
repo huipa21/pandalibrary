@@ -54,7 +54,6 @@ test('searches annotations with unified entries and no export panel', async ({ p
 	await page.goto('/notes');
 	await expect(page.getByText('You have no annotations yet.')).toBeVisible();
 	await expect(page.getByRole('navigation', { name: 'Dashboard Sections' }).getByRole('link', { name: /^Annotations/ })).toBeVisible();
-	await expect(page.getByTestId('annotations-count')).toHaveAttribute('title', 'Total Annotations: 0');
 	expect(searches).toHaveLength(0);
 
 	const box = page.getByRole('searchbox', { name: 'Search Annotations', exact: true });
@@ -148,7 +147,6 @@ test('shows reviews and comments newest first with book covers and pagination', 
 	const list = page.getByRole('list', { name: 'Your annotations, newest first' });
 	await expect(list.getByRole('listitem')).toHaveCount(2);
 	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your Annotations 2');
-	await expect(page.getByTestId('annotations-count')).toHaveAttribute('title', 'Total Annotations: 3');
 	await expect(list.getByRole('listitem').nth(0)).toContainText('Dune');
 	await expect(list.getByRole('listitem').nth(0)).toContainText('My review');
 	await expect(list.getByRole('listitem').nth(0).locator('img')).toHaveAttribute('src', '/api/v1/books/21/cover?w=400');
@@ -258,8 +256,6 @@ test('annotation type dropdown combines with search, preserves URLs, and keeps t
 	await expect(type.getByRole('option')).toHaveCount(9);
 	await expect(type.getByRole('option', { name: 'Private note' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your Annotations 3');
-	const total = page.getByTestId('annotations-count');
-	await expect(total).toHaveAttribute('title', 'Total Annotations: 83');
 	await expect(page.getByText(/^Shown:/)).toHaveCount(0);
 
 	await type.selectOption('review');
@@ -270,7 +266,7 @@ test('annotation type dropdown combines with search, preserves URLs, and keeps t
 	await expect(page).toHaveURL(/\/notes\?q=spice&kind=review$/);
 	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your Annotations 1');
 	expect(searches.at(-1)?.get('kind')).toBe('review');
-	await expect(total).toHaveAttribute('title', 'Total Annotations: 83');
+	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your Annotations 1');
 
 	await type.selectOption('underline');
 	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your Annotations 0');
@@ -291,7 +287,6 @@ test('annotation type dropdown combines with search, preserves URLs, and keeps t
 	await expect(page.getByText('No annotations of this type.')).toBeVisible();
 	await type.selectOption('');
 	await expect(page.getByRole('heading', { name: 'Your Annotations', exact: true })).toHaveText('Your Annotations 3');
-	await expect(total).toHaveAttribute('title', 'Total Annotations: 83');
 
 	await page.setViewportSize({ width: 375, height: 812 });
 	await expect(type).toBeVisible();
@@ -306,5 +301,4 @@ test('annotation filters and total badges are localized in Chinese', async ({ pa
 	await expect(page.getByRole('option', { name: '全部', exact: true })).toHaveCount(1);
 	await expect(page.getByRole('heading', { name: '我的批注', exact: true })).toHaveText('我的批注 0');
 	await expect(page.getByText('没有此类型的批注。')).toBeVisible();
-	await expect(page.getByTestId('annotations-count')).toHaveAttribute('title', '批注总数：0');
 });

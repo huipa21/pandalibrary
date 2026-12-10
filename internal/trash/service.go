@@ -130,54 +130,39 @@ type Service struct{ writer *sql.DB }
 
 func NewService(writer *sql.DB) *Service { return &Service{writer: writer} }
 
-// visibleBook filters the book rows a viewer may act on. Its five arguments are
-// the visibility owner, the admin flag, the library-access user, the
-// include-hidden flag and the hidden user. The trailing flag mirrors the private
-// shelf session state: a book the viewer hid stays invisible, and therefore
-// neither lists nor restores, until that shelf is unlocked. Only the viewer's own
-// hidden row is consulted, so another user's hidden book never blocks this one.
-const visibleBook = `(b.visibility = 'public' OR b.owner_id = ? OR
-	(b.visibility = 'library' AND (? = 1 OR EXISTS
-	(SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?))))
+// visibleBook filters the book rows a viewer may act on. Its arguments are the
+// visibility owner, the include-hidden flag and the hidden user. Public-library
+// books are readable by every signed-in user; personal-library books are readable
+// by their owner through owner_id. The trailing flag mirrors the private shelf
+// session state: a book the viewer hid stays invisible, and therefore neither
+// lists nor restores, until that shelf is unlocked.
+const visibleBook = `(b.visibility IN ('public', 'library') OR b.owner_id = ?)
 	AND (? = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden bh WHERE bh.book_id = b.id AND bh.user_id = ?))`
 
 const visibleDeletedReview = `((r.user_id = ? AND r.deleted_by = r.user_id) OR
 	(? = 1 AND COALESCE(r.deleted_by, 0) != r.user_id))`
 
 // bookTrashScope keeps book and file trash inside the libraries the viewer may
-// act on. Administrators see every public library plus their own personal
-// library; everyone else sees a public-library row only as its owner or editor,
-// plus the books of their own personal library. It expects the aliases b (books)
-// and l (libraries) and binds the admin flag once and the viewer ID twice.
+// act on. The public library's trash is administrator-only; a personal library is
+// reachable only by its owner. It expects the aliases b (books) and l
+// (libraries) and binds the admin flag and the viewer ID once each.
 const bookTrashScope = `(
-	(l.kind = 'public' AND (? = 1 OR EXISTS (
-		SELECT 1 FROM library_access la
-		WHERE la.library_id = b.library_id AND la.user_id = ?
-		AND la.role IN ('owner', 'editor'))))
+	(l.kind = 'public' AND ? = 1)
 	OR (l.kind = 'personal' AND l.personal_owner_id = ?)
 )`
 
 // authorizeBookAction reports whether the viewer may restore or purge a trashed
-// book of a library of the given kind. Public-library books need an editor to
-// restore and an owner to purge, with administrators ranking as owner. A
-// personal-library book is reachable only by its own personal owner; an
-// administrator has no special access to someone else's shelf but still owns
-// their own.
-func authorizeBookAction(v catalog.Viewer, kind string, personalOwner sql.NullInt64, storedRole string, restore bool) error {
+// book of a library of the given kind. Public-library books are administrator-only.
+// A personal-library book is reachable only by its own personal owner; an
+// administrator has no special access to someone else's shelf.
+func authorizeBookAction(v catalog.Viewer, kind string, personalOwner sql.NullInt64) error {
 	if kind == "personal" {
 		if !personalOwner.Valid || personalOwner.Int64 != v.UserID {
 			return catalog.ErrForbidden
 		}
 		return nil
 	}
-	if v.IsAdmin {
-		return nil
-	}
-	minimum := catalog.LibraryRoleOwner
-	if restore {
-		minimum = catalog.LibraryRoleEditor
-	}
-	if catalog.LibraryRole(storedRole).Rank() < minimum.Rank() {
+	if !v.IsAdmin {
 		return catalog.ErrForbidden
 	}
 	return nil
@@ -380,7 +365,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 			b.library_id, l.deleted_at IS NOT NULL
 			FROM books b JOIN libraries l ON l.id = b.library_id
 			WHERE b.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
-			v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID, v.UserID)
+			v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID)
 		if err != nil {
 			return nil, err
 		}
@@ -409,7 +394,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 			FROM book_files f JOIN active_books b ON b.id = f.book_id
 			JOIN libraries l ON l.id = b.library_id
 			WHERE f.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
-			v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID, v.UserID)
+			v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID)
 		if err != nil {
 			return nil, err
 		}
@@ -452,7 +437,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 		FROM trash_reviews r JOIN active_books b ON b.id = r.book_id
 		WHERE `+visibleDeletedReview+` AND `+visibleBook,
-		v.UserID, admin(v), v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID); err != nil {
+		v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID); err != nil {
 		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool {
@@ -532,7 +517,7 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 		FROM highlights a JOIN active_books b ON b.id = a.book_id
 		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
-		v.UserID, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID)
+		v.UserID, v.UserID, includeHidden(v), v.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -570,7 +555,7 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '') FROM page_annotations a
 		JOIN active_books b ON b.id = a.book_id
 		WHERE a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND `+visibleBook,
-		v.UserID, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID)
+		v.UserID, v.UserID, includeHidden(v), v.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -730,7 +715,7 @@ func pendingLibraryChoices(ctx context.Context, tx *sql.Tx, v catalog.Viewer, re
 		JOIN libraries l ON l.id = b.library_id
 		WHERE b.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
 		AND b.deleted_at IS NOT NULL AND l.deleted_at IS NOT NULL AND `+visibleBook,
-		append(ids, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID)...)
+		append(ids, v.UserID, includeHidden(v), v.UserID)...)
 	if err != nil {
 		return nil, err
 	}
@@ -843,22 +828,20 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 		}
 		var libraryID int64
 		var libraryTrashed bool
-		var kind, storedRole string
+		var kind string
 		var personalOwner sql.NullInt64
-		err = tx.QueryRowContext(ctx, `SELECT b.library_id, l.deleted_at IS NOT NULL, l.kind, l.personal_owner_id,
-			COALESCE((SELECT la.role FROM library_access la
-				WHERE la.library_id = b.library_id AND la.user_id = ?), '')
+		err = tx.QueryRowContext(ctx, `SELECT b.library_id, l.deleted_at IS NOT NULL, l.kind, l.personal_owner_id
 			FROM books b JOIN libraries l ON l.id = b.library_id
 			WHERE b.id=? AND b.deleted_at IS NOT NULL AND `+visibleBook,
-			v.UserID, id, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID).
-			Scan(&libraryID, &libraryTrashed, &kind, &personalOwner, &storedRole)
+			id, v.UserID, includeHidden(v), v.UserID).
+			Scan(&libraryID, &libraryTrashed, &kind, &personalOwner)
 		if errors.Is(err, sql.ErrNoRows) {
 			return catalog.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if err := authorizeBookAction(v, kind, personalOwner, storedRole, restore); err != nil {
+		if err := authorizeBookAction(v, kind, personalOwner); err != nil {
 			return err
 		}
 		if restore {
@@ -945,24 +928,22 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 		}
 		var bookID int64
 		var fileTrashed bool
-		var kind, storedRole string
+		var kind string
 		var personalOwner sql.NullInt64
-		err = tx.QueryRowContext(ctx, `SELECT f.book_id, f.deleted_at IS NOT NULL, l.kind, l.personal_owner_id,
-			COALESCE((SELECT la.role FROM library_access la
-				WHERE la.library_id = b.library_id AND la.user_id = ?), '')
+		err = tx.QueryRowContext(ctx, `SELECT f.book_id, f.deleted_at IS NOT NULL, l.kind, l.personal_owner_id
 			FROM book_files f
 			JOIN active_books b ON b.id = f.book_id
 			JOIN libraries l ON l.id = b.library_id
 			WHERE f.id = ? AND `+visibleBook,
-			v.UserID, id, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID).
-			Scan(&bookID, &fileTrashed, &kind, &personalOwner, &storedRole)
+			id, v.UserID, includeHidden(v), v.UserID).
+			Scan(&bookID, &fileTrashed, &kind, &personalOwner)
 		if errors.Is(err, sql.ErrNoRows) {
 			return catalog.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if err := authorizeBookAction(v, kind, personalOwner, storedRole, restore); err != nil {
+		if err := authorizeBookAction(v, kind, personalOwner); err != nil {
 			return err
 		}
 		if !fileTrashed {
@@ -1031,7 +1012,7 @@ func loadAnnotation(ctx context.Context, tx *sql.Tx, v catalog.Viewer, table, id
 			JOIN active_books b ON b.id = a.book_id
 			WHERE a.id = ? AND a.user_id = ? AND a.deleted_at IS NOT NULL AND a.purged = 0 AND ` + visibleBook
 	}
-	err := tx.QueryRowContext(ctx, statement, id, v.UserID, v.UserID, admin(v), v.UserID, includeHidden(v), v.UserID).
+	err := tx.QueryRowContext(ctx, statement, id, v.UserID, v.UserID, includeHidden(v), v.UserID).
 		Scan(&target.bookID, &target.text, &target.body, &target.deleted, &target.updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return annotationTarget{}, catalog.ErrNotFound

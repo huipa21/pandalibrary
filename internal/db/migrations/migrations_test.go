@@ -76,6 +76,37 @@ func TestMigrationCreationAndSumGeneration(t *testing.T) {
 	}
 }
 
+// TestCreateSQLMigrationRejectsUnsafeNames pins the name whitelist that keeps a
+// developer-supplied CLI name from escaping the migrations directory. The guard
+// runs before any filesystem access, so the empty directory must stay empty.
+func TestCreateSQLMigrationRejectsUnsafeNames(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"", ".", "..", "../escape", "../../escape", "a/b", `a\b`, "/absolute",
+		"Mixed_Case", "trailing_", "_leading", "double__underscore", "has space",
+		"dot.name", "add_example.sql", "-dash",
+	} {
+		if _, err := CreateSQLMigration(dir, name); err == nil {
+			t.Fatalf("CreateSQLMigration(%q) accepted an unsafe name", name)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("rejected names left files behind: %v", entries)
+	}
+	// The parent is this test's own TempDir root; nothing may be written above dir.
+	parentEntries, err := os.ReadDir(filepath.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parentEntries) != 1 || parentEntries[0].Name() != filepath.Base(dir) {
+		t.Fatalf("migration escaped %q: %v", dir, parentEntries)
+	}
+}
+
 func TestUpFromEmpty(t *testing.T) {
 	ctx := context.Background()
 	databases, databasePath := openTestDB(t)
@@ -125,346 +156,6 @@ func TestUpDownUp(t *testing.T) {
 	}
 	if current != embeddedLatest {
 		t.Fatalf("version after re-up = %d, want %d", current, embeddedLatest)
-	}
-}
-
-func TestShelfModesMigrationPreservesDataAndProvisionsFavorites(t *testing.T) {
-	ctx := context.Background()
-	databases, databasePath := openTestDB(t)
-	v1 := newTestRunner(t, databases.Writer, databasePath, embeddedPrefixFS(t, 1), DefaultOptions())
-	if err := v1.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
-			(1, 'admin', 'x', 'admin', 1, 1), (2, 'reader', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES
-			(101, 10, 'A', 'a', 1, 1), (102, 10, 'B', 'b', 1, 1)`,
-		`INSERT INTO shelves (id, kind, owner_id, name, description, created_by, created_at, updated_at) VALUES
-			(5, 'private', 2, 'Favorites', 'custom', 2, 7, 7),
-			(6, 'shared', NULL, 'Staff', NULL, 1, 8, 8)`,
-		`INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES
-			(5, 102, 0, 2, 9), (5, 101, 1, 2, 10)`,
-	} {
-		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	runner := newTestRunner(t, databases.Writer, databasePath, embedded, DefaultOptions())
-	if err := runner.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertState := func(label string) {
-		t.Helper()
-		var name, description, mode string
-		var systemKey sql.NullString
-		if err := databases.Writer.QueryRowContext(ctx,
-			"SELECT name, description, mode, system_key FROM shelves WHERE id = 5",
-		).Scan(&name, &description, &mode, &systemKey); err != nil {
-			t.Fatalf("%s: %v", label, err)
-		}
-		if name != "Favorites" || description != "custom" || mode != "manual" || systemKey.Valid {
-			t.Fatalf("%s: custom shelf = (%q, %q, %q, %v), want preserved manual non-system shelf", label, name, description, mode, systemKey)
-		}
-		rows, err := databases.Writer.QueryContext(ctx, "SELECT book_id FROM shelf_books WHERE shelf_id = 5 ORDER BY position")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var order []int64
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				t.Fatal(err)
-			}
-			order = append(order, id)
-		}
-		_ = rows.Close()
-		if fmt.Sprint(order) != "[102 101]" {
-			t.Fatalf("%s: custom shelf order = %v, want [102 101]", label, order)
-		}
-		for _, userID := range []int64{1, 2} {
-			var count int
-			if err := databases.Writer.QueryRowContext(ctx,
-				"SELECT count(*) FROM shelves WHERE owner_id = ? AND system_key = 'favorites' AND kind = 'private' AND mode = 'manual' AND rules IS NULL",
-				userID,
-			).Scan(&count); err != nil {
-				t.Fatal(err)
-			}
-			if count != 1 {
-				t.Fatalf("%s: user %d favorites count = %d, want 1", label, userID, count)
-			}
-		}
-		// Shared collections are removed by the library-roles migration; that data
-		// deletion is irreversible, so no shared shelf survives a rollback either.
-		var sharedCount int
-		if err := databases.Writer.QueryRowContext(ctx, "SELECT count(*) FROM shelves WHERE kind = 'shared'").Scan(&sharedCount); err != nil || sharedCount != 0 {
-			t.Fatalf("%s: shared shelf count = %d, %v, want 0", label, sharedCount, err)
-		}
-	}
-	assertState("after upgrade")
-
-	if _, err := databases.Writer.ExecContext(ctx,
-		"INSERT INTO shelves (kind, owner_id, name, mode, system_key, created_at, updated_at) VALUES ('private', 2, 'Favorites', 'manual', 'favorites', 1, 1)",
-	); err == nil {
-		t.Fatal("second favorites shelf for the same user was accepted")
-	}
-	if _, err := databases.Writer.ExecContext(ctx,
-		"INSERT INTO shelves (kind, owner_id, name, mode, rules, created_at, updated_at) VALUES ('shared', NULL, 'Auto', 'automatic', '{}', 1, 1)",
-	); err == nil {
-		t.Fatal("shared automatic shelf was accepted")
-	}
-	if _, err := databases.Writer.ExecContext(ctx,
-		"INSERT INTO shelves (kind, owner_id, name, mode, created_at, updated_at) VALUES ('private', 2, 'Auto', 'automatic', 1, 1)",
-	); err == nil {
-		t.Fatal("automatic shelf without rules was accepted")
-	}
-
-	if err := runner.DownTo(ctx, 1); err != nil {
-		t.Fatal(err)
-	}
-	var shelves int
-	if err := databases.Writer.QueryRowContext(ctx, "SELECT count(*) FROM shelves").Scan(&shelves); err != nil {
-		t.Fatal(err)
-	}
-	if shelves != 1 {
-		t.Fatalf("shelves after down = %d, want only the surviving private shelf (shared deletion is irreversible)", shelves)
-	}
-	if err := runner.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertState("after re-up")
-}
-func TestBookheapMigrationPreservesImportJobs(t *testing.T) {
-	ctx := context.Background()
-	databases, databasePath := openTestDB(t)
-	v3 := newTestRunner(t, databases.Writer, databasePath, embeddedPrefixFS(t, 3), DefaultOptions())
-	if err := v3.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES (1, 'admin', 'x', 'admin', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1)`,
-		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (101, 10, 'A', 'a', 1, 1)`,
-		`INSERT INTO import_jobs (id, source, library_id, user_id, original_name, sha256, status, error, book_id, created_at, finished_at)
-			VALUES (1, 'upload', 10, 1, 'a.epub', NULL, 'imported', NULL, 101, 5, 6),
-			(2, 'drop_folder', 10, NULL, 'b.epub', NULL, 'failed', 'bad', NULL, 7, 8)`,
-	} {
-		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-	jobs := func() string {
-		t.Helper()
-		rows, err := databases.Writer.QueryContext(ctx, `SELECT id, source, original_name, status, coalesce(error, ''), coalesce(book_id, 0), created_at FROM import_jobs ORDER BY id`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var result []string
-		for rows.Next() {
-			var id, bookID, created int64
-			var source, name, status, message string
-			if err := rows.Scan(&id, &source, &name, &status, &message, &bookID, &created); err != nil {
-				t.Fatal(err)
-			}
-			result = append(result, fmt.Sprintf("%d|%s|%s|%s|%s|%d|%d", id, source, name, status, message, bookID, created))
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(result, ";")
-	}
-	before := jobs()
-	runner := newTestRunner(t, databases.Writer, databasePath, embedded, DefaultOptions())
-	if err := runner.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := jobs(); got != before {
-		t.Fatalf("jobs after up = %s, want %s", got, before)
-	}
-	if _, err := databases.Writer.ExecContext(ctx, `INSERT INTO import_jobs (id, source, library_id, original_name, status, created_at)
-		VALUES (3, 'bookheap', 10, 'c.epub', 'pending', 9)`); err != nil {
-		t.Fatalf("bookheap import source rejected: %v", err)
-	}
-	if _, err := databases.Writer.ExecContext(ctx, `INSERT INTO bookheap_items
-		(rel_path, file_name, size_bytes, mtime_ns, title, source, status, import_job_id, created_at, updated_at)
-		VALUES ('c.epub', 'c.epub', 1, 1, 'C', 'scan', 'queued', 3, 1, 1)`); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`INSERT INTO bookheap_items (rel_path, file_name, size_bytes, mtime_ns, title, source, created_at, updated_at) VALUES ('c.epub', 'c', 1, 1, 'C', 'scan', 1, 1)`,
-		`INSERT INTO bookheap_items (rel_path, file_name, size_bytes, mtime_ns, title, source, authors, created_at, updated_at) VALUES ('d.epub', 'd', 1, 1, 'D', 'scan', '{}', 1, 1)`,
-		`INSERT INTO bookheap_items (rel_path, file_name, size_bytes, mtime_ns, title, source, status, created_at, updated_at) VALUES ('e.epub', 'e', 1, 1, 'E', 'scan', 'gone', 1, 1)`,
-		`INSERT INTO import_jobs (source, library_id, original_name, created_at) VALUES ('other', 10, 'x', 1)`,
-	} {
-		if _, err := databases.Writer.ExecContext(ctx, statement); err == nil {
-			t.Fatalf("constraint not enforced: %s", statement)
-		}
-	}
-	if err := runner.DownTo(ctx, 3); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := jobs(), before+";3|upload|c.epub|pending||0|9"; got != want {
-		t.Fatalf("jobs after down = %s, want %s", got, want)
-	}
-	if err := runner.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var indexes int
-	if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'import_jobs' AND name IN ('import_jobs_status_created', 'import_jobs_created')`).Scan(&indexes); err != nil || indexes != 2 {
-		t.Fatalf("import job indexes = %d, %v", indexes, err)
-	}
-	if got, want := jobs(), before+";3|upload|c.epub|pending||0|9"; got != want {
-		t.Fatalf("jobs after re-up = %s, want %s", got, want)
-	}
-}
-
-func TestReadingStatusesMigrationPreservesRowsAndMapsRollback(t *testing.T) {
-	ctx := context.Background()
-	databases, databasePath := openTestDB(t)
-	v4 := newTestRunner(t, databases.Writer, databasePath, embeddedPrefixFS(t, 4), DefaultOptions())
-	if err := v4.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES (1, 'reader', 'x', 'user', 1, 1)`,
-		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (10, 'Main', 'main', 1, 1)`,
-	} {
-		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for id := int64(101); id <= 109; id++ {
-		if _, err := databases.Writer.ExecContext(ctx,
-			`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (?, 10, 'A', 'a', 1, 1)`, id,
-		); err != nil {
-			t.Fatal(err)
-		}
-	}
-	insert := func(id int64, status string) {
-		t.Helper()
-		if _, err := databases.Writer.ExecContext(ctx, `INSERT INTO user_books
-			(user_id, book_id, status, rating, started_at, finished_at, updated_at, rev)
-			VALUES (1, ?, ?, 7, 12, 34, 56, ?)`, id, status, id-100); err != nil {
-			t.Fatalf("insert %s: %v", status, err)
-		}
-	}
-	old := []string{"unread", "want_to_read", "reading", "finished", "abandoned"}
-	for i, status := range old {
-		insert(int64(101+i), status)
-	}
-	if _, err := databases.Writer.ExecContext(ctx, `INSERT INTO user_books (user_id, book_id, updated_at, rev)
-		VALUES (1, 109, 57, 9)`); err != nil {
-		t.Fatal(err)
-	}
-
-	original := databases
-	copyPath := filepath.Join(t.TempDir(), "pre-bc-copy.db")
-	if _, err := original.Writer.ExecContext(ctx, "VACUUM INTO ?", copyPath); err != nil {
-		t.Fatal(err)
-	}
-	copyDB, err := db.Open(ctx, copyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := copyDB.Close(); err != nil {
-			t.Errorf("close copied database: %v", err)
-		}
-	})
-	databases, databasePath = copyDB, copyPath
-
-	assertState := func(stage string, statuses []string) {
-		t.Helper()
-		for i, want := range statuses {
-			var status string
-			var rating, started, finished, updated, rev int64
-			err := databases.Writer.QueryRowContext(ctx, `SELECT status, rating, started_at, finished_at, updated_at, rev
-				FROM user_books WHERE user_id = 1 AND book_id = ?`, 101+i).
-				Scan(&status, &rating, &started, &finished, &updated, &rev)
-			if err != nil || status != want || rating != 7 || started != 12 || finished != 34 || updated != 56 || rev != int64(i+1) {
-				t.Fatalf("%s row %d = %q,%d,%d,%d,%d,%d, %v", stage, 101+i, status, rating, started, finished, updated, rev, err)
-			}
-		}
-		var count, indexes, violations int
-		var defaultStatus string
-		var rating, started, finished sql.NullInt64
-		var updated, rev int64
-		err := databases.Writer.QueryRowContext(ctx, `SELECT status, rating, started_at, finished_at, updated_at, rev
-			FROM user_books WHERE user_id = 1 AND book_id = 109`).
-			Scan(&defaultStatus, &rating, &started, &finished, &updated, &rev)
-		if err != nil || defaultStatus != "unread" || rating.Valid || started.Valid || finished.Valid || updated != 57 || rev != 9 {
-			t.Fatalf("%s nullable row = %q,%v,%v,%v,%d,%d, %v", stage, defaultStatus, rating, started, finished, updated, rev, err)
-		}
-		if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM user_books`).Scan(&count); err != nil || count != len(statuses)+1 {
-			t.Fatalf("%s row count = %d, %v", stage, count, err)
-		}
-		if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master
-			WHERE type = 'index' AND tbl_name = 'user_books'
-			AND name IN ('user_books_user_rev', 'user_books_user_status')`).Scan(&indexes); err != nil || indexes != 2 {
-			t.Fatalf("%s indexes = %d, %v", stage, indexes, err)
-		}
-		if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM pragma_foreign_key_check`).Scan(&violations); err != nil || violations != 0 {
-			t.Fatalf("%s foreign key violations = %d, %v", stage, violations, err)
-		}
-		var schema string
-		if err := databases.Writer.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_books'`).Scan(&schema); err != nil || !strings.Contains(schema, "WITHOUT ROWID") {
-			t.Fatalf("%s table schema = %q, %v", stage, schema, err)
-		}
-	}
-
-	runner := newTestRunner(t, databases.Writer, databasePath, embedded, DefaultOptions())
-	if err := runner.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertState("after up", old)
-	for i, status := range []string{"on_hold", "rereading", "skimmed"} {
-		insert(int64(106+i), status)
-	}
-	assertState("new statuses", append(append([]string(nil), old...), "on_hold", "rereading", "skimmed"))
-	if _, err := databases.Writer.ExecContext(ctx, `UPDATE user_books SET status = 'invalid' WHERE book_id = 101`); err == nil {
-		t.Fatal("invalid reading status was accepted")
-	}
-	if _, err := databases.Writer.ExecContext(ctx, `INSERT INTO user_books (user_id, book_id, updated_at, rev) VALUES (1, 999, 1, 1)`); err == nil {
-		t.Fatal("user_books foreign key was not enforced")
-	}
-
-	if err := runner.DownTo(ctx, 4); err != nil {
-		t.Fatal(err)
-	}
-	rolledBack := append(append([]string(nil), old...), "reading", "reading", "finished")
-	assertState("after down", rolledBack)
-	for _, status := range []string{"on_hold", "rereading", "skimmed"} {
-		if _, err := databases.Writer.ExecContext(ctx, `UPDATE user_books SET status = ? WHERE book_id = 101`, status); err == nil {
-			t.Fatalf("rollback accepted %s", status)
-		}
-	}
-	if err := runner.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertState("after re-up", rolledBack)
-	if _, err := databases.Writer.ExecContext(ctx, `DELETE FROM books WHERE id = 101`); err != nil {
-		t.Fatal(err)
-	}
-	var remaining int
-	if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM user_books WHERE book_id = 101`).Scan(&remaining); err != nil || remaining != 0 {
-		t.Fatalf("book deletion did not cascade: count = %d, %v", remaining, err)
-	}
-	current, _, err := v4.Status(ctx)
-	if err != nil || current != 4 {
-		t.Fatalf("original database version = %d, %v, want 4", current, err)
-	}
-	for i, want := range old {
-		var status string
-		var rating, started, finished, updated, rev int64
-		err := original.Writer.QueryRowContext(ctx, `SELECT status, rating, started_at, finished_at, updated_at, rev
-			FROM user_books WHERE user_id = 1 AND book_id = ?`, 101+i).
-			Scan(&status, &rating, &started, &finished, &updated, &rev)
-		if err != nil || status != want || rating != 7 || started != 12 || finished != 34 || updated != 56 || rev != int64(i+1) {
-			t.Fatalf("original row %d = %q,%d,%d,%d,%d,%d, %v", 101+i, status, rating, started, finished, updated, rev, err)
-		}
 	}
 }
 
@@ -710,7 +401,7 @@ func newTestRunner(t *testing.T, writer *sql.DB, path string, files fs.FS, optio
 	return runner
 }
 
-const embeddedLatest = 45
+const embeddedLatest = 1
 
 // embeddedPrefixFS returns the embedded migrations up to and including version max, with a matching sum.
 func embeddedPrefixFS(t *testing.T, max int) fstest.MapFS {
