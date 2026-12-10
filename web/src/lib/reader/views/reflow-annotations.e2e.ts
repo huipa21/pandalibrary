@@ -360,6 +360,40 @@ test('EPUB toolbar saves three CFI mark styles and remembers independent palette
 	await expect(page.locator('.rp7-excerpt')).toHaveText([passage, 'worth', 'highlighting.']);
 });
 
+test('EPUB expands a re-highlighted range in place instead of adding a row', async ({ page }) => {
+	const state = await setup(page);
+	await selectPassage(page, 'worth');
+	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
+	await page.getByRole('radio', { name: 'Red', exact: true }).click();
+	await expect.poll(() => state.highlights.length).toBe(1);
+	const first = state.highlights[0].id;
+	// The larger selection covers the red mark, so the existing row takes the new range and colour.
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
+	await page.getByRole('radio', { name: 'Blue', exact: true }).click();
+	await expect.poll(() => state.highlights[0]?.color).toBe('blue');
+	expect(state.highlights.length).toBe(1);
+	expect(state.highlights[0]).toMatchObject({ id: first, color: 'blue', text: passage });
+});
+
+test('EPUB keeps a highlight and an underline on the same range', async ({ page }) => {
+	const state = await setup(page);
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await expect.poll(() => state.highlights.length).toBe(1);
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
+	await expect.poll(() => state.highlights.length).toBe(2);
+	const frame = await bookFrame(page);
+	// Foliate keeps the SVG beside its iframe inside a closed shadow root.
+	const painted = (style: string) => frame.frameElement().then((iframe) => iframe.evaluate((element, value) => {
+		const groups = element.parentElement!.querySelectorAll(`svg [data-annotation-style="${value}"]`);
+		return groups.length;
+	}, style));
+	await expect.poll(() => painted('highlight')).toBe(1);
+	await expect.poll(() => painted('underline')).toBe(1);
+});
+
 test('EPUB annotation pane reflects toolbar comments, row jumps and deletions', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
@@ -451,17 +485,18 @@ test('EPUB cancelling an empty toolbar comment removes its new mark but preserve
 	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	const original = state.highlights[0].id;
-	// A different range, so the Comment action creates its own mark instead of recolouring this one.
+	// A range inside the highlight splits it into two fragments while the comment owns the middle.
 	await selectPassage(page, 'worth');
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
-	await expect.poll(() => state.highlights.length).toBe(2);
+	await expect.poll(() => state.highlights.length).toBe(3);
 	await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	// An empty brand-new comment saves nothing, so closing it needs no discard confirmation.
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
+	// The snapshot restore removes the comment row and the right fragment, then merges the range back.
 	await expect.poll(() => state.highlights.length).toBe(1);
 	expect(state.highlights[0].id).toBe(original);
-	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
+	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(2);
 });
 
 test('EPUB cancelling an empty comment on an already marked range keeps the mark and puts its colour back', async ({ page }) => {

@@ -35,6 +35,64 @@ export function fromRotated(rect: NormalizedRect, rotation: number): NormalizedR
 	return toRotated(rect, 360 - normalize(rotation));
 }
 
+/** Maximum rects a single mark may hold; the server and locator validator cap here too. */
+export const MAX_PART_RECTS = 200;
+
+/** Fragments narrower than this are rounding noise, not readable text. */
+const MIN_FRAGMENT_WIDTH = 1e-4;
+
+function roundRect(value: number): number {
+	return Math.round(value * 1e5) / 1e5;
+}
+
+function sameLine(a: NormalizedRect, b: NormalizedRect): boolean {
+	const overlap = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+	return overlap > 0.5 * Math.min(a.height, b.height);
+}
+
+/**
+ * Removes the horizontal spans of `cut` from each rect of `rects`, keeping each rect's line
+ * (`y`/`height`). Text marks are per-line boxes, so subtracting along `x` is exactly the visible
+ * set difference; pieces that vanish are dropped and a fully covered rect yields no fragments.
+ */
+export function subtractRects(rects: NormalizedRect[], cut: NormalizedRect[]): NormalizedRect[] {
+	const result: NormalizedRect[] = [];
+	for (const rect of rects) {
+		const right = rect.x + rect.width;
+		const spans = cut
+			.filter((other) => sameLine(rect, other) && other.x < right && other.x + other.width > rect.x)
+			.map((other) => [Math.max(rect.x, other.x), Math.min(right, other.x + other.width)] as [number, number])
+			.sort((a, b) => a[0] - b[0]);
+		if (!spans.length) {
+			result.push({ ...rect });
+			continue;
+		}
+		const merged: [number, number][] = [];
+		for (const [start, end] of spans) {
+			const last = merged.at(-1);
+			if (last && start <= last[1] + 1e-6) last[1] = Math.max(last[1], end);
+			else merged.push([start, end]);
+		}
+		let cursor = rect.x;
+		for (const [start, end] of merged) {
+			if (start > cursor + MIN_FRAGMENT_WIDTH) {
+				result.push({
+					x: roundRect(cursor), y: roundRect(rect.y),
+					width: roundRect(start - cursor), height: roundRect(rect.height)
+				});
+			}
+			cursor = Math.max(cursor, end);
+		}
+		if (right > cursor + MIN_FRAGMENT_WIDTH) {
+			result.push({
+				x: roundRect(cursor), y: roundRect(rect.y),
+				width: roundRect(right - cursor), height: roundRect(rect.height)
+			});
+		}
+	}
+	return mergeLineRects(result).filter((rect) => rect.width > MIN_FRAGMENT_WIDTH && rect.height > 0).slice(0, MAX_PART_RECTS);
+}
+
 /** Merges rects that sit on the same text line and touch or overlap horizontally. */
 export function mergeLineRects(rects: NormalizedRect[], tolerance = 0.002): NormalizedRect[] {
 	const sorted = [...rects].filter((rect) => rect.width > 0 && rect.height > 0)

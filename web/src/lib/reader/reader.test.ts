@@ -24,6 +24,7 @@ function mockReader(): Reader {
 		applySettings: vi.fn(),
 		addAnnotation: vi.fn(),
 		removeAnnotation: vi.fn(),
+		subtractAnnotation: vi.fn(),
 		destroy: vi.fn()
 	};
 }

@@ -2,7 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { FoliateReader } from '../foliate.js';
 	import type { ReaderController } from '../session/reader-controller.svelte.js';
-	import type { HighlightStyle, ReaderSelection } from '../types.js';
+	import type { Highlight, HighlightStyle, ReaderSelection } from '../types.js';
 	import { noteColor, type MarkColor } from '../annotations.js';
 	import SelectionToolbar from '../pdf/marks/SelectionToolbar.svelte';
 	import LookupPanel from '#lib/dictionary/LookupPanel.svelte';
@@ -18,7 +18,7 @@
 		controller: ReaderController;
 		surface: HTMLElement;
 		cancomment: () => boolean | Promise<boolean>;
-		oncomment: (highlightId: string, created?: boolean, previous?: { color: string; style?: HighlightStyle }) => void;
+		oncomment: (highlightId: string, created?: boolean, previous?: Highlight, before?: Highlight[]) => void;
 		onerror: (message: string) => void;
 	} = $props();
 
@@ -162,17 +162,14 @@
 		// A comment takes the note colour key so its mark and its sticky note share one tint;
 		// plain highlights keep the remembered palette mark.
 		const ink = comment ? noteColor() : color ?? markColors.get(style);
-		// Read before the write: a range that already holds a mark is recoloured in place, so the
-		// view needs its earlier appearance to put the ink back when the comment is cancelled empty.
-		const existing = comment ? controller.findMarkAt(selection.locator) : null;
 		void run(async () => {
-			const created = await controller.addHighlight(selection, ink, style);
-			if (!created) return;
+			const result = await controller.addHighlight(selection, ink, style);
+			if (!result) return;
 			dismiss(true);
 			status = m['pv8.marked']();
-			if (comment) {
-				oncomment(created.id, !existing, existing ? { color: existing.color, style: existing.style } : undefined);
-			}
+			// The controller reports the row it absorbed, so cancelling an empty comment can restore
+			// the earlier range as well as its ink.
+			if (comment) oncomment(result.id, !result.absorbed, result.absorbed ?? undefined, result.before);
 		});
 	}
 

@@ -9,7 +9,8 @@ import { currentAccount, offlineAvailable, offlineStatus, saveMutation } from '#
 import { downloadedFile } from '#lib/sync/db.js';
 import { loadBook as loadSavedBook, loadFile, loadReaderState } from '#lib/sync/library.js';
 import type { Book } from '#lib/catalog/types.js';
-import type { BookState, Highlight, ReaderEvents, Setting } from '../types.js';
+import { isCfiLocator } from '../types.js';
+import type { AnnotationFragment, BookState, CfiLocator, Highlight, ReaderEvents, Setting } from '../types.js';
 import * as m from '#lib/paraglide/messages.js';
 import { createReaderController } from './reader-controller.svelte.js';
 import { wordbooks } from '#lib/wordbooks/api.js';
@@ -68,6 +69,10 @@ const book: Book = {
 const empty: BookState = { user_book: null, progress: null, highlights: [], bookmarks: [] };
 const params = () => ({ bookId: '21', fileId: '31', bookmarkId: null, highlightId: null });
 
+/** Exact-range fake for the reader adapter; range-math tests override it with interval arithmetic. */
+const exactSubtract = async (existing: unknown, cut: unknown) =>
+	JSON.stringify(existing) === JSON.stringify(cut) ? [] : null;
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	vi.mocked(confirmAction).mockResolvedValue(true);
@@ -93,7 +98,7 @@ describe('reader controller PDF extensions', () => {
 		let events!: ReaderEvents;
 		const reader = {
 			open: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } })),
-			applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+			applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract,
 			destroy: vi.fn(async () => {}), goTo: vi.fn(), previous: vi.fn(), next: vi.fn()
 		};
 		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
@@ -113,7 +118,7 @@ describe('reader controller PDF extensions', () => {
 	async function wordbookController(contextLocator?: string, contextFraction?: string) {
 		let events: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract, destroy: vi.fn(async () => {}),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } })),
 			previous: vi.fn(), next: vi.fn()
 		};
@@ -348,7 +353,7 @@ describe('reader controller PDF extensions', () => {
 		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
 			events = next;
 			return {
-				open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+				open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract,
 				destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
 				goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } }))
 			};
@@ -477,7 +482,7 @@ describe('reader controller PDF extensions', () => {
 		});
 		let events: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract,
 			destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator }))
 		};
@@ -522,7 +527,7 @@ describe('reader controller PDF extensions', () => {
 	async function pdfController() {
 		let events: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract,
 			destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } }))
 		};
@@ -911,7 +916,7 @@ describe('reader controller PDF extensions', () => {
 	it('passes highlight styles through creation and updates', async () => {
 		let events: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract, destroy: vi.fn(async () => {}),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } })),
 			previous: vi.fn(), next: vi.fn()
 		};
@@ -959,7 +964,7 @@ describe('reader controller PDF extensions', () => {
 		vi.mocked(getBook).mockResolvedValue({ ...book, files: [{ ...book.files[0], format: 'epub' }] });
 		let events: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract, destroy: vi.fn(async () => {}),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator })),
 			previous: vi.fn(), next: vi.fn()
 		};
@@ -996,7 +1001,7 @@ describe('reader controller PDF extensions', () => {
 		vi.mocked(getBookState).mockResolvedValue({ ...empty, highlights: seed });
 		let events!: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract, destroy: vi.fn(async () => {}),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator })),
 			previous: vi.fn(), next: vi.fn()
 		};
@@ -1072,7 +1077,7 @@ describe('reader controller PDF extensions', () => {
 			});
 			vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => {
 				events = next;
-				return { open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+				return { open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract,
 					destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(), goTo };
 			});
 		}
@@ -1100,7 +1105,7 @@ describe('reader controller PDF extensions', () => {
 	it('clears the active mark on a successful delete and restores it when the delete fails', async () => {
 		let events!: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(async () => {}),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(async () => {}), subtractAnnotation: exactSubtract,
 			destroy: vi.fn(async () => {}), previous: vi.fn(), next: vi.fn(),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } }))
 		};
@@ -1127,7 +1132,7 @@ describe('reader controller PDF extensions', () => {
 	it('keeps the chosen chapter on the optimistic highlight and bookmark rows', async () => {
 		let events: ReaderEvents;
 		const reader = {
-			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), destroy: vi.fn(async () => {}),
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(), subtractAnnotation: exactSubtract, destroy: vi.fn(async () => {}),
 			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: { type: 'pdf', page: 1 } })),
 			previous: vi.fn(), next: vi.fn()
 		};
@@ -1145,5 +1150,128 @@ describe('reader controller PDF extensions', () => {
 		expect(saveMutation).toHaveBeenLastCalledWith(expect.objectContaining({ entity: 'bookmarks', data: expect.objectContaining({ chapter: 'Part One' }) }));
 		expect(controller.bookmarks[0]).toMatchObject({ label: 'Here', chapter: 'Part One' });
 		controller.dispose();
+	});
+});
+
+describe('reader controller annotation overlap', () => {
+	const cfi = (start: number, end: number): CfiLocator => ({ type: 'cfi', value: `epubcfi(/6/2!/4/4,/1:${start},/1:${end})` });
+	const offsets = (locator: CfiLocator) => {
+		const match = /,\/1:(\d+),\/1:(\d+)\)$/.exec(locator.value);
+		if (!match) throw new Error(`Bad CFI: ${locator.value}`);
+		return [Number(match[1]), Number(match[2])] as const;
+	};
+	const subtract = async (existing: CfiLocator, cut: CfiLocator): Promise<AnnotationFragment[] | null> => {
+		const [a, b] = offsets(existing);
+		const [c, d] = offsets(cut);
+		if (b <= c || d <= a) return null;
+		const rest: AnnotationFragment[] = [];
+		if (a < c) rest.push({ locator: cfi(a, c), text: `text:${a}-${c}` });
+		if (d < b) rest.push({ locator: cfi(d, b), text: `text:${d}-${b}` });
+		return rest;
+	};
+	const row = (patch: Partial<Highlight>): Highlight => ({
+		id: 'mark', book_id: 21, book_file_id: 31, locator: cfi(10, 20),
+		position: 0.1, text: 'text:10-20', body_md: '', asset_sha256: null, color: 'yellow', style: 'highlight',
+		chapter: null, created_at: '', updated_at: '', deleted_at: null, rev: 1, ...patch
+	});
+
+	async function controllerWith(seed: Highlight[] = []) {
+		vi.mocked(confirmAction).mockResolvedValue(true);
+		vi.mocked(getBook).mockResolvedValue({ ...book, files: [{ ...book.files[0], format: 'epub' }] });
+		vi.mocked(getBookState).mockResolvedValue({ ...empty, highlights: seed });
+		let events!: ReaderEvents;
+		const reader = {
+			open: vi.fn(), applySettings: vi.fn(), addAnnotation: vi.fn(), removeAnnotation: vi.fn(),
+			subtractAnnotation: vi.fn(subtract), destroy: vi.fn(async () => {}),
+			goTo: vi.fn(async () => events.relocate({ fraction: 0, locator: cfi(10, 20) })),
+			previous: vi.fn(), next: vi.fn()
+		};
+		vi.mocked(createReader).mockImplementation(async (_format, _surface, next) => { events = next; return reader; });
+		const controller = createReaderController(params);
+		await controller.retry();
+		vi.stubGlobal('document', { hidden: true });
+		await controller.attach({} as HTMLElement);
+		return { controller, reader };
+	}
+
+	it('updates an expanded range in place instead of adding a second row', async () => {
+		const { controller } = await controllerWith();
+		const first = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'yellow'))!;
+		const expanded = (await controller.addHighlight({ text: 'b', fraction: 0.2, locator: cfi(5, 25) }, 'blue'))!;
+		expect(controller.highlights).toHaveLength(1);
+		expect(expanded.id).toBe(first.id);
+		expect(expanded).toMatchObject({
+			locator: cfi(5, 25), text: 'b', color: 'blue',
+			absorbed: expect.objectContaining({ id: first.id, locator: cfi(10, 20) })
+		});
+	});
+
+	it('trims the overlapping part of an older row and starts a new row for the remainder', async () => {
+		const { controller } = await controllerWith();
+		const first = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'yellow'))!;
+		const second = (await controller.addHighlight({ text: 'b', fraction: 0.2, locator: cfi(15, 25) }, 'blue'))!;
+		expect(controller.highlights).toHaveLength(2);
+		expect(controller.highlights.find((item) => item.id === first.id)).toMatchObject({ locator: cfi(10, 15), color: 'yellow' });
+		expect(second).toMatchObject({ locator: cfi(15, 25), color: 'blue' });
+	});
+
+	it('splits an older row around a smaller new range', async () => {
+		const { controller } = await controllerWith();
+		const first = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 30) }, 'yellow'))!;
+		const second = (await controller.addHighlight({ text: 'b', fraction: 0.2, locator: cfi(15, 20) }, 'blue'))!;
+		expect(controller.highlights).toHaveLength(3);
+		expect(controller.highlights.find((item) => item.id === first.id)).toMatchObject({ locator: cfi(10, 15), color: 'yellow' });
+		expect(second).toMatchObject({ locator: cfi(15, 20), color: 'blue' });
+		expect(controller.highlights.some((item) =>
+			isCfiLocator(item.locator) && item.locator.value === cfi(20, 30).value)).toBe(true);
+	});
+
+	it('restores a split row when a cancelled comment snapshot is reapplied', async () => {
+		const { controller } = await controllerWith();
+		const first = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 30) }, 'yellow'))!;
+		const added = (await controller.addHighlight({ text: 'b', fraction: 0.2, locator: cfi(15, 20) }, 'yellow'))!;
+		expect(controller.highlights).toHaveLength(3);
+		expect(await controller.restoreHighlights(added.before)).toBe(true);
+		expect(controller.highlights).toHaveLength(1);
+		expect(controller.highlights[0]).toMatchObject({ id: first.id, locator: cfi(10, 30), text: 'a' });
+	});
+
+	it('keeps different effects on the same range as separate rows', async () => {
+		const { controller } = await controllerWith();
+		await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'yellow', 'highlight');
+		await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'black', 'underline');
+		expect(controller.highlights).toHaveLength(2);
+		expect(controller.highlights.map((item) => item.style)).toEqual(['highlight', 'underline']);
+	});
+
+	it('asks before a new range absorbs a note and keeps its body', async () => {
+		const note = row({ id: 'note', body_md: 'Remember this' });
+		const { controller } = await controllerWith([note]);
+		await controller.addHighlight({ text: 'new', fraction: 0.3, locator: cfi(5, 25) }, 'blue');
+		expect(confirmAction).toHaveBeenCalledWith(m['reader.mark.note_overlap_confirm']());
+		expect(controller.highlights).toHaveLength(1);
+		expect(controller.highlights[0]).toMatchObject({
+			id: 'note', body_md: 'Remember this', locator: cfi(5, 25), color: 'blue'
+		});
+	});
+
+	it('writes nothing when the note overlap is declined', async () => {
+		const note = row({ id: 'note', body_md: 'Remember this' });
+		const { controller } = await controllerWith([note]);
+		vi.mocked(confirmAction).mockResolvedValueOnce(false);
+		vi.mocked(saveMutation).mockClear();
+		expect(await controller.addHighlight({ text: 'new', fraction: 0.3, locator: cfi(5, 25) }, 'blue')).toBeNull();
+		expect(saveMutation).not.toHaveBeenCalled();
+		expect(controller.highlights).toEqual([note]);
+	});
+
+	it('restores the pre-absorption range when a cancelled comment rolls back', async () => {
+		const { controller } = await controllerWith();
+		const first = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'red'))!;
+		const expanded = (await controller.addHighlight({ text: 'b', fraction: 0.2, locator: cfi(5, 25) }, 'yellow'))!;
+		expect(expanded.absorbed).toMatchObject({ id: first.id, locator: cfi(10, 20), color: 'red' });
+		expect(await controller.restoreHighlight(expanded.absorbed!)).toBe(true);
+		expect(controller.highlights).toHaveLength(1);
+		expect(controller.highlights[0]).toMatchObject({ id: first.id, locator: cfi(10, 20), text: 'a', color: 'red' });
 	});
 });

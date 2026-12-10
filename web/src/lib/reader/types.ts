@@ -40,6 +40,13 @@ export interface ReaderAnnotation {
 	hasNote?: boolean;
 }
 
+/** One piece of an annotation left after removing a newer range. */
+export interface AnnotationFragment {
+	locator: ReaderLocator;
+	/** Exact text for reflow fragments; omitted when the caller keeps the row's text (PDF). */
+	text?: string;
+}
+
 export type PdfLayout = 'single' | 'single-continuous' | 'split' | 'split-continuous';
 export type PdfZoom = 'auto' | 'page-actual' | 'page-fit' | 'page-width' | number;
 
@@ -73,6 +80,14 @@ export interface Reader {
 	applySettings(settings: ReaderSettings): Promise<void>;
 	addAnnotation(annotation: ReaderAnnotation): Promise<void>;
 	removeAnnotation(annotation: ReaderAnnotation): Promise<void>;
+	/**
+	 * Splits `existing` into the pieces that do not intersect `cut`.
+	 * - `null`: different section/page or no intersection, so leave `existing` untouched.
+	 * - `[]`: `cut` fully covers `existing`.
+	 * - `[fragment]`: partial overlap, so shrink `existing` to the fragment.
+	 * - `[left, right]`: reflow only, so split `existing` into two rows.
+	 */
+	subtractAnnotation(existing: ReaderLocator, cut: ReaderLocator): Promise<AnnotationFragment[] | null>;
 	destroy(): Promise<void>;
 }
 

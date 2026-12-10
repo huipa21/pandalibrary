@@ -385,6 +385,21 @@ test('recolouring an existing mark remembers its style family without changing i
 	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.highlight'))).toBe('blue');
 });
 
+test('marking the same PDF range twice keeps one row', async ({ page }) => {
+	const state = await setup(page);
+	const strikeout = selectionToolbar(page).getByRole('button', { name: 'Strikeout', exact: true });
+	await selectText(page, 'First PDF page text');
+	await strikeout.click();
+	await expect.poll(() => highlightPushes(state)).toHaveLength(1);
+	// Re-selecting the identical range must update that row, not append a duplicate mark.
+	await selectText(page, 'First PDF page text');
+	await strikeout.click();
+	await expect.poll(() => highlightPushes(state)).toHaveLength(2);
+	await expect.poll(() => state.highlights.length).toBe(1);
+	expect(state.highlights[0]).toMatchObject({ style: 'strikeout' });
+	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
+});
+
 for (const theme of ['light', 'dark']) {
 	test(`mark palettes pass axe in the ${theme} theme`, async ({ page }) => {
 		await page.addInitScript((value) => localStorage.setItem('pandalibrary.theme', value), theme);

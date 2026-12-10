@@ -63,6 +63,7 @@ declare module 'foliate-js/view.js' {
 		getCFI(index: number, range?: Range): string;
 		getProgressOf?(index: number, range: Range): { tocItem?: FoliateTocItem | null };
 		resolveNavigation(target: string): FoliateResolved | undefined;
+		resolveCFI(cfi: string): FoliateResolved | undefined;
 		addAnnotation(annotation: FoliateAnnotation): Promise<unknown>;
 		deleteAnnotation(annotation: FoliateAnnotation): Promise<unknown>;
 		search(options: { query: string }): AsyncGenerator<FoliateSearchResult, void, unknown>;

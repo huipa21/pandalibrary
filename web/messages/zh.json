@@ -369,6 +369,7 @@
 	"reader.search.previous_page": "上一页结果",
 	"reader.search.next_page": "下一页结果",
 	"reader.search.page_of": "第 {page} 页，共 {count} 页",
+	"reader.mark.note_overlap_confirm": "该范围与已有笔记重叠。是否用新的范围和颜色更新这条笔记？",
 	"rp6.pages": "页面",
 	"rp6.page": "第 {page} 页",
 	"rp3.yellow": "黄色",

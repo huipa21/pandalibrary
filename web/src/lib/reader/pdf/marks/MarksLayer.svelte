@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { canonicalColor, markGroup, noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
 	import { isPdfLocator, type Highlight, type HighlightStyle, type ReaderSelection } from '../../types.js';
+	import type { HighlightWriteResult } from '../../session/reader-controller.svelte.js';
 	import type { NormalizedRect } from '../types.js';
 	import { beginFlowSelection, finishFlowSelection, flowSelectionAnchor, updateFlowSelection, type FlowSession } from '../ocr/flow-selection.js';
 	import { getPdfReaderContext } from '../context.js';
@@ -42,8 +43,8 @@
 		editing: boolean;
 		/** Sticky-note tint chosen for this comment; it is the comment's highlight colour. */
 		color: NoteColor;
-		/** Marks created by the Comment action; removed again when it is cancelled empty. */
-		created: Highlight[];
+		/** Every row before the comment was created; restored when the card closes empty. */
+		snapshot: Highlight[] | null;
 		anchor: RectLike;
 	}
 
@@ -288,22 +289,19 @@
 		};
 	}
 
-	/** One row per page part, sequentially; earlier rows are removed again when a later one fails. */
-	async function createMarks(chosen: PdfSelection, color: MarkColor, style: HighlightStyle, group?: string): Promise<Highlight[] | null> {
-		const created: Highlight[] = [];
+	/** One row per page part, sequentially; a failure restores the rows that existed before the action. */
+	async function createMarks(chosen: PdfSelection, color: MarkColor, style: HighlightStyle, snapshot: Highlight[], group?: string): Promise<HighlightWriteResult[] | null> {
+		const results: HighlightWriteResult[] = [];
 		for (const part of chosen.parts) {
 			await idle();
-			const row = await controller.addHighlight(readerSelection(part, group), color, style);
-			if (!row) {
-				for (const done of created.reverse()) {
-					await idle();
-					await controller.removeHighlight(done, { confirm: false });
-				}
+			const result = await controller.addHighlight(readerSelection(part, group), color, style);
+			if (!result) {
+				await controller.restoreHighlights(snapshot);
 				return null;
 			}
-			created.push(row);
+			results.push(result);
 		}
-		return created;
+		return results;
 	}
 
 	async function run(action: () => Promise<void>) {
@@ -345,8 +343,9 @@
 	function mark(style: HighlightStyle, color = markColors.get(style)) {
 		const chosen = selection;
 		if (!chosen) return;
+		const snapshot = controller.highlights;
 		void run(async () => {
-			const created = await createMarks(chosen, color, style);
+			const created = await createMarks(chosen, color, style, snapshot);
 			if (!created) return;
 			clearSelection();
 			ctx.announce(m['pv8.marked']());
@@ -361,12 +360,13 @@
 			const group = uuidv7();
 			// Highlights and notes share one palette, so the mark, the marker and the card use the same name.
 			const color = noteColor();
-			const created = await createMarks(chosen, color, 'highlight', group);
+			const snapshot = controller.highlights;
+			const created = await createMarks(chosen, color, 'highlight', snapshot, group);
 			if (!created) return;
 			clearSelection();
 			comment = {
 				highlightId: created[0].id, initial: '', draft: '', initialAsset: null, asset: null,
-				editing: false, color, created, anchor: markAnchor(created[0].id) ?? chosen.anchor
+				editing: false, color, snapshot, anchor: markAnchor(created[0].id) ?? chosen.anchor
 			};
 			error = null;
 		});
@@ -402,11 +402,11 @@
 			target.initial = body;
 			target.initialAsset = asset;
 		}
-		if (!body.trim() && !asset && target.created.length) {
-			// `removeHighlight` refuses while another write owns the controller, so wait it out like the other mark actions.
+		if (!body.trim() && !asset && target.snapshot) {
+			// Restores a brand-new comment mark, an absorbed range or a split around it.
 			void (async () => {
 				await idle();
-				await controller.removeHighlight(target.created[0], { confirm: false });
+				await controller.restoreHighlights(target.snapshot!);
 			})();
 		}
 	}
@@ -421,7 +421,7 @@
 		error = null;
 		comment = {
 			highlightId, initial: body, draft: body, initialAsset: asset, asset, editing: body.trim() !== '' || !!asset,
-			color: noteColor(row ? canonicalColor(row.color) : undefined), created: [], anchor
+			color: noteColor(row ? canonicalColor(row.color) : undefined), snapshot: null, anchor
 		};
 	}
 
@@ -445,7 +445,7 @@
 				// Keep the popover open on the saved comment: `draft`/`initial` both take the committed body
 				// and a later Cancel must not tear down the marks created by the Comment action. Clearing
 				// `created` is what stops that cancel from deleting the now-saved anchor highlight.
-				comment = { ...target, draft: body, asset, initial: body, initialAsset: asset, editing: true, created: [] };
+				comment = { ...target, draft: body, asset, initial: body, initialAsset: asset, editing: true, snapshot: null };
 				ctx.announce(m['pv8.comment_saved']());
 			} finally {
 				saving = false;

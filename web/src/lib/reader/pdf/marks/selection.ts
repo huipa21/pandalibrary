@@ -1,8 +1,8 @@
-import { clampRect, fromRotated, mergeLineRects } from '../geometry.js';
+import { clampRect, fromRotated, MAX_PART_RECTS, mergeLineRects } from '../geometry.js';
 import type { NormalizedRect, PdfRotation } from '../types.js';
 import { unionRect, type RectLike } from './floating.js';
 
-export const MAX_PART_RECTS = 200;
+export { MAX_PART_RECTS } from '../geometry.js';
 
 export interface PdfSelectionPart {
 	page: number;

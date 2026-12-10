@@ -13,6 +13,7 @@ import { isBlob, type ReaderSource } from './source.js';
 import type { ReaderSearchEngine, ReaderSearchResult } from './search.js';
 import {
 	isCfiLocator,
+	type AnnotationFragment,
 	type Reader,
 	type ReaderAnnotation,
 	type ReaderEvents,
@@ -69,6 +70,10 @@ interface SelectionBounds {
 	bottom: number;
 	width: number;
 	height: number;
+}
+
+function isRangeLike(value: unknown): value is Range {
+	return !!value && typeof value === 'object' && 'startContainer' in value && 'endContainer' in value && 'collapsed' in value;
 }
 
 function textSelectionRange(doc: Document, range: Range): Range {
@@ -585,7 +590,52 @@ export class FoliateReader implements Reader, ReaderSearchEngine {
 		if (view.isFixedLayout) {
 			for (const [index, doc] of this.documents) this.paintFixedPage(index, doc);
 		} else if (isCfiLocator(annotation.locator)) {
-			await view.deleteAnnotation({ value: annotation.locator.value, color: annotation.color });
+			await view.deleteAnnotation({ id: annotation.id, value: annotation.locator.value, color: annotation.color });
+		}
+	}
+
+	async subtractAnnotation(existing: ReaderLocator, cut: ReaderLocator): Promise<AnnotationFragment[] | null> {
+		if (!isCfiLocator(existing) || !isCfiLocator(cut) || !this.view) return null;
+		try {
+			const view = this.view;
+			const from = view.resolveCFI(existing.value);
+			const to = view.resolveCFI(cut.value);
+			if (!from || !to || from.index !== to.index) return null;
+			const doc = this.documents.get(from.index);
+			if (!doc) return null;
+			const existingRange = from.anchor?.(doc);
+			const cutRange = to.anchor?.(doc);
+			// Ranges are created by the section document, so a cross-realm `instanceof Range` is unreliable.
+			if (!isRangeLike(existingRange) || !isRangeLike(cutRange) || cutRange.collapsed) return null;
+			// Adjacent ranges share a boundary but no text; only real intersections cut the old row.
+			// START_TO_END compares this range's end with the other range's start.
+			if (existingRange.compareBoundaryPoints(Range.START_TO_END, cutRange) <= 0 ||
+				cutRange.compareBoundaryPoints(Range.START_TO_END, existingRange) <= 0) return null;
+			const fragments: AnnotationFragment[] = [];
+			const push = (range: Range) => {
+				if (range.collapsed) return;
+				const normalized = textSelectionRange(doc, range);
+				if (normalized.collapsed) return;
+				fragments.push({
+					locator: { type: 'cfi', value: view.getCFI(from.index, normalized) },
+					text: normalized.toString()
+				});
+			};
+			if (existingRange.compareBoundaryPoints(Range.START_TO_START, cutRange) < 0) {
+				const left = doc.createRange();
+				left.setStart(existingRange.startContainer, existingRange.startOffset);
+				left.setEnd(cutRange.startContainer, cutRange.startOffset);
+				push(left);
+			}
+			if (existingRange.compareBoundaryPoints(Range.END_TO_END, cutRange) > 0) {
+				const right = doc.createRange();
+				right.setStart(cutRange.endContainer, cutRange.endOffset);
+				right.setEnd(existingRange.endContainer, existingRange.endOffset);
+				push(right);
+			}
+			return fragments;		} catch {
+			// A locator that no longer resolves (removed book, stale CFI) must not block the new mark.
+			return null;
 		}
 	}
 

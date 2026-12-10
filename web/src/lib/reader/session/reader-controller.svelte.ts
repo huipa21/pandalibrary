@@ -14,7 +14,7 @@ import { fraction, progressMutation, restorePosition } from '#lib/reader/progres
 import { ReadingSessions, SessionWriter } from '#lib/reader/sessions.js';
 import { clearBookReaderCache } from '#lib/reader/range-cache.js';
 import { DEFAULT_SETTINGS, isReaderSettings, loadReaderSettings, mergeBookSettings } from '#lib/reader/settings.js';
-import { isPdfLocator, type Bookmark, type Highlight, type HighlightStyle, type Reader, type ReaderEvents, type ReaderFormat, type ReaderSelection, type ReaderSettings, type Relocation } from '#lib/reader/types.js';
+import { isLocatorForFormat, isPdfLocator, type AnnotationFragment, type Bookmark, type Highlight, type HighlightStyle, type Reader, type ReaderEvents, type ReaderFormat, type ReaderLocator, type ReaderSelection, type ReaderSettings, type Relocation } from '#lib/reader/types.js';
 import { HttpRangeSource, isBlob, isReaderSourceError, type ReaderSource } from '#lib/reader/source.js';
 import {
 	currentAccount, DurableProgressWriter, offlineAvailable, offlineStatus, readerOpened, saveMutation, syncNow
@@ -60,6 +60,14 @@ export interface ActiveAnnotation {
 	readonly id: string;
 	readonly kind: ActiveAnnotationKind;
 }
+
+/** One annotation write: the live row plus the rollback information for a cancelled comment. */
+export type HighlightWriteResult = Highlight & {
+	/** Snapshot of the row this write updated in place; null when a new row was created. */
+	absorbed: Highlight | null;
+	/** Every live row before the write, restored when an empty comment is cancelled. */
+	before: Highlight[];
+};
 
 /** One URL-driven annotation jump, numbered so a sidebar can reveal each request exactly once. */
 export interface RevealRequest extends ActiveAnnotation {
@@ -566,9 +574,8 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	}
 
 	/**
-	 * The live mark that already owns `locator` on the open file, or null. The recolour branch of
-	 * `addHighlight` and the selection toolbar share this one predicate, so "same range" never
-	 * means two different things.
+	 * The live reflow row whose CFI string equals `locator`, or null. Exact-range lookups still use
+	 * this predicate; overlap resolution goes through `Reader.subtractAnnotation` instead.
 	 */
 	function findMarkAt(locator: JsonValue): Highlight | null {
 		const activeFileId = file?.id;
@@ -577,53 +584,257 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			sameReflowRange(row.locator, locator)) ?? null;
 	}
 
-	/** Creates a highlight and returns the new row, or null when nothing was saved. */
+	/** The live rows of the open file that already paint `style`. */
+	function sameStyleRows(style: HighlightStyle): Highlight[] {
+		const activeFileId = file?.id;
+		const activeFormat = format;
+		if (activeFileId === undefined || !activeFormat) return [];
+		return highlights.filter((row) => !row.deleted_at && row.book_file_id === activeFileId &&
+			isLocatorForFormat(row.locator, activeFormat) && (row.style ?? 'highlight') === style);
+	}
+
+	/** A row with a comment body or image. Notes are never split by a newer mark. */
+	function hasNote(row: Highlight): boolean {
+		return row.body_md.trim() !== '' || !!row.asset_sha256;
+	}
+
+	/** Creates a highlight and returns the live row plus the row it absorbed, or null when nothing was saved. */
 	async function addHighlight(
 		chosenSelection: ReaderSelection | null = selection,
 		color: MarkColor = 'yellow',
 		style: HighlightStyle = 'highlight'
-	): Promise<Highlight | null> {
+	): Promise<HighlightWriteResult | null> {
 		if (!book || !file || !format || !reader || busy) return null;
 		const chosen = chosenSelection ?? (format === 'cbz' && location ? { ...location, text: '' } : null);
 		if (!chosen) {
 			actionError = m['reader.error.selection']();
 			return null;
 		}
+		const activeBook = book;
+		const activeFile = file;
+		const activeFormat = format;
+		const activeReader = reader;
 		busy = true;
 		actionError = '';
+		const snapshot = highlights;
+		const created: Highlight[] = [];
 		try {
-			// Re-marking a range that already holds a highlight (for example picking another colour
-			// after selecting it again) recolours that row instead of adding a duplicate with the
-			// same locator, which would leave one entry that can never own the painted mark.
-			const recolour = findMarkAt(chosen.locator);
-			if (recolour) {
-				const nextColor = highlightColor(color);
-				await saveMutation(highlightWrite(recolour, { color: nextColor, style }));
-				const updated: Highlight = { ...recolour, color: nextColor, style };
-				highlights = highlights.map((row) => row.id === recolour.id ? updated : row);
-				await repaintAnnotation(updated, recolour);
-				selection = null;
-				return updated;
+			// Split every live row of the same effect around the new range. Different effects never
+			// touch each other; a note is protected because it cannot be split without losing text.
+			const covered: Highlight[] = [];
+			const trimmed: { row: Highlight; rest: AnnotationFragment[] }[] = [];
+			for (const row of sameStyleRows(style)) {
+				const rest = await activeReader.subtractAnnotation(row.locator as ReaderLocator, chosen.locator);
+				if (rest === null) continue;
+				if (rest.length === 0) covered.push(row);
+				else trimmed.push({ row, rest });
 			}
-			const mutation = makeHighlight(book.id, file.id, chosen, color, undefined, style);
-			if (!('id' in mutation)) throw new Error('Highlight ID is missing.');
-			await saveMutation(mutation);
-			const now = new Date(mutation.updated_at).toISOString();
-			const highlight: Highlight = {
-				id: mutation.id, book_id: book.id, book_file_id: file.id, locator: chosen.locator,
-				position: chosen.fraction, text: chosen.text, body_md: '', asset_sha256: null, color: highlightColor(color), style, chapter: chapterTitle(chosen.chapter),
-				created_at: now, updated_at: now, deleted_at: null, rev: 0
-			};
-			highlights = [...highlights, highlight];
-			const annotation = annotationForReader(highlight, file.id, format);
-			if (annotation) await reader.addAnnotation(annotation);
+			const notes = [...covered, ...trimmed.map((item) => item.row)].filter(hasNote);
+			let primary: Highlight | null = null;
+			if (notes.length) {
+				// A note cannot be split: ask before replacing its range, and keep its body and image.
+				if (!await confirmAction(m['reader.mark.note_overlap_confirm']())) return null;
+				primary = notes[0];
+			} else primary = covered[0] ?? null;
+			const nextColor = highlightColor(color);
+			let result: Highlight;
+			if (primary) {
+				const chapter = chapterTitle(chosen.chapter || primary.chapter);
+				await saveMutation(highlightWrite(primary, {
+					locator: chosen.locator, text: chosen.text, position: chosen.fraction, color: nextColor, style, chapter
+				}));
+				const updated: Highlight = {
+					...primary, locator: chosen.locator, text: chosen.text, position: chosen.fraction,
+					color: nextColor, style, chapter
+				};
+				highlights = highlights.map((row) => row.id === updated.id ? updated : row);
+				await repaintAnnotation(updated, primary);
+				result = updated;
+			} else {
+				const mutation = makeHighlight(activeBook.id, activeFile.id, chosen, color, undefined, style);
+				if (!('id' in mutation)) throw new Error('Highlight ID is missing.');
+				await saveMutation(mutation);
+				const now = new Date(mutation.updated_at).toISOString();
+				const highlight: Highlight = {
+					id: mutation.id, book_id: activeBook.id, book_file_id: activeFile.id, locator: chosen.locator,
+					position: chosen.fraction, text: chosen.text, body_md: '', asset_sha256: null, color: nextColor, style,
+					chapter: chapterTitle(chosen.chapter), created_at: now, updated_at: now, deleted_at: null, rev: 0
+				};
+				highlights = [...highlights, highlight];
+				created.push(highlight);
+				const annotation = annotationForReader(highlight, activeFile.id, activeFormat);
+				if (annotation) await activeReader.addAnnotation(annotation);
+				result = highlight;
+			}
+			// Rows fully covered by the new range are absorbed; notes stay intact unless primary.
+			for (const row of covered) {
+				if (row.id === primary?.id || hasNote(row)) continue;
+				await removeRow(row);
+			}
+			for (const item of trimmed) {
+				if (item.row.id === primary?.id || hasNote(item.row)) continue;
+				await applyRemainder(item.row, item.rest, created);
+			}
 			selection = null;
-			return highlight;
+			return { ...result, absorbed: primary, before: snapshot };
 		} catch (error) {
+			await rollback(snapshot, created);
 			if (error instanceof Error && error.message === 'Highlight exceeds the server limits.') {
 				actionError = m['reader.error.limit']();
 			} else reportActionError(error);
 			return null;
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** Removes one row from local state, the reader and the outbox. */
+	async function removeRow(row: Highlight): Promise<void> {
+		highlights = highlights.filter((item) => item.id !== row.id);
+		await forgetAnnotation(row);
+		await saveMutation(deleteAnnotation(row.id));
+	}
+
+	/**
+	 * Applies one set-difference remainder: a single piece shrinks the row in place, two pieces keep
+	 * the row id on the left and create a second plain row for the right.
+	 */
+	async function applyRemainder(row: Highlight, rest: AnnotationFragment[], created: Highlight[] = []): Promise<void> {
+		if (!book || !file || !format || !reader) return;
+		const [first, ...extras] = rest;
+		if (!first) {
+			await removeRow(row);
+			return;
+		}
+		const text = first.text ?? row.text;
+		const updated: Highlight = { ...row, locator: first.locator, text };
+		await saveMutation(highlightWrite(row, { locator: first.locator, text }));
+		highlights = highlights.map((item) => item.id === row.id ? updated : item);
+		await repaintAnnotation(updated, row);
+		for (const fragment of extras) {
+			const selection: ReaderSelection = {
+				text: fragment.text ?? row.text, fraction: row.position, locator: fragment.locator,
+				...(row.chapter ? { chapter: row.chapter } : {})
+			};
+			const mutation = makeHighlight(book.id, file.id, selection, row.color, undefined, row.style ?? 'highlight', '', null);
+			if (!('id' in mutation)) throw new Error('Highlight ID is missing.');
+			await saveMutation(mutation);
+			const now = new Date(mutation.updated_at).toISOString();
+			const extra: Highlight = {
+				...row, id: mutation.id, locator: fragment.locator, text: selection.text,
+				body_md: '', asset_sha256: null, created_at: now, updated_at: now, rev: 0
+			};
+			highlights = [...highlights, extra];
+			created.push(extra);
+			const annotation = annotationForReader(extra, file.id, format);
+			if (annotation) await reader.addAnnotation(annotation);
+		}
+	}
+
+	/** Converts the changed row into the only mark of its new effect on the text it covers. */
+	async function normalizeStyleChange(changed: Highlight, style: HighlightStyle): Promise<void> {
+		if (!reader || !file || !format) return;
+		const others = sameStyleRows(style).filter((row) => row.id !== changed.id && !hasNote(row));
+		for (const row of others) {
+			const rest = await reader.subtractAnnotation(row.locator as ReaderLocator, changed.locator as ReaderLocator);
+			if (rest === null) continue;
+			await applyRemainder(row, rest);
+		}
+	}
+
+	/** Best-effort restore of a snapshot after a failed multi-row write. */
+	async function rollback(snapshot: Highlight[], created: Highlight[]): Promise<void> {
+		highlights = snapshot;
+		if (!file || !format || !reader) return;
+		for (const row of created) await forgetAnnotation(row).catch(() => {});
+		for (const row of snapshot) {
+			const annotation = annotationForReader(row, file.id, format);
+			if (annotation) await reader.addAnnotation(annotation).catch(() => {});
+		}
+	}
+
+	/** Rewrites local rows, reader paint and the outbox so they match `snapshot`. */
+	async function applySnapshot(snapshot: Highlight[]): Promise<void> {
+		if (!reader || !file || !format) return;
+		const wanted = new Map(snapshot.map((row) => [row.id, row]));
+		for (const row of [...highlights]) {
+			if (wanted.has(row.id)) continue;
+			highlights = highlights.filter((item) => item.id !== row.id);
+			await forgetAnnotation(row);
+			await saveMutation(deleteAnnotation(row.id));
+		}
+		for (const row of snapshot) {
+			const live = highlights.find((item) => item.id === row.id);
+			if (!live) {
+				highlights = [...highlights, row];
+				await saveMutation(highlightWrite(row));
+				const annotation = annotationForReader(row, file.id, format);
+				if (annotation) await reader.addAnnotation(annotation);
+				continue;
+			}
+			if (sameRow(live, row)) continue;
+			await saveMutation(highlightWrite(live, {
+				locator: row.locator as ReaderLocator, text: row.text, position: row.position,
+				color: row.color, style: row.style, chapter: row.chapter,
+				body: row.body_md, assetSha256: row.asset_sha256 ?? null
+			}));
+			const restored: Highlight = {
+				...live, locator: row.locator, text: row.text, position: row.position,
+				color: row.color, style: row.style, chapter: row.chapter,
+				body_md: row.body_md, asset_sha256: row.asset_sha256 ?? null
+			};
+			highlights = highlights.map((item) => item.id === restored.id ? restored : item);
+			await repaintAnnotation(restored, live);
+		}
+	}
+
+	function sameRow(a: Highlight, b: Highlight): boolean {
+		return a.text === b.text && a.position === b.position && a.color === b.color &&
+			a.style === b.style && a.chapter === b.chapter && a.body_md === b.body_md &&
+			(a.asset_sha256 ?? null) === (b.asset_sha256 ?? null) &&
+			JSON.stringify(a.locator) === JSON.stringify(b.locator);
+	}
+
+	/** Restores every annotation to the snapshot taken before an empty comment was created. */
+	async function restoreHighlights(snapshot: Highlight[]): Promise<boolean> {
+		if (!reader || !file || !format || busy) return false;
+		busy = true;
+		actionError = '';
+		try {
+			await queueWrite(() => applySnapshot(snapshot));
+			return true;
+		} catch (error) {
+			reportActionError(error);
+			return false;
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** Puts a row back to the snapshot it had before a newer range absorbed it. */
+	async function restoreHighlight(previous: Highlight): Promise<boolean> {
+		if (!reader || !file || !format || busy) return false;
+		busy = true;
+		actionError = '';
+		try {
+			return await queueWrite(async () => {
+				const current = highlights.find((row) => row.id === previous.id && !row.deleted_at);
+				if (!current) return false;
+				await saveMutation(highlightWrite(current, {
+					locator: previous.locator as ReaderLocator, text: previous.text, position: previous.position,
+					color: previous.color, style: previous.style, chapter: previous.chapter
+				}));
+				const restored: Highlight = {
+					...current, locator: previous.locator, text: previous.text, position: previous.position,
+					color: previous.color, style: previous.style, chapter: previous.chapter
+				};
+				highlights = highlights.map((row) => row.id === restored.id ? restored : row);
+				await repaintAnnotation(restored, current);
+				return true;
+			});
+		} catch (error) {
+			reportActionError(error);
+			return false;
 		} finally {
 			busy = false;
 		}
@@ -636,10 +847,13 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		const current = highlights.find((item) => item.id === highlight.id) ?? highlight;
 		const nextColor = patch.color === undefined ? current.color : highlightColor(patch.color);
 		const style = patch.style ?? current.style ?? 'highlight';
+		const styleChanged = style !== (current.style ?? 'highlight');
 		await saveMutation(highlightWrite(current, { color: nextColor, style }));
 		const updated = { ...current, color: nextColor, style };
 		highlights = highlights.map((item) => item.id === updated.id ? updated : item);
 		await repaintAnnotation(updated, current);
+		// Converting an effect must not leave a second mark of the new effect on the same text.
+		if (styleChanged) await normalizeStyleChange(updated, style);
 		return true;
 	}
 
@@ -688,19 +902,25 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		}
 	}
 
-	/** Upsert mutation for an existing highlight row, optionally with a new colour, style or body. */
-	function highlightWrite(highlight: Highlight, patch: { color?: string; style?: HighlightStyle; body?: string } = {}): Mutation {
+	/** Upsert mutation for an existing highlight row, optionally with a new range, appearance or body. */
+	function highlightWrite(highlight: Highlight, patch: {
+		color?: string; style?: HighlightStyle; body?: string;
+		locator?: ReaderLocator; text?: string; position?: number; chapter?: string | null;
+		assetSha256?: string | null;
+	} = {}): Mutation {
 		const body = patch.body ?? highlight.body_md;
 		if (new TextEncoder().encode(body).length > 64 * 1024) throw new Error('Highlight exceeds the server limits.');
 		return {
 			entity: 'highlights', id: highlight.id, op: 'upsert', updated_at: Date.now(),
 			data: {
 				book_id: highlight.book_id, book_file_id: highlight.book_file_id,
-				locator: highlight.locator, position: highlight.position, text: highlight.text,
+				locator: patch.locator ?? highlight.locator,
+				position: patch.position ?? highlight.position,
+				text: patch.text ?? highlight.text,
 				body_md: body,
-				asset_sha256: highlight.asset_sha256 ?? '',
+				asset_sha256: patch.assetSha256 !== undefined ? (patch.assetSha256 ?? '') : (highlight.asset_sha256 ?? ''),
 				color: patch.color ?? highlight.color, style: patch.style ?? highlight.style ?? 'highlight',
-				chapter: highlight.chapter
+				chapter: patch.chapter !== undefined ? patch.chapter : highlight.chapter
 			}
 		};
 	}
@@ -1266,7 +1486,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		get revealRequest() { return revealRequest; },
 		get orderedHighlights() { return orderedHighlights; },
 		get availableBookmarks() { return availableBookmarks; },
-		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, findMarkAt, updateMarkAppearance, saveNote,
+		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, findMarkAt, updateMarkAppearance, restoreHighlight, restoreHighlights, saveNote,
 		restoreDeletedAnnotation,
 		close: closeReader,
 		retry: () => { const p = params(); return openBook(p.bookId, p.fileId, p.bookmarkId, p.highlightId, p.annotationId, p.contextLocator, p.contextFraction, p.localHash); },

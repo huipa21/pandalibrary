@@ -7,6 +7,7 @@ import type { ReaderSearchEngine, ReaderSearchResult } from '../search.js';
 import { BlobSource, RANGE_CHUNK_SIZE, isBlob, type ReaderSource } from '../source.js';
 import {
 	isPdfLocator,
+	type AnnotationFragment,
 	type NormalizedRect,
 	type Reader,
 	type ReaderAnnotation,
@@ -15,7 +16,7 @@ import {
 	type ReaderSettings
 } from '../types.js';
 import { PdfBinaryDataFactory } from './binary-data.js';
-import { pointToRotated } from './geometry.js';
+import { pointToRotated, subtractRects } from './geometry.js';
 import { highlightPainter } from './highlight-painter.js';
 import { isContinuous, layoutFromModes, layoutModes, spreadStart } from './layout.js';
 import { PageLayers, placeLayer, layerContext, type PageBox } from './page-layers.js';
@@ -58,6 +59,10 @@ export interface PdfEngineConfig extends ReaderCacheBookMeta {
 }
 
 const IMAGE_OPS = ['paintImageXObject', 'paintInlineImageXObject', 'paintImageMaskXObject', 'paintImageXObjectRepeat'] as const;
+
+function sameRect(a: NormalizedRect, b: NormalizedRect): boolean {
+	return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
 const ENHANCER_Z = 1;
 const OFFSET_STEP = 0.005;
 const LARGE_BLOB_STREAM_THRESHOLD = 16 * 1024 * 1024;
@@ -584,6 +589,17 @@ export class PdfViewerEngine implements Reader, ReaderSearchEngine {
 		this.annotations.delete(annotation.id);
 		const locator = existing?.locator ?? annotation.locator;
 		this.layers.repaint(isPdfLocator(locator) ? locator.page : undefined);
+	}
+
+	async subtractAnnotation(existing: ReaderLocator, cut: ReaderLocator): Promise<AnnotationFragment[] | null> {
+		if (!isPdfLocator(existing) || !isPdfLocator(cut) || existing.page !== cut.page) return null;
+		const oldRects = existing.rects ?? [];
+		const cutRects = cut.rects ?? [];
+		if (!oldRects.length || !cutRects.length) return null;
+		const rest = subtractRects(oldRects, cutRects);
+		// No cut: the rectangles are unchanged, so leave the row alone.
+		if (rest.length === oldRects.length && rest.every((rect, index) => sameRect(rect, oldRects[index]))) return null;
+		return rest.length ? [{ locator: { ...existing, rects: rest } }] : [];
 	}
 
 	async destroy(): Promise<void> {

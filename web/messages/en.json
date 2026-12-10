@@ -369,6 +369,7 @@
 	"reader.search.previous_page": "Previous results page",
 	"reader.search.next_page": "Next results page",
 	"reader.search.page_of": "Page {page} of {count}",
+	"reader.mark.note_overlap_confirm": "This range overlaps an existing note. Update the note to the new range and colour?",
 	"rp6.pages": "Pages",
 	"rp6.page": "Page {page}",
 	"rp3.yellow": "Yellow",

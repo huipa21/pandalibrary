@@ -20,3 +20,40 @@ index 95c4d0dae16bd96c3ace91bbd87fd1bea1c9f571..e894bdd37cd87169a318f1e98f7be2bd
          this.#view.destroy()
          this.#view = null
          this.sections[this.#index]?.unload?.()
+diff --git a/view.js b/view.js
+--- a/view.js
++++ b/view.js
+@@ -355,28 +355,29 @@
+     async addAnnotation(annotation, remove) {
+         const { value } = annotation
++        const key = annotation.id ?? value
+         if (value.startsWith(SEARCH_PREFIX)) {
+             const cfi = value.replace(SEARCH_PREFIX, '')
+             const { index, anchor } = await this.resolveNavigation(cfi)
+             const obj = this.#getOverlayer(index)
+             if (obj) {
+                 const { overlayer, doc } = obj
+                 if (remove) {
+-                    overlayer.remove(value)
++                    overlayer.remove(key)
+                     return
+                 }
+                 const range = doc ? anchor(doc) : anchor
+-                overlayer.add(value, range, Overlayer.outline)
++                overlayer.add(key, range, Overlayer.outline)
+             }
+             return
+         }
+         const { index, anchor } = await this.resolveNavigation(value)
+         const obj = this.#getOverlayer(index)
+         if (obj) {
+             const { overlayer, doc } = obj
+-            overlayer.remove(value)
++            overlayer.remove(key)
+             if (!remove) {
+                 const range = doc ? anchor(doc) : anchor
+-                const draw = (func, opts) => overlayer.add(value, range, func, opts)
++                const draw = (func, opts) => overlayer.add(key, range, func, opts)
+                 this.#emit('draw-annotation', { draw, annotation, doc, range })
+             }
+         }

@@ -36,7 +36,7 @@
 	import type { FoliateTocItem } from 'foliate-js/view.js';
 	import { createSidebarState, PANEL_WIDTH, RAIL_WIDTH, type SidebarTab } from '#lib/reader/pdf/sidebar/sidebar-state.svelte.js';
 	import { backgroundFor, withBackground } from '#lib/reader/appearance.js';
-	import { isCfiLocator, type Bookmark, type HighlightStyle } from '#lib/reader/types.js';
+	import { isCfiLocator, type Bookmark, type Highlight, type HighlightStyle } from '#lib/reader/types.js';
 	import type { ReaderController, NoteDraft, BookmarkDraft } from '#lib/reader/session/reader-controller.svelte.js';
 	let { controller }: { controller: ReaderController } = $props();
 	let surface = $state<HTMLDivElement>();
@@ -46,7 +46,9 @@
 	let stickyHost = $state<HTMLDivElement>();
 	let createdCommentMark = $state<string | null>(null);
 	/** Ink a just-opened comment overwrote on a pre-existing mark, put back when that comment is cancelled empty. */
-	let createdCommentPrevious = $state<{ id: string; color: string; style?: HighlightStyle } | null>(null);
+	let createdCommentPrevious = $state<Highlight | null>(null);
+	/** Every row before the comment was created, restored when the card closes empty (splits included). */
+	let createdCommentSnapshot = $state<Highlight[] | null>(null);
 	let noteTrigger: HTMLElement | null = null;
 	let query = $state('');
 	let scrollRoot = $state<HTMLElement>();
@@ -201,18 +203,29 @@
 	function forgetCreatedCommentMark(): void {
 		createdCommentMark = null;
 		createdCommentPrevious = null;
+		createdCommentSnapshot = null;
 	}
 
 	/**
-	 * Leaves the open comment card. An empty card takes back the mark it created and puts back the
-	 * ink it overwrote, so no exit path leaves a note-coloured mark without a note. `keep` names the
-	 * mark that stays because the card reopens on it.
+	 * Leaves the open comment card. An empty card takes back everything it changed: a brand-new
+	 * mark, an absorbed range, or a split around the new comment. `keep` names the mark that stays
+	 * because the card reopens on it.
 	 */
 	function settleCommentCard(body: string, asset: string | null, keep?: string): void {
-		const created = createdCommentMark === keep ? null : createdCommentMark;
-		const previous = createdCommentPrevious?.id === keep ? null : createdCommentPrevious;
+		const retained = createdCommentMark === keep;
+		const created = retained ? null : createdCommentMark;
+		const previous = retained ? null : createdCommentPrevious;
+		const snapshot = retained ? null : createdCommentSnapshot;
 		// Cleared first, so every exit path forgets the rollback targets before the writes below land.
 		forgetCreatedCommentMark();
+		// A final close with no text restores the whole pre-comment page, including split fragments.
+		if (!keep && snapshot && !body.trim() && !asset) {
+			void (async () => {
+				await idle();
+				await controller.restoreHighlights(snapshot);
+			})();
+			return;
+		}
 		discardCreatedCommentMark(created, body, asset);
 		restoreCommentAppearance(previous, body, asset);
 	}
@@ -242,7 +255,7 @@
 		}
 		return true;
 	}
-	function commentOnSelection(highlightId: string, created = true, previous?: { color: string; style?: HighlightStyle }) {
+	function commentOnSelection(highlightId: string, created = true, previous?: Highlight, before?: Highlight[]) {
 		// Replacing the open card saves typed text and its image first, exactly like every other entry point.
 		const replacedBody = openNoteGuardBody();
 		const replacedAsset = draft?.assetSha256 ?? null;
@@ -252,7 +265,8 @@
 		// Only a mark this comment created leaves the page when the card closes empty. A range that
 		// already held a mark is recoloured in place, so cancelling restores its earlier ink instead.
 		createdCommentMark = created ? highlightId : null;
-		createdCommentPrevious = !created && previous ? { id: highlightId, color: previous.color, style: previous.style } : null;
+		createdCommentPrevious = !created && previous ? previous : null;
+		createdCommentSnapshot = before ?? null;
 		// Same colour key the toolbar used for the created mark, so both agree from the first paint.
 		draft = {
 			id: highlightId, highlightId, body: '', original: '', editing: false, color: noteColor(),
@@ -304,13 +318,13 @@
 		settleCommentCard(body, asset);
 		restoreNoteFocus();
 	}
-	/** An empty comment that recoloured a pre-existing mark puts that mark's own ink back. */
-	function restoreCommentAppearance(previous: { id: string; color: string; style?: HighlightStyle } | null, body: string, asset: string | null): void {
+	/** An empty comment that absorbed a pre-existing mark puts that mark's range and ink back. */
+	function restoreCommentAppearance(previous: Highlight | null, body: string, asset: string | null): void {
 		if (!previous || body.trim() || asset) return;
-		// `updateMarkAppearance` refuses while another write owns the controller, so wait it out like the mark actions.
+		// `restoreHighlight` refuses while another write owns the controller, so wait it out like the mark actions.
 		void (async () => {
 			await idle();
-			await controller.updateMarkAppearance(previous.id, previous.color, previous.style ?? 'highlight');
+			await controller.restoreHighlight(previous);
 		})();
 	}
 	function restoreNoteFocus() {
