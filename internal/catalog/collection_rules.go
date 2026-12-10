@@ -74,7 +74,7 @@ func retainRemovedRuleBooks(ctx context.Context, queries *sqlc.Queries, viewer V
 		return err
 	}
 	ids, err := queries.ShelfRuleMatchingBookIDs(ctx, sqlc.ShelfRuleMatchingBookIDsParams{
-		RuleGroups: stored, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		RuleGroups: stored, UserID: viewer.UserID,
 		IncludeHidden: 1,
 	})
 	if err != nil {

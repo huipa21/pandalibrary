@@ -104,8 +104,7 @@ func (s *Service) GetSystemShelf(ctx context.Context, viewer Viewer, key string,
 		if err := checkShelfLibrary(ctx, queries, viewer, libraryID); err != nil {
 			return SystemShelf{}, err
 		}
-		count, err := queries.ShelfUnshelvedBookCount(ctx, sqlc.ShelfUnshelvedBookCountParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: libraryID,
+		count, err := queries.ShelfUnshelvedBookCount(ctx, sqlc.ShelfUnshelvedBookCountParams{UserID: viewer.UserID, LibraryID: libraryID,
 			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		})
 		if err != nil {
@@ -150,8 +149,7 @@ func (s *Service) ListSystemShelfBooks(ctx context.Context, viewer Viewer, key s
 		if err := checkShelfLibrary(ctx, queries, viewer, libraryID); err != nil {
 			return Page[Book]{}, err
 		}
-		rows, err := queries.ShelfUnshelvedBooks(ctx, sqlc.ShelfUnshelvedBooksParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: libraryID,
+		rows, err := queries.ShelfUnshelvedBooks(ctx, sqlc.ShelfUnshelvedBooksParams{UserID: viewer.UserID, LibraryID: libraryID,
 			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 			SortMode:      "title", AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
 		})
@@ -198,8 +196,7 @@ func (s *Service) ListSystemShelfBooksFiltered(ctx context.Context, viewer Viewe
 		if after.Null {
 			afterNull = 1
 		}
-		rows, err := queries.ShelfUnshelvedBooks(ctx, sqlc.ShelfUnshelvedBooksParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: filters.LibraryID,
+		rows, err := queries.ShelfUnshelvedBooks(ctx, sqlc.ShelfUnshelvedBooksParams{UserID: viewer.UserID, LibraryID: filters.LibraryID,
 			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 			AuthorID:      filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 			SortMode: filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,

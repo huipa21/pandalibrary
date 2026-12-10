@@ -15,7 +15,7 @@ import (
 func viewerBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64) (sqlc.ActiveBook, error) {
 	if viewer.PrivateShelfUnlocked {
 		row, err := queries.CatalogGetBookIncludingHidden(ctx, sqlc.CatalogGetBookIncludingHiddenParams{
-			BookID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+			BookID: id, UserID: viewer.UserID,
 		})
 		switch {
 		case err == nil:

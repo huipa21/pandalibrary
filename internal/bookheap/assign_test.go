@@ -19,6 +19,7 @@ import (
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
 	"pandalibrary/internal/importer"
+	"pandalibrary/internal/testutil"
 )
 
 type assignFixture struct {
@@ -62,6 +63,9 @@ func openAssignDB(t *testing.T) (*db.DB, *blobstore.Store, string) {
 		t.Fatal(err)
 	}
 	if err := runner.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(context.Background(), databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{

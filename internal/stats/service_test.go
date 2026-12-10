@@ -11,6 +11,7 @@ import (
 
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 type statsFixture struct {
@@ -37,6 +38,9 @@ func newStatsFixture(t *testing.T) *statsFixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	service, err := NewService(databases.Reader)
@@ -216,4 +220,3 @@ func TestZoneIntervalsCrossLeapYearAndHonorBounds(t *testing.T) {
 		t.Fatal("unbounded timezone history accepted")
 	}
 }
-

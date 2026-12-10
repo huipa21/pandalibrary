@@ -90,7 +90,7 @@ func (s *Service) listShelfBooksFiltered(ctx context.Context, viewer Viewer, she
 			includeHidden = true
 		}
 		ids, err := queries.ShelfVisibleBookIDs(ctx, sqlc.ShelfVisibleBookIDsParams{
-			ShelfID: shelf.ID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: filters.LibraryID,
+			ShelfID: shelf.ID, UserID: viewer.UserID, LibraryID: filters.LibraryID,
 			IncludeHidden: hiddenFlag(includeHidden),
 		})
 		if err != nil {
@@ -106,8 +106,7 @@ func (s *Service) listShelfBooksFiltered(ctx context.Context, viewer Viewer, she
 		if after.Null {
 			afterNull = 1
 		}
-		rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{
-			IsAdmin: adminFlag(viewer), UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
+		rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
 			IncludeHidden: hiddenFlag(includeHidden), LibraryID: filters.LibraryID, AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 			SortMode: filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
 			AfterNull: afterNull, AfterIndex: after.Index, PageSize: int64(limit + 1),
@@ -126,7 +125,7 @@ func listManualShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer Vie
 		return Page[Book]{}, err
 	}
 	ids, err := queries.ShelfVisibleBookIDs(ctx, sqlc.ShelfVisibleBookIDsParams{
-		ShelfID: shelfID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID, LibraryID: libraryID,
+		ShelfID: shelfID, UserID: viewer.UserID, LibraryID: libraryID,
 		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {
@@ -178,8 +177,7 @@ func listAutomaticShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer 
 	if err != nil {
 		return Page[Book]{}, err
 	}
-	rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{
-		IsAdmin: adminFlag(viewer), UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
+	rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
 		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 		LibraryID:     libraryID,
 		SortMode:      "title", AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
@@ -216,7 +214,7 @@ func titlePage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows [
 
 func orderedShelfMembers(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelfID int64) ([]sqlc.ShelfOrderedMembersRow, error) {
 	members, err := queries.ShelfOrderedMembers(ctx, sqlc.ShelfOrderedMembersParams{
-		ShelfID: shelfID, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		ShelfID: shelfID, UserID: viewer.UserID,
 		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 	})
 	if err != nil {

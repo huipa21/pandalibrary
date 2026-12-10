@@ -16,12 +16,6 @@ func TestLibraryAndShelfHTTPIconPersistence(t *testing.T) {
 		iconQuery                                              string
 	}{
 		{
-			name: "library", envelope: "library",
-			createPath: "/api/v1/admin/libraries", listPath: "/api/v1/libraries",
-			updateBase: "/api/v1/admin/libraries", body: `{"name":"Icon library","slug":"icon-library"}`,
-			iconQuery: `SELECT icon FROM libraries WHERE id = ?`,
-		},
-		{
 			name: "shelf", envelope: "shelf",
 			createPath: "/api/v1/shelves", listPath: "/api/v1/shelves",
 			updateBase: "/api/v1/shelves", body: `{"kind":"private","name":"Icon shelf"}`,

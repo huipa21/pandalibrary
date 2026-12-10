@@ -1,3 +1,4 @@
+import * as m from '#lib/paraglide/messages.js';
 import { requestErrorKind } from '#lib/paging/errors.js';
 import { MAX_SHELF_DESCRIPTION_BYTES, MAX_SHELF_NAME_BYTES } from './api.js';
 import type { RuleGroup, SessionViewer, Shelf } from './types.js';
@@ -86,4 +87,9 @@ export function shelfErrorKey(error: unknown, action: ShelfAction): string {
 
 export function fieldErrorKey(error: ShelfFieldError): string {
 	return `shelves.form.error.${error}`;
+}
+
+/** Localized label for a shelf, resolving the favorites system shelf. */
+export function shelfLabel(shelf: { system_key?: string | null; name: string }): string {
+	return shelf.system_key === 'favorites' ? m['ux3.shelves.favorites']() : shelf.name;
 }

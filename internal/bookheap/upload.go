@@ -114,13 +114,37 @@ func (s *Service) Upload(ctx context.Context, viewer catalog.Viewer, scope Scope
 	return s.Commit(ctx, viewer, scope, pending)
 }
 
-// Commit rejects duplicates and unsupported content, extracts metadata and the
-// cover, moves the file to a unique visible name and inserts its row. The temp
-// file is always removed; on failure no heap file is left behind.
-func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, scope Scope, pending *Pending) (_ Item, returnErr error) {
+// CommitOptions controls one upload's approval state. The empty state means a
+// regular upload that needs no review.
+type CommitOptions struct {
+	ApprovalState string
+}
+
+// Commit stores an upload without review.
+func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, scope Scope, pending *Pending) (Item, error) {
+	return s.CommitWith(ctx, viewer, scope, pending, CommitOptions{})
+}
+
+// CommitWith rejects duplicates and unsupported content, extracts metadata and
+// the cover, moves the file to a unique visible name, enforces the upload policy
+// and inserts its row. The temp file is always removed; on failure no heap file
+// is left behind.
+func (s *Service) CommitWith(ctx context.Context, viewer catalog.Viewer, scope Scope, pending *Pending, options CommitOptions) (_ Item, returnErr error) {
 	defer func() { returnErr = errors.Join(returnErr, pending.Discard()) }()
+	approval := options.ApprovalState
+	if approval == "" {
+		approval = ApprovalLegacy
+	}
+	switch approval {
+	case ApprovalLegacy, ApprovalPending:
+	default:
+		return Item{}, fmt.Errorf("%w: the approval state is invalid", catalog.ErrInvalid)
+	}
 	if err := s.checkScope(ctx, viewer, scope); err != nil {
 		return Item{}, err
+	}
+	if approval == ApprovalPending && scope != ScopePublic {
+		return Item{}, fmt.Errorf("%w: only public uploads can await review", catalog.ErrInvalid)
 	}
 	if pending == nil || pending.temp == "" || pending.service != s || pending.scope != scope {
 		return Item{}, fmt.Errorf("%w: the upload is not pending", catalog.ErrInvalid)
@@ -181,6 +205,11 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, scope Scope
 				return err
 			}
 		}
+		if s.policy != nil {
+			if err := s.policy.Check(ctx, tx, viewer, scope, pending.size); err != nil {
+				return err
+			}
+		}
 		var err error
 		final, err = s.placeUpload(ctx, root, queries, pending.temp, prefix, "."+result.format, sanitizeStem(pending.name))
 		if err != nil {
@@ -193,9 +222,15 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, scope Scope
 		now := s.now().UnixMilli()
 		params := insertParams(result, final, info.Size(), info.ModTime().UnixNano(), pending.sha256, "upload", StatusReady, visibility, now)
 		params.AddedBy = nullID(pending.userID)
+		params.ApprovalState = approval
 		row, err = queries.BookheapInsert(ctx, params)
 		if err != nil {
 			return fmt.Errorf("insert bookheap item: %w", err)
+		}
+		if s.policy != nil {
+			if err := s.policy.Record(ctx, tx, pending.userID, scope, pending.size, row.ID); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -279,7 +314,8 @@ func insertParams(result analysis, rel string, size, mtime int64, sha, source, s
 		Title: result.title, Authors: string(encoded), Language: text(result.language), Series: text(result.series),
 		CoverSha256: text(result.cover), Source: source, Status: status, Error: text(result.problem),
 		CreatedAt: now, UpdatedAt: now,
-		Visibility: visibility,
+		Visibility:    visibility,
+		ApprovalState: ApprovalLegacy,
 	}
 	if result.seriesIndex != nil {
 		params.SeriesIndex = sql.NullFloat64{Float64: *result.seriesIndex, Valid: true}

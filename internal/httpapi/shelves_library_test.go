@@ -34,7 +34,7 @@ func TestShelfHTTPLibraryScope(t *testing.T) {
 				expectShelfStatus(t, f.request(http.MethodGet, path+"?library_id="+query, nil, f.reader, nil), http.StatusBadRequest)
 			})
 		}
-		for _, query := range []string{"20", "9999"} {
+		for _, query := range []string{"9999"} {
 			t.Run(path+"/inaccessible/"+query, func(t *testing.T) {
 				expectShelfStatus(t, f.request(http.MethodGet, path+"?library_id="+query, nil, f.reader, nil), http.StatusNotFound)
 			})

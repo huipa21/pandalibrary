@@ -171,7 +171,7 @@ func TestSearchHTTPMatchingAndVisibility(t *testing.T) {
 	}{
 		{"reader", fixture.reader, []int64{101}},
 		{"admin cannot see hidden", fixture.admin, []int64{101, 102}},
-		{"other library", fixture.other, []int64{103}},
+		{"other library", fixture.other, []int64{101, 103}},
 	} {
 		for _, query := range []string{"黑暗森", "三体"} {
 			t.Run(test.name+"/"+query, func(t *testing.T) {

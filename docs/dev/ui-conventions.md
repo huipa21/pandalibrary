@@ -35,7 +35,7 @@ Exempt:
 - Panel-level (non-dialog) dismiss buttons, which stay text buttons because they dismiss an inline panel rather than
   a dialog: "Close access" in `web/src/routes/admin/libraries/+page.svelte`.
 
-Reference implementation: `web/src/lib/bookheap/UploadDialog.svelte` (header X + confirm-on-busy close guard). Its
+Reference implementation: `web/src/lib/bookheap/UploadDialog.svelte`, the upload dialog opened from a library toolbar (header X + confirm-on-busy close guard). Its
 header X is a bare inline `<svg>` and is an explicit exemption from the forbidden bare-`<svg>` rule above, because the
 X runs its own in-progress-confirm close flow; the rule still applies everywhere else.
 

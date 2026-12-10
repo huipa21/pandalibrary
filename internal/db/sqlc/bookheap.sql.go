@@ -11,7 +11,7 @@ import (
 )
 
 const bookheapByPath = `-- name: BookheapByPath :one
-SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility FROM bookheap_items WHERE rel_path = ?
+SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason FROM bookheap_items WHERE rel_path = ?
 `
 
 func (q *Queries) BookheapByPath(ctx context.Context, relPath string) (BookheapItem, error) {
@@ -43,6 +43,10 @@ func (q *Queries) BookheapByPath(ctx context.Context, relPath string) (BookheapI
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Visibility,
+		&i.ApprovalState,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.RejectedReason,
 	)
 	return i, err
 }
@@ -132,7 +136,7 @@ func (q *Queries) BookheapDuplicateItem(ctx context.Context, arg BookheapDuplica
 }
 
 const bookheapGet = `-- name: BookheapGet :one
-SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility FROM bookheap_items
+SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason FROM bookheap_items
 WHERE id = ?1
   AND visibility = ?2
   AND (added_by = ?3
@@ -180,6 +184,10 @@ func (q *Queries) BookheapGet(ctx context.Context, arg BookheapGetParams) (Bookh
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Visibility,
+		&i.ApprovalState,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.RejectedReason,
 	)
 	return i, err
 }
@@ -187,10 +195,10 @@ func (q *Queries) BookheapGet(ctx context.Context, arg BookheapGetParams) (Bookh
 const bookheapInsert = `-- name: BookheapInsert :one
 INSERT INTO bookheap_items (rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors,
     language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id,
-    duplicate_of_item_id, added_by, created_at, updated_at, visibility)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    duplicate_of_item_id, added_by, created_at, updated_at, visibility, approval_state)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (rel_path) DO NOTHING
-RETURNING id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility
+RETURNING id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason
 `
 
 type BookheapInsertParams struct {
@@ -215,6 +223,7 @@ type BookheapInsertParams struct {
 	CreatedAt         int64
 	UpdatedAt         int64
 	Visibility        string
+	ApprovalState     string
 }
 
 func (q *Queries) BookheapInsert(ctx context.Context, arg BookheapInsertParams) (BookheapItem, error) {
@@ -240,6 +249,7 @@ func (q *Queries) BookheapInsert(ctx context.Context, arg BookheapInsertParams) 
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.Visibility,
+		arg.ApprovalState,
 	)
 	var i BookheapItem
 	err := row.Scan(
@@ -268,12 +278,16 @@ func (q *Queries) BookheapInsert(ctx context.Context, arg BookheapInsertParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Visibility,
+		&i.ApprovalState,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.RejectedReason,
 	)
 	return i, err
 }
 
 const bookheapList = `-- name: BookheapList :many
-SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility FROM bookheap_items
+SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason FROM bookheap_items
 WHERE visibility = ?1
   AND (added_by = ?2
     OR (CAST(?3 AS INTEGER) = 1 AND added_by IS NULL))
@@ -345,6 +359,10 @@ func (q *Queries) BookheapList(ctx context.Context, arg BookheapListParams) ([]B
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Visibility,
+			&i.ApprovalState,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.RejectedReason,
 		); err != nil {
 			return nil, err
 		}
@@ -357,6 +375,18 @@ func (q *Queries) BookheapList(ctx context.Context, arg BookheapListParams) ([]B
 		return nil, err
 	}
 	return items, nil
+}
+
+const bookheapPendingCount = `-- name: BookheapPendingCount :one
+SELECT count(*) FROM bookheap_items
+WHERE approval_state = 'pending_review' AND added_by = ?1
+`
+
+func (q *Queries) BookheapPendingCount(ctx context.Context, userID sql.NullInt64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, bookheapPendingCount, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const bookheapScanEntries = `-- name: BookheapScanEntries :many
@@ -405,6 +435,249 @@ func (q *Queries) BookheapScanEntries(ctx context.Context, arg BookheapScanEntri
 		return nil, err
 	}
 	return items, nil
+}
+
+const bookheapSubmissionDelete = `-- name: BookheapSubmissionDelete :execrows
+DELETE FROM bookheap_items
+WHERE id = ?1 AND approval_state <> 'approving' AND status NOT IN ('queued', 'importing')
+`
+
+func (q *Queries) BookheapSubmissionDelete(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapSubmissionDelete, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const bookheapSubmissionGet = `-- name: BookheapSubmissionGet :one
+SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason FROM bookheap_items WHERE id = ?1
+`
+
+func (q *Queries) BookheapSubmissionGet(ctx context.Context, id int64) (BookheapItem, error) {
+	row := q.db.QueryRowContext(ctx, bookheapSubmissionGet, id)
+	var i BookheapItem
+	err := row.Scan(
+		&i.ID,
+		&i.RelPath,
+		&i.FileName,
+		&i.SizeBytes,
+		&i.MtimeNs,
+		&i.Sha256,
+		&i.Format,
+		&i.Title,
+		&i.Authors,
+		&i.Language,
+		&i.Series,
+		&i.SeriesIndex,
+		&i.CoverSha256,
+		&i.Source,
+		&i.Status,
+		&i.Error,
+		&i.DuplicateOfBookID,
+		&i.DuplicateOfItemID,
+		&i.TargetLibraryID,
+		&i.TargetShelfIds,
+		&i.ImportJobID,
+		&i.AddedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Visibility,
+		&i.ApprovalState,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.RejectedReason,
+	)
+	return i, err
+}
+
+const bookheapSubmissionList = `-- name: BookheapSubmissionList :many
+SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason FROM bookheap_items
+WHERE approval_state = ?1
+  AND (CAST(?2 AS TEXT) = ''
+    OR instr(lower(title), lower(?2)) > 0
+    OR instr(lower(file_name), lower(?2)) > 0)
+  AND (CAST(?3 AS INTEGER) = 0 OR id < ?3)
+ORDER BY id DESC
+LIMIT ?4
+`
+
+type BookheapSubmissionListParams struct {
+	ApprovalState string
+	Query         string
+	CursorID      int64
+	PageLimit     int64
+}
+
+func (q *Queries) BookheapSubmissionList(ctx context.Context, arg BookheapSubmissionListParams) ([]BookheapItem, error) {
+	rows, err := q.db.QueryContext(ctx, bookheapSubmissionList,
+		arg.ApprovalState,
+		arg.Query,
+		arg.CursorID,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BookheapItem{}
+	for rows.Next() {
+		var i BookheapItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.RelPath,
+			&i.FileName,
+			&i.SizeBytes,
+			&i.MtimeNs,
+			&i.Sha256,
+			&i.Format,
+			&i.Title,
+			&i.Authors,
+			&i.Language,
+			&i.Series,
+			&i.SeriesIndex,
+			&i.CoverSha256,
+			&i.Source,
+			&i.Status,
+			&i.Error,
+			&i.DuplicateOfBookID,
+			&i.DuplicateOfItemID,
+			&i.TargetLibraryID,
+			&i.TargetShelfIds,
+			&i.ImportJobID,
+			&i.AddedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Visibility,
+			&i.ApprovalState,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.RejectedReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const bookheapSubmissionMarkApproving = `-- name: BookheapSubmissionMarkApproving :execrows
+UPDATE bookheap_items
+SET approval_state = 'approving', approved_by = ?, approved_at = ?, updated_at = ?
+WHERE id = ? AND approval_state = 'pending_review'
+`
+
+type BookheapSubmissionMarkApprovingParams struct {
+	ApprovedBy sql.NullInt64
+	ApprovedAt sql.NullInt64
+	UpdatedAt  int64
+	ID         int64
+}
+
+func (q *Queries) BookheapSubmissionMarkApproving(ctx context.Context, arg BookheapSubmissionMarkApprovingParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapSubmissionMarkApproving,
+		arg.ApprovedBy,
+		arg.ApprovedAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const bookheapSubmissionQueue = `-- name: BookheapSubmissionQueue :execrows
+UPDATE bookheap_items
+SET status = 'queued', target_library_id = ?, target_shelf_ids = '[]', import_job_id = ?, error = NULL, updated_at = ?
+WHERE id = ? AND approval_state = 'approving' AND status IN ('ready', 'failed', 'duplicate')
+`
+
+type BookheapSubmissionQueueParams struct {
+	TargetLibraryID sql.NullInt64
+	ImportJobID     sql.NullInt64
+	UpdatedAt       int64
+	ID              int64
+}
+
+func (q *Queries) BookheapSubmissionQueue(ctx context.Context, arg BookheapSubmissionQueueParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapSubmissionQueue,
+		arg.TargetLibraryID,
+		arg.ImportJobID,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const bookheapSubmissionReject = `-- name: BookheapSubmissionReject :execrows
+UPDATE bookheap_items
+SET approval_state = 'rejected', rejected_reason = ?, approved_by = ?, approved_at = ?, updated_at = ?
+WHERE id = ? AND approval_state = 'pending_review'
+`
+
+type BookheapSubmissionRejectParams struct {
+	RejectedReason sql.NullString
+	ApprovedBy     sql.NullInt64
+	ApprovedAt     sql.NullInt64
+	UpdatedAt      int64
+	ID             int64
+}
+
+func (q *Queries) BookheapSubmissionReject(ctx context.Context, arg BookheapSubmissionRejectParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapSubmissionReject,
+		arg.RejectedReason,
+		arg.ApprovedBy,
+		arg.ApprovedAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const bookheapSubmissionReopen = `-- name: BookheapSubmissionReopen :execrows
+UPDATE bookheap_items
+SET approval_state = 'pending_review', approved_by = NULL, approved_at = NULL, updated_at = ?
+WHERE id = ? AND approval_state = 'approving'
+`
+
+type BookheapSubmissionReopenParams struct {
+	UpdatedAt int64
+	ID        int64
+}
+
+func (q *Queries) BookheapSubmissionReopen(ctx context.Context, arg BookheapSubmissionReopenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapSubmissionReopen, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const bookheapSubmissionReset = `-- name: BookheapSubmissionReset :execrows
+UPDATE bookheap_items
+SET approval_state = 'pending_review'
+WHERE import_job_id = ? AND approval_state = 'approving'
+`
+
+func (q *Queries) BookheapSubmissionReset(ctx context.Context, importJobID sql.NullInt64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapSubmissionReset, importJobID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const bookheapUpdateScanned = `-- name: BookheapUpdateScanned :execrows

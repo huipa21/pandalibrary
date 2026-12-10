@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -63,7 +62,7 @@ func checkLibraryUnique(ctx context.Context, queries *sqlc.Queries, id int64, na
 
 func libraryInTx(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64) (sqlc.Library, error) {
 	row, err := queries.CatalogGetLibrary(ctx, sqlc.CatalogGetLibraryParams{
-		LibraryID: id, IsAdmin: adminFlag(viewer), UserID: viewer.UserID,
+		LibraryID: id, UserID: viewer.UserID,
 	})
 	if err != nil {
 		return sqlc.Library{}, notFound(fmt.Errorf("get library: %w", err))
@@ -98,6 +97,13 @@ func (s *Service) CreateLibrary(ctx context.Context, viewer Viewer, name, slug s
 	var result Library
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
+		existing, err := queries.CatalogLibraryCount(ctx)
+		if err != nil {
+			return fmt.Errorf("count libraries: %w", err)
+		}
+		if existing > 0 {
+			return conflict("the public library already exists; PandaLibrary keeps exactly one")
+		}
 		if err := checkLibraryUnique(ctx, queries, 0, name, slug); err != nil {
 			return err
 		}
@@ -212,126 +218,13 @@ func (s *Service) UpdateLibrary(ctx context.Context, viewer Viewer, id int64, pa
 	return result, err
 }
 
-// DeleteLibrary soft-deletes a library, moving all books and the default setting
-// to another library first when a destination is supplied. The last live library
-// can never be deleted.
-//
-// Deletion is restorable: the row keeps its name and slug and only gains a
-// deleted_at stamp, and the books inside it are not trashed. Those books vanish
-// from every listing because the active_books view filters books whose library
-// is trashed, so restoring the library brings them all back untouched.
+// DeleteLibrary is retained for compatibility but refuses every request: the
+// single public library can never be deleted, archived or replaced.
 func (s *Service) DeleteLibrary(ctx context.Context, viewer Viewer, id int64, destinations ...int64) error {
 	if err := checkAdmin(viewer); err != nil {
 		return err
 	}
-	if id < 1 {
-		return invalid("library ID is invalid")
-	}
-	if len(destinations) > 1 {
-		return invalid("at most one destination library is allowed")
-	}
-	var destination int64
-	if len(destinations) == 1 {
-		destination = destinations[0]
-		if destination < 1 || destination == id {
-			return invalid("destination must be a different library")
-		}
-	}
-	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
-		queries := sqlc.New(tx)
-		row, err := libraryInTx(ctx, queries, viewer, id)
-		if err != nil {
-			return err
-		}
-		if row.Kind != "public" {
-			return ErrNotFound
-		}
-		libraries, err := queries.CatalogLibraryCount(ctx)
-		if err != nil {
-			return fmt.Errorf("count libraries: %w", err)
-		}
-		if libraries <= 1 {
-			return conflict("the last library cannot be deleted")
-		}
-		if destination != 0 {
-			destinationRow, err := libraryInTx(ctx, queries, viewer, destination)
-			if err != nil {
-				return err
-			}
-			if destinationRow.Kind != "public" {
-				return ErrNotFound
-			}
-		}
-		count, err := queries.CatalogLibraryBookCount(ctx, id)
-		if err != nil {
-			return fmt.Errorf("count library books: %w", err)
-		}
-		if count > 0 && destination == 0 {
-			return conflict("choose a destination library for all books")
-		}
-		setting, err := queries.CatalogDefaultLibrarySetting(ctx)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("read default library: %w", err)
-		}
-		if err == nil {
-			var defaultID *int64
-			if err := json.Unmarshal([]byte(setting), &defaultID); err != nil {
-				return fmt.Errorf("decode default library setting: %w", err)
-			}
-			if defaultID != nil && *defaultID < 1 {
-				return errors.New("default library setting is invalid")
-			}
-			if defaultID != nil && *defaultID == id {
-				if destination == 0 {
-					return conflict("default library must be reconfigured before deletion")
-				}
-				value, err := json.Marshal(destination)
-				if err != nil {
-					return fmt.Errorf("encode default library: %w", err)
-				}
-				if err := queries.CatalogReplaceDefaultLibrary(ctx, sqlc.CatalogReplaceDefaultLibraryParams{
-					Value: string(value), UpdatedAt: s.now().UnixMilli(),
-				}); err != nil {
-					return fmt.Errorf("replace default library: %w", err)
-				}
-			}
-		}
-		if destination != 0 {
-			if err := queries.CatalogMoveLibraryBooks(ctx, sqlc.CatalogMoveLibraryBooksParams{
-				DestinationID: destination, SourceID: id, UpdatedAt: s.now().UnixMilli(),
-			}); err != nil {
-				return fmt.Errorf("move library books: %w", err)
-			}
-			if err := queries.CatalogMoveLibraryImports(ctx, sqlc.CatalogMoveLibraryImportsParams{
-				DestinationID: destination, SourceID: id,
-			}); err != nil {
-				return fmt.Errorf("move library imports: %w", err)
-			}
-			if err := queries.CatalogMoveLibraryHeapTargets(ctx, sqlc.CatalogMoveLibraryHeapTargetsParams{
-				DestinationID: sql.NullInt64{Int64: destination, Valid: true},
-				SourceID:      sql.NullInt64{Int64: id, Valid: true},
-			}); err != nil {
-				return fmt.Errorf("move library upload targets: %w", err)
-			}
-		}
-		stamp := s.now().UnixMilli()
-		deleted, err := queries.CatalogDeleteLibrary(ctx, sqlc.CatalogDeleteLibraryParams{
-			DeletedAt: sql.NullInt64{Int64: stamp, Valid: true},
-			UpdatedAt: stamp,
-			ID:        id,
-		})
-		if err != nil {
-			return fmt.Errorf("delete library: %w", err)
-		}
-		if deleted != 1 {
-			return ErrNotFound
-		}
-		return nil
-	})
-	if err == nil {
-		s.invalidateFileCache()
-	}
-	return err
+	return conflict("the public library cannot be deleted")
 }
 
 // requirePublicMembershipManager rejects personal and invisible libraries with
@@ -534,7 +427,7 @@ func (s *Service) ListHiddenBooks(ctx context.Context, viewer Viewer, options Pa
 	}
 	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Page[HiddenBook], error) {
 		rows, err := queries.CatalogListHiddenBooks(ctx, sqlc.CatalogListHiddenBooksParams{
-			UserID: viewer.UserID, IsAdmin: adminFlag(viewer), AfterID: after.ID, PageSize: int64(limit + 1),
+			UserID: viewer.UserID, AfterID: after.ID, PageSize: int64(limit + 1),
 		})
 		if err != nil {
 			return Page[HiddenBook]{}, fmt.Errorf("list hidden books: %w", err)
@@ -548,7 +441,7 @@ func (s *Service) ListHiddenBooks(ctx context.Context, viewer Viewer, options Pa
 		items := make([]HiddenBook, 0, len(rows))
 		for _, row := range rows {
 			bookRow, err := queries.CatalogVisibleBookForHidden(ctx, sqlc.CatalogVisibleBookForHiddenParams{
-				BookID: row.BookID, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
+				BookID: row.BookID, UserID: viewer.UserID,
 			})
 			if err != nil {
 				return Page[HiddenBook]{}, notFound(fmt.Errorf("get hidden book: %w", err))
@@ -578,7 +471,7 @@ func (s *Service) SetHidden(ctx context.Context, viewer Viewer, bookID int64, hi
 		// be hidden. The same check applies to unhide so old public hidden rows
 		// cannot be reached through this endpoint.
 		row, err := queries.CatalogVisibleBookForHidden(ctx, sqlc.CatalogVisibleBookForHiddenParams{
-			BookID: bookID, UserID: viewer.UserID, IsAdmin: adminFlag(viewer),
+			BookID: bookID, UserID: viewer.UserID,
 		})
 		if err != nil {
 			return notFound(fmt.Errorf("get hidden book: %w", err))

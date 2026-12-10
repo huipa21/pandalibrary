@@ -56,6 +56,34 @@ const (
 	StatusFailed    = "failed"
 )
 
+// Approval states for heap items. Personal and administrator uploads are
+// 'legacy' (never reviewed); reader submissions arrive as 'pending_review'.
+const (
+	ApprovalLegacy    = "legacy"
+	ApprovalPending   = "pending_review"
+	ApprovalApproving = "approving"
+	ApprovalApproved  = "approved"
+	ApprovalRejected  = "rejected"
+)
+
+// Policy enforces the per-user upload windows on accepted uploads and records
+// each accepted upload in the immutable ledger.
+type Policy interface {
+	Check(ctx context.Context, tx *sql.Tx, viewer catalog.Viewer, scope Scope, sizeBytes int64) error
+	Record(ctx context.Context, tx *sql.Tx, userID int64, scope Scope, sizeBytes, itemID int64) error
+}
+
+// Notifier records review outcomes for a submission's submitter.
+type Notifier interface {
+	SubmissionApproved(ctx context.Context, tx *sql.Tx, itemID, submitterID, bookID int64, title string) error
+}
+
+// jobBinder is an optional half of Policy that links a queued import to the
+// upload ledger entry.
+type jobBinder interface {
+	BindJob(ctx context.Context, tx *sql.Tx, itemID, jobID int64) error
+}
+
 // Options configures a Service.
 type Options struct {
 	SnapshotGate *sync.RWMutex
@@ -70,6 +98,10 @@ type Options struct {
 	Catalog  *catalog.Service
 	// Quota enforces private-shelf limits for personal uploads and assignments.
 	Quota Quota
+	// Policy enforces upload windows and writes the upload ledger when set.
+	Policy Policy
+	// Notifier receives review outcomes for approved submissions.
+	Notifier Notifier
 }
 
 // Service owns the heap folder, its index rows and the background scan.
@@ -85,6 +117,8 @@ type Service struct {
 	importer     *importer.Service
 	catalog      *catalog.Service
 	quota        Quota
+	policy       Policy
+	notifier     Notifier
 
 	// assigned remembers the heap file staged for each job queued by this process so
 	// completion can confirm it removes the same file (os.SameFile).
@@ -140,6 +174,7 @@ func New(options Options) (*Service, error) {
 		writer:       options.Writer, reader: options.Reader, blobs: options.Blobs, dir: dir,
 		maxBytes: options.MaxBytes, logger: options.Logger, registry: registry,
 		importer: options.Importer, catalog: options.Catalog, quota: options.Quota,
+		policy: options.Policy, notifier: options.Notifier,
 		ctx: ctx, cancel: cancel, now: time.Now, settle: 10 * time.Second,
 	}
 	if options.Importer != nil {
@@ -249,6 +284,10 @@ type Item struct {
 	TargetShelfIDs    []int64   `json:"target_shelf_ids"`
 	ImportJobID       *int64    `json:"import_job_id"`
 	AddedBy           *int64    `json:"added_by"`
+	ApprovalState     string    `json:"approval_state"`
+	ApprovedBy        *int64    `json:"approved_by"`
+	ApprovedAt        *int64    `json:"approved_at"`
+	RejectedReason    *string   `json:"rejected_reason"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
@@ -261,17 +300,16 @@ func itemDTO(row sqlc.BookheapItem) Item {
 		Source: row.Source, Status: row.Status, Error: nullString(row.Error),
 		DuplicateOfBookID: nullInt(row.DuplicateOfBookID), DuplicateOfItemID: nullInt(row.DuplicateOfItemID),
 		TargetLibraryID: nullInt(row.TargetLibraryID), TargetShelfIDs: []int64{}, ImportJobID: nullInt(row.ImportJobID),
-		AddedBy: nullInt(row.AddedBy), CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), UpdatedAt: time.UnixMilli(row.UpdatedAt).UTC(),
+		AddedBy: nullInt(row.AddedBy), ApprovalState: row.ApprovalState, ApprovedBy: nullInt(row.ApprovedBy),
+		ApprovedAt: nullInt(row.ApprovedAt), RejectedReason: nullString(row.RejectedReason),
+		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), UpdatedAt: time.UnixMilli(row.UpdatedAt).UTC(),
 	}
 	if row.SeriesIndex.Valid {
 		value := row.SeriesIndex.Float64
 		item.SeriesIndex = &value
 	}
-	if item.HasCover {
-		url := "/api/v1/admin/bookheap/items/" + strconv.FormatInt(row.ID, 10) + "/cover"
-		if row.Visibility == "private" {
-			url = "/api/v1/me/private-shelf/heap/items/" + strconv.FormatInt(row.ID, 10) + "/cover"
-		}
+	if item.HasCover && row.Visibility != "private" {
+		url := "/api/v1/admin/uploads/submissions/" + strconv.FormatInt(row.ID, 10) + "/cover"
 		item.CoverURL = &url
 	}
 	var authors []string

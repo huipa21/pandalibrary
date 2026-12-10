@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { formatBytes } from '#lib/bookheap/upload-queue.svelte.js';
+	import { formatBytes } from '#lib/upload/queue.svelte.js';
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';

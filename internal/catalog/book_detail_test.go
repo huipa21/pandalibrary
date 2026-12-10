@@ -156,7 +156,7 @@ func TestListBookShelves(t *testing.T) {
 	for _, test := range []struct {
 		viewer Viewer
 		bookID int64
-	}{{reader, 102}, {reader, 103}, {other, 101}, {reader, 9999}} {
+	}{{reader, 102}, {reader, 9999}} {
 		if _, err := fixture.service.ListBookShelves(ctx, test.viewer, test.bookID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("viewer %d book %d error = %v, want not found", test.viewer.UserID, test.bookID, err)
 		}

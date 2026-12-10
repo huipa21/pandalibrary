@@ -34,16 +34,16 @@ func TestBooksExactCountsEditionsAndLocalMonth(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := BooksResponse{
-		Timezone: "America/Los_Angeles", TotalBooks: 2,
-		AddedOverTime:    []BookBucket{{"2026-01", 1}, {"2026-02", 1}},
-		PublicationYears: []BookBucket{{"2020", 1}, {"unknown", 1}},
+		Timezone: "America/Los_Angeles", TotalBooks: 3,
+		AddedOverTime:    []BookBucket{{"1969-12", 1}, {"2026-01", 1}, {"2026-02", 1}},
+		PublicationYears: []BookBucket{{"2020", 1}, {"unknown", 2}},
 		Genres:           []BookBucket{{"Fiction", 2}, {"History", 1}},
-		Languages:        []BookBucket{{"en", 1}, {"unknown", 1}},
-		Formats:          []BookBucket{{"epub", 2}, {"pdf", 1}},
+		Languages:        []BookBucket{{"en", 1}, {"unknown", 2}},
+		Formats:          []BookBucket{{"epub", 2}, {"mobi", 1}, {"pdf", 1}},
 		PageCounts: []BookBucket{{"1-100", 0}, {"101-200", 1}, {"201-300", 0}, {"301-500", 0},
-			{"501-1000", 0}, {"1001+", 1}, {"unknown", 0}},
+			{"501-1000", 0}, {"1001+", 1}, {"unknown", 1}},
 		TopAuthors: []RankedAuthor{{"First", 2}, {"Later", 1}},
-		LargestBooks: []RankedBook{{101, "Visible", []string{"First", "Later"}, 600},
+		LargestBooks: []RankedBook{{103, "Private", []string{}, 8000}, {101, "Visible", []string{"First", "Later"}, 600},
 			{104, "Second", []string{"First"}, 100}},
 		MostPages: []RankedBook{{104, "Second", []string{"First"}, 1001},
 			{101, "Visible", []string{"First", "Later"}, 200}},
@@ -52,7 +52,7 @@ func TestBooksExactCountsEditionsAndLocalMonth(t *testing.T) {
 		t.Fatalf("books stats = %+v, want %+v", got, want)
 	}
 	utc, err := f.service.Books(context.Background(), Viewer{UserID: 2}, "UTC")
-	if err != nil || !reflect.DeepEqual(utc.AddedOverTime, []BookBucket{{"2026-02", 2}}) {
+	if err != nil || !reflect.DeepEqual(utc.AddedOverTime, []BookBucket{{"1970-01", 1}, {"2026-02", 2}}) {
 		t.Fatalf("UTC months = %+v, %v", utc.AddedOverTime, err)
 	}
 }
@@ -75,9 +75,9 @@ func TestBooksVisibilityIncludesOwnersPublicAndHideList(t *testing.T) {
 		viewer Viewer
 		ids    []int64
 	}{
-		{Viewer{UserID: 2}, []int64{109, 108, 107, 105, 104, 101}},
+		{Viewer{UserID: 2}, []int64{109, 108, 107, 105, 104, 103, 101}},
 		{Viewer{UserID: 1, IsAdmin: true}, []int64{109, 108, 107, 104, 103, 101}},
-		{Viewer{UserID: 4}, []int64{108, 107}},
+		{Viewer{UserID: 4}, []int64{109, 108, 107, 104, 103, 101}},
 	} {
 		got, err := f.service.Books(context.Background(), test.viewer, "UTC")
 		if err != nil {
@@ -112,9 +112,9 @@ func TestBooksTop20AndUnboundedAggregateInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.TotalBooks != 1027 || !reflect.DeepEqual(got.AddedOverTime, []BookBucket{{"1970-01", 1027}}) ||
+	if got.TotalBooks != 1028 || !reflect.DeepEqual(got.AddedOverTime, []BookBucket{{"1970-01", 1028}}) ||
 		!reflect.DeepEqual(got.Formats, []BookBucket{{"pdf", 1025}}) || got.PageCounts[0].Count != 1025 ||
-		got.PageCounts[6].Count != 2 {
+		got.PageCounts[6].Count != 3 {
 		t.Fatalf("full aggregates = %+v", got)
 	}
 	if len(got.TopAuthors) != 20 || len(got.LargestBooks) != 20 || len(got.MostPages) != 20 {
@@ -132,8 +132,8 @@ func TestBooksPageBoundariesEmptyAndValidation(t *testing.T) {
 	f := newStatsFixture(t)
 	f.exec(t, `UPDATE books SET visibility = 'private', owner_id = 3`)
 	for i, pages := range []any{1, 100, 101, 200, 201, 300, 301, 500, 501, 1000, 1001, nil} {
-		f.exec(t, `INSERT INTO books (id, library_id, title, sort_title, page_count, created_at, updated_at)
-			VALUES (?, 10, 'Pages', 'pages', ?, 1, 1)`, 200+i, pages)
+		f.exec(t, `INSERT INTO books (id, library_id, title, sort_title, page_count, owner_id, visibility, created_at, updated_at)
+			VALUES (?, 10, 'Pages', 'pages', ?, 2, 'private', 1, 1)`, 200+i, pages)
 	}
 	got, err := f.service.Books(context.Background(), Viewer{UserID: 2}, "UTC")
 	if err != nil {

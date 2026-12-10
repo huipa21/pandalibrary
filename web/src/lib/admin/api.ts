@@ -1,9 +1,7 @@
 import { api, ApiError, type JsonValue, type ProblemDetails } from '#lib/api/client.js';
 import { buildPagePath, MAX_PAGE_SIZE, type PageOptions } from '#lib/catalog/api.js';
-import type { UploadVisibility } from '#lib/bookheap/types.js';
 import type { DictionaryStatus } from '#lib/dictionary/types.js';
 import type {
-	AccessEntry,
 	AdminUserDetail,
 	CheckReport,
 	DictionaryProvider,
@@ -13,9 +11,6 @@ import type {
 	DictionaryProviderPatch,
 	ImportJob,
 	Library,
-	LibraryDetail,
-	LibraryPatch,
-	LibraryRole,
 	MaintenanceJob,
 	MaintenanceRun,
 	MetadataSettings,
@@ -117,61 +112,23 @@ export async function revokeUserCredentials(id: number): Promise<void> {
 	await api.request<{ revoked: boolean }>(`/admin/users/${id}/revoke-credentials`, { method: 'POST', body: {} });
 }
 
-export async function listAdminLibraries(options: RequestOptions = {}): Promise<Page<LibraryDetail>> {
-	return api.request(buildAdminLibrariesPath(options), { signal: options.signal });
-}
-
-/** Collects every library for selectors, guarding against a repeated cursor. */
-export async function listAllAdminLibraries(signal?: AbortSignal): Promise<LibraryDetail[]> {
-	const libraries: LibraryDetail[] = [];
+/** Reads every public library for the Trash destination picker. */
+export async function listAllAdminLibraries(signal?: AbortSignal): Promise<Library[]> {
+	const libraries: Library[] = [];
 	const seen = new Set<string>();
 	let cursor: string | null = null;
 	do {
-		const page: Page<LibraryDetail> = await listAdminLibraries({ cursor, limit: MAX_PAGE_SIZE, signal });
+		const params = new URLSearchParams({ limit: '100' });
+		if (cursor) {
+			if (seen.has(cursor)) throw new Error('the server repeated a library cursor');
+			seen.add(cursor);
+			params.set('cursor', cursor);
+		}
+		const page = await api.request<Page<Library>>(`/admin/libraries?${params.toString()}`, { signal });
 		libraries.push(...page.items);
 		cursor = page.next_cursor;
-		if (cursor !== null) {
-			if (seen.has(cursor)) throw new Error('The libraries API returned a repeated pagination cursor.');
-			seen.add(cursor);
-		}
 	} while (cursor !== null);
 	return libraries;
-}
-
-export async function createLibrary(name: string, slug: string, icon?: string): Promise<Library> {
-	return (await api.request<{ library: Library }>('/admin/libraries', {
-		method: 'POST', body: { name, slug, ...(icon !== undefined ? { icon } : {}) }
-	})).library;
-}
-
-export async function updateLibrary(id: number, patch: LibraryPatch): Promise<Library> {
-	const body: { [key: string]: JsonValue } = {};
-	if (patch.name !== undefined) body.name = patch.name;
-	if (patch.slug !== undefined) body.slug = patch.slug;
-	if (patch.icon !== undefined) body.icon = patch.icon;
-	return (await api.request<{ library: Library }>(`/admin/libraries/${id}`, { method: 'PATCH', body })).library;
-}
-
-/** Soft delete: the library moves to Trash and stays restorable, while its books move to `destinationLibraryID`. */
-export async function deleteLibrary(id: number, destinationLibraryID?: number): Promise<void> {
-	const query = destinationLibraryID === undefined ? '' : `?destination_library_id=${destinationLibraryID}`;
-	await api.request<{ deleted: boolean }>(`/admin/libraries/${id}${query}`, { method: 'DELETE' });
-}
-
-export async function listLibraryAccess(libraryID: number, options: RequestOptions = {}): Promise<Page<AccessEntry>> {
-	return api.request(buildAccessPath(libraryID, options), { signal: options.signal });
-}
-
-/** Assigns owner, editor, or reader to a regular account (administrator only). */
-export async function setLibraryAccessRole(libraryID: number, userID: number, role: LibraryRole): Promise<void> {
-	await api.request<{ role: string }>(`/admin/libraries/${libraryID}/access/${userID}`, {
-		method: 'PUT',
-		body: { role }
-	});
-}
-
-export async function revokeLibraryAccess(libraryID: number, userID: number): Promise<void> {
-	await api.request<{ removed: boolean }>(`/admin/libraries/${libraryID}/access/${userID}`, { method: 'DELETE' });
 }
 
 export async function listImports(options: ImportRequestOptions = {}): Promise<Page<ImportJob>> {
@@ -191,26 +148,6 @@ export async function problemFromResponse(response: Response): Promise<ApiError>
 		}
 	}
 	return new ApiError(response.status, response.statusText, body, problem);
-}
-
-export interface UploadOptions {
-	readonly visibility?: UploadVisibility;
-	readonly fetcher?: typeof fetch;
-	readonly signal?: AbortSignal;
-}
-
-/**
- * Uploads one file with its visibility (public by default). The body is a FormData so
- * the browser generates the multipart boundary; the JSON client is not used.
- */
-export async function uploadBook(libraryID: number, file: File, { fetcher = fetch, signal, visibility = 'public' }: UploadOptions = {}): Promise<ImportJob> {
-	const form = new FormData();
-	form.append('library_id', String(libraryID));
-	form.append('file', file, file.name);
-	form.append('visibility', visibility);
-	const response = await fetcher('/api/v1/uploads', { method: 'POST', body: form, signal });
-	if (!response.ok) throw await problemFromResponse(response);
-	return ((await response.json()) as { job: ImportJob }).job;
 }
 
 export async function listProviders(signal?: AbortSignal): Promise<ProviderList> {

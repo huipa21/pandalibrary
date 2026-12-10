@@ -3,7 +3,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import Icon from '../Icon.svelte';
 	import { filterControlClass } from '#lib/catalog/filter-styles.js';
 	import { listAllLibraries, moveBook, personalShelfInfo } from '#lib/catalog/api.js';
@@ -114,7 +114,7 @@
 	<Icon name="move" class="size-5 shrink-0" />
 </button>
 
-<HeapDialog
+<DialogShell
 	open={mode !== null}
 	id={dialogID}
 	title={mode === 'personal' ? m['bv6.move_personal_title']() : m['bv6.move_library_title']()}
@@ -151,7 +151,7 @@
 			</AppMessage>
 		{/if}
 		<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
-			<button type="button" class="rounded-md px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60" disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+			<button type="button" class="rounded-md px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60" disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 			<button
 				id={`${dialogID}-submit`}
 				type="submit"
@@ -162,4 +162,4 @@
 			</button>
 		</div>
 	</form>
-</HeapDialog>
+</DialogShell>

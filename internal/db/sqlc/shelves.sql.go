@@ -279,21 +279,17 @@ func (q *Queries) ShelfNameTaken(ctx context.Context, arg ShelfNameTakenParams) 
 
 const shelfOrderedMembers = `-- name: ShelfOrderedMembers :many
 SELECT sb.book_id, sb.position,
-    CAST(CASE WHEN (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-        SELECT 1 FROM library_access la
-        WHERE la.library_id = b.library_id AND la.user_id = ?1
-    ))))) AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+    CAST(CASE WHEN (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library')) AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
         SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
     )) THEN 1 ELSE 0 END AS INTEGER) AS is_visible
 FROM shelf_books sb
 JOIN active_books b ON b.id = sb.book_id
-WHERE sb.shelf_id = ?4
+WHERE sb.shelf_id = ?3
 ORDER BY sb.position, sb.book_id
 `
 
 type ShelfOrderedMembersParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	ShelfID       int64
 }
@@ -305,12 +301,7 @@ type ShelfOrderedMembersRow struct {
 }
 
 func (q *Queries) ShelfOrderedMembers(ctx context.Context, arg ShelfOrderedMembersParams) ([]ShelfOrderedMembersRow, error) {
-	rows, err := q.db.QueryContext(ctx, shelfOrderedMembers,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-		arg.ShelfID,
-	)
+	rows, err := q.db.QueryContext(ctx, shelfOrderedMembers, arg.UserID, arg.IncludeHidden, arg.ShelfID)
 	if err != nil {
 		return nil, err
 	}
@@ -427,11 +418,8 @@ SELECT count(*) FROM shelf_books sb
 JOIN active_books b ON b.id = sb.book_id
 WHERE sb.shelf_id = ?1
 AND (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
-AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?3
-)))))
-AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
 ))
 `
@@ -440,7 +428,6 @@ type ShelfVisibleBookCountParams struct {
 	ShelfID       int64
 	LibraryID     int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -449,7 +436,6 @@ func (q *Queries) ShelfVisibleBookCount(ctx context.Context, arg ShelfVisibleBoo
 		arg.ShelfID,
 		arg.LibraryID,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 	)
 	var count int64
@@ -462,11 +448,8 @@ SELECT sb.book_id FROM shelf_books sb
 JOIN active_books b ON b.id = sb.book_id
 WHERE sb.shelf_id = ?1
 AND (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
-AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?3
-)))))
-AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
 ))
 ORDER BY sb.position, sb.book_id
@@ -476,7 +459,6 @@ type ShelfVisibleBookIDsParams struct {
 	ShelfID       int64
 	LibraryID     int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -485,7 +467,6 @@ func (q *Queries) ShelfVisibleBookIDs(ctx context.Context, arg ShelfVisibleBookI
 		arg.ShelfID,
 		arg.LibraryID,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 	)
 	if err != nil {

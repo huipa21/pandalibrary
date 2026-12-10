@@ -24,15 +24,12 @@ SELECT b.id, b.title,
 FROM books_fts(CAST(?1 AS TEXT)) f
 JOIN active_books b ON b.id = f.rowid
 LEFT JOIN series s ON s.id = b.series_id
-WHERE (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 AND NOT EXISTS (
-    SELECT 1 FROM json_each(CAST(?5 AS TEXT)) p
+    SELECT 1 FROM json_each(CAST(?4 AS TEXT)) p
     WHERE NOT (
         (f.title LIKE p.value ESCAPE '\') OR (f.authors LIKE p.value ESCAPE '\')
         OR (f.series LIKE p.value ESCAPE '\') OR (f.tags LIKE p.value ESCAPE '\')
@@ -40,17 +37,16 @@ AND NOT EXISTS (
         OR (f.description LIKE p.value ESCAPE '\')
     )
 )
-AND (CAST(?6 AS INTEGER) = 0
-    OR f.rank > CAST(?7 AS REAL)
-    OR (f.rank = CAST(?7 AS REAL) AND b.id > ?6))
+AND (CAST(?5 AS INTEGER) = 0
+    OR f.rank > CAST(?6 AS REAL)
+    OR (f.rank = CAST(?6 AS REAL) AND b.id > ?5))
 ORDER BY f.rank, b.id
-LIMIT CAST(?8 AS INTEGER)
+LIMIT CAST(?7 AS INTEGER)
 `
 
 type SearchBooksFTSParams struct {
 	MatchQuery    string
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	Patterns      string
 	AfterID       int64
@@ -73,7 +69,6 @@ func (q *Queries) SearchBooksFTS(ctx context.Context, arg SearchBooksFTSParams) 
 	rows, err := q.db.QueryContext(ctx, searchBooksFTS,
 		arg.MatchQuery,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.Patterns,
 		arg.AfterID,
@@ -124,15 +119,12 @@ SELECT b.id, b.title,
 FROM books_fts f
 JOIN active_books b ON b.id = f.rowid
 LEFT JOIN series s ON s.id = b.series_id
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 ))
 AND NOT EXISTS (
-    SELECT 1 FROM json_each(CAST(?4 AS TEXT)) p
+    SELECT 1 FROM json_each(CAST(?3 AS TEXT)) p
     WHERE NOT (
         (f.title LIKE p.value ESCAPE '\') OR (f.authors LIKE p.value ESCAPE '\')
         OR (f.series LIKE p.value ESCAPE '\') OR (f.tags LIKE p.value ESCAPE '\')
@@ -140,14 +132,13 @@ AND NOT EXISTS (
         OR (f.description LIKE p.value ESCAPE '\')
     )
 )
-AND b.id > CAST(?5 AS INTEGER)
+AND b.id > CAST(?4 AS INTEGER)
 ORDER BY b.id
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?5 AS INTEGER)
 `
 
 type SearchBooksLikeParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	Patterns      string
 	AfterID       int64
@@ -168,7 +159,6 @@ type SearchBooksLikeRow struct {
 func (q *Queries) SearchBooksLike(ctx context.Context, arg SearchBooksLikeParams) ([]SearchBooksLikeRow, error) {
 	rows, err := q.db.QueryContext(ctx, searchBooksLike,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.Patterns,
 		arg.AfterID,

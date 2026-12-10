@@ -65,16 +65,9 @@ func (s *Service) LibraryRole(ctx context.Context, viewer Viewer, libraryID int6
 		if viewer.IsAdmin {
 			return LibraryRoleOwner, nil
 		}
-		role, err := queries.CatalogLibraryRole(ctx, sqlc.CatalogLibraryRoleParams{
-			LibraryID: libraryID, UserID: viewer.UserID,
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", ErrNotFound
-		}
-		if err != nil {
-			return "", fmt.Errorf("read library role: %w", err)
-		}
-		return LibraryRole(role), nil
+		// The public library is readable by every signed-in user; membership
+		// grants no longer exist, so non-administrators are readers.
+		return LibraryRoleReader, nil
 	})
 }
 

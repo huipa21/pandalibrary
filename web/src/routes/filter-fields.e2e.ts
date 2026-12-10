@@ -35,7 +35,7 @@ async function mockApi(page: Page) {
 			cursor: 0, user_books: [], reading_progress: [], highlights: [],
 			bookmarks: [], page_annotations: [], user_settings: []
 		} });
-		if (path === '/admin/bookheap/scan') return route.fulfill({ json: { scan: null } });
+		if (path === '/messages/unread-count') return route.fulfill({ json: { unread: 0 } });
 		if (path === '/shelves/7') return route.fulfill({ json: { shelf } });
 		if (path.startsWith('/shelves/system/')) return route.fulfill({ json: {
 			shelf: { ...shelf, id: 8, mode: 'system', system_key: path.split('/').at(-1) }
@@ -53,7 +53,7 @@ async function mockApi(page: Page) {
 		if (path === '/books') return route.fulfill({ json: { items: [book], next_cursor: null } });
 		if ([
 			'/authors', '/series', '/tags', '/libraries', '/shelves', '/shelves/7/books',
-			'/admin/bookheap/items', '/me/book-states', '/me/activities', '/me/notes', '/search'
+			'/me/book-states', '/me/activities', '/me/notes', '/search'
 		].includes(path)) return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
 		if (path === '/me/settings') return route.fulfill({ json: { settings: [] } });
 		return route.fulfill({ status: 404, json: { title: 'Unknown fixture endpoint', status: 404 } });
@@ -82,13 +82,6 @@ async function fieldStyle(field: Locator) {
 	});
 }
 
-async function openBookheap(page: Page) {
-	await page.getByRole('banner').getByRole('button', { name: 'Open the Bookheap', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Bookheap', exact: true });
-	await expect(dialog).toBeVisible();
-	return dialog;
-}
-
 async function checkNarrowLayout(page: Page, field: Locator) {
 	await page.setViewportSize({ width: 320, height: 844 });
 	await expect(field).toBeVisible();
@@ -108,39 +101,15 @@ for (const theme of ['light', 'dark']) {
 		await page.goto('/books');
 		const standard = await fieldStyle(page.getByRole('banner').getByRole('searchbox'));
 		for (const destination of [
-			{ path: '/notes', label: 'Search Annotations', button: 'Search' },
-			{ path: '/books/21/highlights', label: 'Search Annotations', button: 'Search' }
+			{ path: '/notes', label: 'Search Annotations' },
+			{ path: '/books/21/highlights', label: 'Search Annotations' }
 		]) {
 			await page.goto(destination.path);
-			const main = page.getByRole('main');
-			const field = main.getByRole('searchbox');
+			const field = page.getByRole('main').getByRole('searchbox');
 			await expect(field).toHaveAccessibleName(destination.label);
 			expect(await fieldStyle(field), destination.path).toEqual(standard);
-			const button = main.getByRole('button', { name: destination.button, exact: true });
-			await expect(button).toHaveCSS('background-color', 'rgb(4, 120, 87)');
-			await expect(button.locator('svg')).toBeVisible();
 			await checkNarrowLayout(page, field);
 		}
-
-		await page.goto('/books');
-		const hostURL = page.url();
-		const dialog = await openBookheap(page);
-		const field = dialog.getByRole('searchbox', { name: 'Search', exact: true });
-		await expect(field).toHaveAccessibleName('Search');
-		expect(await fieldStyle(field), 'Bookheap search').toEqual(standard);
-		await checkNarrowLayout(page, field);
-		const requested = page.waitForRequest((request) => {
-			const url = new URL(request.url());
-			return url.pathname === '/api/v1/admin/bookheap/items' && url.searchParams.get('q') === 'dune';
-		});
-		await field.fill('dune');
-		await field.press('Enter');
-		await requested;
-		await expect(field).toHaveValue('dune');
-		await expect(page).toHaveURL(hostURL);
-		await dialog.getByRole('search').getByRole('button', { name: 'Clear filters', exact: true }).click();
-		await expect(field).toHaveValue('');
-		await expect(page).toHaveURL(hostURL);
 	});
 
 	test(`page filters match All Books in ${theme} mode`, async ({ page }) => {
@@ -163,50 +132,6 @@ for (const theme of ['light', 'dark']) {
 		}
 		expect((await author.boundingBox())?.width).toBe(160);
 		await checkNarrowLayout(page, author);
-
-		const heapURL = page.url();
-		const heap = await openBookheap(page);
-		const status = heap.getByRole('combobox', { name: 'Status', exact: true });
-		const search = heap.getByRole('searchbox', { name: 'Search', exact: true });
-		expect.soft(await fieldStyle(status), 'Bookheap status').toEqual(standard);
-		expect.soft(await fieldStyle(search), 'Bookheap search').toEqual(standardSearch);
-		expect.soft((await status.boundingBox())!.width).toBeGreaterThanOrEqual(160);
-		const searchBox = await search.boundingBox();
-		expect.soft(searchBox!.width).toBeGreaterThanOrEqual(160);
-		expect.soft(searchBox!.width).toBeLessThanOrEqual(384);
-		const placeholder = await search.evaluate((element) => {
-			if (!(element instanceof HTMLInputElement)) throw new Error('Search field is not an input');
-			const style = getComputedStyle(element);
-			const canvas = document.createElement('canvas');
-			const context = canvas.getContext('2d');
-			if (!context) throw new Error('Canvas text measurement is unavailable');
-			context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-			return {
-				width: context.measureText(element.placeholder).width,
-				available: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-			};
-		});
-		expect.soft(placeholder.width).toBeLessThanOrEqual(placeholder.available);
-		const toolbar = await heap.getByRole('search').locator('select, input[type="search"], button')
-			.evaluateAll((elements) => elements.map((element) => {
-				const rect = element.getBoundingClientRect();
-				return { top: Math.round(rect.top), height: rect.height };
-			}));
-		expect.soft(new Set(toolbar.map((control) => control.top)).size, 'Bookheap toolbar shares one row').toBe(1);
-		expect.soft(toolbar.map((control) => control.height), 'Bookheap toolbar heights').toEqual(toolbar.map(() => 36));
-		await checkNarrowLayout(page, search);
-		await status.selectOption('ready');
-		await search.fill('dune');
-		await search.press('Enter');
-		await expect(status).toHaveValue('ready');
-		await expect(search).toHaveValue('dune');
-		await expect(page).toHaveURL(heapURL);
-		await heap.getByRole('search').getByRole('button', { name: 'Clear filters' }).click();
-		await expect(search).toHaveValue('');
-		await expect(status).toHaveValue('');
-		await expect(page).toHaveURL(heapURL);
-		await heap.getByTestId('bh4-dialog-close').click();
-		await expect(heap).toHaveCount(0);
 
 		await page.goto('/notes');
 		const notes = page.locator('#notes-query');

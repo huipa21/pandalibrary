@@ -22,6 +22,7 @@ import (
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 var admin = catalog.Viewer{UserID: 1, IsAdmin: true}
@@ -51,6 +52,9 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(context.Background(), databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{

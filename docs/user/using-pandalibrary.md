@@ -134,22 +134,20 @@ select the button again to collapse it.
 ### Private shelf
 
 Every account has one private shelf. Its books are yours alone and remain
-invisible to administrators. The upload icon on the shelf (**Upload to Private
-Shelf**) opens the **Upload Books** dialog. Select one or more files at once,
+invisible to administrators. The **Upload** button on the shelf toolbar opens the
+**Upload Books** dialog. Select one or more files at once,
 watch each file's progress, read a failure reason, and retry the files that
 failed. There is no separate single-file upload dialog. Each uploaded file is
 imported into your private shelf automatically; add collections later from the
 book's details.
 
-Imports that cannot be queued, and imports that fail or turn out to be
-duplicates, leave the file in the Private Bookheap with a reason. Staged files
-count toward your private-shelf quota, as do books and files in the Trash. Use
-**Staged Uploads** on the shelf to open the **Private Bookheap**, select a failed
-item and choose **Assign…** to retry, or delete any staged item to free its
-space. A duplicate cannot be imported again into the same private shelf, so
-delete it instead. The **Add to Collections** dialog lists only your own
-collections and has no library picker: assigned books are imported directly into
-your private shelf. The shelf toolbar shows your book and size usage against the
+Imports that fail, are refused by a limit or turn out to be duplicates stay in
+the upload dialog with a reason; retry them there. Staged files count toward
+your private-shelf quota, as do books and files in the Trash. A duplicate cannot
+be imported again into the same private shelf, so remove it from the list. Each
+private upload is imported directly into your private shelf; add collections
+later from the book's details. The shelf toolbar shows your book and size usage
+against the
 limits.
 
 If the private shelf is full, the app reports which limit was reached. Delete
@@ -637,20 +635,17 @@ Use the search bar at the top to search your own reviews, comments,
 highlights and inserted text, including short Chinese keywords such as “扣子”.
 Use the **All** dropdown beside the search input to choose an annotation type.
 The dropdown and search input are separate controls with green focus outlines,
-as are the controls in the Bookheap dialog that administrators open from the
-header; Bookheap's status dropdown has no visible **Status** heading.
 The type filter works with or without a search and is preserved in the page URL.
 The green magnifier searches. After a search the same button becomes **✕**, as in the
 header search; select it to clear the search while keeping the selected type. Every
-search box in PandaLibrary (the Bookheap dialog, highlights, shelves, languages
-and the reader's annotation list) uses this same magnifier/✕ button, and all
-search boxes, dropdowns and toolbar buttons share one height.
+search box in PandaLibrary (the header, highlights, shelves, languages,
+messages and the reader's annotation list) uses this same magnifier/✕ button,
+and all search boxes, dropdowns and toolbar buttons share one height.
 The number immediately after **Your annotations** counts the entries currently
 displayed, updating with filters, searches and **Show more**.
 The **Annotations** sidebar badge counts all your visible annotations, independent
-of these filters and shows zero when empty. The **Bookheap** badge on the header
-icon counts all indexed items, across statuses, and is hidden while the heap is
-empty.
+of these filters and shows zero when empty. The **Messages** badge in the header
+counts unread messages and is hidden when nothing is unread.
 Drawings have previews but no searchable text; images also appear in the full feed.
 The full list and search results use the same cover, title, preview and colored
 category tags. Passage notes are labeled **Comment**, matching the reader toolbar.

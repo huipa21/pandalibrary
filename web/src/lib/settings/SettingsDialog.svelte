@@ -1,5 +1,5 @@
 <script lang="ts">
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { SettingsTab } from './tabs.js';
 	import ProfileSettings from './ProfileSettings.svelte';
@@ -59,7 +59,7 @@
 	}
 </script>
 
-<HeapDialog
+<DialogShell
 	id="settings-dialog"
 	title={m['settings.dialog.title']()}
 	{open}
@@ -105,7 +105,7 @@
 			<AppPasswordsSettings />
 		{/if}
 	</div>
-</HeapDialog>
+</DialogShell>
 
 <style>
 	:global(dialog#settings-dialog) {

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata"
-
 )
 
 var ErrInvalid = errors.New("invalid stats request")

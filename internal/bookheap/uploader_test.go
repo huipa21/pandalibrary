@@ -119,8 +119,7 @@ func TestAssignRoleChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forbidden, err := f.service.Upload(ctx, editor, ScopePublic, "forbidden.epub", bytes.NewReader(testEPUB(t, "forbidden")))
-	if err != nil {
+	if _, err := f.service.Upload(ctx, editor, ScopePublic, "forbidden.epub", bytes.NewReader(testEPUB(t, "forbidden"))); err != nil {
 		t.Fatal(err)
 	}
 	personal, err := f.service.Upload(ctx, editor, ScopePublic, "personal.epub", bytes.NewReader(testEPUB(t, "personal")))
@@ -132,21 +131,15 @@ func TestAssignRoleChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	results, err := f.service.Assign(ctx, editor, ScopePublic, []int64{owned.ID}, 1, nil, "")
-	if err != nil || !results[0].OK {
-		t.Fatalf("editor assign to managed library: %+v %v", results, err)
-	}
-	if _, err := f.service.Assign(ctx, editor, ScopePublic, []int64{forbidden.ID}, 2, nil, ""); !errors.Is(err, catalog.ErrForbidden) {
-		t.Fatalf("reader-only library: %v", err)
+	// Public-library assignment is an administrator action now.
+	if _, err := f.service.Assign(ctx, editor, ScopePublic, []int64{owned.ID}, 1, nil, ""); !errors.Is(err, catalog.ErrForbidden) {
+		t.Fatalf("non-admin assign = %v, want forbidden", err)
 	}
 	if _, err := f.service.Assign(ctx, editor, ScopePublic, []int64{personal.ID}, 3, nil, ""); !errors.Is(err, catalog.ErrInvalid) {
-		t.Fatalf("personal library target: %v", err)
+		t.Fatalf("personal library target = %v, want invalid", err)
 	}
-	results, err = f.service.Assign(ctx, editor, ScopePublic, []int64{adminItem.ID}, 1, nil, "")
-	if err != nil || len(results) != 1 || results[0].OK || results[0].Error == nil || *results[0].Error != AssignNotFound {
-		t.Fatalf("editor assign admin item: %+v %v", results, err)
-	}
-	if _, err := f.service.Assign(ctx, admin, ScopePublic, []int64{adminItem.ID}, 2, nil, ""); err != nil {
-		t.Fatalf("admin assign to unowned library: %v", err)
+	results, err := f.service.Assign(ctx, admin, ScopePublic, []int64{adminItem.ID}, 1, nil, "")
+	if err != nil || !results[0].OK {
+		t.Fatalf("admin assign to public library = %+v %v", results, err)
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"pandalibrary/internal/db/migrations"
 	"pandalibrary/internal/db/sqlc"
 	"pandalibrary/internal/extract"
+	"pandalibrary/internal/testutil"
 )
 
 type fixture struct {
@@ -58,6 +59,9 @@ func newFixtureWithMetadataOnly(t *testing.T, metadataOnly bool) fixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(context.Background(), databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{

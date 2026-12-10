@@ -1,5 +1,5 @@
 <script lang="ts">
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import { SyncError } from '#lib/reader/api.js';
 	import { localDateString } from '#lib/stats/api.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -98,7 +98,7 @@
 	const inputClass = 'w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-emerald-700';
 </script>
 
-<HeapDialog {open} id="bv8-add-session" title={m['bv8.add_session']()} {onclose} {busy} initialFocus="#bv8-session-date">
+<DialogShell {open} id="bv8-add-session" title={m['bv8.add_session']()} {onclose} {busy} initialFocus="#bv8-session-date">
 	<p class="mt-2 text-sm text-slate-600">{m['bv8.add_session_description']()}</p>
 	<form class="mt-5 space-y-4" onsubmit={save} novalidate>
 		<div class="grid gap-4 sm:grid-cols-2">
@@ -133,4 +133,4 @@
 			</button>
 		</div>
 	</form>
-</HeapDialog>
+</DialogShell>

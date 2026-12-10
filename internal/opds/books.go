@@ -26,18 +26,15 @@ SELECT ub.book_id, ub.updated_at FROM user_books ub
 JOIN active_books b ON b.id = ub.book_id
 WHERE ub.user_id = ?1
 AND (ub.status = ?2 OR (?2 = 'reading' AND ub.status IN ('on_hold', 'rereading')))
-AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-))))
+AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library')
 AND NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 )
-AND (CAST(?4 AS INTEGER) = 0
-    OR ub.updated_at < CAST(?5 AS INTEGER)
-    OR (ub.updated_at = CAST(?5 AS INTEGER) AND ub.book_id < ?4))
+AND (CAST(?3 AS INTEGER) = 0
+    OR ub.updated_at < CAST(?4 AS INTEGER)
+    OR (ub.updated_at = CAST(?4 AS INTEGER) AND ub.book_id < ?3))
 ORDER BY ub.updated_at DESC, ub.book_id DESC
-LIMIT ?6`
+LIMIT ?5`
 
 type statusCursor struct {
 	Version int    `json:"v"`
@@ -81,11 +78,7 @@ func listByStatus(ctx context.Context, reader *sql.DB, books *catalog.Service, v
 	if err != nil {
 		return catalog.Page[catalog.Book]{}, err
 	}
-	admin := 0
-	if viewer.IsAdmin {
-		admin = 1
-	}
-	rows, err := reader.QueryContext(ctx, statusBooksQuery, viewer.UserID, status, admin,
+	rows, err := reader.QueryContext(ctx, statusBooksQuery, viewer.UserID, status,
 		after.ID, after.Updated, pageSize+1)
 	if err != nil {
 		return catalog.Page[catalog.Book]{}, fmt.Errorf("list %s books: %w", status, err)

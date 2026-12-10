@@ -242,12 +242,8 @@ func (s *Service) Get(ctx context.Context, viewer reading.Viewer, document strin
 	if err != nil {
 		return nil, fmt.Errorf("resolve KOReader document: %w", err)
 	}
-	admin := int64(0)
-	if viewer.IsAdmin {
-		admin = 1
-	}
 	progress, err := sqlc.New(tx).ReadingGetProgress(ctx, sqlc.ReadingGetProgressParams{
-		UserID: viewer.UserID, BookID: target.bookID, IsAdmin: admin, IncludeHidden: hiddenFlag(viewer),
+		UserID: viewer.UserID, BookID: target.bookID, IncludeHidden: hiddenFlag(viewer),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return raw, nil

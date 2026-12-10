@@ -10,6 +10,7 @@
 	import type { Library, LibraryBookPermissions } from '#lib/catalog/types.js';
 	import { selectedLibrary, selectLibrary } from '#lib/libraries/context.js';
 	import PersonalShelfControls from '#lib/personal/PersonalShelfControls.svelte';
+	import LibraryUploadButton from '#lib/upload/LibraryUploadButton.svelte';
 
 	let library = $state<Library | null>(null);
 	let loading = $state(true);
@@ -93,13 +94,24 @@
 </script>
 
 {#snippet shelfControls()}
-	{#if personal}
-		<PersonalShelfControls
-			{unlocked}
-			onunlocked={() => { unlocked = true; refresh(); }}
-			onlocked={() => { unlocked = false; refresh(); }}
-			onuploaded={refresh}
-		/>
+	{#if library}
+	<div class="flex min-w-0 flex-wrap items-center gap-1.5">
+		{#if personal}
+			<PersonalShelfControls
+				libraryId={library.id}
+				{unlocked}
+				onunlocked={() => { unlocked = true; refresh(); }}
+				onlocked={() => { unlocked = false; refresh(); }}
+				onuploaded={refresh}
+			/>
+		{:else}
+			<LibraryUploadButton
+				libraryId={library.id}
+				submitForReview={library.viewer_role !== 'owner'}
+				onuploaded={refresh}
+			/>
+		{/if}
+	</div>
 	{/if}
 {/snippet}
 

@@ -309,23 +309,24 @@ func TestDashboardReadRetainsLatestCompletedCycles(t *testing.T) {
 	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE user_books SET finished_at = 250 WHERE user_id = 2 AND book_id = 104`); err != nil {
 		t.Fatal(err)
 	}
-	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 2}, "read", 1); !reflect.DeepEqual(got, []int64{101, 104}) {
-		t.Fatalf("latest completed cycles = %v, want [101 104]", got)
+	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 2}, "read", 1); !reflect.DeepEqual(got, []int64{103, 101, 104}) {
+		t.Fatalf("latest completed cycles = %v, want [103 101 104]", got)
 	}
 	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE user_books SET finished_at = 400 WHERE user_id = 2 AND book_id = 104`); err != nil {
 		t.Fatal(err)
 	}
-	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 2}, "read", 1); !reflect.DeepEqual(got, []int64{104, 101}) {
-		t.Fatalf("latest live completion = %v, want [104 101]", got)
+	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 2}, "read", 1); !reflect.DeepEqual(got, []int64{103, 104, 101}) {
+		t.Fatalf("latest live completion = %v, want [103 104 101]", got)
 	}
 	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 4}, "read", 1); len(got) != 0 {
 		t.Fatalf("ungranted read = %v, want empty", got)
 	}
+	// Membership rows no longer gate reading: the public library stays visible.
 	if _, err := fixture.db.Writer.ExecContext(ctx, `DELETE FROM library_access WHERE user_id = 2`); err != nil {
 		t.Fatal(err)
 	}
-	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 2}, "read", 1); len(got) != 0 {
-		t.Fatalf("revoked read = %v, want empty", got)
+	if got := dashboardBookIDs(t, fixture.service, Viewer{UserID: 2}, "read", 1); !reflect.DeepEqual(got, []int64{103, 104, 101}) {
+		t.Fatalf("read after membership removal = %v, want [103 104 101]", got)
 	}
 }
 
@@ -621,9 +622,9 @@ func TestDashboardKeysetsOrderingAndLiveChanges(t *testing.T) {
 	}
 	for section, want := range map[string][]int64{
 		"continue_reading": {302, 301},
-		"recently_added":   {302, 301, 303, 310, 309, 308, 307, 306, 304},
+		"recently_added":   {302, 301, 303, 310, 309, 308, 307, 306, 304, 104, 103, 101},
 		"read":             {310, 304},
-		"unread":           {301, 307, 306},
+		"unread":           {301, 307, 103, 101, 104, 306},
 		"want_to_read":     {309, 308},
 	} {
 		if got := dashboardBookIDs(t, fixture.service, viewer, section, 1); !reflect.DeepEqual(got, want) {

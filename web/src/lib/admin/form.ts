@@ -2,8 +2,6 @@ import { ApiError } from '#lib/api/client.js';
 import type {
 	DictionaryProvider,
 	DictionaryProviderPatch,
-	Library,
-	LibraryPatch,
 	ProviderCreate,
 	ProviderPatch,
 	ProviderSettings,
@@ -13,11 +11,8 @@ import type {
 
 const encoder = new TextEncoder();
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
-const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const MAX_LIBRARY_NAME_BYTES = 1024;
-export const MAX_LIBRARY_SLUG_LENGTH = 128;
 export const MAX_PROVIDER_PRIORITY = 10000;
 export const MAX_PROVIDER_TOKEN_BYTES = 8192;
 export const MAX_USERNAME_BYTES = 64;
@@ -143,57 +138,6 @@ export function userPatch(user: User, draft: Partial<UserFormDraft>):
 	if (result.draft.locale !== user.locale) patch.locale = result.draft.locale;
 	if (Object.keys(patch).length === 0) return { ok: false, field: 'form', error: 'no_changes' };
 	return { ok: true, patch };
-}
-
-export type LibraryFieldError =
-	| 'name_required'
-	| 'name_too_long'
-	| 'name_invalid'
-	| 'slug_required'
-	| 'slug_too_long'
-	| 'slug_invalid'
-	| 'no_changes';
-
-export type LibraryDraftResult =
-	| { readonly ok: true; readonly name: string; readonly slug: string }
-	| { readonly ok: false; readonly field: 'name' | 'slug' | 'form'; readonly error: LibraryFieldError };
-
-/** Mirrors C1's library name and slug rules so obvious mistakes are reported before submitting. */
-export function validateLibraryDraft(draft: { readonly name: string; readonly slug: string }): LibraryDraftResult {
-	const name = draft.name.trim();
-	if (!name) return { ok: false, field: 'name', error: 'name_required' };
-	if (encoder.encode(name).length > MAX_LIBRARY_NAME_BYTES) return { ok: false, field: 'name', error: 'name_too_long' };
-	if (CONTROL_CHARACTERS.test(name)) return { ok: false, field: 'name', error: 'name_invalid' };
-	const slug = draft.slug.trim();
-	if (!slug) return { ok: false, field: 'slug', error: 'slug_required' };
-	if (slug.length > MAX_LIBRARY_SLUG_LENGTH) return { ok: false, field: 'slug', error: 'slug_too_long' };
-	if (!SLUG.test(slug)) return { ok: false, field: 'slug', error: 'slug_invalid' };
-	return { ok: true, name, slug };
-}
-
-/** Builds a PATCH containing only changed fields. */
-export function libraryPatch(library: Library, draft: { readonly name: string; readonly slug: string; readonly icon?: string }):
-	| { readonly ok: true; readonly patch: LibraryPatch }
-	| { readonly ok: false; readonly field: 'name' | 'slug' | 'form'; readonly error: LibraryFieldError } {
-	const result = validateLibraryDraft(draft);
-	if (!result.ok) return result;
-	const patch: { name?: string; slug?: string; icon?: string } = {};
-	if (result.name !== library.name) patch.name = result.name;
-	if (result.slug !== library.slug) patch.slug = result.slug;
-	if (draft.icon !== undefined && draft.icon !== (library.icon ?? '')) patch.icon = draft.icon;
-	if (Object.keys(patch).length === 0) return { ok: false, field: 'form', error: 'no_changes' };
-	return { ok: true, patch };
-}
-
-/** Suggests a slug from a name; administrators can still edit it. */
-export function suggestSlug(name: string): string {
-	return name
-		.normalize('NFKD')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-		.slice(0, MAX_LIBRARY_SLUG_LENGTH)
-		.replace(/-+$/, '');
 }
 
 export type TokenPolicy = 'none' | 'optional' | 'required';
@@ -489,13 +433,7 @@ export type AdminAction =
 	| 'delete_dictionary'
 	| 'clear_dictionary_cache'
 	| 'more'
-	| 'save_library'
-	| 'delete_library'
-	| 'load_access'
-	| 'grant'
-	| 'revoke'
 	| 'upload'
-	| 'load_libraries'
 	| 'save_provider'
 	| 'create_provider'
 	| 'delete_provider'
@@ -515,13 +453,6 @@ export function adminErrorKey(error: unknown, action: AdminAction): string {
 			return 'admin.error.forbidden';
 		case 404:
 			switch (action) {
-				case 'save_library':
-				case 'delete_library':
-				case 'load_access':
-					return 'admin.error.library_missing';
-				case 'grant':
-				case 'revoke':
-					return 'admin.error.grant_not_found';
 				case 'update':
 				case 'reset':
 				case 'delete':
@@ -544,8 +475,6 @@ export function adminErrorKey(error: unknown, action: AdminAction): string {
 		case 409:
 			if (action === 'create_provider') return 'admin.providers.error.exists';
 			if (action === 'test_dictionary') return 'admin.dictionaries.error.missing_config';
-			if (action === 'save_library') return 'admin.error.library_conflict';
-			if (action === 'delete_library') return 'admin.error.library_delete_conflict';
 			if (action === 'run_job') return 'admin.error.job_running';
 			if (action === 'create' || action === 'update' || action === 'reset' || action === 'delete') return 'ux8.conflict';
 			return 'admin.error.conflict';
@@ -554,10 +483,6 @@ export function adminErrorKey(error: unknown, action: AdminAction): string {
 			switch (action) {
 				case 'more':
 					return 'admin.error.stale_cursor';
-				case 'save_library':
-					return 'admin.error.library_invalid';
-				case 'grant':
-					return 'admin.error.grant_invalid';
 				case 'upload':
 					return 'admin.error.upload_invalid';
 				case 'save_provider':
@@ -580,10 +505,6 @@ export function adminErrorKey(error: unknown, action: AdminAction): string {
 		default:
 			return 'admin.error.api';
 	}
-}
-
-export function libraryFieldErrorKey(error: LibraryFieldError): string {
-	return `admin.libraries.error.${error}`;
 }
 
 export function providerFieldErrorKey(error: ProviderFieldError): string {

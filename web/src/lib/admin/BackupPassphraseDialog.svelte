@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import { inputClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
 
 	interface Props {
@@ -48,7 +48,7 @@
 	}
 </script>
 
-<HeapDialog
+<DialogShell
 	{open}
 	id="backup-passphrase"
 	title={mode === 'create' ? m['admin.backup.create_title']() : m['admin.backup.restore_title']()}
@@ -103,4 +103,4 @@
 			</button>
 		</div>
 	</form>
-</HeapDialog>
+</DialogShell>

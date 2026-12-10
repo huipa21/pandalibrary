@@ -1,19 +1,19 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
-	import BookheapButton from '#lib/bookheap/BookheapButton.svelte';
-	import UploadButton from '#lib/bookheap/UploadButton.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
+	import LibraryUploadButton from '#lib/upload/LibraryUploadButton.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { iconControlClass } from '#lib/catalog/filter-styles.js';
-	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
+	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import {
 		lockPersonalShelf,
 		unlockPersonalShelf
 	} from '#lib/catalog/api.js';
 
-	let { unlocked, onunlocked, onlocked, onuploaded }: {
+	let { libraryId, unlocked, onunlocked, onlocked, onuploaded }: {
+		libraryId: number;
 		unlocked: boolean;
 		onunlocked: () => void;
 		onlocked: () => void;
@@ -31,8 +31,8 @@
 		const changed = () => {
 			onuploaded();
 		};
-		window.addEventListener(BOOKHEAP_CHANGED_EVENT, changed);
-		return () => window.removeEventListener(BOOKHEAP_CHANGED_EVENT, changed);
+		window.addEventListener(BOOKS_CHANGED_EVENT, changed);
+		return () => window.removeEventListener(BOOKS_CHANGED_EVENT, changed);
 	});
 
 	function openUnlock() {
@@ -98,15 +98,10 @@
 	>
 		<Icon name={unlocked ? 'eye-off' : 'eye'} class="size-5" />
 	</button>
-	<UploadButton
-		mode="personal"
-		label={m['catalog.private_shelf.upload']()}
-		testid="private-shelf-upload"
-	/>
-	<BookheapButton mode="personal" testid="private-shelf-heap" />
+	<LibraryUploadButton {libraryId} onuploaded={onuploaded} />
 </div>
 
-<HeapDialog
+<DialogShell
 	open={unlockOpen}
 	id="private-shelf-unlock"
 	title={m['catalog.private_shelf.unlock_title']()}
@@ -136,4 +131,4 @@
 			>{m['catalog.private_shelf.unlock']()}</button>
 		</div>
 	</form>
-</HeapDialog>
+</DialogShell>

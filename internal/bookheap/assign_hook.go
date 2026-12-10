@@ -57,6 +57,13 @@ func (h assignHook) Imported(ctx context.Context, tx *sql.Tx, job importer.Job, 
 		row.Visibility, bookID); err != nil {
 		return fmt.Errorf("persist assigned book visibility: %w", err)
 	}
+	// The book belongs to whoever submitted the file, not to the administrator
+	// who approved the submission.
+	if row.AddedBy.Valid {
+		if _, err := tx.ExecContext(ctx, `UPDATE books SET added_by = ? WHERE id = ?`, row.AddedBy.Int64, bookID); err != nil {
+			return fmt.Errorf("persist book submitter: %w", err)
+		}
+	}
 	var shelfIDs []int64
 	if err := json.Unmarshal([]byte(row.TargetShelfIds), &shelfIDs); err != nil {
 		var input assignPayload
@@ -89,6 +96,11 @@ func (h assignHook) Imported(ctx context.Context, tx *sql.Tx, job importer.Job, 
 	}
 	if skipped > 0 {
 		s.logger.Warn("skipped bookheap target shelves that are no longer writable", "job_id", job.ID, "book_id", bookID, "skipped", skipped)
+	}
+	if s.notifier != nil && row.ApprovalState == ApprovalApproving && row.AddedBy.Valid {
+		if err := s.notifier.SubmissionApproved(ctx, tx, row.ID, row.AddedBy.Int64, bookID, row.Title); err != nil {
+			return fmt.Errorf("notify submission approval: %w", err)
+		}
 	}
 	if _, err := queries.BookheapAssignDeleteImported(ctx, jobID(job)); err != nil {
 		return fmt.Errorf("delete imported bookheap item: %w", err)
@@ -142,11 +154,15 @@ func (h assignHook) Finished(ctx context.Context, job importer.Job, payload json
 }
 
 func (s *Service) finishItem(ctx context.Context, importJobID int64, status, message string, duplicate int64) error {
-	_, err := sqlc.New(s.writer).BookheapAssignFinish(ctx, sqlc.BookheapAssignFinishParams{
+	if _, err := sqlc.New(s.writer).BookheapAssignFinish(ctx, sqlc.BookheapAssignFinishParams{
 		Status: status, Error: text(message), DuplicateOfBookID: nullID(duplicate), UpdatedAt: s.now().UnixMilli(), ImportJobID: nullID(importJobID),
-	})
-	if err != nil {
+	}); err != nil {
 		return fmt.Errorf("finish bookheap item: %w", err)
+	}
+	// A failed or duplicate submission returns to the review queue so the
+	// administrator can retry or reject it; the file is still in the sandbox.
+	if _, err := sqlc.New(s.writer).BookheapSubmissionReset(ctx, nullID(importJobID)); err != nil {
+		return fmt.Errorf("reopen reviewed submission: %w", err)
 	}
 	return nil
 }

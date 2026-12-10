@@ -25,10 +25,8 @@ JOIN active_books b ON b.id = f.book_id
 JOIN libraries l ON l.id = b.library_id AND l.deleted_at IS NULL
 WHERE f.sha256 = ?1 AND f.deleted_at IS NULL
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2
-    OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
-    )))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+    OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY f.id
@@ -38,7 +36,6 @@ LIMIT 1
 type BookBySHA256Params struct {
 	Sha256        string
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -54,12 +51,7 @@ type BookBySHA256Row struct {
 }
 
 func (q *Queries) BookBySHA256(ctx context.Context, arg BookBySHA256Params) (BookBySHA256Row, error) {
-	row := q.db.QueryRowContext(ctx, bookBySHA256,
-		arg.Sha256,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, bookBySHA256, arg.Sha256, arg.UserID, arg.IncludeHidden)
 	var i BookBySHA256Row
 	err := row.Scan(
 		&i.BookID,
@@ -91,11 +83,8 @@ FROM book_authors ba
 JOIN authors a ON a.id = ba.author_id
 JOIN active_books b ON b.id = ba.book_id
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY ba.position, a.id, ba.role
@@ -104,7 +93,6 @@ ORDER BY ba.position, a.id, ba.role
 type CatalogBookAuthorsParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -116,12 +104,7 @@ type CatalogBookAuthorsRow struct {
 }
 
 func (q *Queries) CatalogBookAuthors(ctx context.Context, arg CatalogBookAuthorsParams) ([]CatalogBookAuthorsRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogBookAuthors,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogBookAuthors, arg.BookID, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -162,11 +145,8 @@ func (q *Queries) CatalogBookExists(ctx context.Context, id int64) (int64, error
 const catalogBookFieldSources = `-- name: CatalogBookFieldSources :many
 SELECT fs.book_id, fs.field, fs.source, fs.source_ref, fs.chosen_by, fs.chosen_at FROM book_field_sources fs JOIN active_books b ON b.id = fs.book_id
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY fs.field
@@ -175,17 +155,11 @@ ORDER BY fs.field
 type CatalogBookFieldSourcesParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
 func (q *Queries) CatalogBookFieldSources(ctx context.Context, arg CatalogBookFieldSourcesParams) ([]BookFieldSource, error) {
-	rows, err := q.db.QueryContext(ctx, catalogBookFieldSources,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogBookFieldSources, arg.BookID, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -218,11 +192,8 @@ const catalogBookFile = `-- name: CatalogBookFile :one
 SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = ?1 AND f.id = ?2
 AND f.deleted_at IS NULL
-AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR (b.visibility = 'library' AND (CAST(?4 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?3
-)))))
-AND (CAST(?5 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
 ))
 `
@@ -231,7 +202,6 @@ type CatalogBookFileParams struct {
 	BookID        int64
 	FileID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -240,7 +210,6 @@ func (q *Queries) CatalogBookFile(ctx context.Context, arg CatalogBookFileParams
 		arg.BookID,
 		arg.FileID,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 	)
 	var i BookFile
@@ -262,11 +231,8 @@ func (q *Queries) CatalogBookFile(ctx context.Context, arg CatalogBookFileParams
 const catalogBookFiles = `-- name: CatalogBookFiles :many
 SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = ?1 AND f.deleted_at IS NULL
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY f.id
@@ -275,17 +241,11 @@ ORDER BY f.id
 type CatalogBookFilesParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
 func (q *Queries) CatalogBookFiles(ctx context.Context, arg CatalogBookFilesParams) ([]BookFile, error) {
-	rows, err := q.db.QueryContext(ctx, catalogBookFiles,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogBookFiles, arg.BookID, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -341,11 +301,8 @@ const catalogBookIdentifiers = `-- name: CatalogBookIdentifiers :many
 SELECT bi.scheme, bi.value FROM book_identifiers bi
 JOIN active_books b ON b.id = bi.book_id
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY bi.scheme, bi.value
@@ -354,7 +311,6 @@ ORDER BY bi.scheme, bi.value
 type CatalogBookIdentifiersParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -364,12 +320,7 @@ type CatalogBookIdentifiersRow struct {
 }
 
 func (q *Queries) CatalogBookIdentifiers(ctx context.Context, arg CatalogBookIdentifiersParams) ([]CatalogBookIdentifiersRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogBookIdentifiers,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogBookIdentifiers, arg.BookID, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -395,11 +346,8 @@ const catalogBookRatings = `-- name: CatalogBookRatings :many
 SELECT br.provider, br.rating, br.rating_count FROM book_ratings br
 JOIN active_books b ON b.id = br.book_id
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY br.provider
@@ -408,7 +356,6 @@ ORDER BY br.provider
 type CatalogBookRatingsParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -419,12 +366,7 @@ type CatalogBookRatingsRow struct {
 }
 
 func (q *Queries) CatalogBookRatings(ctx context.Context, arg CatalogBookRatingsParams) ([]CatalogBookRatingsRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogBookRatings,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogBookRatings, arg.BookID, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -461,11 +403,8 @@ const catalogBookSeries = `-- name: CatalogBookSeries :one
 SELECT s.id, s.name, b.series_index, b.series_total
 FROM active_books b JOIN series s ON s.id = b.series_id
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 `
@@ -473,7 +412,6 @@ AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
 type CatalogBookSeriesParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -485,12 +423,7 @@ type CatalogBookSeriesRow struct {
 }
 
 func (q *Queries) CatalogBookSeries(ctx context.Context, arg CatalogBookSeriesParams) (CatalogBookSeriesRow, error) {
-	row := q.db.QueryRowContext(ctx, catalogBookSeries,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, catalogBookSeries, arg.BookID, arg.UserID, arg.IncludeHidden)
 	var i CatalogBookSeriesRow
 	err := row.Scan(
 		&i.ID,
@@ -506,11 +439,8 @@ SELECT t.id, t.name FROM book_tags bt
 JOIN tags t ON t.id = bt.tag_id
 JOIN active_books b ON b.id = bt.book_id
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY t.name COLLATE NOCASE, t.id
@@ -519,7 +449,6 @@ ORDER BY t.name COLLATE NOCASE, t.id
 type CatalogBookTagsParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -529,12 +458,7 @@ type CatalogBookTagsRow struct {
 }
 
 func (q *Queries) CatalogBookTags(ctx context.Context, arg CatalogBookTagsParams) ([]CatalogBookTagsRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogBookTags,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogBookTags, arg.BookID, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -560,11 +484,8 @@ const catalogBookTerms = `-- name: CatalogBookTerms :many
 SELECT bt.kind, bt.name FROM book_terms bt
 JOIN active_books b ON b.id = bt.book_id
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 ORDER BY bt.kind, bt.position, bt.name
@@ -573,7 +494,6 @@ ORDER BY bt.kind, bt.position, bt.name
 type CatalogBookTermsParams struct {
 	BookID        int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -583,12 +503,7 @@ type CatalogBookTermsRow struct {
 }
 
 func (q *Queries) CatalogBookTerms(ctx context.Context, arg CatalogBookTermsParams) ([]CatalogBookTermsRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogBookTerms,
-		arg.BookID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogBookTerms, arg.BookID, arg.UserID, arg.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -806,18 +721,14 @@ const catalogGetAuthor = `-- name: CatalogGetAuthor :one
 SELECT a.id, a.name, a.sort_name, CAST(count(DISTINCT b.id) AS INTEGER) AS visible_book_count
 FROM authors a JOIN book_authors ba ON ba.author_id = a.id JOIN active_books b ON b.id = ba.book_id
 WHERE a.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
 GROUP BY a.id, a.name, a.sort_name
 `
 
 type CatalogGetAuthorParams struct {
 	AuthorID      int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -829,12 +740,7 @@ type CatalogGetAuthorRow struct {
 }
 
 func (q *Queries) CatalogGetAuthor(ctx context.Context, arg CatalogGetAuthorParams) (CatalogGetAuthorRow, error) {
-	row := q.db.QueryRowContext(ctx, catalogGetAuthor,
-		arg.AuthorID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, catalogGetAuthor, arg.AuthorID, arg.UserID, arg.IncludeHidden)
 	var i CatalogGetAuthorRow
 	err := row.Scan(
 		&i.ID,
@@ -848,23 +754,19 @@ func (q *Queries) CatalogGetAuthor(ctx context.Context, arg CatalogGetAuthorPara
 const catalogGetBook = `-- name: CatalogGetBook :one
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 AND NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 )
 `
 
 type CatalogGetBookParams struct {
-	BookID  int64
-	UserID  int64
-	IsAdmin int64
+	BookID int64
+	UserID int64
 }
 
 func (q *Queries) CatalogGetBook(ctx context.Context, arg CatalogGetBookParams) (ActiveBook, error) {
-	row := q.db.QueryRowContext(ctx, catalogGetBook, arg.BookID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, catalogGetBook, arg.BookID, arg.UserID)
 	var i ActiveBook
 	err := row.Scan(
 		&i.ID,
@@ -896,20 +798,16 @@ func (q *Queries) CatalogGetBook(ctx context.Context, arg CatalogGetBookParams) 
 const catalogGetBookIncludingHidden = `-- name: CatalogGetBookIncludingHidden :one
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 `
 
 type CatalogGetBookIncludingHiddenParams struct {
-	BookID  int64
-	UserID  int64
-	IsAdmin int64
+	BookID int64
+	UserID int64
 }
 
 func (q *Queries) CatalogGetBookIncludingHidden(ctx context.Context, arg CatalogGetBookIncludingHiddenParams) (ActiveBook, error) {
-	row := q.db.QueryRowContext(ctx, catalogGetBookIncludingHidden, arg.BookID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, catalogGetBookIncludingHidden, arg.BookID, arg.UserID)
 	var i ActiveBook
 	err := row.Scan(
 		&i.ID,
@@ -942,20 +840,15 @@ const catalogGetLibrary = `-- name: CatalogGetLibrary :one
 SELECT l.id, l.name, l.slug, l.created_at, l.updated_at, l.icon, l.deleted_at, l.kind, l.personal_owner_id FROM libraries l
 WHERE l.id = ?1 AND l.deleted_at IS NULL
 AND (l.kind = 'public' OR l.personal_owner_id = CAST(?2 AS INTEGER))
-AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = l.id AND la.user_id = ?2
-))
 `
 
 type CatalogGetLibraryParams struct {
 	LibraryID int64
 	UserID    int64
-	IsAdmin   int64
 }
 
 func (q *Queries) CatalogGetLibrary(ctx context.Context, arg CatalogGetLibraryParams) (Library, error) {
-	row := q.db.QueryRowContext(ctx, catalogGetLibrary, arg.LibraryID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, catalogGetLibrary, arg.LibraryID, arg.UserID)
 	var i Library
 	err := row.Scan(
 		&i.ID,
@@ -975,18 +868,14 @@ const catalogGetSeries = `-- name: CatalogGetSeries :one
 SELECT s.id, s.name, s.description, CAST(count(DISTINCT b.id) AS INTEGER) AS visible_book_count
 FROM series s JOIN active_books b ON b.series_id = s.id
 WHERE s.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
 GROUP BY s.id, s.name, s.description
 `
 
 type CatalogGetSeriesParams struct {
 	SeriesID      int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -998,12 +887,7 @@ type CatalogGetSeriesRow struct {
 }
 
 func (q *Queries) CatalogGetSeries(ctx context.Context, arg CatalogGetSeriesParams) (CatalogGetSeriesRow, error) {
-	row := q.db.QueryRowContext(ctx, catalogGetSeries,
-		arg.SeriesID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, catalogGetSeries, arg.SeriesID, arg.UserID, arg.IncludeHidden)
 	var i CatalogGetSeriesRow
 	err := row.Scan(
 		&i.ID,
@@ -1018,18 +902,14 @@ const catalogGetTag = `-- name: CatalogGetTag :one
 SELECT t.id, t.name, CAST(count(DISTINCT b.id) AS INTEGER) AS visible_book_count
 FROM tags t JOIN book_tags bt ON bt.tag_id = t.id JOIN active_books b ON b.id = bt.book_id
 WHERE t.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
 GROUP BY t.id, t.name
 `
 
 type CatalogGetTagParams struct {
 	TagID         int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
@@ -1040,12 +920,7 @@ type CatalogGetTagRow struct {
 }
 
 func (q *Queries) CatalogGetTag(ctx context.Context, arg CatalogGetTagParams) (CatalogGetTagRow, error) {
-	row := q.db.QueryRowContext(ctx, catalogGetTag,
-		arg.TagID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, catalogGetTag, arg.TagID, arg.UserID, arg.IncludeHidden)
 	var i CatalogGetTagRow
 	err := row.Scan(&i.ID, &i.Name, &i.VisibleBookCount)
 	return i, err
@@ -1320,26 +1195,18 @@ const catalogLibraryVisibleBookCount = `-- name: CatalogLibraryVisibleBookCount 
 SELECT count(*) FROM active_books b
 WHERE b.library_id = ?1
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2
-    OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?2
-    )))))
-AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
+    OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2))
 `
 
 type CatalogLibraryVisibleBookCountParams struct {
 	LibraryID     int64
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
 func (q *Queries) CatalogLibraryVisibleBookCount(ctx context.Context, arg CatalogLibraryVisibleBookCountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, catalogLibraryVisibleBookCount,
-		arg.LibraryID,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-	)
+	row := q.db.QueryRowContext(ctx, catalogLibraryVisibleBookCount, arg.LibraryID, arg.UserID, arg.IncludeHidden)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -1348,23 +1215,19 @@ func (q *Queries) CatalogLibraryVisibleBookCount(ctx context.Context, arg Catalo
 const catalogListAuthors = `-- name: CatalogListAuthors :many
 SELECT a.id, a.name, a.sort_name, CAST(count(DISTINCT b.id) AS INTEGER) AS visible_book_count
 FROM authors a JOIN book_authors ba ON ba.author_id = a.id JOIN active_books b ON b.id = ba.book_id
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
-AND (CAST(?4 AS INTEGER) = 0
-    OR a.sort_name COLLATE NOCASE > CAST(?5 AS TEXT) COLLATE NOCASE
-    OR (a.sort_name COLLATE NOCASE = CAST(?5 AS TEXT) COLLATE NOCASE
-        AND a.id > ?4))
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
+AND (CAST(?3 AS INTEGER) = 0
+    OR a.sort_name COLLATE NOCASE > CAST(?4 AS TEXT) COLLATE NOCASE
+    OR (a.sort_name COLLATE NOCASE = CAST(?4 AS TEXT) COLLATE NOCASE
+        AND a.id > ?3))
 GROUP BY a.id, a.name, a.sort_name
 ORDER BY a.sort_name COLLATE NOCASE, a.id
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?5 AS INTEGER)
 `
 
 type CatalogListAuthorsParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	AfterID       int64
 	AfterName     string
@@ -1381,7 +1244,6 @@ type CatalogListAuthorsRow struct {
 func (q *Queries) CatalogListAuthors(ctx context.Context, arg CatalogListAuthorsParams) ([]CatalogListAuthorsRow, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListAuthors,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterName,
@@ -1415,31 +1277,27 @@ func (q *Queries) CatalogListAuthors(ctx context.Context, arg CatalogListAuthors
 
 const catalogListBooksByAdded = `-- name: CatalogListBooksByAdded :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 ))
-AND (CAST(?4 AS INTEGER) = 0 OR b.library_id = ?4)
-AND (CAST(?5 AS INTEGER) = 0 OR b.series_id = ?5)
+AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
+AND (CAST(?4 AS INTEGER) = 0 OR b.series_id = ?4)
+AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
+))
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
-))
-AND (CAST(?8 AS INTEGER) = 0
-    OR b.created_at < CAST(?9 AS INTEGER)
-    OR (b.created_at = CAST(?9 AS INTEGER) AND b.id < ?8))
+AND (CAST(?7 AS INTEGER) = 0
+    OR b.created_at < CAST(?8 AS INTEGER)
+    OR (b.created_at = CAST(?8 AS INTEGER) AND b.id < ?7))
 ORDER BY b.created_at DESC, b.id DESC
-LIMIT CAST(?10 AS INTEGER)
+LIMIT CAST(?9 AS INTEGER)
 `
 
 type CatalogListBooksByAddedParams struct {
 	UserID         int64
-	IsAdmin        int64
 	IncludeHidden  int64
 	LibraryID      int64
 	SeriesID       int64
@@ -1453,7 +1311,6 @@ type CatalogListBooksByAddedParams struct {
 func (q *Queries) CatalogListBooksByAdded(ctx context.Context, arg CatalogListBooksByAddedParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListBooksByAdded,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.LibraryID,
 		arg.SeriesID,
@@ -1509,36 +1366,32 @@ func (q *Queries) CatalogListBooksByAdded(ctx context.Context, arg CatalogListBo
 
 const catalogListBooksBySeries = `-- name: CatalogListBooksBySeries :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 ))
-AND (CAST(?4 AS INTEGER) = 0 OR b.library_id = ?4)
-AND b.series_id = ?5
+AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
+AND b.series_id = ?4
+AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
+))
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
-))
-AND (CAST(?8 AS INTEGER) = 0
-    OR (CAST(?9 AS INTEGER) = 0 AND (
+AND (CAST(?7 AS INTEGER) = 0
+    OR (CAST(?8 AS INTEGER) = 0 AND (
         b.series_index IS NULL
-        OR b.series_index > CAST(?10 AS REAL)
-        OR (b.series_index = CAST(?10 AS REAL) AND b.id > ?8)
+        OR b.series_index > CAST(?9 AS REAL)
+        OR (b.series_index = CAST(?9 AS REAL) AND b.id > ?7)
     ))
-    OR (CAST(?9 AS INTEGER) = 1
-        AND b.series_index IS NULL AND b.id > ?8))
+    OR (CAST(?8 AS INTEGER) = 1
+        AND b.series_index IS NULL AND b.id > ?7))
 ORDER BY (b.series_index IS NULL), b.series_index, b.id
-LIMIT CAST(?11 AS INTEGER)
+LIMIT CAST(?10 AS INTEGER)
 `
 
 type CatalogListBooksBySeriesParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	LibraryID     int64
 	SeriesID      sql.NullInt64
@@ -1553,7 +1406,6 @@ type CatalogListBooksBySeriesParams struct {
 func (q *Queries) CatalogListBooksBySeries(ctx context.Context, arg CatalogListBooksBySeriesParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListBooksBySeries,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.LibraryID,
 		arg.SeriesID,
@@ -1610,31 +1462,27 @@ func (q *Queries) CatalogListBooksBySeries(ctx context.Context, arg CatalogListB
 
 const catalogListBooksByTitle = `-- name: CatalogListBooksByTitle :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 ))
-AND (CAST(?4 AS INTEGER) = 0 OR b.library_id = ?4)
-AND (CAST(?5 AS INTEGER) = 0 OR b.series_id = ?5)
+AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
+AND (CAST(?4 AS INTEGER) = 0 OR b.series_id = ?4)
+AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
+))
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
-))
-AND (CAST(?8 AS INTEGER) = 0
-    OR b.sort_title > CAST(?9 AS TEXT)
-    OR (b.sort_title = CAST(?9 AS TEXT) AND b.id > ?8))
+AND (CAST(?7 AS INTEGER) = 0
+    OR b.sort_title > CAST(?8 AS TEXT)
+    OR (b.sort_title = CAST(?8 AS TEXT) AND b.id > ?7))
 ORDER BY b.sort_title, b.id
-LIMIT CAST(?10 AS INTEGER)
+LIMIT CAST(?9 AS INTEGER)
 `
 
 type CatalogListBooksByTitleParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	LibraryID     int64
 	SeriesID      int64
@@ -1648,7 +1496,6 @@ type CatalogListBooksByTitleParams struct {
 func (q *Queries) CatalogListBooksByTitle(ctx context.Context, arg CatalogListBooksByTitleParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListBooksByTitle,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.LibraryID,
 		arg.SeriesID,
@@ -1710,17 +1557,14 @@ JOIN libraries l ON l.id = b.library_id
     AND l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
 WHERE h.user_id = ?1
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1
-    OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
-    )))))
-AND h.book_id > ?3
+    OR b.visibility = 'library'))
+AND h.book_id > ?2
 ORDER BY h.book_id
-LIMIT CAST(?4 AS INTEGER)
+LIMIT CAST(?3 AS INTEGER)
 `
 
 type CatalogListHiddenBooksParams struct {
 	UserID   int64
-	IsAdmin  int64
 	AfterID  int64
 	PageSize int64
 }
@@ -1731,12 +1575,7 @@ type CatalogListHiddenBooksRow struct {
 }
 
 func (q *Queries) CatalogListHiddenBooks(ctx context.Context, arg CatalogListHiddenBooksParams) ([]CatalogListHiddenBooksRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogListHiddenBooks,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.AfterID,
-		arg.PageSize,
-	)
+	rows, err := q.db.QueryContext(ctx, catalogListHiddenBooks, arg.UserID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -1763,28 +1602,21 @@ SELECT l.id, l.name, l.slug, l.created_at, l.updated_at, l.icon, l.deleted_at, l
     SELECT count(*) FROM active_books b
     WHERE b.library_id = l.id
     AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1
-        OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-            SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
-        )))))
-    AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
+        OR b.visibility = 'library'))
+    AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
 ) AS visible_book_count FROM libraries l
 WHERE l.deleted_at IS NULL
 AND (l.kind = 'public' OR l.personal_owner_id = CAST(?1 AS INTEGER))
-AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = l.id AND la.user_id = ?1
-))
-AND (CAST(?4 AS INTEGER) = 0
-    OR l.name COLLATE NOCASE > CAST(?5 AS TEXT) COLLATE NOCASE
-    OR (l.name COLLATE NOCASE = CAST(?5 AS TEXT) COLLATE NOCASE
-        AND l.id > ?4))
+AND (CAST(?3 AS INTEGER) = 0
+    OR l.name COLLATE NOCASE > CAST(?4 AS TEXT) COLLATE NOCASE
+    OR (l.name COLLATE NOCASE = CAST(?4 AS TEXT) COLLATE NOCASE
+        AND l.id > ?3))
 ORDER BY l.name COLLATE NOCASE, l.id
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?5 AS INTEGER)
 `
 
 type CatalogListLibrariesParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	AfterID       int64
 	AfterName     string
@@ -1807,7 +1639,6 @@ type CatalogListLibrariesRow struct {
 func (q *Queries) CatalogListLibraries(ctx context.Context, arg CatalogListLibrariesParams) ([]CatalogListLibrariesRow, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListLibraries,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterName,
@@ -1891,23 +1722,19 @@ func (q *Queries) CatalogListLibraryAccess(ctx context.Context, arg CatalogListL
 const catalogListSeries = `-- name: CatalogListSeries :many
 SELECT s.id, s.name, s.description, CAST(count(DISTINCT b.id) AS INTEGER) AS visible_book_count
 FROM series s JOIN active_books b ON b.series_id = s.id
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
-AND (CAST(?4 AS INTEGER) = 0
-    OR s.name COLLATE NOCASE > CAST(?5 AS TEXT) COLLATE NOCASE
-    OR (s.name COLLATE NOCASE = CAST(?5 AS TEXT) COLLATE NOCASE
-        AND s.id > ?4))
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
+AND (CAST(?3 AS INTEGER) = 0
+    OR s.name COLLATE NOCASE > CAST(?4 AS TEXT) COLLATE NOCASE
+    OR (s.name COLLATE NOCASE = CAST(?4 AS TEXT) COLLATE NOCASE
+        AND s.id > ?3))
 GROUP BY s.id, s.name, s.description
 ORDER BY s.name COLLATE NOCASE, s.id
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?5 AS INTEGER)
 `
 
 type CatalogListSeriesParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	AfterID       int64
 	AfterName     string
@@ -1924,7 +1751,6 @@ type CatalogListSeriesRow struct {
 func (q *Queries) CatalogListSeries(ctx context.Context, arg CatalogListSeriesParams) ([]CatalogListSeriesRow, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListSeries,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterName,
@@ -1959,23 +1785,19 @@ func (q *Queries) CatalogListSeries(ctx context.Context, arg CatalogListSeriesPa
 const catalogListTags = `-- name: CatalogListTags :many
 SELECT t.id, t.name, CAST(count(DISTINCT b.id) AS INTEGER) AS visible_book_count
 FROM tags t JOIN book_tags bt ON bt.tag_id = t.id JOIN active_books b ON b.id = bt.book_id
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
-AND (CAST(?4 AS INTEGER) = 0
-    OR t.name COLLATE NOCASE > CAST(?5 AS TEXT) COLLATE NOCASE
-    OR (t.name COLLATE NOCASE = CAST(?5 AS TEXT) COLLATE NOCASE
-        AND t.id > ?4))
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1))
+AND (CAST(?3 AS INTEGER) = 0
+    OR t.name COLLATE NOCASE > CAST(?4 AS TEXT) COLLATE NOCASE
+    OR (t.name COLLATE NOCASE = CAST(?4 AS TEXT) COLLATE NOCASE
+        AND t.id > ?3))
 GROUP BY t.id, t.name
 ORDER BY t.name COLLATE NOCASE, t.id
-LIMIT CAST(?6 AS INTEGER)
+LIMIT CAST(?5 AS INTEGER)
 `
 
 type CatalogListTagsParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	AfterID       int64
 	AfterName     string
@@ -1991,7 +1813,6 @@ type CatalogListTagsRow struct {
 func (q *Queries) CatalogListTags(ctx context.Context, arg CatalogListTagsParams) ([]CatalogListTagsRow, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListTags,
 		arg.UserID,
-		arg.IsAdmin,
 		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterName,
@@ -2133,6 +1954,20 @@ SELECT id FROM libraries WHERE personal_owner_id = CAST(?1 AS INTEGER)
 
 func (q *Queries) CatalogPersonalLibraryID(ctx context.Context, userID int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, catalogPersonalLibraryID, userID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const catalogPublicLibraryID = `-- name: CatalogPublicLibraryID :one
+SELECT id FROM libraries
+WHERE kind = 'public' AND deleted_at IS NULL
+ORDER BY id
+LIMIT 1
+`
+
+func (q *Queries) CatalogPublicLibraryID(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, catalogPublicLibraryID)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -2403,23 +2238,19 @@ func (q *Queries) CatalogUserRole(ctx context.Context, id int64) (string, error)
 
 const catalogVisibleBookCount = `-- name: CatalogVisibleBookCount :one
 SELECT count(*) FROM active_books b
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?1
-)))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 ))
 `
 
 type CatalogVisibleBookCountParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 }
 
 func (q *Queries) CatalogVisibleBookCount(ctx context.Context, arg CatalogVisibleBookCountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, catalogVisibleBookCount, arg.UserID, arg.IsAdmin, arg.IncludeHidden)
+	row := q.db.QueryRowContext(ctx, catalogVisibleBookCount, arg.UserID, arg.IncludeHidden)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2428,20 +2259,16 @@ func (q *Queries) CatalogVisibleBookCount(ctx context.Context, arg CatalogVisibl
 const catalogVisibleBookForHidden = `-- name: CatalogVisibleBookForHidden :one
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE b.id = ?1
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR (b.visibility = 'library' AND (CAST(?3 AS INTEGER) = 1 OR EXISTS (
-    SELECT 1 FROM library_access la
-    WHERE la.library_id = b.library_id AND la.user_id = ?2
-)))))
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 `
 
 type CatalogVisibleBookForHiddenParams struct {
-	BookID  int64
-	UserID  int64
-	IsAdmin int64
+	BookID int64
+	UserID int64
 }
 
 func (q *Queries) CatalogVisibleBookForHidden(ctx context.Context, arg CatalogVisibleBookForHiddenParams) (ActiveBook, error) {
-	row := q.db.QueryRowContext(ctx, catalogVisibleBookForHidden, arg.BookID, arg.UserID, arg.IsAdmin)
+	row := q.db.QueryRowContext(ctx, catalogVisibleBookForHidden, arg.BookID, arg.UserID)
 	var i ActiveBook
 	err := row.Scan(
 		&i.ID,
@@ -2488,24 +2315,22 @@ SELECT b.id AS book_id, b.title, b.library_id, l.name AS library_name, l.kind AS
 FROM active_books b
 JOIN libraries l ON l.id = b.library_id AND l.deleted_at IS NULL
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1
-    OR (b.visibility = 'library' AND (CAST(?2 AS INTEGER) = 1 OR EXISTS (
-        SELECT 1 FROM library_access la WHERE la.library_id = b.library_id AND la.user_id = ?1
-    )))))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+    OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
 ))
 AND (
-    (pandalibrary_normalize(b.title) LIKE pandalibrary_normalize(?4) ESCAPE '\')
-    OR (pandalibrary_normalize(b.sort_title) LIKE pandalibrary_normalize(?4) ESCAPE '\')
+    (pandalibrary_normalize(b.title) LIKE pandalibrary_normalize(?3) ESCAPE '\')
+    OR (pandalibrary_normalize(b.sort_title) LIKE pandalibrary_normalize(?3) ESCAPE '\')
     OR EXISTS (
         SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
-        WHERE ba.book_id = b.id AND (pandalibrary_normalize(a.name) LIKE pandalibrary_normalize(?4) ESCAPE '\')
+        WHERE ba.book_id = b.id AND (pandalibrary_normalize(a.name) LIKE pandalibrary_normalize(?3) ESCAPE '\')
     )
     OR EXISTS (
         SELECT 1 FROM book_identifiers bi
         WHERE bi.book_id = b.id
         AND (pandalibrary_normalize(replace(replace(bi.value, '-', ''), ' ', ''))
-            LIKE replace(replace(pandalibrary_normalize(?4), '-', ''), ' ', '') ESCAPE '\')
+            LIKE replace(replace(pandalibrary_normalize(?3), '-', ''), ' ', '') ESCAPE '\')
     )
 )
 ORDER BY b.sort_title COLLATE NOCASE, b.id
@@ -2514,7 +2339,6 @@ LIMIT 20
 
 type MatchBooksParams struct {
 	UserID        int64
-	IsAdmin       int64
 	IncludeHidden int64
 	Pattern       interface{}
 }
@@ -2531,12 +2355,7 @@ type MatchBooksRow struct {
 }
 
 func (q *Queries) MatchBooks(ctx context.Context, arg MatchBooksParams) ([]MatchBooksRow, error) {
-	rows, err := q.db.QueryContext(ctx, matchBooks,
-		arg.UserID,
-		arg.IsAdmin,
-		arg.IncludeHidden,
-		arg.Pattern,
-	)
+	rows, err := q.db.QueryContext(ctx, matchBooks, arg.UserID, arg.IncludeHidden, arg.Pattern)
 	if err != nil {
 		return nil, err
 	}

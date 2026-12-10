@@ -52,15 +52,6 @@ describe('isImmersiveRoute', () => {
 	});
 });
 
-describe('bh4 translations', () => {
-	it('defines the same non-empty Bookheap page keys in English and Chinese', () => {
-		const keys = (messages: Record<string, string>) => Object.keys(messages).filter((key) => key.startsWith('bh4.'));
-		expect(keys(en).length).toBeGreaterThan(0);
-		expect(keys(zh).sort()).toEqual(keys(en).sort());
-		for (const key of keys(zh)) expect((zh as Record<string, string>)[key].trim()).not.toBe('');
-	});
-});
-
 describe('ux1 translations', () => {
 	it('defines the same non-empty shell keys in English and Chinese', () => {
 		const keys = (messages: Record<string, string>) => Object.keys(messages).filter((key) => key.startsWith('ux1.'));

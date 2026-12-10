@@ -14,6 +14,7 @@ import (
 
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
+	"pandalibrary/internal/testutil"
 )
 
 type searchFixture struct {
@@ -39,6 +40,9 @@ func newSearchFixture(t *testing.T) searchFixture {
 		t.Fatal(err)
 	}
 	if err := runner.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := testutil.RelaxSinglePublicLibrary(ctx, databases.Writer); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
@@ -71,8 +75,8 @@ func newSearchFixture(t *testing.T) searchFixture {
 			(115, 10, 'Description entry', '115', NULL, NULL, NULL, 'unicorn paragraph', NULL, 1, 1)`,
 		// Hidden books must live on the viewer's personal shelf as private books.
 		// Book 102 also matches the CJK queries below, so the locked viewer proves
-		// hidden personal books stay out of results; book 103 stays a regular
-		// library book to prove library-access exclusion.
+		// hidden personal books stay out of results; book 103 is a regular book in
+		// another public library and is therefore visible to every reader.
 		`INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, created_at, updated_at) VALUES
 			(102, 30, '三体 黑暗森林 隐藏', '102', 2, 'private', 1, 1),
 			(116, 30, 'Personal hidden shelf', '116', 2, 'private', 1, 1)`,
@@ -125,8 +129,8 @@ func TestSearchMatchingAndEscaping(t *testing.T) {
 		query string
 		want  []int64
 	}{
-		{"CJK trigram", "黑暗森", []int64{101}},
-		{"CJK short title", "三体", []int64{101}},
+		{"CJK trigram", "黑暗森", []int64{101, 103}},
+		{"CJK short title", "三体", []int64{101, 103}},
 		{"short author", "李雷", []int64{104, 109, 110}},
 		{"accent insensitive", "cafe", []int64{104}},
 		{"NFKC", "Ｃａｆｅ", []int64{104}},

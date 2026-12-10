@@ -1,17 +1,8 @@
 import type { DictionaryDirection } from '#lib/dictionary/types.js';
-import type { LibraryMember, UserDeletionWarning } from '#lib/libraries/types.js';
+import type { UserDeletionWarning } from '#lib/libraries/types.js';
 
 export type { Library, Page } from '#lib/catalog/types.js';
-export type {
-	LibraryDetail,
-	LibraryMember,
-	LibraryRole,
-	OwnedLibrary,
-	UserDeletionWarning
-} from '#lib/libraries/types.js';
-
-/** A membership grant; administrators and library owners receive the same shape. */
-export type AccessEntry = LibraryMember;
+export type { OwnedLibrary, UserDeletionWarning } from '#lib/libraries/types.js';
 
 /** UX8 user account visible to administrators. */
 export interface User {
@@ -38,13 +29,6 @@ export interface UserPatch {
 
 /** One account's pre-deletion warning payload from the admin user detail endpoint. */
 export interface AdminUserDetail extends User, UserDeletionWarning {}
-
-/** Omitted fields are unchanged; an empty icon restores the automatic icon. */
-export interface LibraryPatch {
-	readonly name?: string;
-	readonly slug?: string;
-	readonly icon?: string;
-}
 
 export type ImportStatus = 'pending' | 'processing' | 'imported' | 'duplicate' | 'failed';
 

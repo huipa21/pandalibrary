@@ -26,7 +26,7 @@ func TestReadingHTTPAuthenticationAndArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Year != 2026 || got.Timezone != "Asia/Shanghai" || len(got.Daily) != 365 ||
-		len(got.Hours) != 288 || got.Books.Read != 1 || got.Books.ReadAndReading != 1 || len(got.Completions) != 0 {
+		len(got.Hours) != 288 || got.Books.Read != 2 || got.Books.ReadAndReading != 2 || len(got.Completions) != 0 {
 		t.Fatalf("reading DTO = %+v", got.Books)
 	}
 	for _, query := range []string{

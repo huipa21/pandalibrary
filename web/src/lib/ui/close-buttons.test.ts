@@ -27,7 +27,7 @@ function lineAt(text: string, index: number): number {
  * Each entry states why, because the shared button is the default the UI conventions require.
  */
 const closeButtonAllowlist = new Map<string, string>([
-	['lib/bookheap/UploadDialog.svelte', 'reference implementation: guarded X with its own stop-and-close confirm flow']
+	['lib/upload/UploadDialog.svelte', 'reference implementation: guarded X with its own stop-and-close confirm flow']
 ]);
 
 /**
@@ -63,12 +63,12 @@ describe('close affordances', () => {
 		expect(staleAllowlist, 'allowlist entry no longer renders a native dialog').toEqual([]);
 	});
 
-	// Forward-looking guard for future `HeapDialog` consumers: no consumer passes `headerActions` today,
+	// Forward-looking guard for future `DialogShell` consumers: no consumer passes `headerActions` today,
 	// so this asserts nothing about current code — it blocks a second text close button from creeping in.
-	it('keeps HeapDialog headerActions snippets free of a second text close button', () => {
+	it('keeps DialogShell headerActions snippets free of a second text close button', () => {
 		const offenders: string[] = [];
 		for (const file of sourceFiles) {
-			if (!file.text.includes('<HeapDialog') || !file.text.includes('headerActions')) continue;
+			if (!file.text.includes('<DialogShell') || !file.text.includes('headerActions')) continue;
 			for (const match of file.text.matchAll(/\{#snippet\s+headerActions\(\)\}([\s\S]*?)\{\/snippet\}/g)) {
 				const snippet = match[1];
 				const violation = /\bm\[['"][^'"]*close[^'"]*['"]\]/i.exec(snippet) ?? />\s*Close\s*</.exec(snippet);

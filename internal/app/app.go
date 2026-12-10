@@ -31,6 +31,7 @@ import (
 	"pandalibrary/internal/importer"
 	"pandalibrary/internal/jobs"
 	"pandalibrary/internal/kosync"
+	"pandalibrary/internal/messages"
 	"pandalibrary/internal/metadata"
 	"pandalibrary/internal/opds"
 	"pandalibrary/internal/reading"
@@ -38,6 +39,7 @@ import (
 	"pandalibrary/internal/stats"
 	"pandalibrary/internal/storage"
 	"pandalibrary/internal/trash"
+	"pandalibrary/internal/uploads"
 	"pandalibrary/internal/wordbooks"
 	"pandalibrary/internal/words"
 	webui "pandalibrary/web"
@@ -239,10 +241,19 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure importer: %w", err)
 	}
+	messagesService, err := messages.New(databases.Writer, databases.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("configure messages: %w", err)
+	}
+	uploadsService, err := uploads.New(databases.Writer, databases.Reader, messagesService)
+	if err != nil {
+		return nil, fmt.Errorf("configure uploads: %w", err)
+	}
 	bookheapService, err = bookheap.New(bookheap.Options{
 		SnapshotGate: snapshotGate,
 		Writer:       databases.Writer, Reader: databases.Reader, Blobs: blobs, Dir: cfg.BookheapDir,
 		MaxBytes: cfg.MaxUploadBytes, Logger: logger, Importer: importService, Catalog: catalogService, Quota: storageService,
+		Policy: uploadsService, Notifier: uploadsService,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure bookheap: %w", err)
@@ -278,9 +289,8 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.TrashMount(trash.NewService(databases.Writer), authentication, logger),
 			httpapi.StorageMount(storageService, authentication, logger),
 			httpapi.ImportMount(importService, catalogService, authentication, logger),
-			httpapi.PersonalBookheapMount(bookheapService, catalogService, authentication, logger),
-			httpapi.BookheapMount(bookheapService, catalogService, authentication, logger),
-			httpapi.BookheapAssignMount(bookheapService, authentication, logger),
+			httpapi.UploadsMount(bookheapService, uploadsService, catalogService, authentication, logger),
+			httpapi.MessagesMount(messagesService, catalogService, authentication, logger),
 			httpapi.ShelfMount(catalogService, authentication, logger),
 			httpapi.ReviewMount(catalogService, authentication, logger),
 			httpapi.DashboardMount(catalogService, authentication, logger),

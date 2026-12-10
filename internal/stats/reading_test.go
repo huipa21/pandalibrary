@@ -106,12 +106,13 @@ func TestReadingFinishedCountsDurationsAndVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Books != (ReadingBooks{Read: 7, ReadAndReading: 8}) {
+	if got.Books != (ReadingBooks{Read: 8, ReadAndReading: 9}) {
 		t.Errorf("books = %+v", got.Books)
 	}
 	want := []ReadingCompletion{
 		{BookID: 109, Title: "Earlier cycle", StartedOn: "2024-03-09", FinishedOn: "2024-03-10", Days: 1},
 		{BookID: 101, Title: "Visible", StartedOn: "2024-03-10", FinishedOn: "2024-03-11", Days: 1},
+		{BookID: 103, Title: "Private", StartedOn: "2024-03-10", FinishedOn: "2024-03-11", Days: 1},
 		{BookID: 110, Title: "Same day", StartedOn: "2024-03-11", FinishedOn: "2024-03-11", Days: 0},
 		{BookID: 113, Title: "Public", StartedOn: "2024-03-10", FinishedOn: "2024-03-11", Days: 1},
 		{BookID: 114, Title: "Own", StartedOn: "2024-03-10", FinishedOn: "2024-03-11", Days: 1},
@@ -130,7 +131,7 @@ func TestReadingFinishedCountsDurationsAndVisibility(t *testing.T) {
 	for _, day := range got.Daily {
 		sessions += day.SessionCount
 	}
-	if sessions != 11 {
+	if sessions != 12 {
 		t.Errorf("visible sessions = %d", sessions)
 	}
 	ungranted, err := f.service.Reading(context.Background(), Viewer{UserID: 4}, 2024, "UTC")

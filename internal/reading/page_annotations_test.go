@@ -156,7 +156,6 @@ func TestPageAnnotationsSyncOwnershipAssetsAndTombstones(t *testing.T) {
 	}
 	for _, invalid := range []string{
 		pagePayload(102, "null", "text", pageLocator, `{"text":"Hidden","color":"#000000","size":0.02}`, 0),
-		pagePayload(103, "null", "text", pageLocator, `{"text":"Private","color":"#000000","size":0.02}`, 0),
 		pagePayload(101, "999", "text", pageLocator, `{"text":"Bad file","color":"#000000","size":0.02}`, 0),
 	} {
 		push(viewer, mutation("page_annotations", unavailableID, "", "upsert", invalid, 1300), "rejected")
@@ -221,6 +220,10 @@ func TestPageAnnotationsSyncOwnershipAssetsAndTombstones(t *testing.T) {
 	if err != nil || len(state.PageAnnotations) != 2 || state.PageAnnotations[1].BookFileID != nil {
 		t.Fatalf("deleted file reference = %+v, %v", state.PageAnnotations, err)
 	}
+	// Book 103 lives in another public library and accepts annotations from every reader.
+	crossLibraryID := "018f0f7e-7b00-7000-8000-000000000004"
+	push(viewer, mutation("page_annotations", crossLibraryID, "", "upsert",
+		pagePayload(103, "null", "text", pageLocator, `{"text":"Cross library","color":"#000000","size":0.02}`, 0), 2000), "applied")
 }
 
 func TestPageAnnotationValidationBoundaries(t *testing.T) {

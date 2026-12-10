@@ -284,8 +284,8 @@ func TestShelfOrderAgainstVisibleIndexModel(t *testing.T) {
 					(?, 102, 0, 1, 1), (?, 103, 0, 1, 1)`, shelf.ID, shelf.ID); err != nil {
 		t.Fatal(err)
 	}
-	visibleBooks := []int64{101, 104, 105, 106, 107, 108}
-	var model []int64
+	visibleBooks := []int64{101, 103, 104, 105, 106, 107, 108}
+	model := []int64{103}
 	random := rand.New(rand.NewSource(1234))
 	for step := 0; step < 200; step++ {
 		id := visibleBooks[random.Intn(len(visibleBooks))]
@@ -325,8 +325,10 @@ func TestShelfOrderAgainstVisibleIndexModel(t *testing.T) {
 				t.Fatalf("step %d positions = %v", step, positions)
 			}
 		}
-		if hidden, inaccessible := slices.Index(rawIDs, int64(102)), slices.Index(rawIDs, int64(103)); hidden < 0 || inaccessible < 0 || hidden > inaccessible {
-			t.Fatalf("step %d lost or reordered hidden members: %v", step, rawIDs)
+		// Invisible members survive raw reorders; 103 is now a public book and may
+		// legitimately move or be removed through the visible API.
+		if slices.Index(rawIDs, int64(102)) < 0 {
+			t.Fatalf("step %d lost hidden member: %v", step, rawIDs)
 		}
 	}
 }

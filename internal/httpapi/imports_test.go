@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -20,8 +21,11 @@ import (
 
 	"pandalibrary/internal/auth"
 	"pandalibrary/internal/blobstore"
+	"pandalibrary/internal/bookheap"
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/importer"
+	"pandalibrary/internal/messages"
+	"pandalibrary/internal/uploads"
 )
 
 func importFixture(t *testing.T, limit int64) (catalogHTTPFixture, *importer.Service, string) {
@@ -53,8 +57,32 @@ func importFixture(t *testing.T, limit int64) (catalogHTTPFixture, *importer.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
+	messagesService, err := messages.New(f.db.Writer, f.db.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploadsService, err := uploads.New(f.db.Writer, f.db.Reader, messagesService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heapService, err := bookheap.New(bookheap.Options{Writer: f.db.Writer, Reader: f.db.Reader, Blobs: blobs,
+		Dir: filepath.Join(root, "bookheap"), MaxBytes: limit, Logger: logger, Importer: service, Catalog: catalogService,
+		Policy: uploadsService, Notifier: uploadsService, Quota: allowQuota{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := heapService.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	})
 	f.router, err = NewRouter(RouterOptions{Database: f.db.Reader, Ready: func() bool { return true }, Logger: logger, MaxBodyBytes: limit,
-		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}}, Mounts: []Mount{ImportMount(service, catalogService, authentication, logger)}})
+		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("test")}}, Mounts: []Mount{
+			ImportMount(service, catalogService, authentication, logger),
+			UploadsMount(heapService, uploadsService, catalogService, authentication, logger),
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +128,6 @@ func TestImportHTTPAuthorizationAndMultipartValidation(t *testing.T) {
 		headers map[string]string
 	}{
 		{"unauthenticated", valid, nil, "/api/v1/uploads", 401, nil},
-		{"reader", valid, f.reader, "/api/v1/uploads", 403, nil},
 		{"cross-origin", valid, f.admin, "/api/v1/uploads", 403, map[string]string{"Sec-Fetch-Site": "cross-site"}},
 		{"missing-file", valid[:1], f.admin, "/api/v1/uploads", 400, nil},
 		{"missing-library", valid[1:], f.admin, "/api/v1/uploads", 400, nil},
@@ -108,7 +135,7 @@ func TestImportHTTPAuthorizationAndMultipartValidation(t *testing.T) {
 		{"missing-library-row", []uploadPart{{name: "library_id", data: "9999"}, valid[1]}, f.admin, "/api/v1/uploads", 404, nil},
 		{"extra-part", append(append([]uploadPart{}, valid...), uploadPart{name: "unexpected", data: "x"}), f.admin, "/api/v1/uploads", 400, nil},
 		{"two-files", append(append([]uploadPart{}, valid...), valid[1]), f.admin, "/api/v1/uploads", 400, nil},
-		{"path-filename", []uploadPart{valid[0], {name: "file", filename: "../book.fb2", data: "x"}}, f.admin, "/api/v1/uploads", 400, nil},
+		{"path-filename", []uploadPart{valid[0], {name: "file", filename: "../book.fb2", data: "x"}}, f.admin, "/api/v1/uploads", 415, nil},
 		{"empty-file", []uploadPart{valid[0], {name: "file", filename: "empty.epub"}}, f.admin, "/api/v1/uploads", 400, nil},
 		{"hidden-book", valid[1:], f.admin, "/api/v1/books/103/files", 404, nil},
 		{"invalid-book-id", valid[1:], f.admin, "/api/v1/books/no/files", 400, nil},
@@ -138,6 +165,13 @@ func TestImportHTTPAuthorizationAndMultipartValidation(t *testing.T) {
 	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM import_jobs`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("invalid jobs persisted %d %v", count, err)
 	}
+
+	// A reader may submit: the upload is accepted into the review sandbox.
+	body, contentType := multipartBody(t, valid...)
+	response := f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": contentType})
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("reader upload = %d %s", response.Code, response.Body.String())
+	}
 }
 
 func TestImportHTTPAcceptedHistoryAndAttachment(t *testing.T) {
@@ -149,9 +183,9 @@ func TestImportHTTPAcceptedHistoryAndAttachment(t *testing.T) {
 		t.Fatalf("upload %d %s", response.Code, response.Body.String())
 	}
 	var accepted struct {
-		Job importer.Job `json:"job"`
+		ImportJobID *int64 `json:"import_job_id"`
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &accepted); err != nil || accepted.Job.Status != "pending" || accepted.Job.ID < 1 {
+	if err := json.Unmarshal(response.Body.Bytes(), &accepted); err != nil || accepted.ImportJobID == nil || *accepted.ImportJobID < 1 {
 		t.Fatalf("accepted %+v %v", accepted, err)
 	}
 	body, contentType = multipartBody(t, uploadPart{name: "file", filename: "Another.fb2", data: strings.ReplaceAll(data, "Imported Fixture", "Attachment Fixture")})
@@ -374,8 +408,9 @@ func TestImportHistoryOwnerEditorScoping(t *testing.T) {
 	}
 	body, contentType := multipartBody(t, uploadPart{name: "library_id", data: "10"},
 		uploadPart{name: "file", filename: "direct.fb2", data: `<FictionBook/>`})
-	if response := f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": contentType}); response.Code != http.StatusForbidden {
-		t.Fatalf("editor direct upload %d %s", response.Code, response.Body.String())
+	// Readers submit into the review sandbox instead of importing directly.
+	if response := f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": contentType}); response.Code != http.StatusAccepted {
+		t.Fatalf("reader submission %d %s", response.Code, response.Body.String())
 	}
 }
 
@@ -425,5 +460,83 @@ func TestImportHTTPStreamingLimitAndTruncation(t *testing.T) {
 		if !entry.IsDir() {
 			t.Errorf("leaked temporary %s", entry.Name())
 		}
+	}
+}
+
+func TestUploadReviewFlowHTTP(t *testing.T) {
+	f, service, _ := importFixture(t, 1<<20)
+	submit := func(title string) int64 {
+		t.Helper()
+		body, kind := multipartBody(t,
+			uploadPart{name: "library_id", data: "10"},
+			uploadPart{name: "file", filename: title + ".fb2",
+				data: `<FictionBook><description><title-info><book-title>` + title + `</book-title></title-info></description></FictionBook>`})
+		response := f.request(http.MethodPost, "/api/v1/uploads", bytes.NewReader(body), f.reader, map[string]string{"Content-Type": kind})
+		if response.Code != http.StatusAccepted {
+			t.Fatalf("submit %s = %d %s", title, response.Code, response.Body.String())
+		}
+		var accepted struct {
+			Submission struct {
+				ID int64 `json:"id"`
+			} `json:"submission"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &accepted); err != nil || accepted.Submission.ID < 1 {
+			t.Fatalf("submission body = %s (%v)", response.Body.String(), err)
+		}
+		return accepted.Submission.ID
+	}
+
+	approved := submit("Approved")
+	rejected := submit("Rejected")
+
+	// Pending content stays out of the catalog and is invisible to readers.
+	var books int
+	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM books WHERE title IN ('Approved','Rejected')`).Scan(&books); err != nil || books != 0 {
+		t.Fatalf("pending submissions created %d books, %v", books, err)
+	}
+	if response := f.request(http.MethodGet, "/api/v1/admin/uploads/submissions", nil, f.reader, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("reader review queue = %d", response.Code)
+	}
+
+	if response := f.request(http.MethodPost, fmt.Sprintf("/api/v1/admin/uploads/submissions/%d/approve", approved), nil, f.admin, nil); response.Code != http.StatusAccepted {
+		t.Fatalf("approve = %d %s", response.Code, response.Body.String())
+	}
+	if response := f.request(http.MethodPost, fmt.Sprintf("/api/v1/admin/uploads/submissions/%d/reject", rejected),
+		strings.NewReader(`{"reason":"Not for this library"}`), f.admin, map[string]string{"Content-Type": "application/json"}); response.Code != http.StatusOK {
+		t.Fatalf("reject = %d %s", response.Code, response.Body.String())
+	}
+
+	if err := service.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var addedBy int64
+		err := f.db.Reader.QueryRow(`SELECT added_by FROM books WHERE title='Approved'`).Scan(&addedBy)
+		if err == nil {
+			if addedBy != 2 {
+				t.Fatalf("approved book added_by = %d, want submitter 2", addedBy)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM books WHERE title='Rejected'`).Scan(&books); err != nil || books != 0 {
+		t.Fatalf("rejected submission created a book: %d, %v", books, err)
+	}
+	// Rejected submissions can be deleted with their sandbox file.
+	if response := f.request(http.MethodDelete, fmt.Sprintf("/api/v1/admin/uploads/submissions/%d", rejected), nil, f.admin, nil); response.Code != http.StatusNoContent {
+		t.Fatalf("delete rejected submission = %d %s", response.Code, response.Body.String())
+	}
+	var rows int
+	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM bookheap_items WHERE id = ?`, rejected).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("deleted submission rows = %d, %v", rows, err)
+	}
+	var messages int
+	if err := f.db.Reader.QueryRow(`SELECT count(*) FROM message_recipients WHERE user_id = 2`).Scan(&messages); err != nil || messages < 2 {
+		t.Fatalf("submitter messages = %d, %v", messages, err)
 	}
 }

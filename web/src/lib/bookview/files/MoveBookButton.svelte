@@ -2,7 +2,7 @@
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { onDestroy } from 'svelte';
 	import { ApiError } from '#lib/api/client.js';
-	import HeapDialog from '#lib/bookheap/HeapDialog.svelte';
+	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import { listAllLibraries, moveBook } from '#lib/catalog/api.js';
 	import { filterControlClass } from '#lib/catalog/filter-styles.js';
 	import type { Book, Library } from '#lib/catalog/types.js';
@@ -84,7 +84,7 @@
 <button type="button" class="shell-icon-button" disabled={offline} aria-label={m['bv7.move_book']()} title={m['bv7.move_book']()} onclick={() => { open = true; destination = ''; void load(); }}>
 	<Icon name="move" />
 </button>
-<HeapDialog {open} id={dialogId} title={m['bv7.move_book']()} {busy} initialFocus="#bv7-move-destination" onclose={close}>
+<DialogShell {open} id={dialogId} title={m['bv7.move_book']()} {busy} initialFocus="#bv7-move-destination" onclose={close}>
 	<p class="mt-3 text-sm text-slate-600">{m['bv7.move_description']({ title: book.title })}</p>
 	{#if loading}
 		<p use:showLoadingAfterDelay role="status" class="mt-3 text-sm text-slate-600">{m['catalog.loading']()}</p>
@@ -105,7 +105,7 @@
 		</AppMessage>
 	{/if}
 	<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
-		<button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-60" disabled={busy} onclick={close}>{m['bh3.close']()}</button>
+		<button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-60" disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 		<button type="button" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60" disabled={busy || loading || offline || !destination} aria-busy={busy} onclick={() => void move()}>{m['bv7.move_book']()}</button>
 	</div>
-</HeapDialog>
+</DialogShell>

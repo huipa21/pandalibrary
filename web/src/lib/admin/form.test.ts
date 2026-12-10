@@ -10,26 +10,21 @@ import {
 	dictionaryFieldErrorKey,
 	dictionaryProviderDraft,
 	dictionaryProviderState,
-	libraryFieldErrorKey,
-	libraryPatch,
 	parsePositiveID,
 	providerCreateDraft,
 	providerDraft,
 	providerFieldErrorKey,
 	validProviderPriority,
-	suggestSlug,
 	userPatch,
 	validateUserDraft,
 	validBaseURL,
-	validateLibraryDraft,
 	type AdminAction
 } from './form.js';
-import type { DictionaryProvider, Library, ProviderSettings, User } from './types.js';
+import type { DictionaryProvider, ProviderSettings, User } from './types.js';
 
 const problem = (status: number) => new ApiError(status, '', '{}', { status });
 const has = (messages: Record<string, string>, key: string) => Object.hasOwn(messages, key);
 
-const library = { id: 3, name: 'Fiction', slug: 'fiction' } as Library;
 
 const provider = (overrides: Partial<ProviderSettings> = {}): ProviderSettings => ({
 	provider: 'neodb',
@@ -47,31 +42,6 @@ describe('IDs and library drafts', () => {
 		for (const value of ['', '0', '-1', '1.5', '1e3', 'abc', '99999999999999999']) expect(parsePositiveID(value)).toBeNull();
 	});
 
-	it('mirrors the server name and slug rules', () => {
-		expect(validateLibraryDraft({ name: ' Fiction ', slug: 'fiction-2' })).toEqual({ ok: true, name: 'Fiction', slug: 'fiction-2' });
-		expect(validateLibraryDraft({ name: ' ', slug: 'a' })).toMatchObject({ field: 'name', error: 'name_required' });
-		expect(validateLibraryDraft({ name: 'a\u0007', slug: 'a' })).toMatchObject({ error: 'name_invalid' });
-		expect(validateLibraryDraft({ name: 'x'.repeat(1025), slug: 'a' })).toMatchObject({ error: 'name_too_long' });
-		expect(validateLibraryDraft({ name: 'A', slug: '-a' })).toMatchObject({ field: 'slug', error: 'slug_invalid' });
-		expect(validateLibraryDraft({ name: 'A', slug: 'Fiction' })).toMatchObject({ error: 'slug_invalid' });
-		expect(validateLibraryDraft({ name: 'A', slug: 'a'.repeat(129) })).toMatchObject({ error: 'slug_too_long' });
-		expect(suggestSlug('Science Fiction & Fantasy!')).toBe('science-fiction-fantasy');
-	});
-
-	it('patches only changed library fields', () => {
-		expect(libraryPatch(library, { name: 'Fiction', slug: 'novels' })).toEqual({ ok: true, patch: { slug: 'novels' } });
-		expect(libraryPatch(library, { name: ' Fiction ', slug: 'fiction' })).toMatchObject({ ok: false, error: 'no_changes' });
-	});
-
-	it('allows icon-only changes and clearing without overwriting an unchanged icon', () => {
-		const selected = { ...library, icon: 'star' };
-		expect(libraryPatch(selected, { name: 'Fiction', slug: 'fiction', icon: 'bookmark' }))
-			.toEqual({ ok: true, patch: { icon: 'bookmark' } });
-		expect(libraryPatch(selected, { name: 'Fiction', slug: 'fiction', icon: '' }))
-			.toEqual({ ok: true, patch: { icon: '' } });
-		expect(libraryPatch(selected, { name: 'Novels', slug: 'fiction', icon: 'star' }))
-			.toEqual({ ok: true, patch: { name: 'Novels' } });
-	});
 });
 
 describe('provider patches', () => {
@@ -239,15 +209,11 @@ describe('dictionary provider forms', () => {
 describe('admin error keys', () => {
 	it('maps conflicts and failures by action without echoing server text', () => {
 		expect(adminErrorKey(new TypeError('offline'), 'load')).toBe('admin.error.connection');
-		expect(adminErrorKey(problem(401), 'grant')).toBe('admin.error.session');
-		expect(adminErrorKey(problem(409), 'save_library')).toBe('admin.error.library_conflict');
-		expect(adminErrorKey(problem(409), 'delete_library')).toBe('admin.error.library_delete_conflict');
 		expect(adminErrorKey(problem(409), 'run_job')).toBe('admin.error.job_running');
 		expect(adminErrorKey(problem(404), 'run_job')).toBe('admin.error.job_unsupported');
 		expect(adminErrorKey(problem(503), 'run_job')).toBe('admin.error.maintenance_stopped');
 		expect(adminErrorKey(problem(413), 'upload')).toBe('admin.error.upload_too_large');
 		expect(adminErrorKey(problem(503), 'upload')).toBe('admin.error.importer_stopped');
-		expect(adminErrorKey(problem(400), 'grant')).toBe('admin.error.grant_invalid');
 		expect(adminErrorKey(problem(502), 'save_provider')).toBe('admin.error.provider_failed');
 		expect(adminErrorKey(problem(409), 'test_dictionary')).toBe('admin.dictionaries.error.missing_config');
 		expect(adminErrorKey(problem(404), 'delete_dictionary')).toBe('admin.dictionaries.error.not_found');
@@ -259,13 +225,7 @@ describe('admin error keys', () => {
 		const actions: AdminAction[] = [
 			'load',
 			'more',
-			'save_library',
-			'delete_library',
-			'load_access',
-			'grant',
-			'revoke',
 			'upload',
-			'load_libraries',
 			'save_provider',
 			'create_provider',
 			'delete_provider',
@@ -279,9 +239,6 @@ describe('admin error keys', () => {
 		for (const action of actions) {
 			keys.add(adminErrorKey(new TypeError('x'), action));
 			for (const status of [400, 401, 403, 404, 409, 413, 422, 500, 502, 503]) keys.add(adminErrorKey(problem(status), action));
-		}
-		for (const error of ['name_required', 'name_too_long', 'name_invalid', 'slug_required', 'slug_too_long', 'slug_invalid', 'no_changes'] as const) {
-			keys.add(libraryFieldErrorKey(error));
 		}
 		for (const error of [
 			'priority_invalid',

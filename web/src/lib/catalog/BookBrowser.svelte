@@ -19,9 +19,8 @@
 	import { bookGridStyle } from './book-display.svelte.js';
 	import { setViewMode, viewMode } from './view-mode.svelte.js';
 	import { rememberBrowseContext } from '#lib/bookview/browse-context.js';
-	import { BOOKHEAP_CHANGED_EVENT } from '#lib/bookheap/events.js';
+	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import { requestErrorKind } from '#lib/paging/errors.js';
-	import { BOOKS_CHANGED_EVENT } from './events.js';
 	import { getSessionViewer } from '#lib/shelves/api.js';
 	import { isAdministrator } from '#lib/shelves/form.js';
 	import Icon from '#lib/bookview/Icon.svelte';
@@ -113,10 +112,8 @@
 		void restoreSettings();
 		const changed = () => { reloadVersion += 1; };
 		window.addEventListener(BOOKS_CHANGED_EVENT, changed);
-		window.addEventListener(BOOKHEAP_CHANGED_EVENT, changed);
 		return () => {
 			window.removeEventListener(BOOKS_CHANGED_EVENT, changed);
-			window.removeEventListener(BOOKHEAP_CHANGED_EVENT, changed);
 		};
 	});
 

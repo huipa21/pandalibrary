@@ -182,6 +182,10 @@ type BookheapItem struct {
 	CreatedAt         int64
 	UpdatedAt         int64
 	Visibility        string
+	ApprovalState     string
+	ApprovedBy        sql.NullInt64
+	ApprovedAt        sql.NullInt64
+	RejectedReason    sql.NullString
 }
 
 type Bookmark struct {
@@ -330,6 +334,24 @@ type LibraryAccess struct {
 	Role      string
 }
 
+type Message struct {
+	ID         int64
+	Kind       string
+	Event      string
+	Title      string
+	Body       string
+	SenderID   sql.NullInt64
+	EntityKind sql.NullString
+	EntityID   sql.NullInt64
+	CreatedAt  int64
+}
+
+type MessageRecipient struct {
+	MessageID int64
+	UserID    int64
+	ReadAt    sql.NullInt64
+}
+
 type MetadataCache struct {
 	Provider      string
 	RequestKey    string
@@ -475,6 +497,18 @@ type TrashReview struct {
 	CreatedAt  int64
 	UpdatedAt  int64
 	DeletedAt  int64
+}
+
+type UploadEvent struct {
+	ID          int64
+	UserID      int64
+	Scope       string
+	SizeBytes   int64
+	Title       string
+	FileName    string
+	ItemID      sql.NullInt64
+	ImportJobID sql.NullInt64
+	CreatedAt   int64
 }
 
 type User struct {
