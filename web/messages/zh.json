@@ -2218,7 +2218,7 @@
 	"pv8.deleted": "标记已删除",
 	"pv8.undo": "撤销",
 	"pv8.restored": "标记已恢复",
-	"collections.manage": "管理当前合集",
+	"collections.manage": "管理合集",
 	"collections.back_to_books": "返回图书",
 	"bv8.add_file": "添加文件",
 	"bv8.add_file_hint": "上传本书的其他格式或版本",

@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
@@ -19,14 +21,23 @@
 	const pager = new CursorPager<Shelf>();
 	/** Favorites lives in the header, so it never appears among the user's collections. */
 	const shelves = $derived(pager.items.filter((shelf) => shelf.system_key !== 'favorites'));
-	let created = $state<Shelf | null>(null);
 	let createOpen = $state(false);
 
 	onMount(() => {
 		void pager.reset((cursor, signal) => listShelves({ cursor, signal }));
 		const refresh = (event: Event) => {
 			const detail = event instanceof CustomEvent ? event.detail as { createdShelf?: Shelf } | null : null;
-			created = detail?.createdShelf ?? null;
+			const shelf = detail?.createdShelf;
+			if (shelf) {
+				pushToast({
+					kind: 'success',
+					message: m['shelves.create.success'](),
+					action: {
+						label: m['collections.manage'](),
+						onclick: () => void goto(`/shelves/${shelf.id}?manage=1`)
+					}
+				});
+			}
 			void pager.reload();
 		};
 		window.addEventListener('pandalibrary-shelves-changed', refresh);
@@ -55,15 +66,6 @@
 		</button>
 		<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
 	</div>
-
-	{#if created}
-		<AppMessage kind="success">
-			<p class="min-w-0 flex-1">
-				{m['shelves.create.success']()}
-				<a class="ml-1 font-medium underline underline-offset-4 focus-visible:outline-2" href={`/shelves/${created.id}?manage=1`}>{created.name}</a>
-			</p>
-		</AppMessage>
-	{/if}
 
 	<div class="space-y-4" aria-busy={pager.status === 'loading'}>
 		{#if pager.status === 'error'}

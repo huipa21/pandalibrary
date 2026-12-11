@@ -39,21 +39,27 @@
 		testid
 	}: Props = $props();
 
-	/** Rich content cannot travel into a notification, so it keeps the inline surface. */
+	/** Any rich children stay anchored in place; a localized message's single action reaches a toast via ToastAction. */
 	const anchored = $derived(inline ?? children !== undefined);
 
-	/** The last raised notification, so re-renders of the parent never re-arm its timer. */
+	/** The last raised notification's identity, so re-renders of the parent never re-arm its timer. */
 	let raised = '';
+	let raisedTitle: string | undefined;
+	let raisedAction: ToastAction | undefined;
 
 	$effect(() => {
 		if (anchored) return;
 		if (!message) {
 			raised = '';
+			raisedTitle = undefined;
+			raisedAction = undefined;
 			return;
 		}
 		const key = `${kind}\u0000${message}`;
-		if (key === raised) return;
+		if (key === raised && title === raisedTitle && action === raisedAction) return;
 		raised = key;
+		raisedTitle = title;
+		raisedAction = action;
 		pushToast({
 			kind,
 			message,

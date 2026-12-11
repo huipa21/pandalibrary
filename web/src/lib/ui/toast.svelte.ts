@@ -68,7 +68,8 @@ export function pushToast(input: {
 	);
 	if (existing) {
 		if (input.title !== undefined) existing.title = input.title;
-		if (!existing.action && input.action) existing.action = input.action;
+		if (input.action !== undefined) existing.action = input.action;
+		else delete existing.action;
 		armTimer(existing);
 		return existing.id;
 	}

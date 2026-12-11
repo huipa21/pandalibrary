@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { confirmAction } from '#lib/shell/confirmation.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { currentAccount, offlineAvailable, offlineStatus, refreshStatus, syncNow } from './client.js';
@@ -97,7 +98,7 @@
 	{#if !$offlineStatus.available}
 		<p class="text-amber-800">{m['offline.storage.unavailable']()}</p>
 	{:else}
-		{#if error}<p role="alert" class="rounded-md bg-red-50 p-3 text-red-800">{error}</p>{/if}
+		{#if error}<AppMessage kind="error" inline message={error} />{/if}
 		{#if conflicts.length}
 			<ul class="divide-y divide-slate-200 rounded-md border border-slate-200">
 				{#each conflicts as entry (entry.sequence)}

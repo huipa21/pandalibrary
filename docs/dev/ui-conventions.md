@@ -201,15 +201,23 @@ surface, `1px` border, `rounded-xl`, a `3px` severity rail on the left and a `28
 kinds can be on screen at once without the page turning into a colour chart. Severity is carried by the rail, the
 badge and the icon, never by a tinted body.
 
-- **Floating notification** (`web/src/lib/ui/ToastRegion.svelte`, queue in `web/src/lib/ui/toast.svelte.ts`) is the
-  default for anything the reader does not have to answer: saved, deleted, queued, copied, exported, plus failed
-  attempts that need no repair work. New code calls `pushToast({ kind, message, title?, action? })` directly, or
-  renders `<AppMessage kind message />` without `inline`, which raises the same notification and draws nothing.
-- **Anchored message** (`web/src/lib/ui/AppMessage.svelte` with `inline`, or with a `children` snippet) is the
-  exception. Use it only when the copy must stay next to the thing it describes: field/form validation, a panel or
-  page whose own load failed and offers Retry, a batch result list, a permissions/offline state that replaces the
-  surface, or a static advisory block. Rich `children` content always stays inline because it cannot travel into a
-  notification.
+- **One-line receipts float.** A momentary receipt — created, saved, deleted, copied, queued, exported, or a
+  failure needing no repair — defaults to a top-right Toast. If it needs one next-step entry, give the Toast a
+  `ToastAction`: `pushToast({ kind, message, action: { label, onclick } })` or
+  `<AppMessage kind message action={...} />`. Do not force a lone `<a>` into `children` just to keep the receipt
+  inline.
+- **Rich messages stay anchored.** Arbitrary `children` — body links, multiple buttons, lists, long copy, or
+  copy that must sit beside the thing it describes — remains inline, as do field/form validation, a panel or
+  page load failure with Retry, a permissions/offline state that replaces the surface, batch result lists, static
+  advisory blocks, and reader chrome. Choose in this order: is it a momentary receipt? If not, must it stay close
+  to, or replace, a surface? Retry alone is not the criterion: Retry that repairs a failed surface stays with that
+  surface; a failure needing no repair floats.
+- **Floating notification** (`web/src/lib/ui/ToastRegion.svelte`, queue in `web/src/lib/ui/toast.svelte.ts`) is
+  raised by the receipt APIs above, or by rendering `<AppMessage kind message />` without `inline`, which draws
+  nothing locally. Toast actions are hidden during `dialog[open]`; if a receipt is raised in a still-open modal
+  and its action must be immediately available, push after the dialog closes or choose inline.
+- **Anchored message** (`web/src/lib/ui/AppMessage.svelte` with `inline`, or with a `children` snippet) renders
+  the card in place. Keep anchored copy short unless the case above needs rich `children`.
 
 Five kinds, with fixed rail/badge colours, live semantics and lifetimes:
 
@@ -243,10 +251,11 @@ Five kinds, with fixed rail/badge colours, live semantics and lifetimes:
   or `calc(44px + 0.5rem)` while `$readerChrome` is `full` because the reader toolbar owns the top 44px. Width is
   `min(22rem, 100vw - 1.5rem)` and stacks vertically with a `0.625rem` gap. The region is `pointer-events-none` so it
   never swallows clicks, and every card is `pointer-events-auto` for its own buttons.
-- **Stacking:** at most three notifications, newest at the bottom; a repeated kind+message refreshes the live card
-  instead of adding a duplicate. Eviction drops the oldest card nobody is holding: a paused card survives until
-  every card is paused. The `visibilitychange` handler resumes only the cards that are not held, so returning to the
-  tab never restarts a card the reader is still pointing at.
+- **Stacking:** at most three notifications, newest at the bottom; a repeated kind+message refreshes the same live
+  card instead of adding a duplicate, and the latest push's `action` replaces the earlier action. Eviction drops
+  the oldest card nobody is holding: a paused card survives until every card is paused. The `visibilitychange`
+  handler resumes only the cards that are not held, so returning to the tab never restarts a card the reader is
+  still pointing at.
 - **Empty state:** the region renders nothing at all while the queue is empty — no wrapper element, no empty live
   region. A non-empty queue renders one `data-testid="toast-region"` element hosting every card, so that testid
   identifies the region and never counts messages; `data-testid="toast"` plus `data-kind` identify each card. Assert

@@ -306,9 +306,11 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 
 	await creator.getByLabel('Collection Name').fill('  To read  ');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
-	await expect(page.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
-	expect(created.at(-1)).toEqual({ kind: 'private', name: 'To read', description: null });
 	await expect(creator).toHaveCount(0);
+	const receipt = page.getByTestId('toast').filter({ hasText: 'Collection created.' });
+	await expect(receipt).toBeVisible();
+	await expect(receipt.getByRole('button', { name: 'Manage Collection' })).toBeVisible();
+	expect(created.at(-1)).toEqual({ kind: 'private', name: 'To read', description: null });
 	await expect(page.getByRole('main').locator('ul.book-grid').getByRole('link', { name: 'To read', exact: true })).toHaveCount(1);
 
 	await page.goto('/shelves/8');
@@ -375,7 +377,10 @@ test('creates private collections for administrators and reports collection perm
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
 	await creator.getByLabel('Collection Name').fill('Staff favourites');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
-	await expect(page.getByText('Collection created.')).toBeVisible();
+	await expect(creator).toHaveCount(0);
+	const receipt = page.getByTestId('toast').filter({ hasText: 'Collection created.' });
+	await expect(receipt).toBeVisible();
+	await expect(receipt.getByRole('button', { name: 'Manage Collection' })).toBeVisible();
 	expect(created).toEqual([{ kind: 'private', name: 'Staff favourites', description: null }]);
 
 	await page.goto('/books/21');

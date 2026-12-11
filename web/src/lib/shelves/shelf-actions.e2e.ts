@@ -137,9 +137,29 @@ test('one creation dialog refreshes the collections page', async ({ page }) => {
 	expect(server.requests.at(-1)).toEqual({
 		kind: 'private', name: 'New reading', description: '  Notes  '
 	});
-	await expect(main.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
+	const receipt = page.getByTestId('toast').filter({ hasText: 'Collection created.' });
+	await expect(receipt).toBeVisible();
+	await expect(receipt.getByRole('button', { name: 'Manage Collection' })).toBeVisible();
 	await expect(main.locator('ul.book-grid').getByRole('link', { name: 'New reading', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: /New reading/ })).toHaveCount(0);
+
+	await page.route(
+		(url) => ['/api/v1/shelves/22', '/api/v1/shelves/22/books'].includes(url.pathname),
+		(route) => route.fulfill({
+			json: route.request().url().includes('/books')
+				? { items: [], next_cursor: null }
+				: { shelf: shelf(22, 'Reading list') }
+		})
+	);
+	await create.click();
+	const secondCreator = page.getByRole('dialog', { name: 'Create Collection' });
+	await secondCreator.getByLabel('Collection Name').fill('Reading list');
+	await secondCreator.getByRole('button', { name: 'Create Collection' }).click();
+	await expect(secondCreator).toHaveCount(0);
+	await expect(page.getByTestId('toast')).toHaveCount(1);
+	await expect(receipt.getByRole('button', { name: 'Manage Collection' })).toBeVisible();
+	await receipt.getByRole('button', { name: 'Manage Collection' }).click();
+	await expect(page).toHaveURL('/shelves/22?manage=1');
 });
 
 test('mobile administrator drawer lists the flat menu and the page toolbar keeps dialog focus', async ({ page }) => {

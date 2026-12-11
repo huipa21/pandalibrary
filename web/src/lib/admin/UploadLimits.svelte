@@ -98,7 +98,7 @@
 		</label>
 
 		{#if error}<AppMessage kind="error" inline message={error} />{/if}
-		{#if saved}<AppMessage kind="success" inline message={m['uploads.limits.saved']()} />{/if}
+		{#if saved}<AppMessage kind="success" message={m['uploads.limits.saved']()} />{/if}
 
 		<button
 			type="submit"

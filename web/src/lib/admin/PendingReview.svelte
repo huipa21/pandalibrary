@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import { formatBytes } from '#lib/upload/queue.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -20,7 +21,6 @@
 	let loading = $state(true);
 	let busy = $state(false);
 	let error = $state('');
-	let notice = $state('');
 	let selected = $state<Set<number>>(new Set());
 	let preview = $state<Submission | null>(null);
 	let rejecting = $state<Submission | null>(null);
@@ -71,12 +71,11 @@
 		if (busy || ids.length === 0) return;
 		busy = true;
 		error = '';
-		notice = '';
 		try {
 			if (ids.length === 1) await approveSubmission(ids[0]);
 			else await approveSubmissions(ids);
-			notice = m['uploads.review.approved']();
 			await load();
+			if (!error) pushToast({ kind: 'success', message: m['uploads.review.approved']() });
 		} catch {
 			error = m['uploads.review.failed']();
 		} finally {
@@ -101,8 +100,8 @@
 		try {
 			await rejectSubmission(rejecting.id, reason.trim());
 			rejecting = null;
-			notice = m['uploads.review.rejected']();
 			await load();
+			if (!error) pushToast({ kind: 'success', message: m['uploads.review.rejected']() });
 		} catch {
 			rejectError = m['uploads.review.failed']();
 		} finally {
@@ -113,11 +112,12 @@
 	async function confirmDelete() {
 		if (!deleting || busy) return;
 		busy = true;
+		error = '';
 		try {
 			await deleteSubmission(deleting.id);
 			deleting = null;
-			notice = m['uploads.review.deleted']();
 			await load();
+			if (!error) pushToast({ kind: 'success', message: m['uploads.review.deleted']() });
 		} catch {
 			error = m['uploads.review.failed']();
 		} finally {
@@ -138,7 +138,6 @@
 	<p class="text-slate-600">{m['uploads.review.empty']()}</p>
 {:else}
 	<div class="space-y-3">
-		{#if notice}<AppMessage kind="success" inline message={notice} />{/if}
 		<div class="flex flex-wrap items-center gap-2">
 			<p class="text-sm text-slate-600">{items.length}</p>
 			<button

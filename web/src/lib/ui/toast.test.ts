@@ -70,6 +70,34 @@ describe('toast store', () => {
 		expect(toasts()[0].action?.label).toBe('Undo');
 	});
 
+	it('replaces a repeated toast action and clears it when the latest push omits one', () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		const id = pushToast({
+			kind: 'success',
+			message: 'Collection created.',
+			action: { label: 'Old', onclick: first }
+		});
+
+		const repeatedID = pushToast({
+			kind: 'success',
+			message: 'Collection created.',
+			action: { label: 'Manage Collection', onclick: second }
+		});
+
+		expect(repeatedID).toBe(id);
+		expect(toasts()).toHaveLength(1);
+		expect(toasts()[0].action?.label).toBe('Manage Collection');
+		expect(toasts()[0].action?.onclick).toBe(second);
+		expect(toasts()[0].action?.onclick).not.toBe(first);
+
+		const clearedID = pushToast({ kind: 'success', message: 'Collection created.' });
+
+		expect(clearedID).toBe(id);
+		expect(toasts()).toHaveLength(1);
+		expect(toasts()[0].action).toBeUndefined();
+	});
+
 	it('caps the stack at three toasts and drops the oldest', () => {
 		pushToast({ kind: 'info', message: 'One' });
 		pushToast({ kind: 'info', message: 'Two' });

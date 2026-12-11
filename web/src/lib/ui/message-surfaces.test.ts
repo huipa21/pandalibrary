@@ -21,6 +21,7 @@ const sourceFiles: SourceFile[] = readdirSync(sourceRoot, { recursive: true })
 /** Class combinations that hand-roll a message box instead of calling `messageBox(kind)`. */
 const handRolledSurfaces = [
 	'border-red-200 bg-red-50',
+	'rounded-md bg-red-50 p-3',
 	'bg-green-50 p-3',
 	'bg-emerald-50 p-3',
 	'border-amber-300 bg-amber-50 p-3',
