@@ -127,14 +127,13 @@ async function mockSystemLibraries(page: Page) {
 	], next_cursor: null } }));
 }
 
-test('Collections is a disclosure heading while sidebar libraries show only the two system libraries', async ({ page }) => {
+test('the sidebar lists only the two system libraries plus Collections', async ({ page }) => {
 	const { requests, unexpected } = await mockLibraries(page);
 	await mockSystemLibraries(page);
 	await page.goto('/library/1');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
-	await expect(libraries.getByRole('heading')).toHaveCount(1);
-	await expect(libraries.getByRole('heading')).toHaveText('Libraries');
+	const libraries = sidebar.locator('[data-slot="sidebar-libraries"]');
+	await expect(libraries.getByRole('heading')).toHaveCount(0);
 	await expect(libraries.getByRole('button')).toHaveCount(0);
 	await expect(libraries.getByRole('link')).toHaveCount(2);
 	const publicLibrary = libraries.getByRole('link', { name: /^Public Library/ });
@@ -143,35 +142,25 @@ test('Collections is a disclosure heading while sidebar libraries show only the 
 	await expect(publicLibrary.locator('svg')).toHaveAttribute('data-icon', 'globe');
 	await expect(privateLibrary).toHaveAttribute('href', '/library/2');
 	await expect(privateLibrary.locator('svg')).toHaveAttribute('data-icon', 'lock');
-	const collections = sidebar.getByRole('heading', { name: 'Collections', exact: true });
-	await expect(collections.getByRole('button', { name: 'Collections', exact: true })).toHaveAttribute('aria-expanded', 'true');
-	await expect(collections).toHaveText('Collections');
+	const collections = sidebar.getByRole('link', { name: 'Collections', exact: true });
+	await expect(collections).toHaveAttribute('href', '/shelves');
 	await expect(sidebar.getByRole('button', { name: 'Show more', exact: true })).toHaveCount(0);
 	await expect(publicLibrary).toBeVisible();
 	await expect(privateLibrary).toBeVisible();
-	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).toBeVisible();
+	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).toHaveCount(0);
 	await expect(sidebar.locator('a[href="/books"]')).toHaveCount(0);
 	await publicLibrary.click();
 	await expect(page).toHaveURL('/library/1');
 	await expect(publicLibrary).toHaveAttribute('aria-current', 'page');
-	const secondPage = sidebar.getByRole('link', { name: /Second-page shelf/ });
-	await expect(secondPage).toHaveAttribute('href', '/shelves/12');
-	await secondPage.click();
-	await expect(page).toHaveURL('/shelves/12');
-	await expect(page.getByRole('main').getByRole('heading', { name: 'Second-page shelf', level: 1, exact: true })).toBeAttached();
-	await expect.poll(() => requests.some((url) =>
-		url.pathname.endsWith('/shelves/12/books') && !url.searchParams.has('library_id')
-	)).toBe(true);
-	await expect(sidebar.getByRole('button', { name: 'New collection', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('menuitem')).toHaveCount(0);
-	const allCollections = sidebar.getByRole('link', { name: 'All Collections', exact: true });
-	await expect(allCollections).toHaveAttribute('href', '/shelves');
-	await allCollections.click();
+	await collections.click();
 	await expect(page).toHaveURL('/shelves');
-	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).not.toHaveAttribute('aria-current', 'page');
+	await expect(collections).toHaveAttribute('aria-current', 'page');
+	// Creation moved into the collections toolbar; the sidebar stays navigation-only.
+	await expect(sidebar.getByRole('button', { name: 'New Collection', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button', { name: 'New Collection', exact: true })).toBeVisible();
 	await publicLibrary.click();
 	await expect(page).toHaveURL('/library/1');
-	await expect(sidebar.getByRole('link', { name: /Weekend reads/ })).toBeVisible();
 	expect(requests.filter((url) => url.pathname.endsWith('/shelves')).every((url) => !url.searchParams.has('library_id'))).toBe(true);
 	expect(unexpected).toEqual([]);
 });
@@ -190,7 +179,8 @@ for (const width of [1280, 390]) {
 		await expect(section.getByRole('link', { name: /^Public Library/ }).locator('svg')).toHaveAttribute('data-icon', 'globe');
 		await expect(section.getByRole('link', { name: /^Private Library/ }).locator('svg')).toHaveAttribute('data-icon', 'lock');
 		await expect(section.getByRole('button')).toHaveCount(0);
-		await expect(section.getByRole('link', { name: 'All Collections', exact: true })).toHaveCount(0);
+		await expect(section.getByRole('link', { name: 'Collections', exact: true })).toHaveCount(0);
+		await expect(page.locator('[data-slot="sidebar-collections"]').getByRole('link')).toHaveCount(1);
 		expect(unexpected).toEqual([]);
 	});
 }
@@ -215,9 +205,8 @@ test('navigation and popup items lead with icons, system libraries use distinct 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(sidebar.locator('a[href="/library/1"] > svg').first()).toHaveAttribute('data-icon', 'globe');
 	await expect(sidebar.locator('a[href="/library/2"] > svg').first()).toHaveAttribute('data-icon', 'lock');
-	await expect(sidebar.locator('a[href="/shelves/11"] > svg').first()).toHaveAttribute('data-icon', 'pen');
+	await expect(sidebar.locator('a[href="/shelves"] > svg').first()).toHaveAttribute('data-icon', 'list-tree');
 	await expect(sidebar.locator('a[href="/others"] > svg').first()).toHaveAttribute('data-icon', 'notebook');
-	await expect(sidebar.locator('a[href="/shelves/12"] > svg').first()).toHaveAttribute('data-icon', 'folder');
 	for (const link of await sidebar.locator('.shell-link').all()) {
 		await expect(link.locator(':scope > svg:first-child')).toBeVisible();
 	}
@@ -591,7 +580,7 @@ test('collection settings have an icon-only Back link to All Collections', async
 	await expect(back.locator('svg')).toHaveAttribute('data-icon', 'arrow-left');
 	await back.click();
 	await expect(page).toHaveURL('/shelves');
-	await expect(page.getByRole('main').getByRole('heading', { name: 'All Collections', level: 2, exact: true })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('heading', { name: 'All Collections', level: 1, exact: true })).toHaveClass('sr-only');
 });
 
 test('failed library and collection pages keep retry without back links', async ({ page }) => {

@@ -697,3 +697,46 @@ func TestShelfHTTPBulkRemoveAndMove(t *testing.T) {
 		t.Fatalf("failed bulk remove was not rolled back: %v", ids)
 	}
 }
+
+func TestShelfHTTPPreviewCoverURLs(t *testing.T) {
+	fixture := newShelfHTTPFixture(t)
+	ctx := context.Background()
+	shelf := createHTTPShelf(t, fixture, fixture.reader, "private", "Mosaic")
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO books (id, library_id, title, sort_title, cover_sha256, created_at, updated_at)
+		VALUES (104, 10, 'Another', 'another', ?, 1, 1)`, strings.Repeat("c", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES
+		(?, 101, 0, 2, 1), (?, 102, 1, 2, 1), (?, 103, 2, 2, 1), (?, 104, 3, 2, 1)`,
+		shelf.ID, shelf.ID, shelf.ID, shelf.ID); err != nil {
+		t.Fatal(err)
+	}
+	response := fixture.request(http.MethodGet, shelfHTTPPath(shelf.ID), nil, fixture.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	var metadata struct {
+		Shelf catalog.Shelf `json:"shelf"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &metadata); err != nil {
+		t.Fatal(err)
+	}
+	// Only books the reader may see contribute; others' private books are excluded.
+	if len(metadata.Shelf.PreviewCoverURLs) != 2 {
+		t.Fatalf("preview covers = %#v, want two visible covers", metadata.Shelf.PreviewCoverURLs)
+	}
+	if !strings.HasPrefix(metadata.Shelf.PreviewCoverURLs[0], "/api/v1/books/101/cover?v=") ||
+		!strings.HasPrefix(metadata.Shelf.PreviewCoverURLs[1], "/api/v1/books/104/cover?v=") {
+		t.Fatalf("preview covers = %#v, want books 101 then 104", metadata.Shelf.PreviewCoverURLs)
+	}
+
+	response = fixture.request(http.MethodGet, "/api/v1/shelves", nil, fixture.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	if !strings.Contains(response.Body.String(), `"preview_cover_urls":[`) {
+		t.Fatalf("shelf list omitted preview covers: %s", response.Body.String())
+	}
+	empty := createHTTPShelf(t, fixture, fixture.reader, "private", "Empty")
+	if empty.PreviewCoverURLs == nil || len(empty.PreviewCoverURLs) != 0 {
+		t.Fatalf("new shelf covers = %#v, want an empty slice", empty.PreviewCoverURLs)
+	}
+}

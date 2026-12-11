@@ -102,7 +102,7 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
 
 ## Page Framing
 
-- **Page framing:** Every top-level menu destination renders one or more `.card` (or `panelClass`) surfaces directly on the shell background: the first content block is a card, never a bare heading or a bare toolbar on the shell grey. Keep the page `<h1>` accessible but `sr-only`; when a destination needs a visible title, render it as an in-card `<h2>` inside the first card's header row. Do not add a visible page-title or description block above the first card. Put section headings, descriptions and toolbars inside the card; a toolbar row is separated with `border-b border-slate-200 pb-4`. The only remaining exception is auth pages (`/login`, `/setup`, `/reset-password`).
+- **Page framing:** Every top-level menu destination renders one or more `.card` (or `panelClass`) surfaces directly on the shell background: the first content block is a card, never a bare heading or a bare toolbar on the shell grey. Keep the page `<h1>` accessible but `sr-only`; when a destination needs a visible title, render it as an in-card `<h2>` inside the first card's header row. Do not add a visible page-title or description block above the first card. Put section headings, descriptions and toolbars inside the card; a toolbar row under a visible `<h2>` is separated with `border-b border-slate-200 pb-4`, while catalog grids with only an `sr-only` `<h1>` (for example `/library/[id]` and `/shelves`) place the toolbar directly above the grid with no rule. The only remaining exception is auth pages (`/login`, `/setup`, `/reset-password`).
 - **Card contents:** the card is the surface, so content inside it must not paint its own `bg-white` background. Use `bg-transparent` for rows that only need dividers, `bg-slate-50` for recessed or inset blocks and nested tiles, and `hover:bg-slate-50` for row hovers. A `.card` inside a `.card` is a bug.
 
 ## Catalog Filters
@@ -143,28 +143,42 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
 
 ## Sidebar Navigation
 
-- The sidebar has two static destinations: **Dashboard** (`/`) and **Others**
-  (`/others`). Groups do not print a visible Home, Statistics or Others heading;
-  a divider separates the destination from the catalog sections.
+- The sidebar is a flat five-row menu: **Dashboard** (`/`), **Public Library**
+  (`globe`), **Private Library** (`lock`), **Collections** (`list-tree`) and **Others**
+  (`/others`). It prints no section headings, no disclosure chevrons and no divider
+  lines; grouping comes from the roughly 10px gaps between the Dashboard row, the
+  catalog block and Others (`space-y-2.5` on the scroll container in
+  `web/src/lib/shell/Sidebar.svelte`, `space-y-0.5` inside a block). Never reintroduce
+  a `.shell-heading` title or a `border-t` divider inside the sidebar.
 - Dashboard owns the statistics tabs (**Overview**, **Reading**, **Books**,
   **Annotations**) and is marked `aria-current="page"` on all four routes through
   the `sections` list in `web/src/lib/nav.ts`. Others owns **Wordbooks** and
   **Trash** the same way. Tabs are route links with `aria-current`, never a
   custom `role="tablist"`.
-- **Libraries** renders a static `.shell-heading` title (**Libraries**) above the two
-  system library rows; the title is not a control (no button, no disclosure), and the
-  globe/lock icons still distinguish the two rows — **Public Library** (`globe`) and
-  **Private Library** (`lock`). **Collections** stays a disclosure button with `<h2>`
-  semantics, `aria-expanded`/`aria-controls`, and a rotating chevron. It opens by default
-  and previews four rows.
-- The Collections list always ends with two utility rows: **All Collections** (`/shelves`,
-  marked `aria-current="page"` on that route) and the inline **New collection** button
-  (`.shell-link` styling, muted, plus icon) that opens `ShelfCreateDialog`. No section
-  keeps an actions menu; the sidebar is navigation only and carries no edit or delete
-  actions, so collection management lives on `/shelves` and the collection page.
-- Row counts use `.shell-count-quiet` (muted `tabular-nums`, no capsule fill).
-  The Annotations count lives on its tab label, not in the sidebar; the Wordbooks
-  tab carries no count.
+- The catalog block (`web/src/lib/shelves/ShelfNavigation.svelte`) renders only the two
+  system library rows plus the Collections entry; it never lists individual
+  collections and never fetches `/api/v1/shelves`. Public Library and Private Library
+  keep the globe/lock icons. **Collections** is a plain link to `/shelves` and is
+  marked `aria-current="page"` on `/shelves` and every `/shelves/*` page (single
+  collection, its settings view, and system shelves).
+- Library row counts use `.shell-count-quiet` (muted `tabular-nums`, no capsule fill).
+  Collections carries no count. The Annotations count lives on its tab label, not in
+  the sidebar; the Wordbooks tab carries no count.
+- The sidebar is navigation only: creating a collection lives in the `/shelves`
+  toolbar (`New Collection` button opening `ShelfCreateDialog`), collection settings
+  live in the collection page toolbar, and no section keeps an actions menu.
+- `/shelves` follows the catalog page framing: one card, an `sr-only` `<h1>`, no
+  visible title, a toolbar row with **New Collection** on the left and the view toggle
+  on the right, then the collection grid. Collection cards link straight to book
+  browsing (`/shelves/{id}`); settings are reachable through the collection toolbar
+  only.
+- Collection covers (`web/src/lib/shelves/CollectionCover.svelte`) compose up to nine
+  viewer-visible book covers in manual order (`preview_cover_urls`, capped in
+  `internal/catalog/shelves.go`): one cover fills the 2:3 frame, 2–4 use 46%-wide
+  cells, 5–9 use 31%, centered with 2px gaps so a partial last row never leaves a
+  hole. An empty or coverless collection falls back to the deterministic
+  `coverCloth(id)` board with its entity icon. Never grow the mosaic past nine, and
+  never print the collection name twice (cover and caption).
 
 ## Color Consistency (Statistics Charts)
 

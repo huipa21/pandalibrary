@@ -274,8 +274,8 @@ test('computed All Books is absent from the sidebar and does not request a menu 
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/libraries');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await expect(sidebar.getByRole('region', { name: 'Libraries', exact: true })).toBeVisible();
-	await expect(sidebar.getByRole('heading', { name: 'Libraries', exact: true })).toHaveCount(0);
+	await expect(sidebar.locator('[data-slot="sidebar-collections"]').getByRole('link', { name: 'Collections', exact: true })).toBeVisible();
+	await expect(sidebar.getByRole('heading')).toHaveCount(0);
 	await expect(sidebar.locator('a[href="/books"]')).toHaveCount(0);
 	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-books-changed')));
 	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-bookheap-changed')));

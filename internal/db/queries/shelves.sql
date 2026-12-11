@@ -47,6 +47,19 @@ AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
 ));
 
+-- name: ShelfPreviewCovers :many
+SELECT b.id, b.cover_sha256 FROM shelf_books sb
+JOIN active_books b ON b.id = sb.book_id
+WHERE sb.shelf_id = sqlc.arg(shelf_id)
+AND b.cover_sha256 IS NOT NULL
+AND (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
+AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
+))
+ORDER BY sb.position, sb.book_id
+LIMIT CAST(sqlc.arg(limit) AS INTEGER);
+
 -- name: ShelfVisibleBookIDs :many
 SELECT sb.book_id FROM shelf_books sb
 JOIN active_books b ON b.id = sb.book_id

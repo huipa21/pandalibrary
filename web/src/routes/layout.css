@@ -157,22 +157,6 @@ body {
 		}
 	}
 
-	.shell-heading {
-		padding-inline: 0.75rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: var(--shell-muted);
-	}
-
-	.shell-heading button:hover {
-		color: var(--shell-text);
-	}
-
-	.shell-heading button:focus-visible {
-		outline: 2px solid var(--shell-active);
-		outline-offset: 2px;
-	}
-
 	.shell-link {
 		position: relative;
 		display: flex;
@@ -405,7 +389,6 @@ body {
 
 .shell-sidebar-footer,
 .shell-account-rows {
-	border-color: var(--shell-border);
 	color: var(--shell-muted);
 }
 

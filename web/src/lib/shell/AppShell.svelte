@@ -169,7 +169,7 @@
 			>
 				<Sidebar role={viewer.role} {pathname} {shelves} {footer}>
 					{#snippet account()}
-						<div class="shell-account-rows shrink-0 border-t py-3 sm:hidden">
+						<div class="shell-account-rows shrink-0 py-3 sm:hidden">
 							<div class="flex flex-col gap-1 px-3">
 								<LanguageMenu {onlocale} compact />
 								<ThemeToggle compact />

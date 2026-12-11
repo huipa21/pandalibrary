@@ -19,6 +19,8 @@ export interface Shelf {
 	readonly description: string | null;
 	readonly created_by: number | null;
 	readonly visible_book_count: number;
+	/** Up to nine visible covers in manual order, used to compose the collection mosaic. */
+	readonly preview_cover_urls?: readonly string[];
 	readonly created_at: string;
 	readonly updated_at: string;
 	readonly system_key?: string | null;

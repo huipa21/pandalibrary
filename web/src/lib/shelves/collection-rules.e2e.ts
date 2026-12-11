@@ -73,17 +73,24 @@ async function mockCollection(page: Page, locale = 'en') {
 	return { patches, creates, added, searchURLs, detailURLs, bookURLs };
 }
 
-test('All Collections covers open settings while sidebar links still browse books', async ({ page }) => {
+test('collection cards open book browsing and settings live in the collection toolbar', async ({ page }) => {
 	const server = await mockCollection(page);
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/shelves');
 	const main = page.getByRole('main');
 	const cover = main.getByRole('link', { name: 'Across libraries', exact: true });
-	await expect(cover).toHaveAttribute('href', '/shelves/7?manage=1');
+	await expect(cover).toHaveAttribute('href', '/shelves/7');
 	const box = await cover.boundingBox();
 	if (!box) throw new Error('Collection cover is missing');
 	expect(box.height / box.width).toBeCloseTo(1.5, 1);
 	await cover.click();
+	await expect(page).toHaveURL('/shelves/7');
+	await expect(main.getByLabel('Name', { exact: true })).toHaveCount(0);
+	await expect.poll(() => server.bookURLs.length).toBeGreaterThan(0);
+
+	const settingsLink = main.getByRole('link', { name: 'Collection Settings', exact: true });
+	await expect(settingsLink).toHaveAttribute('href', '/shelves/7?manage=1');
+	await settingsLink.click();
 	await expect(page).toHaveURL('/shelves/7?manage=1');
 	await expect(main.getByLabel('Name', { exact: true })).toHaveValue('Across libraries');
 	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeChecked();
@@ -107,14 +114,10 @@ test('All Collections covers open settings while sidebar links still browse book
 	await expect(main.getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 	await expect(main.getByRole('combobox', { name: 'Sort', exact: true })).toHaveCount(0);
 	await expect(main.getByLabel('Find a Book to Add')).toHaveCount(0);
-	expect(server.bookURLs).toHaveLength(0);
 
 	await back.click();
 	await expect(page).toHaveURL('/shelves');
-	await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Across libraries 0' }).click();
-	await expect(page).toHaveURL('/shelves/7');
-	await expect(main.getByLabel('Name', { exact: true })).toHaveCount(0);
-	await expect.poll(() => server.bookURLs.length).toBeGreaterThan(0);
+	await expect(main.getByRole('link', { name: 'Across libraries', exact: true })).toHaveAttribute('href', '/shelves/7');
 });
 
 test('collection icon edits preserve existing selections, save changes, and reset to the default icon', async ({ page }) => {
@@ -181,8 +184,8 @@ test('invalid explicit legacy library filters show an error without requesting c
 
 test('creates a static collection with only name and description', async ({ page }) => {
 	const server = await mockCollection(page);
-	await page.goto('/library/1');
-	await page.getByRole('button', { name: 'New collection', exact: true }).click();
+	await page.goto('/shelves');
+	await page.getByRole('main').getByRole('button', { name: 'New Collection', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Create Collection' });
 	await dialog.getByLabel('Collection Name', { exact: true }).fill('Reading list');
 	await dialog.getByLabel('Description (Optional)').fill('Monthly picks');

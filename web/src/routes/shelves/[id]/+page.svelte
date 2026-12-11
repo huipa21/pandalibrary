@@ -22,6 +22,7 @@
 	} from '#lib/shelves/api.js';
 	import { offersShelfManagement, shelfErrorKey, type ShelfFormValue } from '#lib/shelves/form.js';
 	import ShelfForm from '#lib/shelves/ShelfForm.svelte';
+	import { controlIconClass, iconControlClass } from '#lib/catalog/filter-styles.js';
 	import type { SessionViewer, Shelf } from '#lib/shelves/types.js';
 
 	let shelf = $state<Shelf | null>(null);
@@ -39,6 +40,7 @@
 	const libraryScope = $derived(collectionLibraryID(page.url));
 	const browseScope = $derived({ library_id: libraryID });
 	const managing = $derived(page.url.searchParams.get('manage') === '1');
+	const settingsHref = $derived(shelf ? `/shelves/${shelf.id}?manage=1` : '/shelves');
 
 	$effect(() => {
 		const id = currentID;
@@ -142,6 +144,19 @@
 
 </script>
 
+{#snippet shelfControls()}
+	{#if editable}
+		<a
+			class={iconControlClass}
+			href={settingsHref}
+			aria-label={m['collections.settings.heading']()}
+			title={m['collections.settings.heading']()}
+		>
+			<Icon name="settings" class={controlIconClass} />
+		</a>
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>{shelf ? `${shelf.name} · ` : ''}{m['shelves.title']()} · {m['common.app_name']()}</title>
 </svelte:head>
@@ -197,6 +212,7 @@
 				{bookErrorMessage}
 				selectionEnabled={Boolean(shelf && shelf.id && manageable)}
 				bulkShelf={manageable && shelf.id ? { id: shelf.id, canManage: true } : undefined}
+				toolbarActions={shelfControls}
 			/>
 		</section>
 	{/if}

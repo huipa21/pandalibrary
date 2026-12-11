@@ -10,7 +10,8 @@
 	import { shelfErrorKey } from '#lib/shelves/form.js';
 	import type { Shelf } from '#lib/shelves/types.js';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import EntityManagementCover from '#lib/EntityManagementCover.svelte';
+	import CollectionCover from '#lib/shelves/CollectionCover.svelte';
+	import ShelfCreateDialog from '#lib/shelves/ShelfCreateDialog.svelte';
 	import { entityIcon } from '#lib/navigation-icons.js';
 	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
 	import { viewMode, setViewMode } from '#lib/catalog/view-mode.svelte.js';
@@ -18,6 +19,7 @@
 
 	const pager = new CursorPager<Shelf>();
 	let created = $state<Shelf | null>(null);
+	let createOpen = $state(false);
 
 	onMount(() => {
 		void pager.reset((cursor, signal) => listShelves({ cursor, signal }));
@@ -40,10 +42,18 @@
 
 <section class="card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="shelves-heading">
 	<h1 id="shelves-heading" class="sr-only">{m['ux1.shelves.more']()}</h1>
-	<header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-		<h2 class="text-xl font-semibold">{m['ux1.shelves.more']()}</h2>
+	<div class="flex flex-wrap items-center justify-between gap-4">
+		<button
+			type="button"
+			class="button-primary inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium"
+			aria-haspopup="dialog"
+			onclick={() => { createOpen = true; }}
+		>
+			<Icon name="plus" class="size-4 shrink-0" />
+			{m['ux1.shelves.create']()}
+		</button>
 		<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
-	</header>
+	</div>
 
 	{#if created}
 		<AppMessage kind="success">
@@ -69,11 +79,13 @@
 			<ul class={viewMode.mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={bookGridStyle()}>
 				{#each pager.items as shelf (shelf.id)}
 					<li class={viewMode.mode === 'grid' ? 'min-w-0 space-y-3' : 'flex items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4'}>
-						<EntityManagementCover
-							href={`/shelves/${shelf.id}?manage=1`}
+						<CollectionCover
+							id={shelf.id}
+							href={`/shelves/${shelf.id}`}
 							name={shelf.name}
 							icon={entityIcon(shelf.icon, `collection:${shelf.id}`)}
 							mode={viewMode.mode}
+							covers={shelf.preview_cover_urls ?? []}
 						/>
 						<div class={viewMode.mode === 'grid' ? 'min-w-0' : 'min-w-0 flex-1'}>
 							<h2 class="font-semibold break-words">
@@ -109,3 +121,5 @@
 		{/if}
 	</div>
 </section>
+
+<ShelfCreateDialog open={createOpen} onclose={() => { createOpen = false; }} />

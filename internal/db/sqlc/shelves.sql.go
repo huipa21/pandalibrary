@@ -305,6 +305,62 @@ func (q *Queries) ShelfOrderedMembers(ctx context.Context, arg ShelfOrderedMembe
 	return items, nil
 }
 
+const shelfPreviewCovers = `-- name: ShelfPreviewCovers :many
+SELECT b.id, b.cover_sha256 FROM shelf_books sb
+JOIN active_books b ON b.id = sb.book_id
+WHERE sb.shelf_id = ?1
+AND b.cover_sha256 IS NOT NULL
+AND (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
+AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
+))
+ORDER BY sb.position, sb.book_id
+LIMIT CAST(?5 AS INTEGER)
+`
+
+type ShelfPreviewCoversParams struct {
+	ShelfID       int64
+	LibraryID     int64
+	UserID        int64
+	IncludeHidden int64
+	Limit         int64
+}
+
+type ShelfPreviewCoversRow struct {
+	ID          int64
+	CoverSha256 sql.NullString
+}
+
+func (q *Queries) ShelfPreviewCovers(ctx context.Context, arg ShelfPreviewCoversParams) ([]ShelfPreviewCoversRow, error) {
+	rows, err := q.db.QueryContext(ctx, shelfPreviewCovers,
+		arg.ShelfID,
+		arg.LibraryID,
+		arg.UserID,
+		arg.IncludeHidden,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShelfPreviewCoversRow{}
+	for rows.Next() {
+		var i ShelfPreviewCoversRow
+		if err := rows.Scan(&i.ID, &i.CoverSha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const shelfRemoveBook = `-- name: ShelfRemoveBook :execrows
 DELETE FROM shelf_books WHERE shelf_id = ? AND book_id = ?
 `

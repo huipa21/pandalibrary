@@ -135,7 +135,7 @@ test('Favorites opens from the header on desktop and mobile, never from the side
 	}
 });
 
-test('Collections stays a disclosure heading while the Libraries section keeps its own title', async ({ page }) => {
+test('sidebar is a flat five-row menu without titles or dividers', async ({ page }) => {
 	await authenticate(page);
 	await mockCatalog(page);
 	await mockSystemLibraries(page);
@@ -143,23 +143,26 @@ test('Collections stays a disclosure heading while the Libraries section keeps i
 	await page.goto('/books');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
-	const collections = sidebar.locator('#sidebar-shelves-heading');
-	await expect(libraries.getByRole('heading')).toHaveCount(1);
-	await expect(libraries.getByRole('heading')).toHaveText('Libraries');
-	await expect(libraries.getByRole('link')).toHaveCount(2);
-	await expect(libraries.getByRole('link', { name: /^Public Library/ }).locator('svg')).toHaveAttribute('data-icon', 'globe');
-	await expect(libraries.getByRole('link', { name: /^Private Library/ }).locator('svg')).toHaveAttribute('data-icon', 'lock');
-	await expect(collections).toContainText('Collections');
-	await expect(collections.locator('a')).toHaveCount(0);
+	await expect(sidebar.getByRole('heading')).toHaveCount(0);
+	const rows = sidebar.locator('a.shell-link');
+	await expect(rows).toHaveCount(5);
+	await expect(rows.nth(0)).toHaveText('Dashboard');
+	await expect(rows.nth(1)).toContainText('Public Library');
+	await expect(rows.nth(2)).toContainText('Private Library');
+	await expect(rows.nth(3)).toHaveText('Collections');
+	await expect(rows.nth(4)).toHaveText('Others');
+	await expect(rows.nth(1).locator('svg')).toHaveAttribute('data-icon', 'globe');
+	await expect(rows.nth(2).locator('svg')).toHaveAttribute('data-icon', 'lock');
+	await expect(rows.nth(3).locator('svg')).toHaveAttribute('data-icon', 'list-tree');
 
-	const collectionToggle = collections.getByRole('button', { name: 'Collections', exact: true });
-	await expect(collectionToggle).toHaveAttribute('aria-expanded', 'true');
-	await collectionToggle.click();
-	await expect(collectionToggle).toHaveAttribute('aria-expanded', 'false');
-	await expect(sidebar.locator('#sidebar-collection-list')).toBeHidden();
-	await collectionToggle.click();
-	await expect(sidebar.locator('#sidebar-collection-list')).toBeVisible();
+	// Collections is a destination, not a disclosure: no chevron, no child rows.
+	await expect(rows.nth(3)).toHaveAttribute('href', '/shelves');
+	await expect(sidebar.getByRole('button', { name: 'Collections' })).toHaveCount(0);
+	await expect(sidebar.locator('#sidebar-collection-list')).toHaveCount(0);
+	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).toHaveCount(0);
+	await expect(sidebar.getByRole('button', { name: 'New Collection' })).toHaveCount(0);
+	// The nav body only holds rows: the presentation dividers are gone.
+	await expect(sidebar.locator('.shell-scroll > div[role="presentation"]')).toHaveCount(0);
 });
 
 test('header and sidebar float as matching panels, content cards sit on an invisible area and scroll under an opaque header band', async ({ page }) => {
@@ -308,7 +311,7 @@ test('sidebar navigation keeps shell geometry stable between scrolling and non-s
 	}
 });
 
-test('desktop sidebar lists Dashboard, Others, the two system libraries, and All Books', async ({ page }) => {
+test('desktop sidebar lists Dashboard, Others, the two system libraries, and Collections', async ({ page }) => {
 	await authenticate(page);
 	const bookQueries = await mockCatalog(page);
 	await mockSystemLibraries(page);
@@ -328,21 +331,20 @@ test('desktop sidebar lists Dashboard, Others, the two system libraries, and All
 	await expect(sidebar.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
 	await expect(sidebar.getByRole('link', { name: 'Search', exact: true })).toHaveCount(0);
 
-	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
-	const collections = sidebar.getByRole('region', { name: 'Collections', exact: true });
-	// Libraries and collections each keep their own region, whatever the catalog filter is.
-	await expect(collections.getByRole('link', { name: /Weekend reads/ })).toHaveCount(1);
+	const libraries = sidebar.locator('[data-slot="sidebar-libraries"]');
+	const collections = sidebar.locator('[data-slot="sidebar-collections"]');
+	// The catalog block keeps the two system libraries plus one Collections destination.
+	await expect(collections.getByRole('link', { name: 'Collections', exact: true })).toHaveAttribute('href', '/shelves');
 	await expect(collections.getByRole('link', { name: /^Public Library/ })).toHaveCount(0);
 	await expect(libraries.getByRole('link')).toHaveCount(2);
 	await expect(libraries.getByRole('link', { name: /^Public Library/ })).toBeVisible();
 	await expect(libraries.getByRole('link', { name: /^Private Library/ })).toBeVisible();
-	// Both sections carry a static heading and neither keeps an actions menu.
-	await expect(libraries.getByRole('heading', { name: 'Libraries', exact: true })).toBeVisible();
+	// Neither block keeps a title, a child collection, or an actions menu.
+	await expect(sidebar.getByRole('heading')).toHaveCount(0);
 	await expect(libraries.getByRole('button')).toHaveCount(0);
-	await expect(libraries.getByRole('button', { name: 'Library Actions', exact: true })).toHaveCount(0);
-	await expect(collections.getByRole('button', { name: 'Collection Actions', exact: true })).toHaveCount(0);
-	await expect(collections.getByRole('button', { name: 'New collection', exact: true })).toBeVisible();
-	await expect(collections.getByRole('link', { name: /Favorites/ })).toHaveCount(0);
+	await expect(sidebar.getByRole('button', { name: /Actions/ })).toHaveCount(0);
+	await expect(sidebar.getByRole('link', { name: /Favorites/ })).toHaveCount(0);
+	await expect(sidebar.getByRole('link', { name: /Weekend reads/ })).toHaveCount(0);
 	await expect(page.locator('[data-slot="sidebar-footer"]')).toBeVisible();
 
 	await expect(page.getByRole('heading', { name: 'All Books', level: 1 })).toHaveClass('sr-only');

@@ -29,6 +29,9 @@ type Shelf struct {
 	VisibleBookCount int64     `json:"visible_book_count"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	// PreviewCoverURLs holds up to shelfPreviewCoverLimit covers of the viewer's
+	// visible books, in manual order, for the collection mosaic. Always a slice.
+	PreviewCoverURLs []string `json:"preview_cover_urls"`
 }
 
 // ShelfInput creates a personal collection owned by the viewer. Collections are
@@ -54,6 +57,7 @@ func shelfDTO(row sqlc.Shelf, count int64) Shelf {
 		OwnerID: &row.OwnerID, Name: row.Name, Icon: row.Icon, Description: stringPointer(row.Description),
 		CreatedBy: intPointer(row.CreatedBy), VisibleBookCount: count,
 		CreatedAt: utcMillis(row.CreatedAt), UpdatedAt: utcMillis(row.UpdatedAt),
+		PreviewCoverURLs: []string{},
 	}
 }
 
@@ -112,6 +116,45 @@ func shelfWithCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer, r
 		return Shelf{}, err
 	}
 	return shelfDTO(row, count), nil
+}
+
+// shelfPreviewCoverLimit caps the covers composed into a collection mosaic.
+// Adding a tenth book never changes the cover.
+const shelfPreviewCoverLimit = 9
+
+func shelfPreviewCovers(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelf sqlc.Shelf, libraryID int64) ([]string, error) {
+	rows, err := queries.ShelfPreviewCovers(ctx, sqlc.ShelfPreviewCoversParams{
+		ShelfID: shelf.ID, UserID: viewer.UserID, LibraryID: libraryID,
+		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), Limit: shelfPreviewCoverLimit,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list shelf preview covers: %w", err)
+	}
+	urls := make([]string, 0, len(rows))
+	for _, row := range rows {
+		// The hash versions the URL so a replaced cover can never be served from cache.
+		urls = append(urls, fmt.Sprintf("/api/v1/books/%d/cover?v=%s", row.ID, row.CoverSha256.String))
+	}
+	return urls, nil
+}
+
+// shelfWithCovers adds the mosaic covers used by collection cards. Detail and list
+// responses carry them; mutation responses stay empty because clients refetch.
+func shelfWithCovers(ctx context.Context, queries *sqlc.Queries, viewer Viewer, row sqlc.Shelf, libraryIDs ...int64) (Shelf, error) {
+	libraryID, err := shelfLibraryID(libraryIDs)
+	if err != nil {
+		return Shelf{}, err
+	}
+	shelf, err := shelfWithCount(ctx, queries, viewer, row, libraryIDs...)
+	if err != nil {
+		return Shelf{}, err
+	}
+	covers, err := shelfPreviewCovers(ctx, queries, viewer, row, libraryID)
+	if err != nil {
+		return Shelf{}, err
+	}
+	shelf.PreviewCoverURLs = covers
+	return shelf, nil
 }
 
 func checkShelfName(ctx context.Context, queries *sqlc.Queries, row sqlc.Shelf, name string) error {
@@ -179,7 +222,7 @@ func (s *Service) ListShelves(ctx context.Context, viewer Viewer, options PageOp
 		}
 		items := make([]Shelf, 0, len(rows))
 		for _, row := range rows {
-			shelf, err := shelfWithCount(ctx, queries, viewer, row, libraryIDs...)
+			shelf, err := shelfWithCovers(ctx, queries, viewer, row, libraryIDs...)
 			if err != nil {
 				return Page[Shelf]{}, err
 			}
@@ -210,7 +253,7 @@ func (s *Service) GetShelf(ctx context.Context, viewer Viewer, id int64, library
 		if err != nil {
 			return Shelf{}, err
 		}
-		return shelfWithCount(ctx, queries, viewer, row, libraryIDs...)
+		return shelfWithCovers(ctx, queries, viewer, row, libraryIDs...)
 	})
 }
 
@@ -239,7 +282,7 @@ func (s *Service) ListBookShelves(ctx context.Context, viewer Viewer, bookID int
 		}
 		items := make([]Shelf, 0, len(rows))
 		for _, row := range rows {
-			shelf, err := shelfWithCount(ctx, queries, viewer, row)
+			shelf, err := shelfWithCovers(ctx, queries, viewer, row)
 			if err != nil {
 				return nil, err
 			}

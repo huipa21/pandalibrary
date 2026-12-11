@@ -110,24 +110,25 @@ status.
 
 ### Libraries
 
-The **Libraries** group has no heading link. It lists the two system libraries
-directly: the **Public Library** and your **Private Library**, each with its
-visible book count. Select one to browse only its books. PandaLibrary keeps
-exactly one public library, so there is no library list, creation dialog,
-deletion flow or per-library access editor; the old `/libraries` address
-redirects to the public library.
+The sidebar is a flat menu without section headings or dividers. It lists the
+two system libraries directly: the **Public Library** and your **Private
+Library**, each with its visible book count. Select one to browse only its
+books. PandaLibrary keeps exactly one public library, so there is no library
+list, creation dialog, deletion flow or per-library access editor; the old
+`/libraries` address redirects to the public library.
 
 Every catalog book belongs to exactly one library. A library is its physical
 ownership boundary, while a collection is a logical grouping that can span
 libraries. Adding a book to a collection never copies or moves it.
 
-The **Collections** heading is a disclosure button. It previews four
-collections and always ends with two rows: **All Collections**, which opens the
-full collection list, and **New collection**, which opens the creation dialog.
-Collection covers open settings (or read-only details); sidebar collection
-links open the books instead. When choosing an icon for a collection, select
-the last button in the icon row to show all 100 choices. Scroll the tray to
-see the rest, or select the button again to collapse it.
+The **Collections** entry opens the collection index. Its toolbar holds **New
+Collection**, and each card opens that collection's books. A collection cover
+combines up to nine of its book covers, or shows a generated cover while the
+collection is empty. Open the settings icon in the collection toolbar to rename
+a collection or change its icon and description, or to reach read-only details.
+When choosing an icon for a collection, select the last button in the icon row
+to show all 100 choices. Scroll the tray to see the rest, or select the button
+again to collapse it.
 
 Destructive actions and unsaved-change warnings use in-app dialogs, never
 browser popups. Save drafts before refreshing, closing the tab, or leaving the
@@ -656,12 +657,12 @@ not embedded). Oversized exports fail rather than silently dropping items.
 
 ## Collections
 
-Use the **Collections** section in the sidebar to browse collections across
-all libraries. Its rows end with **All Collections**, which opens the full
-collection list, and **New collection**, which creates one. Existing shelves
-are preserved as collections; older `/shelves` links and API routes still work.
-To edit a collection or add and remove books, open **All Collections**, then
-open the collection's cover. Choose **Back to books** to return to browsing.
+Use the **Collections** entry in the sidebar to browse collections across all
+libraries. The index lists every collection; **New Collection** in its toolbar
+creates one. Existing shelves are preserved as collections; older `/shelves`
+links and API routes still work. Open a collection card to browse its books,
+then use the settings icon in the collection toolbar to edit it. **Back to
+Collections** returns to the index.
 
 - **Favorites** is a special collection opened from the star button in the
   header, not from the sidebar or the collection list. It is created for you and

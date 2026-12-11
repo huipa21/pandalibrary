@@ -128,15 +128,12 @@ test('menu destinations keep accessible titles without repeated visible introduc
 			await expect(main.locator('.card').first()).toBeVisible();
 		}
 		if (destination.description) await expect(main.getByText(destination.description, { exact: true })).toHaveCount(0);
-		if (destination.path === '/shelves') {
+		if (destination.path === '/shelves' || destination.path === '/shelves/11') {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' })
-				.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
+				.getByRole('link', { name: 'Collections', exact: true })).toHaveAttribute('aria-current', 'page');
 		} else if (destination.path === '/admin/appearance') {
 			await expect(page.getByRole('navigation', { name: 'Administration sections' })
 				.locator(`a[href="${destination.path}"]`)).toHaveAttribute('aria-current', 'page');
-		} else if (destination.path === '/shelves/11') {
-			await expect(page.getByRole('navigation', { name: 'Main navigation' }).locator('a[href="/shelves/11"]'))
-				.toHaveAttribute('aria-current', 'page');
 		} else if (['/', '/notes'].includes(destination.path)) {
 			await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard', exact: true }))
 				.toHaveAttribute('aria-current', 'page');
@@ -184,9 +181,11 @@ test('shelf descriptions remain available without showing introductory text by d
 	await page.goto('/shelves/11');
 	await expect(page.getByText('Picked for weekends.')).toBeHidden();
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('link', { name: 'All Collections', exact: true }).click();
+	await sidebar.getByRole('link', { name: 'Collections', exact: true }).click();
 	await expect(page).toHaveURL('/shelves');
 	await page.getByRole('main').getByRole('link', { name: 'Weekend reads', exact: true }).click();
+	await expect(page).toHaveURL('/shelves/11');
+	await page.getByRole('link', { name: 'Collection Settings', exact: true }).click();
 	await expect(page.getByLabel('Description (Optional)')).toHaveValue('Picked for weekends.');
 	expect(unexpected).toEqual([]);
 });

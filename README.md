@@ -36,18 +36,19 @@ compressed in the browser. Each book's **Words**
 tab lists its saved words, phrases, sentences and passages. Within a wordbook,
 open an entry to see its details and return to its original reading position.
 
-The **Libraries** sidebar group lists the two system libraries directly: the
-**Public Library** and your **Private Library**, each with its visible book
-count. PandaLibrary keeps exactly one public library, so there is no library
-list, creation dialog, deletion flow or per-library access editor; the old
-`/libraries` address redirects to the public library. The **Collections** group
-previews four collections and ends with **All Collections** and
-**New collection** rows; **All Collections** opens the full list. Collection covers open
-their settings; sidebar collection links still browse their books. Collection
-settings use a Back icon in the top-right corner of their settings card.
-Collections are private: add books from a library or a book's **Details** tab,
-and remove them while browsing the collection. Collection settings contain only
-the collection's name, icon and description.
+The sidebar is a short flat menu: **Dashboard**, **Public Library**, **Private
+Library**, **Collections** and **Others**, with no section headings or dividers.
+The two system libraries show their visible book count. PandaLibrary keeps
+exactly one public library, so there is no library list, creation dialog,
+deletion flow or per-library access editor; the old `/libraries` address
+redirects to the public library. **Collections** opens the collection index,
+where **New Collection** creates one and each cover opens that collection's
+books. Collection covers compose up to nine book covers in manual order; an
+empty collection shows a generated cover. Collection settings open from the
+icon in the collection toolbar and use a Back icon in the top-right corner of
+their settings card. Collections are private: add books from a library or a
+book's **Details** tab, and remove them while browsing the collection.
+Collection settings contain only the collection's name, icon and description.
 
 ## Run with a container
 

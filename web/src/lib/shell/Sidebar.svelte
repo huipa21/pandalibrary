@@ -24,7 +24,7 @@
 </script>
 
 {#snippet links(items: readonly NavigationItem[])}
-	<ul class="mt-1 space-y-0.5">
+	<ul class="space-y-0.5">
 		{#each items as item (item.id)}
 			<li>
 				<a class="shell-link" href={item.href} aria-current={isActive(item, pathname) ? 'page' : undefined}>
@@ -38,18 +38,16 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<nav aria-label={adminMode ? m['admin.tabs.label']() : m['auth.navigation.label']()} class="flex min-h-0 flex-1 flex-col px-3 py-4">
-		<div class="shell-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain">
+		<div class="shell-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain">
 			{#if adminMode}
 				{@render links(adminNavigationFor(role))}
 			{:else}
 				{@render links(dashboardEntry)}
-				<div class="border-t border-[color:var(--shell-border)]" role="presentation"></div>
 				{#if shelves}
 					{@render shelves()}
 				{:else}
 					<SidebarShelves {pathname} />
 				{/if}
-				<div class="border-t border-[color:var(--shell-border)]" role="presentation"></div>
 				{@render links(othersEntry)}
 			{/if}
 		</div>
@@ -63,7 +61,7 @@
 		{/if}
 	</nav>
 	{@render account?.()}
-	<footer class="shell-sidebar-footer shrink-0 border-t px-6 py-3 text-xs" data-slot="sidebar-footer">
+	<footer class="shell-sidebar-footer shrink-0 px-6 py-3 text-xs" data-slot="sidebar-footer">
 		{@render footer?.()}
 	</footer>
 </div>

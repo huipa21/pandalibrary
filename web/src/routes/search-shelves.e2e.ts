@@ -294,7 +294,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	await expect(page.getByRole('main').getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'New collection' }).click();
+	await page.getByRole('main').getByRole('button', { name: 'New Collection' }).click();
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator.getByText('Enter a collection name.')).toBeVisible();
@@ -319,9 +319,10 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 
 	await page.goto('/shelves/7');
 	await expect(page.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
-	await sidebar.getByRole('link', { name: 'All Collections', exact: true }).click();
+	await sidebar.getByRole('link', { name: 'Collections', exact: true }).click();
 	await expect(page).toHaveURL('/shelves');
 	await page.getByRole('main').getByRole('link', { name: 'Favorites', exact: true }).click();
+	await page.getByRole('main').getByRole('link', { name: 'Collection Settings', exact: true }).click();
 	await expect(page.getByLabel('Description (Optional)')).toHaveValue('Old notes');
 	await expect(page.getByLabel('Name')).toHaveValue('Favorites');
 	await page.getByLabel('Name').fill('Best books');
@@ -370,7 +371,7 @@ test('creates private collections for administrators and reports collection perm
 
 	await page.goto('/shelves');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'New collection' }).click();
+	await page.getByRole('main').getByRole('button', { name: 'New Collection' }).click();
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
 	await creator.getByLabel('Collection Name').fill('Staff favourites');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
@@ -425,9 +426,10 @@ test('manual shelves use the standard tile grid', async ({ page }) => {
 	await expect(remove).toHaveCount(0);
 	await expect(page.locator('ul.book-grid')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Open navigation menu', exact: true }).click();
-	await page.getByRole('link', { name: 'All Collections', exact: true }).click();
+	await page.getByRole('link', { name: 'Collections', exact: true }).click();
 	await expect(page).toHaveURL('/shelves');
 	await page.getByRole('main').getByRole('link', { name: 'Favorites', exact: true }).click();
+	await page.getByRole('main').getByRole('link', { name: 'Collection Settings', exact: true }).click();
 	await expect(page.getByRole('main').getByRole('button', { name: 'Display Settings' })).toHaveCount(0);
 	await expect(page.getByText('Manage book membership', { exact: true })).toHaveCount(0);
 	await expect(remove).toHaveCount(0);

@@ -96,24 +96,25 @@ async function mockApi(page: Page, options: {
 	return { requests, shelves };
 }
 
-test('the sidebar opens creation from an inline row and no longer mounts an actions menu', async ({ page }, info) => {
+test('the collections toolbar owns creation and the sidebar mounts no actions menu', async ({ page }) => {
 	await mockApi(page);
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/shelves');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const section = sidebar.getByRole('region', { name: 'Collections' });
-	await expect(section.getByRole('button', { name: 'Collection Actions' })).toHaveCount(0);
+	const section = sidebar.locator('[data-slot="sidebar-collections"]');
+	await expect(section.getByRole('button')).toHaveCount(0);
 	await expect(section.getByRole('menu')).toHaveCount(0);
-	const create = section.getByRole('button', { name: 'New collection' });
-	const manage = section.getByRole('link', { name: 'All Collections' });
-	await expect(create).toBeVisible();
-	await expect(manage).toBeVisible();
+	const manage = section.getByRole('link', { name: 'Collections', exact: true });
+	await expect(manage).toHaveAttribute('href', '/shelves');
 	await expect(manage).toHaveAttribute('aria-current', 'page');
-	await expect(page.getByRole('main').getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
 
-	await page.locator('#app-sidebar').screenshot({ path: info.outputPath('collections-rows-light.png') });
+	const main = page.getByRole('main');
+	await expect(main.getByRole('heading', { name: 'All Collections', level: 1, exact: true })).toHaveClass('sr-only');
+	await expect(main.getByRole('button', { name: 'Create Collection', exact: true })).toHaveCount(0);
+	const create = main.getByRole('button', { name: 'New Collection', exact: true });
+	await expect(create).toBeVisible();
 
 	await create.click();
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
@@ -122,27 +123,22 @@ test('the sidebar opens creation from an inline row and no longer mounts an acti
 	await page.keyboard.press('Escape');
 	await expect(creator).toHaveCount(0);
 	await expect(create).toBeFocused();
-
-	await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
-	await expect(create).toBeVisible();
-	await expect(manage).toBeVisible();
-	await page.locator('#app-sidebar').screenshot({ path: info.outputPath('collections-rows-dark.png') });
 });
 
-test('one creation dialog refreshes the management page and sidebar', async ({ page }) => {
+test('one creation dialog refreshes the collections page', async ({ page }) => {
 	const server = await mockApi(page);
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/books');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('link', { name: 'All Collections' }).click();
+	await sidebar.getByRole('link', { name: 'Collections', exact: true }).click();
 	await expect(page).toHaveURL('/shelves');
 	const main = page.getByRole('main');
-	await expect(main.getByRole('heading', { name: 'All Collections', level: 2 })).toBeVisible();
+	await expect(main.getByRole('heading', { name: 'All Collections', level: 1 })).toHaveClass('sr-only');
 	await expect(main.getByRole('button', { name: 'Create Collection' })).toHaveCount(0);
 	await expect(main.getByLabel('Collection Name')).toHaveCount(0);
 
-	const create = sidebar.getByRole('button', { name: 'New collection' });
+	const create = main.getByRole('button', { name: 'New Collection', exact: true });
 	await create.click();
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
 	const name = creator.getByLabel('Collection Name');
@@ -173,10 +169,10 @@ test('one creation dialog refreshes the management page and sidebar', async ({ p
 	});
 	await expect(main.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
 	await expect(main.locator('ul.book-grid').getByRole('link', { name: 'New reading', exact: true })).toBeVisible();
-	await expect(sidebar.getByRole('link', { name: 'New reading 0' })).toBeVisible();
+	await expect(sidebar.getByRole('link', { name: /New reading/ })).toHaveCount(0);
 });
 
-test('mobile administrator drawer keeps focus and creates a private collection', async ({ page }, info) => {
+test('mobile administrator drawer lists the flat menu and the page toolbar keeps dialog focus', async ({ page }) => {
 	const { promise: pendingCreate, resolve } = Promise.withResolvers<void>();
 	const releaseCreate: () => void = resolve;
 	page.on('close', releaseCreate);
@@ -186,14 +182,15 @@ test('mobile administrator drawer keeps focus and creates a private collection',
 	const toggle = page.getByRole('button', { name: 'Open navigation menu' });
 	await toggle.click();
 	const drawer = page.getByRole('dialog', { name: 'Sidebar' });
-	const create = drawer.getByRole('button', { name: 'New collection' });
-	await expect(create).toBeVisible();
-	const createBox = await create.boundingBox();
-	const drawerBox = await drawer.boundingBox();
-	if (!createBox || !drawerBox) throw new Error('New collection row or drawer is not visible');
-	expect(createBox.x).toBeGreaterThanOrEqual(drawerBox.x);
-	expect(createBox.x + createBox.width).toBeLessThanOrEqual(drawerBox.x + drawerBox.width);
-	await drawer.screenshot({ path: info.outputPath('collections-rows-mobile.png') });
+	const manage = drawer.getByRole('link', { name: 'Collections', exact: true });
+	await expect(manage).toBeVisible();
+	await expect(drawer.getByRole('link', { name: /Weekend reads/ })).toHaveCount(0);
+	await expect(drawer.locator('[data-slot="sidebar-collections"]').getByRole('link')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(drawer).toBeHidden();
+	await expect(toggle).toBeFocused();
+
+	const create = page.getByRole('main').getByRole('button', { name: 'New Collection', exact: true });
 	await create.click();
 
 	let creator = page.getByRole('dialog', { name: 'Create Collection' });
@@ -212,7 +209,6 @@ test('mobile administrator drawer keeps focus and creates a private collection',
 	}
 	await page.keyboard.press('Escape');
 	await expect(creator).toHaveCount(0);
-	await expect(drawer).toBeVisible();
 	await expect(create).toBeFocused();
 
 	await create.click();
@@ -230,7 +226,6 @@ test('mobile administrator drawer keeps focus and creates a private collection',
 		await expect(creator.getByRole('button', { name: 'Creating collection…' })).toBeDisabled();
 		await page.keyboard.press('Escape');
 		await expect(creator).toBeVisible();
-		await expect(drawer).toBeVisible();
 	} finally {
 		releaseCreate();
 	}
@@ -238,54 +233,45 @@ test('mobile administrator drawer keeps focus and creates a private collection',
 	expect(server.requests).toEqual([{
 		kind: 'private', name: 'Private recommendations', description: null, icon: 'rocket'
 	}]);
-	await expect(drawer).toBeVisible();
 	await expect(create).toBeFocused();
-	await expect(drawer.getByRole('link', { name: 'Private recommendations 0' })).toBeVisible();
-	await page.keyboard.press('Escape');
-	await expect(drawer).toBeHidden();
-	await expect(toggle).toBeFocused();
+	await expect(page.getByRole('main').locator('ul.book-grid').getByRole('link', { name: 'Private recommendations', exact: true })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
-test('collection rows stay available when sidebar shelf loading fails', async ({ page }) => {
+test('the Collections destination stays usable when the shelf list fails', async ({ page }) => {
 	await mockApi(page, { failSystem: true });
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/books');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await expect(sidebar.getByRole('alert')).toContainText('The collection request failed.');
-	const create = sidebar.getByRole('button', { name: 'New collection' });
-	await expect(create).toBeVisible();
-	await create.click();
-	await expect(page.getByRole('dialog', { name: 'Create Collection' })).toBeVisible();
-	await page.keyboard.press('Escape');
-	await expect(create).toBeFocused();
-	await sidebar.getByRole('link', { name: 'All Collections' }).click();
+	await expect(sidebar.getByRole('alert')).toHaveCount(0);
+	const manage = sidebar.getByRole('link', { name: 'Collections', exact: true });
+	await expect(manage).toBeVisible();
+	await manage.click();
 	await expect(page).toHaveURL('/shelves');
-	await expect(page.getByRole('main').getByRole('heading', { name: 'All Collections', level: 2 })).toBeVisible();
+	const main = page.getByRole('main');
+	await expect(main.getByRole('alert')).toContainText('The collection request failed.');
+	await expect(main.getByRole('heading', { name: 'All Collections', level: 1 })).toHaveClass('sr-only');
 });
 
-test('the collection rows remain visible in a short mobile drawer', async ({ page }) => {
+test('the flat menu fits a short mobile drawer and closes on navigation', async ({ page }) => {
 	await mockApi(page, { role: 'admin' });
 	await page.setViewportSize({ width: 320, height: 480 });
 	await page.goto('/books');
 	await page.getByRole('button', { name: 'Open navigation menu' }).click();
 	const drawer = page.getByRole('dialog', { name: 'Sidebar' });
-	const create = drawer.getByRole('button', { name: 'New collection' });
-	const manage = drawer.getByRole('link', { name: 'All Collections' });
-	await expect(manage).toBeVisible();
-	await create.scrollIntoViewIfNeeded();
-	await expect(create).toBeInViewport();
+	const manage = drawer.getByRole('link', { name: 'Collections', exact: true });
 	await expect(manage).toBeInViewport();
+	await expect(drawer.locator('[data-slot="sidebar-collections"]').getByRole('link')).toHaveCount(1);
 	await manage.click();
 	await expect(page).toHaveURL('/shelves');
 	await expect(drawer).toBeHidden();
 });
 
-test('the Chinese collection rows identify the active management page', async ({ page }) => {
+test('the Chinese menu points at the collections index', async ({ page }) => {
 	await mockApi(page, { role: 'admin', locale: 'zh' });
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/zh/shelves');
 	const sidebar = page.getByRole('navigation', { name: '主导航' });
-	await expect(sidebar.getByRole('button', { name: '新建合集' })).toBeVisible();
-	await expect(sidebar.getByRole('link', { name: '所有合集' })).toHaveAttribute('aria-current', 'page');
+	await expect(sidebar.getByRole('link', { name: '合集', exact: true })).toHaveAttribute('aria-current', 'page');
+	await expect(page.getByRole('main').getByRole('button', { name: '新建合集', exact: true })).toBeVisible();
 });
