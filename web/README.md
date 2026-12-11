@@ -24,8 +24,8 @@ from the default unit-test command.
 
 ## Menu icons
 
-Navigation and action menus show leading icons. Library and collection create/edit
-forms offer a shared icon picker, and choices are saved with the entity. Entities
+Navigation and action menus show leading icons. Collection create/edit forms
+offer a shared icon picker, and choices are saved with the entity. Entities
 without a selected icon receive a pseudo-random icon derived from their type and ID,
 so their fallback stays consistent across navigation and reloads.
 

@@ -32,8 +32,6 @@ Exempt:
   `web/src/lib/reader/StickyNote.svelte`, `web/src/lib/reader/frame/ReaderCloseButton.svelte`.
 - Popovers and menus that dismiss on outside-click/Escape without a visible X (shelf popover, format menu, wordbook
   menu, mark toolbar, note editor).
-- Panel-level (non-dialog) dismiss buttons, which stay text buttons because they dismiss an inline panel rather than
-  a dialog: "Close access" in `web/src/routes/admin/libraries/+page.svelte`.
 
 Reference implementation: `web/src/lib/bookheap/UploadDialog.svelte`, the upload dialog opened from a library toolbar (header X + confirm-on-busy close guard). Its
 header X is a bare inline `<svg>` and is an explicit exemption from the forbidden bare-`<svg>` rule above, because the
@@ -63,10 +61,10 @@ Implementations:
 Frameless exceptions (bare glyph, shared tinted hover wash, no border):
 
 - Every sidebar section "three-dots" trigger is frameless: the dashboard configure dots
-  (`Sidebar.svelte`), the LIBRARIES actions dots (`LibraryActionsMenu.svelte`) and the COLLECTIONS
-  actions dots (`ShelfActionsMenu.svelte`) all render just the three-dot glyph via
-  `.sidebar-dots-button`, matching the surrounding nav rows — no bordered box, ever. Any future
-  sidebar section dots trigger joins this exception and reuses `.sidebar-dots-button`.
+  (`Sidebar.svelte`) and the COLLECTIONS actions dots (`ShelfActionsMenu.svelte`) both render
+  just the three-dot glyph via `.sidebar-dots-button`, matching the surrounding nav rows — no
+  bordered box, ever. Any future sidebar section dots trigger joins this exception and reuses
+  `.sidebar-dots-button`.
 - Info help triggers use `helpControlClass` (`control-help` from `web/src/lib/catalog/filter-styles.ts`)
   and open an anchored help popover via `web/src/lib/ui/HelpPopover.svelte`: the info icon buttons on
   `admin/users`, `admin/dictionaries`, and `admin/providers`. They are disclosure controls, not toolbar
@@ -230,7 +228,7 @@ Five kinds, with fixed rail/badge colours, live semantics and lifetimes:
 - `pnpm --dir web test`
 - `pnpm --dir web exec vitest run src/lib/shelves/api.test.ts src/lib/shelves/addable.test.ts`
 
-`web/src/lib/shelves/collection-bulk.e2e.ts` covers the collection selection entry, scope-correct Move/Remove, rule-member retention, the in-place toolbar swap/focus return and the shelves-only refresh event. Every collection bulk change Must extend it.
+`web/src/lib/shelves/collection-bulk.e2e.ts` covers the collection selection entry, scope-correct Move/Remove, the in-place toolbar swap/focus return and the shelves-only refresh event. Every collection bulk change Must extend it.
 `web/src/lib/ui/close-buttons.test.ts` enforces the X rule and the glyph ban.
 `web/src/lib/ui/message-tokens.test.ts` enforces dark-theme remaps for every message colour class.
 `web/src/lib/ui/message-surfaces.test.ts` forbids hand-rolled message boxes outside `messageBox(kind)`.

@@ -16,7 +16,7 @@ reset accounts from the command line:
 
 Accounts created or reset from the command line must choose a new password at
 their next sign-in; until they do, only the password-change screen is reachable.
-A user created in the **Admin → User accounts** panel starts in **Pending**
+A user created in the **Admin → Users** panel starts in **Pending**
 status for the same reason and leaves it once the account sets its own password.
 
 Stop the server before running database CLI commands (`user` or `migrate`).
@@ -174,12 +174,12 @@ values before saving.
 
 | Page | What it does |
 |---|---|
-| **Users** | Search accounts by category; select numbered rows for single-account editing or bulk enable, disable, revoke and delete actions. Server CLI help is at the bottom |
 | **Appearance** | Set the server-wide default cover size and spacing for phone, tablet, small-screen desktop and large-screen desktop layouts |
+| **Users** | Search accounts by category; select numbered rows for single-account editing or bulk enable, disable, revoke and delete actions. Server CLI help is at the bottom |
 | **Uploads** | Three tabs: **Uploads History** lists every accepted upload with its status; **Pending Review** previews, approves and rejects reader submissions; **Upload Limits** sets the per-scope sliding windows and the pending-review cap |
-| **Metadata providers** | Configure the nine built-in online sources, which are defined in server code; the page only offers enabled-state, priority and credential settings, with no controls to add or remove sources. Amazon, Open Library, Goodreads and Google Books are enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and Hardcover need an API token and start disabled. Select a source to enable or disable it, change its priority or API token, and set its base URL (NeoDB only). See [Metadata providers](#metadata-providers) |
+| **Metadata Providers** | Configure the nine built-in online sources, which are defined in server code; the page only offers enabled-state, priority and credential settings, with no controls to add or remove sources. Amazon, Open Library, Goodreads and Google Books are enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and Hardcover need an API token and start disabled. Select a source to enable or disable it, change its priority or API token, and set its base URL (NeoDB only). See [Metadata providers](#metadata-providers) |
 | **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
-| **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization and search index checks |
+| **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization, search index checks and database checkpoint |
 | **Storage** | See site and per-library storage totals and format distribution, and set the private-shelf quota; see [Storage](#storage) |
 | **Backup** | Create and download encrypted full database-and-media `.tar.gz.age` backups with a passphrase; stage a server-saved or uploaded backup for restoration on restart |
 

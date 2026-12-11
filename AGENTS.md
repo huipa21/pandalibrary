@@ -14,7 +14,7 @@
 ## UI Conventions
 - **Read first:** `docs/dev/ui-conventions.md` is the canonical UI rulebook (close buttons, label casing, page framing, regression contract, statistics chart colors). Read it before any `web/src/` UI edit.
 - **Label casing:** user-visible titles, headings, menu items, tabs, field labels, table headers, legends and option labels are Title Case; prose, hints, errors, placeholders, status text and dynamic values stay sentence case.
-- **Page framing:** top-level menu destinations render `.card`/`panelClass` surfaces directly on the shell background with an `sr-only` `<h1>`; catalog pages (`/libraries`, `/shelves`) and auth pages are the designed exceptions.
+- **Page framing:** top-level menu destinations render `.card`/`panelClass` surfaces directly on the shell background with an `sr-only` `<h1>`; catalog pages (`/library/[id]`, `/shelves`, `/shelves/[id]`) and auth pages are the designed exceptions.
 - **Close buttons:** every modal dialog has exactly one header X (`DialogCloseButton`, top-right); never a text Close in the header, never a `×` character.
 - **Statistics colors:** single-metric fills use `--chart-*` tokens only; categorical series use the green ramp in `web/src/lib/stats/chart-colors.ts`; raw hex/rgb()/hsl()/named colors are forbidden in chart fills and chrome.
 
