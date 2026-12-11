@@ -41,7 +41,7 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 
 		const scope = Number(url.searchParams.get('library_id'));
 		const shelf = (id: number, name: string, system_key: string | null = null) => ({
-			id, name, icon: id === 11 ? 'pen' : '', kind: 'private', mode: system_key ? 'system' : 'manual', system_key,
+			id, name, kind: 'private', mode: system_key ? 'system' : 'manual', system_key,
 			owner_id: 1, description: null, created_by: 1, visible_book_count: scope === 2 ? 1 : 3,
 			created_at: timestamp, updated_at: timestamp
 		});

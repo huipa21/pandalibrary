@@ -12,7 +12,7 @@ const anotherBook = {
 
 async function mockCollection(page: Page, locale = 'en') {
 	let collection: Shelf = {
-		id: 7, name: 'Across libraries', icon: 'bookmark', kind: 'private', owner_id: 1, description: null, created_by: 1,
+		id: 7, name: 'Across libraries', kind: 'private', owner_id: 1, description: null, created_by: 1,
 		created_at: timestamp, updated_at: timestamp, visible_book_count: 0
 	};
 	const patches: ShelfPatch[] = [];
@@ -93,7 +93,6 @@ test('collection cards open book browsing and settings live in the collection to
 	await settingsLink.click();
 	await expect(page).toHaveURL('/shelves/7?manage=1');
 	await expect(main.getByLabel('Name', { exact: true })).toHaveValue('Across libraries');
-	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeChecked();
 	await expect(main.getByLabel('Description (Optional)')).toBeVisible();
 	await expect(main.getByLabel('Visibility', { exact: true })).toHaveCount(0);
 	const settings = main.getByRole('region', { name: 'Collection Settings', exact: true });
@@ -120,29 +119,6 @@ test('collection cards open book browsing and settings live in the collection to
 	await expect(main.getByRole('link', { name: 'Across libraries', exact: true })).toHaveAttribute('href', '/shelves/7');
 });
 
-test('collection icon edits preserve existing selections, save changes, and reset to the default icon', async ({ page }) => {
-	const server = await mockCollection(page);
-	await page.goto('/shelves/7?manage=1');
-	const main = page.getByRole('main');
-	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeChecked();
-	await main.getByLabel('Name', { exact: true }).fill('Renamed collection');
-	await main.getByRole('button', { name: 'Save Changes', exact: true }).click();
-	await expect.poll(() => server.patches.length).toBe(1);
-	expect(server.patches[0]).not.toHaveProperty('icon');
-
-	await expect(main.getByRole('radio', { name: 'Bookmark', exact: true })).toBeChecked();
-	await main.getByRole('radio', { name: 'Star', exact: true }).check();
-	await main.getByRole('button', { name: 'Save Changes', exact: true }).click();
-	await expect.poll(() => server.patches.length).toBe(2);
-	expect(server.patches[1].icon).toBe('star');
-
-	await expect(main.getByRole('radio', { name: 'Star', exact: true })).toBeChecked();
-	await main.getByRole('radio', { name: 'Automatic', exact: true }).check();
-	await main.getByRole('button', { name: 'Save Changes', exact: true }).click();
-	await expect.poll(() => server.patches.length).toBe(3);
-	expect(server.patches[2].icon).toBe('');
-});
-
 test('adds books to a static collection from an unscoped book detail page', async ({ page }) => {
 	const server = await mockCollection(page);
 	await page.goto('/books/42');
@@ -158,8 +134,6 @@ test('Chinese collection settings are localized without rule controls', async ({
 	await page.goto('/shelves/7?manage=1');
 	await expect(page.getByRole('heading', { name: '合集设置' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: '自动规则' })).toHaveCount(0);
-	await page.getByRole('button', { name: '显示更多图标' }).click();
-	await expect(page.getByRole('radio', { name: '望远镜', exact: true })).toBeVisible();
 	await expect(page.getByRole('main')).not.toContainText('书架');
 });
 
@@ -192,7 +166,7 @@ test('creates a static collection with only name and description', async ({ page
 	await dialog.getByRole('button', { name: 'Create Collection', exact: true }).click();
 	await expect.poll(() => server.creates.length).toBe(1);
 	expect(server.creates[0]).toEqual({
-		kind: 'private', name: 'Reading list', description: 'Monthly picks', icon: ''
+		kind: 'private', name: 'Reading list', description: 'Monthly picks'
 	});
 	await expect(dialog).not.toBeVisible();
 });

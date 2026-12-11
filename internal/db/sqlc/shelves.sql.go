@@ -11,9 +11,9 @@ import (
 )
 
 const shelfCreate = `-- name: ShelfCreate :one
-INSERT INTO shelves (kind, owner_id, name, description, created_by, created_at, updated_at, icon)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, kind, owner_id, name, description, created_by, created_at, updated_at, system_key, icon
+INSERT INTO shelves (kind, owner_id, name, description, created_by, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+RETURNING id, kind, owner_id, name, description, created_by, created_at, updated_at, system_key
 `
 
 type ShelfCreateParams struct {
@@ -24,7 +24,6 @@ type ShelfCreateParams struct {
 	CreatedBy   sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
-	Icon        string
 }
 
 func (q *Queries) ShelfCreate(ctx context.Context, arg ShelfCreateParams) (Shelf, error) {
@@ -36,7 +35,6 @@ func (q *Queries) ShelfCreate(ctx context.Context, arg ShelfCreateParams) (Shelf
 		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
-		arg.Icon,
 	)
 	var i Shelf
 	err := row.Scan(
@@ -49,7 +47,6 @@ func (q *Queries) ShelfCreate(ctx context.Context, arg ShelfCreateParams) (Shelf
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SystemKey,
-		&i.Icon,
 	)
 	return i, err
 }
@@ -67,7 +64,7 @@ func (q *Queries) ShelfDelete(ctx context.Context, id int64) (int64, error) {
 }
 
 const shelfGet = `-- name: ShelfGet :one
-SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.system_key, s.icon FROM shelves s
+SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.system_key FROM shelves s
 WHERE s.id = ?1
 AND s.kind = 'private'
 AND s.owner_id = CAST(?2 AS INTEGER)
@@ -91,7 +88,6 @@ func (q *Queries) ShelfGet(ctx context.Context, arg ShelfGetParams) (Shelf, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SystemKey,
-		&i.Icon,
 	)
 	return i, err
 }
@@ -121,7 +117,7 @@ func (q *Queries) ShelfInsertBook(ctx context.Context, arg ShelfInsertBookParams
 }
 
 const shelfList = `-- name: ShelfList :many
-SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.system_key, s.icon FROM shelves s
+SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.system_key FROM shelves s
 WHERE s.kind = 'private'
 AND s.owner_id = CAST(?1 AS INTEGER)
 AND (CAST(?2 AS INTEGER) = 0
@@ -167,7 +163,6 @@ func (q *Queries) ShelfList(ctx context.Context, arg ShelfListParams) ([]Shelf, 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SystemKey,
-			&i.Icon,
 		); err != nil {
 			return nil, err
 		}
@@ -183,7 +178,7 @@ func (q *Queries) ShelfList(ctx context.Context, arg ShelfListParams) ([]Shelf, 
 }
 
 const shelfListContainingBook = `-- name: ShelfListContainingBook :many
-SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.system_key, s.icon FROM shelves s
+SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.system_key FROM shelves s
 WHERE s.kind = 'private'
 AND s.owner_id = CAST(?1 AS INTEGER)
 AND EXISTS (
@@ -218,7 +213,6 @@ func (q *Queries) ShelfListContainingBook(ctx context.Context, arg ShelfListCont
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SystemKey,
-			&i.Icon,
 		); err != nil {
 			return nil, err
 		}
@@ -393,14 +387,13 @@ func (q *Queries) ShelfTouch(ctx context.Context, arg ShelfTouchParams) error {
 }
 
 const shelfUpdate = `-- name: ShelfUpdate :one
-UPDATE shelves SET name = ?, description = ?, icon = ?, updated_at = ? WHERE id = ?
-RETURNING id, kind, owner_id, name, description, created_by, created_at, updated_at, system_key, icon
+UPDATE shelves SET name = ?, description = ?, updated_at = ? WHERE id = ?
+RETURNING id, kind, owner_id, name, description, created_by, created_at, updated_at, system_key
 `
 
 type ShelfUpdateParams struct {
 	Name        string
 	Description sql.NullString
-	Icon        string
 	UpdatedAt   int64
 	ID          int64
 }
@@ -409,7 +402,6 @@ func (q *Queries) ShelfUpdate(ctx context.Context, arg ShelfUpdateParams) (Shelf
 	row := q.db.QueryRowContext(ctx, shelfUpdate,
 		arg.Name,
 		arg.Description,
-		arg.Icon,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -424,7 +416,6 @@ func (q *Queries) ShelfUpdate(ctx context.Context, arg ShelfUpdateParams) (Shelf
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SystemKey,
-		&i.Icon,
 	)
 	return i, err
 }

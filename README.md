@@ -48,7 +48,7 @@ empty collection shows a generated cover. Collection settings open from the
 icon in the collection toolbar and use a Back icon in the top-right corner of
 their settings card. Collections are private: add books from a library or a
 book's **Details** tab, and remove them while browsing the collection.
-Collection settings contain only the collection's name, icon and description.
+Collection settings contain only the collection's name and description.
 
 ## Run with a container
 

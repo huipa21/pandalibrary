@@ -125,10 +125,8 @@ The **Collections** entry opens the collection index. Its toolbar holds **New
 Collection**, and each card opens that collection's books. A collection cover
 combines up to nine of its book covers, or shows a generated cover while the
 collection is empty. Open the settings icon in the collection toolbar to rename
-a collection or change its icon and description, or to reach read-only details.
-When choosing an icon for a collection, select the last button in the icon row
-to show all 100 choices. Scroll the tray to see the rest, or select the button
-again to collapse it.
+a collection or edit its description, or to reach read-only details. The
+description appears as one truncated line below the collection toolbar.
 
 Destructive actions and unsaved-change warnings use in-app dialogs, never
 browser popups. Save drafts before refreshing, closing the tab, or leaving the
@@ -670,7 +668,7 @@ Collections** returns to the index.
   Use the star beside Download on a book page to add or remove a favorite.
 - Add and remove books manually; a collection only ever contains the books you
   add by hand.
-- Creating or editing a collection only sets its name, icon and description.
+- Creating or editing a collection only sets its name and description.
 
 Collections are always private to their owner; shared collections are not
 supported. Collections never bypass book visibility or library access restrictions.

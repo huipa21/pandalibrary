@@ -446,7 +446,6 @@ type Shelf struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	SystemKey   sql.NullString
-	Icon        string
 }
 
 type ShelfBook struct {

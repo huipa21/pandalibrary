@@ -3,14 +3,12 @@
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { translate } from '#lib/paging/translate.js';
 	import { fieldErrorKey, validateShelfDraft, type ShelfFormValue } from './form.js';
-	import IconPicker from './IconPicker.svelte';
 
 	let {
 		idPrefix,
 		submitLabel,
 		busyLabel,
 		initialName = '',
-		initialIcon = '',
 		initialDescription = '',
 		readOnly = false,
 		nameLabel,
@@ -22,7 +20,6 @@
 		submitLabel: string;
 		busyLabel: string;
 		initialName?: string;
-		initialIcon?: string;
 		initialDescription?: string;
 		readOnly?: boolean;
 		nameLabel?: string;
@@ -33,7 +30,6 @@
 	} = $props();
 
 	let name = $state('');
-	let icon = $state('');
 	let description = $state('');
 	let busy = $state(false);
 	let error = $state('');
@@ -42,7 +38,6 @@
 
 	$effect.pre(() => {
 		name = initialName;
-		icon = initialIcon;
 		description = initialDescription;
 	});
 
@@ -64,12 +59,11 @@
 		busy = true;
 		try {
 			const failure = await onsave({
-				name: result.name, description: result.description, icon
+				name: result.name, description: result.description
 			});
 			if (failure) error = failure;
 			else if (resetOnSuccess) {
 				name = '';
-				icon = '';
 				description = '';
 			}
 		} finally {
@@ -94,7 +88,6 @@
 		/>
 	</label>
 	{#if nameError}<p id={`${idPrefix}-name-error`} class="-mt-2 text-sm text-red-700" role="alert">{nameError}</p>{/if}
-	<IconPicker {idPrefix} bind:value={icon} disabled={busy} />
 	<label class="grid gap-1 text-sm font-medium" for={`${idPrefix}-description`}>
 		<span>{m['shelves.form.description']()}</span>
 		<textarea

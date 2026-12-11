@@ -307,7 +307,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	await creator.getByLabel('Collection Name').fill('  To read  ');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
-	expect(created.at(-1)).toEqual({ kind: 'private', name: 'To read', description: null, icon: '' });
+	expect(created.at(-1)).toEqual({ kind: 'private', name: 'To read', description: null });
 	await expect(creator).toHaveCount(0);
 	await expect(page.getByRole('main').locator('ul.book-grid').getByRole('link', { name: 'To read', exact: true })).toHaveCount(1);
 
@@ -376,7 +376,7 @@ test('creates private collections for administrators and reports collection perm
 	await creator.getByLabel('Collection Name').fill('Staff favourites');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(page.getByText('Collection created.')).toBeVisible();
-	expect(created).toEqual([{ kind: 'private', name: 'Staff favourites', description: null, icon: '' }]);
+	expect(created).toEqual([{ kind: 'private', name: 'Staff favourites', description: null }]);
 
 	await page.goto('/books/21');
 	const picker = page.getByRole('dialog', { name: 'Add to Collection' });

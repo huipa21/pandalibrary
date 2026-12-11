@@ -110,10 +110,7 @@
 		try {
 			const id = shelf.id;
 			const request = requestVersion;
-			await updateShelf(id, {
-				name: value.name, description: value.description,
-				...(value.icon !== (shelf.icon ?? '') ? { icon: value.icon } : {})
-			});
+			await updateShelf(id, { name: value.name, description: value.description });
 			window.dispatchEvent(new CustomEvent('pandalibrary-shelves-changed'));
 			if (request !== requestVersion) return null;
 			const updated = await getShelf(id, { library_id: libraryID });
@@ -157,6 +154,12 @@
 	{/if}
 {/snippet}
 
+{#snippet shelfSubheader()}
+	{#if shelf?.description}
+		<p class="truncate text-sm text-slate-600" title={shelf.description}>{shelf.description}</p>
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>{shelf ? `${shelf.name} · ` : ''}{m['shelves.title']()} · {m['common.app_name']()}</title>
 </svelte:head>
@@ -184,7 +187,6 @@
 				submitLabel={m['shelves.edit.save']()}
 				busyLabel={m['shelves.edit.saving']()}
 				initialName={shelf.name}
-				initialIcon={shelf.icon ?? ''}
 				initialDescription={shelf.description ?? ''}
 				readOnly={!editable}
 				onsave={save}
@@ -213,6 +215,7 @@
 				selectionEnabled={Boolean(shelf && shelf.id && manageable)}
 				bulkShelf={manageable && shelf.id ? { id: shelf.id, canManage: true } : undefined}
 				toolbarActions={shelfControls}
+				subheader={shelf.description ? shelfSubheader : undefined}
 			/>
 		</section>
 	{/if}

@@ -83,14 +83,12 @@ export async function createShelf(input: ShelfInput): Promise<Shelf> {
 		name: input.name,
 		description: input.description
 	};
-	if (input.icon !== undefined) body.icon = input.icon;
 	return (await api.request<{ shelf: Shelf }>('/shelves', { method: 'POST', body })).shelf;
 }
 
 export async function updateShelf(id: number, patch: ShelfPatch): Promise<Shelf> {
 	const body: Record<string, any> = {};
 	if (patch.name !== undefined) body.name = patch.name;
-	if (patch.icon !== undefined) body.icon = patch.icon;
 	if (patch.description !== undefined) body.description = patch.description;
 	return (await api.request<{ shelf: Shelf }>(`/shelves/${id}`, { method: 'PATCH', body })).shelf;
 }

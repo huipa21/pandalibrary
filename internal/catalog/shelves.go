@@ -15,15 +15,13 @@ import (
 
 // Shelf is shelf metadata with a count filtered for the requesting viewer.
 // OwnerID, Description, CreatedBy, and SystemKey are null when not present.
-// Collections hold manual membership only; timestamps are UTC. An empty Icon
-// selects the client's fallback.
+// Collections hold manual membership only; timestamps are UTC.
 type Shelf struct {
 	ID               int64     `json:"id"`
 	Kind             string    `json:"kind"`
 	SystemKey        *string   `json:"system_key"`
 	OwnerID          *int64    `json:"owner_id"`
 	Name             string    `json:"name"`
-	Icon             string    `json:"icon"`
 	Description      *string   `json:"description"`
 	CreatedBy        *int64    `json:"created_by"`
 	VisibleBookCount int64     `json:"visible_book_count"`
@@ -39,22 +37,19 @@ type Shelf struct {
 type ShelfInput struct {
 	Kind        string  `json:"kind"`
 	Name        string  `json:"name"`
-	Icon        string  `json:"icon"`
 	Description *string `json:"description"`
 }
 
 // ShelfPatch distinguishes omitted fields from an explicit null description.
-// Icon cannot be null; an empty string clears it and omission preserves it.
 type ShelfPatch struct {
 	Name        Optional[string] `json:"name"`
-	Icon        Optional[string] `json:"icon"`
 	Description Optional[string] `json:"description"`
 }
 
 func shelfDTO(row sqlc.Shelf, count int64) Shelf {
 	return Shelf{
 		ID: row.ID, Kind: row.Kind, SystemKey: stringPointer(row.SystemKey),
-		OwnerID: &row.OwnerID, Name: row.Name, Icon: row.Icon, Description: stringPointer(row.Description),
+		OwnerID: &row.OwnerID, Name: row.Name, Description: stringPointer(row.Description),
 		CreatedBy: intPointer(row.CreatedBy), VisibleBookCount: count,
 		CreatedAt: utcMillis(row.CreatedAt), UpdatedAt: utcMillis(row.UpdatedAt),
 		PreviewCoverURLs: []string{},
@@ -298,9 +293,6 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 	if err := checkViewer(viewer); err != nil {
 		return Shelf{}, err
 	}
-	if err := validateIcon(input.Icon); err != nil {
-		return Shelf{}, err
-	}
 	if input.Kind != "" && input.Kind != "private" {
 		return Shelf{}, invalid("collections must be private")
 	}
@@ -322,7 +314,7 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 		}
 		now := s.now().UnixMilli()
 		row, err := queries.ShelfCreate(ctx, sqlc.ShelfCreateParams{
-			Kind: input.Kind, OwnerID: owner, Name: name, Icon: input.Icon, Description: description,
+			Kind: input.Kind, OwnerID: owner, Name: name, Description: description,
 			CreatedBy: sql.NullInt64{Int64: viewer.UserID, Valid: true}, CreatedAt: now, UpdatedAt: now,
 		})
 		if err != nil {
@@ -334,22 +326,14 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 	return result, err
 }
 
-// UpdateShelf updates the name, icon, and/or description of a shelf managed by
-// the viewer. System shelves only accept description and icon changes.
+// UpdateShelf updates the name and/or description of a shelf managed by the
+// viewer. System shelves only accept description changes.
 func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patch ShelfPatch) (Shelf, error) {
 	if err := checkViewer(viewer); err != nil {
 		return Shelf{}, err
 	}
-	if id < 1 || !patch.Name.Set && !patch.Icon.Set && !patch.Description.Set {
+	if id < 1 || !patch.Name.Set && !patch.Description.Set {
 		return Shelf{}, invalid("shelf ID and at least one update are required")
-	}
-	if patch.Icon.Set {
-		if patch.Icon.Value == nil {
-			return Shelf{}, invalid("shelf icon cannot be null")
-		}
-		if err := validateIcon(*patch.Icon.Value); err != nil {
-			return Shelf{}, err
-		}
 	}
 	var name string
 	var description sql.NullString
@@ -385,10 +369,6 @@ func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patc
 		if !patch.Name.Set {
 			name = row.Name
 		}
-		icon := row.Icon
-		if patch.Icon.Set {
-			icon = *patch.Icon.Value
-		}
 		if !patch.Description.Set {
 			description = row.Description
 		}
@@ -398,7 +378,7 @@ func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patc
 			}
 		}
 		updated, err := queries.ShelfUpdate(ctx, sqlc.ShelfUpdateParams{
-			ID: id, Name: name, Icon: icon, Description: description, UpdatedAt: s.now().UnixMilli(),
+			ID: id, Name: name, Description: description, UpdatedAt: s.now().UnixMilli(),
 		})
 		if err != nil {
 			return fmt.Errorf("update shelf: %w", err)

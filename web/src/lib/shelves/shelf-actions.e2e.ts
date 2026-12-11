@@ -1,32 +1,9 @@
-import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import type { Shelf, ShelfInput } from './types.js';
 
 test.use({ serviceWorkers: 'block' });
 
 const timestamp = '2026-11-04T00:00:00Z';
-
-async function expectSelectedIconBorder(radio: Locator) {
-	await expect(radio).toBeChecked();
-	const colors = await radio.evaluate((input) => {
-		const swatch = input.nextElementSibling;
-		if (!swatch) throw new Error('Icon swatch is missing');
-		const actual = getComputedStyle(swatch).borderTopColor;
-		const reference = document.createElement('span');
-		reference.style.borderColor = 'var(--color-emerald-800)';
-		swatch.append(reference);
-		const expected = getComputedStyle(reference).borderTopColor;
-		reference.remove();
-		const context = document.createElement('canvas').getContext('2d')!;
-		context.fillStyle = actual;
-		context.fillRect(0, 0, 1, 1);
-		return { actual, expected, rgb: Array.from(context.getImageData(0, 0, 1, 1).data) };
-	});
-	expect(colors.actual).toBe(colors.expected);
-	expect(colors.rgb[0]).toBeLessThan(35);
-	expect(colors.rgb[1]).toBeGreaterThan(50);
-	expect(colors.rgb[1]).toBeLessThan(110);
-	expect(colors.rgb[2]).toBeLessThan(colors.rgb[1]);
-}
 
 type ShelfDraft = ShelfInput;
 
@@ -143,9 +120,6 @@ test('one creation dialog refreshes the collections page', async ({ page }) => {
 	const creator = page.getByRole('dialog', { name: 'Create Collection' });
 	const name = creator.getByLabel('Collection Name');
 	await expect(name).toBeFocused();
-	await expectSelectedIconBorder(creator.getByRole('radio', { name: 'Automatic', exact: true }));
-	const controls = creator.getByRole('group', { name: 'Icon' }).locator('label, button');
-	expect(new Set(await controls.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top))).size).toBe(1);
 	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(name).toHaveAttribute('aria-invalid', 'true');
@@ -156,16 +130,12 @@ test('one creation dialog refreshes the collections page', async ({ page }) => {
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator.getByRole('alert')).toContainText('A collection with this name already exists.');
 	await name.fill('  New reading  ');
-	await creator.getByRole('button', { name: 'Show more icons' }).click();
-	await creator.getByRole('radio', { name: 'Clock', exact: true }).check();
-	await creator.getByRole('button', { name: 'Show fewer icons' }).click();
-	await expectSelectedIconBorder(creator.getByRole('radio', { name: 'Clock', exact: true }));
 	await creator.getByLabel('Description (Optional)').fill('  Notes  ');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(creator).toHaveCount(0);
 	await expect(create).toBeFocused();
 	expect(server.requests.at(-1)).toEqual({
-		kind: 'private', name: 'New reading', description: '  Notes  ', icon: 'clock'
+		kind: 'private', name: 'New reading', description: '  Notes  '
 	});
 	await expect(main.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
 	await expect(main.locator('ul.book-grid').getByRole('link', { name: 'New reading', exact: true })).toBeVisible();
@@ -195,10 +165,6 @@ test('mobile administrator drawer lists the flat menu and the page toolbar keeps
 
 	let creator = page.getByRole('dialog', { name: 'Create Collection' });
 	await expect(creator.getByLabel('Collection Name')).toBeFocused();
-	const controls = creator.getByRole('group', { name: 'Icon' }).locator('label, button');
-	await expect(creator.getByRole('button', { name: 'Show more icons' })).toBeVisible();
-	expect(await controls.count()).toBeGreaterThan(2);
-	expect(new Set(await controls.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top))).size).toBe(1);
 	for (let i = 0; i < 12; i++) {
 		await page.keyboard.press('Tab');
 		expect(await creator.evaluate((node) => node.contains(document.activeElement))).toBe(true);
@@ -214,11 +180,6 @@ test('mobile administrator drawer lists the flat menu and the page toolbar keeps
 	await create.click();
 	creator = page.getByRole('dialog', { name: 'Create Collection' });
 	await creator.getByLabel('Collection Name').fill('Private recommendations');
-	await creator.getByRole('button', { name: 'Show more icons' }).click();
-	await creator.getByRole('radio', { name: 'Rocket', exact: true }).check();
-	await expect(creator.getByRole('button', { name: 'Show fewer icons' })).toBeVisible();
-	await creator.getByRole('button', { name: 'Show fewer icons' }).click();
-	await expect(creator.getByRole('radio', { name: 'Rocket', exact: true })).toBeChecked();
 	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
 	await expect(creator.getByRole('group', { name: 'Visibility', exact: true })).toHaveCount(0);
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
@@ -231,7 +192,7 @@ test('mobile administrator drawer lists the flat menu and the page toolbar keeps
 	}
 	await expect(creator).toHaveCount(0);
 	expect(server.requests).toEqual([{
-		kind: 'private', name: 'Private recommendations', description: null, icon: 'rocket'
+		kind: 'private', name: 'Private recommendations', description: null
 	}]);
 	await expect(create).toBeFocused();
 	await expect(page.getByRole('main').locator('ul.book-grid').getByRole('link', { name: 'Private recommendations', exact: true })).toBeVisible();

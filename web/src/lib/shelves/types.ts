@@ -12,7 +12,6 @@ export interface SystemShelf {
 /** SH1/UX2 shelf metadata. `visible_book_count` already applies the viewer's grants and hide list. */
 export interface Shelf {
 	readonly id: number;
-	readonly icon?: string | null;
 	readonly kind: ShelfKind;
 	readonly owner_id: number | null;
 	readonly name: string;
@@ -27,14 +26,12 @@ export interface Shelf {
 }
 
 export interface ShelfInput {
-	readonly icon?: string;
 	readonly name: string;
 	readonly description: string | null;
 }
 
-/** Omitted fields are unchanged; null clears the description and an empty string clears the icon. */
+/** Omitted fields are unchanged; null clears the description. */
 export interface ShelfPatch {
-	readonly icon?: string;
 	readonly name?: string;
 	readonly description?: string | null;
 }

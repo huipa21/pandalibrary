@@ -1,19 +1,17 @@
 <script lang="ts">
-	import Icon, { type IconName } from '#lib/bookview/Icon.svelte';
+	import Icon from '#lib/bookview/Icon.svelte';
 	import { coverCloth, coverThumbnailUrl } from '#lib/bookview/cover.js';
 
 	let {
 		id,
 		href,
 		name,
-		icon,
 		mode = 'grid',
 		covers = []
 	}: {
 		id: number;
 		href: string;
 		name: string;
-		icon: IconName;
 		mode?: 'grid' | 'list';
 		covers?: readonly string[];
 	} = $props();
@@ -62,7 +60,7 @@
 				<span class="cover-texture absolute inset-0" aria-hidden="true"></span>
 				<span class="absolute inset-y-0 left-0 w-3" style={spine} aria-hidden="true"></span>
 				<span class="pointer-events-none absolute inset-[5%] rounded-[1px] border" style={frame} aria-hidden="true"></span>
-				<Icon name={icon} class="relative z-10 size-12 shrink-0" />
+				<Icon name="folder" class="relative z-10 size-12 shrink-0" />
 			{/if}
 		</div>
 	{:else}
@@ -78,7 +76,7 @@
 				</div>
 			{:else}
 				<span class="absolute inset-y-0 left-0 w-2" style={spine} aria-hidden="true"></span>
-				<Icon name={icon} class="relative z-10 size-8 shrink-0" />
+				<Icon name="folder" class="relative z-10 size-8 shrink-0" />
 			{/if}
 		</div>
 	{/if}

@@ -41,7 +41,8 @@
 		permissions,
 		includeHidden = false,
 		showReadingStatus = false,
-		toolbarActions
+		toolbarActions,
+		subheader
 	}: {
 		scope: BookFilters;
 		showHeading?: boolean;
@@ -64,6 +65,8 @@
 		showReadingStatus?: boolean;
 		/** Extra toolbar controls, rendered beside the selection toggle. */
 		toolbarActions?: Snippet;
+		/** Optional line rendered directly below the toolbar, for collection context. */
+		subheader?: Snippet;
 	} = $props();
 	const filtersKey = 'pandalibrary.books.filters';
 	const settingKeys = ['author_id', 'series_id', 'tag_id', 'sort'] as const;
@@ -503,6 +506,10 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if subheader}
+		<div class="min-w-0">{@render subheader()}</div>
+	{/if}
 
 	{#if bulkError}
 		<AppMessage kind="error" message={bulkError} />

@@ -176,13 +176,14 @@ test('Others opens Wordbooks, exposes both tabs and keeps the old wordbooks link
 	expect(unexpected).toEqual([]);
 });
 
-test('shelf descriptions remain available without showing introductory text by default', async ({ page }) => {
+test('collection descriptions appear on the collection page but not in All Collections', async ({ page }) => {
 	const unexpected = await mockApi(page, { locale: 'en' });
 	await page.goto('/shelves/11');
-	await expect(page.getByText('Picked for weekends.')).toBeHidden();
+	await expect(page.getByText('Picked for weekends.')).toBeVisible();
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	await sidebar.getByRole('link', { name: 'Collections', exact: true }).click();
 	await expect(page).toHaveURL('/shelves');
+	await expect(page.getByText('Picked for weekends.')).toHaveCount(0);
 	await page.getByRole('main').getByRole('link', { name: 'Weekend reads', exact: true }).click();
 	await expect(page).toHaveURL('/shelves/11');
 	await page.getByRole('link', { name: 'Collection Settings', exact: true }).click();

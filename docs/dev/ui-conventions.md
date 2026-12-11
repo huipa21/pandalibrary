@@ -169,16 +169,22 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
   live in the collection page toolbar, and no section keeps an actions menu.
 - `/shelves` follows the catalog page framing: one card, an `sr-only` `<h1>`, no
   visible title, a toolbar row with **New Collection** on the left and the view toggle
-  on the right, then the collection grid. Collection cards link straight to book
-  browsing (`/shelves/{id}`); settings are reachable through the collection toolbar
-  only.
+  on the right, then the collection grid. It lists personal collections only —
+  Favorites lives in the header and never appears here. Collection cards link straight
+  to book browsing (`/shelves/{id}`); settings are reachable through the collection
+  toolbar only.
+- Collection cards keep a one-line caption: the name (truncated) followed by the
+  visible book count as a number. Descriptions are never rendered in
+  All Collections; a collection page shows its description as one truncated line
+  directly below the browser toolbar, and the full text remains in the settings form.
 - Collection covers (`web/src/lib/shelves/CollectionCover.svelte`) compose up to nine
   viewer-visible book covers in manual order (`preview_cover_urls`, capped in
   `internal/catalog/shelves.go`): one cover fills the 2:3 frame, 2–4 use 46%-wide
   cells, 5–9 use 31%, centered with 2px gaps so a partial last row never leaves a
   hole. An empty or coverless collection falls back to the deterministic
-  `coverCloth(id)` board with its entity icon. Never grow the mosaic past nine, and
-  never print the collection name twice (cover and caption).
+  `coverCloth(id)` board with the folder glyph. Collections carry no icon field.
+  Never grow the mosaic past nine, and never print the collection name twice (cover
+  and caption).
 
 ## Color Consistency (Statistics Charts)
 

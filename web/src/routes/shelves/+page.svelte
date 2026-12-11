@@ -12,12 +12,13 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import CollectionCover from '#lib/shelves/CollectionCover.svelte';
 	import ShelfCreateDialog from '#lib/shelves/ShelfCreateDialog.svelte';
-	import { entityIcon } from '#lib/navigation-icons.js';
 	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
 	import { viewMode, setViewMode } from '#lib/catalog/view-mode.svelte.js';
 	import ViewToggle from '#lib/catalog/ViewToggle.svelte';
 
 	const pager = new CursorPager<Shelf>();
+	/** Favorites lives in the header, so it never appears among the user's collections. */
+	const shelves = $derived(pager.items.filter((shelf) => shelf.system_key !== 'favorites'));
 	let created = $state<Shelf | null>(null);
 	let createOpen = $state(false);
 
@@ -59,7 +60,7 @@
 		<AppMessage kind="success">
 			<p class="min-w-0 flex-1">
 				{m['shelves.create.success']()}
-				<a class="ml-1 inline-flex items-center gap-2 font-medium underline underline-offset-4 focus-visible:outline-2" href={`/shelves/${created.id}?manage=1`}><Icon name={entityIcon(created.icon, `collection:${created.id}`)} class="size-4 shrink-0" />{created.name}</a>
+				<a class="ml-1 font-medium underline underline-offset-4 focus-visible:outline-2" href={`/shelves/${created.id}?manage=1`}>{created.name}</a>
 			</p>
 		</AppMessage>
 	{/if}
@@ -70,31 +71,26 @@
 				action={{ label: m['shelves.retry'](), onclick: () => pager.retry() }} />
 		{:else if pager.status !== 'ready'}
 			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['shelves.loading']()}</p>
-		{:else if pager.empty}
+		{:else if shelves.length === 0}
 			<div class="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-4 text-slate-600">
 				<p>{m['shelves.empty']()}</p>
 				<p>{m['ux1.shelves.create_help']()}</p>
 			</div>
 		{:else}
 			<ul class={viewMode.mode === 'grid' ? 'book-grid book-grid-configurable' : 'space-y-3'} style={bookGridStyle()}>
-				{#each pager.items as shelf (shelf.id)}
+				{#each shelves as shelf (shelf.id)}
 					<li class={viewMode.mode === 'grid' ? 'min-w-0 space-y-3' : 'flex items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4'}>
 						<CollectionCover
 							id={shelf.id}
 							href={`/shelves/${shelf.id}`}
 							name={shelf.name}
-							icon={entityIcon(shelf.icon, `collection:${shelf.id}`)}
 							mode={viewMode.mode}
 							covers={shelf.preview_cover_urls ?? []}
 						/>
-						<div class={viewMode.mode === 'grid' ? 'min-w-0' : 'min-w-0 flex-1'}>
-							<h2 class="font-semibold break-words">
-								{shelf.name}
-							</h2>
-							<p class="text-sm text-slate-600">{m['catalog.library.book_count']({ count: shelf.visible_book_count })}</p>
-							{#if shelf.description}
-								<p class="mt-3 line-clamp-3 text-sm whitespace-pre-wrap text-slate-600">{shelf.description}</p>
-							{/if}
+						<div class={viewMode.mode === 'grid' ? 'flex min-w-0 items-baseline gap-2' : 'flex min-w-0 flex-1 items-baseline gap-2'}>
+							<h2 class="min-w-0 flex-1 truncate font-semibold" title={shelf.name}>{shelf.name}</h2>
+							<span class="shrink-0 text-sm text-slate-500 tabular-nums" aria-hidden="true">{shelf.visible_book_count}</span>
+							<span class="sr-only">{m['catalog.library.book_count']({ count: shelf.visible_book_count })}</span>
 						</div>
 					</li>
 				{/each}
