@@ -15,7 +15,7 @@
 	);
 </script>
 
-<div class="card px-2">
+<div class="card sticky top-[var(--shell-content-top)] z-20 px-2">
 	<nav class="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden" aria-label={m['stats.dashboard.tabs']()}>
 		<ul class="flex shrink-0 items-stretch gap-1">
 			{#each tabs as tab (tab.id)}
