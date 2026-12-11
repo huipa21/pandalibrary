@@ -20,7 +20,15 @@
 		compact = $bindable(),
 		offline,
 		exporting,
-		onExport
+		onExport,
+		allSelected,
+		anySelected,
+		selectableCount,
+		selectedCount,
+		deleting,
+		onToggleAll,
+		onClearSelection,
+		onDeleteSelected
 	}: {
 		query: string;
 		onQuery: (query: string) => void;
@@ -35,6 +43,14 @@
 		offline: boolean;
 		exporting: boolean;
 		onExport: () => void;
+		allSelected: boolean;
+		anySelected: boolean;
+		selectableCount: number;
+		selectedCount: number;
+		deleting: boolean;
+		onToggleAll: () => void;
+		onClearSelection: () => void;
+		onDeleteSelected: () => void;
 	} = $props();
 
 	const SEARCH_DELAY_MS = 200;
@@ -104,6 +120,16 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
+	<input
+		type="checkbox"
+		class="-ms-1 size-4 shrink-0 {focusRing} accent-slate-900 disabled:cursor-not-allowed"
+		aria-label={m['bv9.select_all']()}
+		title={m['bv9.select_all']()}
+		checked={allSelected}
+		indeterminate={anySelected && !allSelected}
+		disabled={deleting || selectableCount === 0}
+		onchange={onToggleAll}
+	/>
 	<form class="min-w-48 flex-1" role="search" onsubmit={(event) => { event.preventDefault(); searchNow(); }}>
 		<SearchField
 			label={m['bv9.search_label']()}
@@ -195,4 +221,30 @@
 	{#if offline}
 		<span id="highlights-export-offline" class="sr-only">{m['bv9.export_offline']()}</span>
 	{/if}
+
+	<div class="ml-auto flex items-center gap-2">
+		{#if selectedCount > 0}
+			<span class="text-sm text-slate-600 tabular-nums" role="status">{m['bv9.selected']({ count: selectedCount })}</span>
+		{/if}
+		<button
+			type="button"
+			class={iconControlClass}
+			aria-label={m['bv9.clear_selection']()}
+			title={m['bv9.clear_selection']()}
+			disabled={deleting || selectedCount === 0}
+			onclick={onClearSelection}
+		>
+			<Icon name="x" class={controlIconClass} />
+		</button>
+		<button
+			type="button"
+			class="{iconControlClass} text-red-700"
+			aria-label={m['bv9.delete_selected']()}
+			title={m['bv9.delete_selected']()}
+			disabled={deleting || selectedCount === 0}
+			onclick={onDeleteSelected}
+		>
+			<Icon name="trash" class={controlIconClass} />
+		</button>
+	</div>
 </div>

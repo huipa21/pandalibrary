@@ -14,7 +14,9 @@
 		file,
 		query,
 		compact,
-		locale
+		locale,
+		selected,
+		onselect
 	}: {
 		mark: Mark;
 		bookId: number;
@@ -22,6 +24,8 @@
 		query: string;
 		compact: boolean;
 		locale: string;
+		selected: boolean;
+		onselect: (checked: boolean) => void;
 	} = $props();
 
 	let expanded = $state(false);
@@ -37,6 +41,8 @@
 	const readable = $derived(file !== undefined && readerFormat(file.format) !== null);
 	const clamped = $derived(compact && !expanded);
 	const typeTag = $derived(typeLabel(mark.style, mark.body_md, !!mark.asset_sha256));
+	const excerpt = $derived(mark.text.trim().replace(/\s+/g, ' ').slice(0, 80));
+	const selectLabel = $derived(m['bv9.select']({ title: excerpt || typeTag }));
 
 	$effect(() => {
 		void clamped;
@@ -55,7 +61,14 @@
 	});
 </script>
 
-<li class="relative flex gap-3 py-4 sm:gap-4" data-highlight-id={mark.id}>
+<li class="relative flex gap-3 rounded-md py-4 sm:gap-4" class:bg-slate-50={selected} data-highlight-id={mark.id}>
+	<input
+		type="checkbox"
+		class="relative z-10 mt-1.5 size-4 shrink-0 accent-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+		checked={selected}
+		aria-label={selectLabel}
+		onchange={(event) => onselect(event.currentTarget.checked)}
+	/>
 	{#if readable && file}
 		<!-- Stretched link: one target per row, painted above the row's static content so a click
 		     anywhere opens the source; the expand button below is lifted to stay usable. -->

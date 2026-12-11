@@ -11,7 +11,9 @@
 		files,
 		query,
 		compact,
-		locale
+		locale,
+		selectedIds,
+		onselect
 	}: {
 		groups: ChapterGroup[];
 		chapterIds: ReadonlyMap<string, string>;
@@ -20,6 +22,8 @@
 		query: string;
 		compact: boolean;
 		locale: string;
+		selectedIds: readonly string[];
+		onselect: (id: string, checked: boolean) => void;
 	} = $props();
 
 	const filesById = $derived(new Map(files.map((file) => [file.id, file])));
@@ -44,6 +48,8 @@
 						{query}
 						{compact}
 						{locale}
+						selected={selectedIds.includes(mark.id)}
+						onselect={(checked) => onselect(mark.id, checked)}
 					/>
 				{/each}
 			</ul>

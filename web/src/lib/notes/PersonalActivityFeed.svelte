@@ -6,8 +6,13 @@
 	import { ApiError } from '#lib/api/client.js';
 	import { listPersonalActivity, type PersonalActivity } from './activity.js';
 	import type { AnnotationKindFilter } from './entry.js';
+	import { isSelectable, type NotesSelection } from './selection.svelte.js';
 
-	let { kind = '' }: { kind?: AnnotationKindFilter } = $props();
+	let {
+		kind = '',
+		selection,
+		refresh = 0
+	}: { kind?: AnnotationKindFilter; selection: NotesSelection; refresh?: number } = $props();
 	type Status = 'loading' | 'ready' | 'error';
 	let items = $state<PersonalActivity[]>([]);
 	let nextCursor = $state<string | null>(null);
@@ -21,6 +26,7 @@
 
 	$effect(() => {
 		const currentKind = kind;
+		void refresh;
 		untrack(() => void load(null, currentKind));
 	});
 	onDestroy(() => {
@@ -41,11 +47,13 @@
 			items = [];
 			nextCursor = null;
 			status = 'loading';
+			selection.clear();
 		}
 		try {
 			const page = await listPersonalActivity({ cursor, kind: currentKind, signal: request.signal });
 			if (current !== version) return;
 			items = cursor ? [...items, ...page.items] : page.items;
+			selection.setItems(items);
 			nextCursor = page.next_cursor;
 			status = 'ready';
 		} catch (error) {
@@ -85,7 +93,12 @@
 		<ol class="divide-y divide-slate-200" aria-label={m['notes.activity.list']()}>
 			{#each items as item (`${item.kind}:${item.id}`)}
 				<li>
-					<AnnotationEntry {item} />
+					<AnnotationEntry
+						{item}
+						selectable={isSelectable(item)}
+						selected={selection.has(item)}
+						onselect={() => selection.toggle(item)}
+					/>
 				</li>
 			{/each}
 		</ol>

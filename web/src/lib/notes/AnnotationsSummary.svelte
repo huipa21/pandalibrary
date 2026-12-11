@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { BOOKS_CHANGED_EVENT } from '#lib/catalog/events.js';
 	import { listPersonalActivity } from './activity.js';
 	import { annotationKind, annotationKinds } from './entry.js';
 
+	let { refresh = 0 }: { refresh?: number } = $props();
 	let total = $state<number | null>(null);
 	let rawCounts = $state<Record<string, number>>({});
 	let version = 0;
@@ -30,8 +31,13 @@
 		}
 	}
 
+	// The page bumps `refresh` after a bulk delete so the totals follow the list.
+	$effect(() => {
+		void refresh;
+		untrack(() => void load());
+	});
+
 	onMount(() => {
-		void load();
 		const changed = () => void load();
 		window.addEventListener(BOOKS_CHANGED_EVENT, changed);
 		window.addEventListener('focus', changed);
