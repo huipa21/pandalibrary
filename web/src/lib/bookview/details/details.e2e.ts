@@ -60,7 +60,7 @@ const tagBook = relatedBook(24, 'A Similar Tale', 3);
 
 const shelf = (id: number, name: string, extra: Partial<Shelf> = {}): Shelf => ({
 	id, name, kind: 'private', owner_id: 1, created_by: 1, description: null,
-	visible_book_count: 1, mode: 'manual', system_key: null, created_at: stamp, updated_at: stamp, ...extra
+	visible_book_count: 1, system_key: null, created_at: stamp, updated_at: stamp, ...extra
 });
 const shelves = [
 	shelf(41, 'My shelf'),
@@ -191,10 +191,10 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 		}
 		if (path === '/libraries/1') return route.fulfill({ json: { library: { id: 1, name: 'Fiction', slug: 'fiction', created_at: stamp, updated_at: stamp } } });
 		if (path === '/shelves/system/favorites') return route.fulfill({ json: {
-			shelf: { key: 'favorites', name: 'Favorites', mode: 'manual', shelf_id: 44, visible_book_count: Number(state.members.includes(44)) }
+			shelf: { key: 'favorites', name: 'Favorites', shelf_id: 44, visible_book_count: Number(state.members.includes(44)) }
 		} });
 		if (path === '/shelves/system/unshelved') return route.fulfill({ json: {
-			shelf: shelf(45, 'Unshelved', { system_key: 'unshelved', mode: 'automatic' })
+			shelf: shelf(45, 'Unshelved', { system_key: 'unshelved' })
 		} });
 		const membership = /^\/shelves\/(\d+)\/books\/21$/.exec(path);
 		if (membership && route.request().method() === 'PUT') {
@@ -980,7 +980,7 @@ test('manages shelf tags on the real tab with permissions, confirmation, keyboar
 	await page.keyboard.press('Tab');
 	await expect(remove).toBeFocused();
 	await confirmInApp(page, () => page.keyboard.press('Enter'), false, (message) => {
-		expect(message).toBe('Remove manual membership of “The Emerald Library” in “Owned shelf”? Books matching automatic rules remain.');
+		expect(message).toBe('Remove “The Emerald Library” from “Owned shelf”? The book itself is not deleted.');
 	});
 	await expect(tags.getByRole('link', { name: 'Owned shelf' })).toBeVisible();
 	expect(state.shelfDeletes).toEqual([]);
@@ -993,7 +993,7 @@ test('manages shelf tags on the real tab with permissions, confirmation, keyboar
 
 	state.failShelfDelete = false;
 	await confirmInApp(page, () => remove.click());
-	await expect(page.getByRole('status').filter({ hasText: 'Manual membership removed from Owned shelf' })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: 'Removed from Owned shelf.' })).toBeVisible();
 	await expect(tags.getByRole('link')).toHaveText(['Other shelf']);
 	expect(state.shelfDeletes).toEqual(['/shelves/43/books/21', '/shelves/43/books/21']);
 });

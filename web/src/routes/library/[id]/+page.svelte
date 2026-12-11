@@ -134,6 +134,7 @@
 			showHeading={false}
 			selectionEnabled
 			showCoverSize
+			showReadingStatus
 			{permissions}
 			includeHidden={unlocked}
 			{refreshKey}

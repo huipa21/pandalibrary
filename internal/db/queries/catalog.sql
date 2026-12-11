@@ -146,6 +146,12 @@ AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
 AND (CAST(sqlc.arg(tag_id) AS INTEGER) = 0 OR EXISTS (
     SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = sqlc.arg(tag_id)
 ))
+AND (CAST(sqlc.arg(reading_status) AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(sqlc.arg(reading_status) AS TEXT) = ''
+        THEN '[]' ELSE CAST(sqlc.arg(reading_status) AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = sqlc.arg(user_id) AND ub.book_id = b.id), 'unread')
+))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR b.sort_title > CAST(sqlc.arg(after_title) AS TEXT)
     OR (b.sort_title = CAST(sqlc.arg(after_title) AS TEXT) AND b.id > sqlc.arg(after_id)))
@@ -166,6 +172,12 @@ AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
 AND (CAST(sqlc.arg(tag_id) AS INTEGER) = 0 OR EXISTS (
     SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = sqlc.arg(tag_id)
 ))
+AND (CAST(sqlc.arg(reading_status) AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(sqlc.arg(reading_status) AS TEXT) = ''
+        THEN '[]' ELSE CAST(sqlc.arg(reading_status) AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = sqlc.arg(user_id) AND ub.book_id = b.id), 'unread')
+))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR b.created_at < CAST(sqlc.arg(after_created_at) AS INTEGER)
     OR (b.created_at = CAST(sqlc.arg(after_created_at) AS INTEGER) AND b.id < sqlc.arg(after_id)))
@@ -185,6 +197,12 @@ AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
 ))
 AND (CAST(sqlc.arg(tag_id) AS INTEGER) = 0 OR EXISTS (
     SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = sqlc.arg(tag_id)
+))
+AND (CAST(sqlc.arg(reading_status) AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(sqlc.arg(reading_status) AS TEXT) = ''
+        THEN '[]' ELSE CAST(sqlc.arg(reading_status) AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = sqlc.arg(user_id) AND ub.book_id = b.id), 'unread')
 ))
 AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR (CAST(sqlc.arg(after_null) AS INTEGER) = 0 AND (

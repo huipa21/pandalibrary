@@ -13,8 +13,7 @@ const anotherBook = {
 async function mockCollection(page: Page, locale = 'en') {
 	let collection: Shelf = {
 		id: 7, name: 'Across libraries', icon: 'bookmark', kind: 'private', owner_id: 1, description: null, created_by: 1,
-		created_at: timestamp, updated_at: timestamp, visible_book_count: 0, mode: 'automatic',
-		rule_groups: [{ id: 'legacy', name: 'Novels', rules: { match: 'all', conditions: [{ field: 'title', op: 'contains', value: 'Novel' }] } }]
+		created_at: timestamp, updated_at: timestamp, visible_book_count: 0
 	};
 	const patches: ShelfPatch[] = [];
 	const creates: ShelfInput[] = [];
@@ -60,7 +59,7 @@ async function mockCollection(page: Page, locale = 'en') {
 		if (path === '/shelves') return route.fulfill({ json: { items: [collection], next_cursor: null } });
 		if (path.startsWith('/shelves/system/')) {
 			if (path.endsWith('/books')) return route.fulfill({ json: { items: [], next_cursor: null } });
-			return route.fulfill({ json: { shelf: { key: path.endsWith('favorites') ? 'favorites' : 'unshelved', name: 'System collection', mode: 'automatic', visible_book_count: 0, shelf_id: null } } });
+			return route.fulfill({ json: { shelf: { key: path.endsWith('favorites') ? 'favorites' : 'unshelved', name: 'System collection', visible_book_count: 0, shelf_id: null } } });
 		}
 		if (path === '/shelves/7/books') {
 			bookURLs.push(request.url());
@@ -104,7 +103,7 @@ test('All Collections covers open settings while sidebar links still browse book
 	await expect(back.locator('svg')).toBeVisible();
 	await expect(main.getByText('Manage book membership', { exact: true })).toHaveCount(0);
 	await expect(main.getByRole('heading', { name: 'Add Books', exact: true })).toHaveCount(0);
-	await expect(main.getByRole('heading', { name: 'Automatic Rules', exact: true })).toBeVisible();
+	await expect(main.getByRole('heading', { name: 'Automatic Rules', exact: true })).toHaveCount(0);
 	await expect(main.getByRole('button', { name: 'Cover Size', exact: true })).toHaveCount(0);
 	await expect(main.getByRole('combobox', { name: 'Sort', exact: true })).toHaveCount(0);
 	await expect(main.getByLabel('Find a Book to Add')).toHaveCount(0);
@@ -118,7 +117,7 @@ test('All Collections covers open settings while sidebar links still browse book
 	await expect.poll(() => server.bookURLs.length).toBeGreaterThan(0);
 });
 
-test('collection icon edits preserve existing selections, save changes, and clear to automatic', async ({ page }) => {
+test('collection icon edits preserve existing selections, save changes, and reset to the default icon', async ({ page }) => {
 	const server = await mockCollection(page);
 	await page.goto('/shelves/7?manage=1');
 	const main = page.getByRole('main');
@@ -141,32 +140,8 @@ test('collection icon edits preserve existing selections, save changes, and clea
 	expect(server.patches[2].icon).toBe('');
 });
 
-test('edits several independent all/any rules while allowing manual additions to legacy automatic collections', async ({ page }) => {
+test('adds books to a static collection from an unscoped book detail page', async ({ page }) => {
 	const server = await mockCollection(page);
-	await page.goto('/shelves/7');
-	const main = page.getByRole('main');
-	await expect(main.getByRole('button', { name: 'Edit Details' })).toHaveCount(0);
-	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
-	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
-	await main.getByRole('link', { name: 'Across libraries', exact: true }).click();
-	await main.getByRole('button', { name: 'Add group' }).click();
-	await page.getByLabel('Rule Name', { exact: true }).nth(1).fill('Authors');
-	await page.locator('#edit-shelf-rules-1-match').selectOption('any');
-	await page.locator('#edit-shelf-rules-1-0-field').selectOption('author_id');
-	await page.getByLabel('Numeric ID', { exact: true }).fill('12');
-	await page.getByLabel('NOT (Exclude Matching Books)', { exact: true }).nth(1).check();
-	await page.getByRole('button', { name: 'Add rule', exact: true }).nth(1).click();
-	await page.locator('#edit-shelf-rules-1-1-value').fill('Moon');
-	await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
-	await expect.poll(() => server.patches.length).toBe(1);
-	expect(server.patches[0].rule_groups).toEqual([
-		{ id: 'legacy', name: 'Novels', rules: { match: 'all', conditions: [{ field: 'title', op: 'contains', value: 'Novel' }] } },
-		expect.objectContaining({ name: 'Authors', rules: { match: 'any', conditions: [
-			{ field: 'author_id', op: 'eq', value: 12, not: true },
-			{ field: 'title', op: 'contains', value: 'Moon' }
-		] } })
-	]);
 	await page.goto('/books/42');
 	await page.getByRole('main').getByRole('button', { name: 'Add to Collection', exact: true }).click();
 	await page.getByRole('dialog', { name: 'Add to Collection', exact: true }).getByRole('button', { name: /Across libraries/ }).click();
@@ -175,35 +150,13 @@ test('edits several independent all/any rules while allowing manual additions to
 	expect(server.detailURLs.every((url) => !new URL(url).searchParams.has('library_id'))).toBe(true);
 });
 
-for (const remove of [false, true]) {
-	test(`deleting a rule explicitly ${remove ? 'removes' : 'retains'} mapped books`, async ({ page }) => {
-		const server = await mockCollection(page);
-		await page.goto('/shelves/7?manage=1');
-		await page.getByRole('button', { name: 'Delete rule', exact: true }).click();
-		await expect(page.getByText('What happens to books mapped by deleted rules?')).toBeVisible();
-		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
-		await expect(page.getByRole('alert')).toContainText('Choose whether to retain or remove');
-		expect(server.patches).toHaveLength(0);
-		await page.getByLabel(remove ? 'Remove the Deleted Rules’ Mapped Books from the Collection' : 'Retain the Mapped Books as Manual Members').check();
-		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
-		await expect.poll(() => server.patches.length).toBe(1);
-		expect(server.patches[0]).toMatchObject({ rule_groups: [], remove_rule_books: remove });
-	});
-}
-
-test('Chinese collection rule controls and deletion choices are localized', async ({ page }) => {
+test('Chinese collection settings are localized without rule controls', async ({ page }) => {
 	await mockCollection(page, 'zh');
-	await page.goto('/shelves/7');
-	const sidebar = page.getByRole('navigation', { name: '主导航' });
-	await sidebar.getByRole('button', { name: '合集操作' }).click();
-	await sidebar.getByRole('menuitem', { name: '所有合集', exact: true }).click();
-	await page.getByRole('main').getByRole('link', { name: 'Across libraries', exact: true }).click();
+	await page.goto('/shelves/7?manage=1');
 	await expect(page.getByRole('heading', { name: '合集设置' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: '自动规则' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: '自动规则' })).toHaveCount(0);
 	await page.getByRole('button', { name: '显示更多图标' }).click();
 	await expect(page.getByRole('radio', { name: '望远镜', exact: true })).toBeVisible();
-	await page.getByRole('button', { name: '删除规则', exact: true }).click();
-	await expect(page.getByLabel('将匹配的图书保留为手动成员')).toBeVisible();
 	await expect(page.getByRole('main')).not.toContainText('书架');
 });
 
@@ -226,25 +179,19 @@ test('invalid explicit legacy library filters show an error without requesting c
 	expect(server.detailURLs).toHaveLength(0);
 });
 
-test('creates a collection with optional automatic rules instead of exclusive membership modes', async ({ page }) => {
+test('creates a static collection with only name and description', async ({ page }) => {
 	const server = await mockCollection(page);
 	await page.goto('/library/1');
 	await page.getByRole('button', { name: 'Collection Actions', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'New collection', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Create Collection' });
-	await dialog.getByLabel('Collection Name', { exact: true }).fill('Mixed collection');
-	await dialog.getByRole('button', { name: 'Add group' }).click();
-	await dialog.getByLabel('Rule Name', { exact: true }).fill('Reading list');
-	await page.locator('#create-shelf-rules-0-0-field').selectOption('reading_status');
-	await page.locator('#create-shelf-rules-0-0-value').selectOption('reading');
+	await dialog.getByLabel('Collection Name', { exact: true }).fill('Reading list');
+	await dialog.getByLabel('Description (Optional)').fill('Monthly picks');
 	await dialog.getByRole('button', { name: 'Create Collection', exact: true }).click();
 	await expect.poll(() => server.creates.length).toBe(1);
-	expect(server.creates[0]).toMatchObject({
-		kind: 'private', name: 'Mixed collection',
-		rule_groups: [expect.objectContaining({ name: 'Reading list', rules: { match: 'all', conditions: [{ field: 'reading_status', op: 'eq', value: 'reading' }] } })]
+	expect(server.creates[0]).toEqual({
+		kind: 'private', name: 'Reading list', description: 'Monthly picks', icon: ''
 	});
-
-	expect(server.creates[0].mode).toBeUndefined();
 	await expect(dialog).not.toBeVisible();
 });
 

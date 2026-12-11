@@ -113,7 +113,7 @@ func (h *catalogHTTP) getLibrary(w http.ResponseWriter, r *http.Request, viewer 
 }
 
 func (h *catalogHTTP) listBooks(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	values, ok := h.query(w, r, "limit", "cursor", "sort", "library_id", "author_id", "series_id", "tag_id", "include_hidden")
+	values, ok := h.query(w, r, "limit", "cursor", "sort", "library_id", "author_id", "series_id", "tag_id", "reading_status", "include_hidden")
 	if !ok {
 		return
 	}
@@ -157,6 +157,16 @@ func (h *catalogHTTP) bookFilters(w http.ResponseWriter, values url.Values) (cat
 			WriteProblem(w, h.logger, http.StatusBadRequest, "The sort value is invalid.")
 			return catalog.BookFilters{}, false
 		}
+	}
+	if value, present := values["reading_status"]; present {
+		statuses := strings.Split(value[0], ",")
+		for _, status := range statuses {
+			if !catalog.ReadingStatusAllowed(status) {
+				WriteProblem(w, h.logger, http.StatusBadRequest, "The reading status value is invalid.")
+				return catalog.BookFilters{}, false
+			}
+		}
+		filters.ReadingStatuses = statuses
 	}
 	includeHidden, ok := parseIncludeHidden(w, h.logger, values)
 	if !ok {

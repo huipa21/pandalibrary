@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -704,4 +705,47 @@ func TestCapabilitiesHTTP(t *testing.T) {
 		t.Fatalf("editor capabilities = %+v", body)
 	}
 	requireProblem(t, fixture.request(http.MethodGet, "/api/v1/me/capabilities", nil, nil, nil), http.StatusUnauthorized)
+}
+
+func TestCatalogHTTPReadingStatusFilter(t *testing.T) {
+	fixture := newCatalogHTTPFixture(t)
+	if _, err := fixture.db.Writer.ExecContext(context.Background(), `
+		INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES
+			(1, 101, 'finished', 1, 1), (1, 102, 'reading', 1, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(target string) ([]int64, *string) {
+		t.Helper()
+		response := fixture.request(http.MethodGet, target, nil, fixture.admin, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", target, response.Code, response.Body.String())
+		}
+		page := decodeBody[catalog.Page[catalog.Book]](t, response.Result())
+		result := make([]int64, 0, len(page.Items))
+		for _, book := range page.Items {
+			result = append(result, book.ID)
+		}
+		return result, page.NextCursor
+	}
+	if got, _ := ids("/api/v1/books?reading_status=reading,finished"); !reflect.DeepEqual(got, []int64{102, 101}) {
+		t.Fatalf("multi-status books = %v", got)
+	}
+	if got, _ := ids("/api/v1/books?reading_status=finished,reading,finished"); !reflect.DeepEqual(got, []int64{102, 101}) {
+		t.Fatalf("deduplicated status books = %v", got)
+	}
+	if got, _ := ids("/api/v1/books?reading_status=finished"); !reflect.DeepEqual(got, []int64{101}) {
+		t.Fatalf("finished books = %v", got)
+	}
+	for _, target := range []string{
+		"/api/v1/books?reading_status=done",
+		"/api/v1/books?reading_status=finished,",
+	} {
+		requireProblem(t, fixture.request(http.MethodGet, target, nil, fixture.admin, nil), http.StatusBadRequest)
+	}
+	got, next := ids("/api/v1/books?reading_status=finished,reading&limit=1")
+	if len(got) != 1 || next == nil {
+		t.Fatalf("first status page = %v, %v", got, next)
+	}
+	requireProblem(t, fixture.request(http.MethodGet,
+		"/api/v1/books?reading_status=finished&cursor="+*next, nil, fixture.admin, nil), http.StatusBadRequest)
 }

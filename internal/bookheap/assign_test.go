@@ -419,8 +419,6 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 	ids := f.items(t, "a.epub")
 	shared := f.shelf(t, admin, catalog.ShelfInput{Kind: "private", Name: "Shared"})
 	other := f.shelf(t, reader, catalog.ShelfInput{Kind: "private", Name: "Theirs"})
-	automatic := f.shelf(t, admin, catalog.ShelfInput{Kind: "private", Mode: catalog.ShelfModeAutomatic, Name: "Auto",
-		Rules: &catalog.RuleSet{Match: "all", Conditions: []catalog.RuleCondition{{Field: "title", Op: "contains", Value: []byte(`"a"`)}}}})
 	tooMany := make([]int64, MaxAssignIDs+1)
 	for index := range tooMany {
 		tooMany[index] = int64(index + 1)
@@ -470,9 +468,6 @@ func TestAssignRejectsWholeRequest(t *testing.T) {
 	}
 	if results, err := f.service.Assign(ctx, admin, ScopePublic, ids, 1, []int64{*favorites.ShelfID, shared}, ""); err != nil || !results[0].OK {
 		t.Fatalf("favorites/collection assignment = %+v, %v", results, err)
-	}
-	if _, err := f.service.Assign(ctx, admin, ScopePublic, ids, 1, []int64{automatic}, ""); !errors.Is(err, catalog.ErrConflict) {
-		t.Fatalf("automatic collection assignment: %v", err)
 	}
 }
 

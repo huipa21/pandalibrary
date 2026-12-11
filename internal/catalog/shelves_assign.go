@@ -8,9 +8,8 @@ import (
 	"pandalibrary/internal/db/sqlc"
 )
 
-// assignableShelf accepts only the viewer's own personal manual collection.
-// Shared collections are no longer supported, and automatic collections derive
-// membership from rules rather than assigned books.
+// assignableShelf accepts only the viewer's own personal collection. Shared
+// collections are no longer supported.
 func assignableShelf(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelfID int64) error {
 	if shelfID < 1 {
 		return invalid("shelf ID is invalid")
@@ -19,19 +18,13 @@ func assignableShelf(ctx context.Context, queries *sqlc.Queries, viewer Viewer, 
 	if err != nil {
 		return err
 	}
-	if err := checkShelfManager(viewer, shelf); err != nil {
-		return err
-	}
-	if shelf.Mode != ShelfModeManual {
-		return conflict("automatic shelves cannot receive assigned books")
-	}
-	return nil
+	return checkShelfManager(viewer, shelf)
 }
 
 // CheckAssignableShelf reports whether viewer may add new books to shelfID. It returns
-// ErrNotFound for missing or invisible shelves, ErrForbidden for shelves the viewer
-// cannot write (including other users' private shelves), and ErrConflict for automatic
-// collections. Favorites is an ordinary manual shelf owned by the viewer.
+// ErrNotFound for missing or invisible shelves and ErrForbidden for shelves the viewer
+// cannot write (other users' private shelves). Favorites is an ordinary collection
+// owned by the viewer.
 func (s *Service) CheckAssignableShelf(ctx context.Context, viewer Viewer, shelfID int64) error {
 	if err := checkViewer(viewer); err != nil {
 		return err

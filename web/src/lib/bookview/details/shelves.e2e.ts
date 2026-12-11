@@ -9,7 +9,7 @@ test.use({ serviceWorkers: 'block', bypassCSP: true });
 
 const shelf = (id: number, name: string, extra: Partial<Shelf> = {}): Shelf => ({
 	id, name, kind: 'private', owner_id: 1, description: null, created_by: 1,
-	visible_book_count: 1, created_at: '', updated_at: '', mode: 'manual', ...extra
+	visible_book_count: 1, created_at: '', updated_at: '', ...extra
 });
 const all = [
 	shelf(1, 'Owned shelf'),
@@ -118,12 +118,12 @@ test('tags respect permissions; Cancel keeps a tag, OK sends one DELETE and move
 	expect(corner!.y).toBeLessThan(chip!.y);
 	expect(corner!.x + corner!.width).toBeGreaterThan(chip!.x + chip!.width);
 	await confirmInApp(page, () => remove.click(), false, (message) => {
-		expect(message).toBe('Remove manual membership of “Shelf Book 21” in “Owned shelf”? Books matching automatic rules remain.');
+		expect(message).toBe('Remove “Shelf Book 21” from “Owned shelf”? The book itself is not deleted.');
 	});
 	await expect(section.getByRole('link', { name: 'Owned shelf', exact: true })).toBeVisible();
 	expect(state.deletes).toEqual([]);
 	await confirmInApp(page, () => remove.click());
-	await expect(page.getByTestId('toast').getByRole('status')).toHaveText('Manual membership removed from Owned shelf; matching rules still apply.');
+	await expect(page.getByTestId('toast').getByRole('status')).toHaveText('Removed from Owned shelf.');
 	await expect(section.getByRole('link', { name: 'Other shelf', exact: true })).toBeFocused();
 	expect(state.deletes).toEqual(['/shelves/1/books/21']);
 	expect(state.loads).toBe(1);

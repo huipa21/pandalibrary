@@ -13,7 +13,6 @@ type Shelf = {
 	visible_book_count: number;
 	created_at: string;
 	updated_at: string;
-	mode: 'manual' | 'automatic';
 	system_key: string | null;
 };
 
@@ -28,9 +27,9 @@ const book = (id: number, title: string) => ({
 	],
 	created_at: timestamp, updated_at: timestamp
 });
-const shelf = (id: number, name: string, mode: 'manual' | 'automatic' = 'manual'): Shelf => ({
+const shelf = (id: number, name: string): Shelf => ({
 	id, kind: 'private', owner_id: 1, name, description: null, created_by: 1, visible_book_count: 0,
-	created_at: timestamp, updated_at: timestamp, mode, system_key: id === 7 ? 'favorites' : null
+	created_at: timestamp, updated_at: timestamp, system_key: id === 7 ? 'favorites' : null
 });
 
 interface ServerState {
@@ -52,7 +51,7 @@ interface ServerState {
 function state(): ServerState {
 	return {
 		account: 1, locale: 'en', revision: 0, settings: new Map(),
-		shelves: new Map([[7, shelf(7, 'Server favorites')], [8, shelf(8, 'Automatic picks', 'automatic')]]),
+		shelves: new Map([[7, shelf(7, 'Server favorites')], [8, shelf(8, 'Evening picks')]]),
 		hidden: new Set(), feedFailure: new Set(), moreFailure: new Set(), feedRequests: [],
 		shelfRequests: [], paginateShelves: false,
 		progressFile: 12, nextPush: 'applied'
@@ -122,8 +121,8 @@ async function mockApi(page: Page, server: ServerState) {
 			} });
 		}
 		if (path === '/shelves' && method === 'POST') {
-			const body = request.postDataJSON() as { name: string; mode: 'manual' | 'automatic' };
-			const created = shelf(20, body.name, body.mode);
+			const body = request.postDataJSON() as { name: string };
+			const created = shelf(20, body.name);
 			server.shelves.set(created.id, created);
 			return route.fulfill({ status: 201, json: { shelf: created } });
 		}
@@ -345,17 +344,17 @@ test('labels saved shelf sections and removes unavailable shelves', async ({ pag
 	await expect(dialog.getByRole('button', { name: 'Create Collection', exact: true })).toHaveCount(0);
 	await expect(dialog.getByLabel(/^Choose an existing/)).toHaveCount(0);
 	await expect(dialog.getByRole('button', { name: /^(Add (collection|shelf) section|Load more)/ })).toHaveCount(0);
-	await expect(dialog.locator('[data-config-section="shelf:8"]')).toContainText('Automatic picks');
+	await expect(dialog.locator('[data-config-section="shelf:8"]')).toContainText('Evening picks');
 	await expect(dialog.locator('[data-config-section="shelf:7"]')).toContainText('Favorites');
 	await expect(dialog.locator('[data-config-section="shelf:9"]')).toBeVisible();
 	await expect(dialog.locator('[data-config-section="shelf:9"]')).not.toContainText('Hidden private name');
 	await expect(dialog.locator('[data-config-section="shelf:20"]')).toHaveCount(0);
 	const choices = dialog.locator('li[data-config-add]').getByLabel('Choose a Section');
 	await expect(choices).not.toContainText('Continue Reading');
-	await expect(choices).not.toContainText('Automatic picks');
+	await expect(choices).not.toContainText('Evening picks');
 	await expect(choices).not.toContainText('Newly created');
 
-	await dialog.getByRole('button', { name: 'Remove Automatic picks', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Remove Evening picks', exact: true }).click();
 	await expect(dialog.locator('[data-config-section="shelf:8"]')).toHaveCount(0);
 	await dialog.getByTestId('dialog-close').click();
 	await expect(dialog).toBeHidden();
@@ -374,11 +373,11 @@ test('labels saved shelf sections and removes unavailable shelves', async ({ pag
 
 	const panel = page.locator('[data-dashboard-section="shelf:8"]');
 	await panel.scrollIntoViewIfNeeded();
-	await expect(panel.getByRole('heading', { name: 'Automatic picks' })).toBeVisible();
+	await expect(panel.getByRole('heading', { name: 'Evening picks' })).toBeVisible();
 	server.shelves.delete(8);
 	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-shelves-changed')));
 	await expect(panel.getByRole('heading', { name: 'Unavailable Collection' })).toBeVisible();
-	await expect(panel).not.toContainText('Automatic picks');
+	await expect(panel).not.toContainText('Evening picks');
 	await panel.getByRole('button', { name: 'Remove unavailable section' }).click();
 	await expect(panel).toHaveCount(0);
 	await expect.poll(() => server.settings.get(1)?.value.sections.map((item) => item.id))
@@ -586,54 +585,6 @@ test('refreshes dashboard feeds immediately when books are added or made visible
 	const visibleBefore = count('recently_added');
 	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-books-changed')));
 	await expect.poll(() => count('recently_added')).toBe(visibleBefore + 1);
-});
-
-test('refreshes an automatic shelf when book state changes during its first load', async ({ page }) => {
-	// Holds a request open on purpose, so it needs headroom beyond the default budget.
-	test.slow();
-	const server = state();
-	seed(server, 1, { version: 1, sections: [{ id: 'shelf:8' }, { id: 'shelf:7' }] });
-	await mockApi(page, server);
-	const { promise: started, resolve: resolveStart } = Promise.withResolvers<void>();
-	const startFirst: () => void = resolveStart;
-	const { promise: release, resolve: resolveRelease } = Promise.withResolvers<void>();
-	const releaseFirst: () => void = resolveRelease;
-	page.on('close', releaseFirst);
-	const { promise: finished, resolve: resolveFinish } = Promise.withResolvers<void>();
-	const finishFirst: () => void = resolveFinish;
-	let requests = 0;
-	let manualRequests = 0;
-	page.on('request', (request) => {
-		if (new URL(request.url()).pathname === '/api/v1/shelves/7/books') manualRequests += 1;
-	});
-	await page.route((url) => url.pathname === '/api/v1/shelves/8/books', async (route) => {
-		requests += 1;
-		if (requests === 1) {
-			startFirst();
-			await release;
-			try {
-				await route.fulfill({ json: { items: [book(21, 'Stale Book')], next_cursor: null } });
-			} finally {
-				finishFirst();
-			}
-		} else {
-			await route.fulfill({ json: { items: [book(22, 'Fresh Book')], next_cursor: null } });
-		}
-	});
-	await page.goto('/');
-	await started;
-	await expect.poll(() => manualRequests).toBeGreaterThan(0);
-	const manualBefore = manualRequests;
-	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-book-state-changed', {
-		detail: { bookId: 21 }
-	})));
-	releaseFirst();
-	const panel = page.locator('[data-dashboard-section="shelf:8"]');
-	await expect(panel.getByTitle('Fresh Book', { exact: true })).toBeVisible();
-	await finished;
-	await expect(panel.getByTitle('Stale Book', { exact: true })).toHaveCount(0);
-	expect(requests).toBe(2);
-	expect(manualRequests).toBe(manualBefore);
 });
 
 test('isolates accounts and synchronizes a dashboard saved while offline', async ({ page, context }) => {

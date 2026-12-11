@@ -535,7 +535,7 @@ test('batches state loading without shifting the cover and renders cover-only ca
 	expect(state.stateRequests[0].toSorted((a, b) => a - b)).toEqual(books.map(({ id }) => id).toSorted((a, b) => a - b));
 });
 
-test('keeps the format and status badges separate on narrow list covers', async ({ page }) => {
+test('stacks the format and status badges on narrow list rows', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await mockApi(page, mockState());
 	await page.goto('/books');
@@ -551,9 +551,14 @@ test('keeps the format and status badges separate on narrow list covers', async 
 		const statusBox = await status.boundingBox();
 		expect(formatBox).not.toBeNull();
 		expect(statusBox).not.toBeNull();
-		expect(formatBox!.x + formatBox!.width <= statusBox!.x ||
-			formatBox!.y >= statusBox!.y + statusBox!.height,
-		`Badges overlap at viewport ${width}: ${JSON.stringify({ formatBox, statusBox })}`).toBe(true);
+		const separated = statusBox!.y >= formatBox!.y + formatBox!.height ||
+			formatBox!.y >= statusBox!.y + statusBox!.height ||
+			formatBox!.x + formatBox!.width <= statusBox!.x ||
+			statusBox!.x + statusBox!.width <= formatBox!.x;
+		expect(separated,
+			`Badges overlap at viewport ${width}: ${JSON.stringify({ formatBox, statusBox })}`).toBe(true);
+		// List rows stack the status under the format chip instead of widening the row.
+		expect(statusBox!.y).toBeGreaterThan(formatBox!.y);
 	}
 });
 

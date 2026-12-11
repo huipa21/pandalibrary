@@ -70,29 +70,6 @@ func TestBulkRemoveShelfBooksVisibleHiddenAndNonMembers(t *testing.T) {
 	}
 }
 
-func TestBulkRemoveShelfBooksClearsOnlyManualRuleMatch(t *testing.T) {
-	fixture := newCatalogFixture(t)
-	ctx := context.Background()
-	viewer := Viewer{UserID: 2}
-	groups := []RuleGroup{testRuleGroup("match", "all", condition("title", "contains", `"Tie A"`))}
-	shelf, err := fixture.service.CreateShelf(ctx, viewer, ShelfInput{
-		Kind: "private", Name: "Bulk rules", RuleGroups: groups,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := fixture.service.PutShelfBook(ctx, viewer, shelf.ID, 101, nil); err != nil {
-		t.Fatal(err)
-	}
-	result, err := fixture.service.BulkRemoveShelfBooks(ctx, viewer, shelf.ID, []int64{101})
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertBulkResult(t, result, []int64{101}, []int64{})
-	assertCollectionBooks(t, fixture, viewer, shelf.ID, 101)
-	assertShelfOrder(t, fixture, shelf.ID, nil)
-}
-
 func TestBulkMoveShelfBooks(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()

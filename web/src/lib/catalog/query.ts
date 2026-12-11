@@ -1,3 +1,4 @@
+import { READ_STATUSES, type ReadStatus } from '#lib/bookview/user-book.js';
 import { DEFAULT_PAGE_SIZE } from './api.js';
 import type { BookFilters, BookSort } from './types.js';
 
@@ -29,25 +30,37 @@ export function allowsCatalogFilters(scope: BookFilters): boolean {
 	return FILTER_KEYS.every((key) => scope[key] === undefined);
 }
 
+/** Valid reading statuses from a comma-separated URL value, deduplicated in canonical order. */
+export function readingStatuses(value: string | null | undefined): ReadStatus[] {
+	if (!value) return [];
+	const selected = new Set(value.split(','));
+	return READ_STATUSES.filter((status) => selected.has(status));
+}
+
+/** Canonical comma-separated reading statuses; unknown or repeated values collapse away. */
+export function normalizeReadingStatus(value: string | null | undefined): string {
+	return readingStatuses(value).join(',');
+}
+
 export function bookFiltersFromSearch(
 	scope: BookFilters,
 	params: SearchParamsReader
 ): BookFilters {
-	const filters: { library_id?: number; author_id?: number; series_id?: number; tag_id?: number } = {
-		...scope
-	};
+	const filters: { -readonly [K in keyof BookFilters]: BookFilters[K] } = { ...scope };
 	if (allowsCatalogFilters(scope)) {
 		for (const key of FILTER_KEYS) {
 			const id = positiveID(params.get(key));
 			if (id !== undefined) filters[key] = id;
 		}
+		const readingStatus = normalizeReadingStatus(params.get('reading_status'));
+		if (readingStatus) filters.reading_status = readingStatus;
 	}
 	return filters;
 }
 
 export function setCatalogFilter(
 	current: URLSearchParams,
-	key: FilterKey | 'sort',
+	key: FilterKey | 'sort' | 'reading_status',
 	value: string
 ): URLSearchParams {
 	const updated = new URLSearchParams(current);

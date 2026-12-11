@@ -1181,11 +1181,17 @@ AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
     SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0
-    OR b.created_at < CAST(?8 AS INTEGER)
-    OR (b.created_at = CAST(?8 AS INTEGER) AND b.id < ?7))
+AND (CAST(?7 AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(?7 AS TEXT) = ''
+        THEN '[]' ELSE CAST(?7 AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = ?1 AND ub.book_id = b.id), 'unread')
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR b.created_at < CAST(?9 AS INTEGER)
+    OR (b.created_at = CAST(?9 AS INTEGER) AND b.id < ?8))
 ORDER BY b.created_at DESC, b.id DESC
-LIMIT CAST(?9 AS INTEGER)
+LIMIT CAST(?10 AS INTEGER)
 `
 
 type CatalogListBooksByAddedParams struct {
@@ -1195,6 +1201,7 @@ type CatalogListBooksByAddedParams struct {
 	SeriesID       int64
 	AuthorID       int64
 	TagID          int64
+	ReadingStatus  string
 	AfterID        int64
 	AfterCreatedAt int64
 	PageSize       int64
@@ -1208,6 +1215,7 @@ func (q *Queries) CatalogListBooksByAdded(ctx context.Context, arg CatalogListBo
 		arg.SeriesID,
 		arg.AuthorID,
 		arg.TagID,
+		arg.ReadingStatus,
 		arg.AfterID,
 		arg.AfterCreatedAt,
 		arg.PageSize,
@@ -1270,16 +1278,22 @@ AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
     SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0
-    OR (CAST(?8 AS INTEGER) = 0 AND (
+AND (CAST(?7 AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(?7 AS TEXT) = ''
+        THEN '[]' ELSE CAST(?7 AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = ?1 AND ub.book_id = b.id), 'unread')
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR (CAST(?9 AS INTEGER) = 0 AND (
         b.series_index IS NULL
-        OR b.series_index > CAST(?9 AS REAL)
-        OR (b.series_index = CAST(?9 AS REAL) AND b.id > ?7)
+        OR b.series_index > CAST(?10 AS REAL)
+        OR (b.series_index = CAST(?10 AS REAL) AND b.id > ?8)
     ))
-    OR (CAST(?8 AS INTEGER) = 1
-        AND b.series_index IS NULL AND b.id > ?7))
+    OR (CAST(?9 AS INTEGER) = 1
+        AND b.series_index IS NULL AND b.id > ?8))
 ORDER BY (b.series_index IS NULL), b.series_index, b.id
-LIMIT CAST(?10 AS INTEGER)
+LIMIT CAST(?11 AS INTEGER)
 `
 
 type CatalogListBooksBySeriesParams struct {
@@ -1289,6 +1303,7 @@ type CatalogListBooksBySeriesParams struct {
 	SeriesID      sql.NullInt64
 	AuthorID      int64
 	TagID         int64
+	ReadingStatus string
 	AfterID       int64
 	AfterNull     int64
 	AfterIndex    float64
@@ -1303,6 +1318,7 @@ func (q *Queries) CatalogListBooksBySeries(ctx context.Context, arg CatalogListB
 		arg.SeriesID,
 		arg.AuthorID,
 		arg.TagID,
+		arg.ReadingStatus,
 		arg.AfterID,
 		arg.AfterNull,
 		arg.AfterIndex,
@@ -1366,11 +1382,17 @@ AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
 AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
     SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
 ))
-AND (CAST(?7 AS INTEGER) = 0
-    OR b.sort_title > CAST(?8 AS TEXT)
-    OR (b.sort_title = CAST(?8 AS TEXT) AND b.id > ?7))
+AND (CAST(?7 AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(?7 AS TEXT) = ''
+        THEN '[]' ELSE CAST(?7 AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = ?1 AND ub.book_id = b.id), 'unread')
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR b.sort_title > CAST(?9 AS TEXT)
+    OR (b.sort_title = CAST(?9 AS TEXT) AND b.id > ?8))
 ORDER BY b.sort_title, b.id
-LIMIT CAST(?9 AS INTEGER)
+LIMIT CAST(?10 AS INTEGER)
 `
 
 type CatalogListBooksByTitleParams struct {
@@ -1380,6 +1402,7 @@ type CatalogListBooksByTitleParams struct {
 	SeriesID      int64
 	AuthorID      int64
 	TagID         int64
+	ReadingStatus string
 	AfterID       int64
 	AfterTitle    string
 	PageSize      int64
@@ -1393,6 +1416,7 @@ func (q *Queries) CatalogListBooksByTitle(ctx context.Context, arg CatalogListBo
 		arg.SeriesID,
 		arg.AuthorID,
 		arg.TagID,
+		arg.ReadingStatus,
 		arg.AfterID,
 		arg.AfterTitle,
 		arg.PageSize,

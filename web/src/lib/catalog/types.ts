@@ -139,6 +139,8 @@ export interface BookFilters {
 	readonly author_id?: number;
 	readonly series_id?: number;
 	readonly tag_id?: number;
+	/** Canonical comma-separated reading statuses; filters the viewer's own reading data. */
+	readonly reading_status?: string;
 	/** Only valid for the viewer's own personal library while it is unlocked. */
 	readonly include_hidden?: boolean;
 }

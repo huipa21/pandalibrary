@@ -64,15 +64,14 @@ describe('shelf API helpers', () => {
 		} finally { selectedLibrary.set(null); }
 	});
 
-	it('serializes independent groups and explicit retain/remove decisions without dropping false', async () => {
+	it('serializes only static collection metadata and never sends rule fields', async () => {
 		const request = vi.spyOn(api, 'request').mockResolvedValue({ shelf: shelf() });
-		const groups = [{ id: 'fiction', name: 'Fiction', rules: { match: 'any' as const, conditions: [{ field: 'title', op: 'contains', value: 'Novel' }] } }];
-		await createShelf({ name: 'Across libraries', description: null, rule_groups: groups });
-		await updateShelf(7, { rule_groups: [], remove_rule_books: false });
-		await updateShelf(7, { rule_groups: [], remove_rule_books: true });
-		expect(request.mock.calls[0][1]?.body).toMatchObject({ rule_groups: groups });
-		expect(request.mock.calls[1][1]?.body).toEqual({ rule_groups: [], remove_rule_books: false });
-		expect(request.mock.calls[2][1]?.body).toEqual({ rule_groups: [], remove_rule_books: true });
+		await createShelf({ name: 'Static collection', description: null });
+		await updateShelf(7, { name: 'Renamed', description: 'Notes' });
+		expect(request.mock.calls[0][1]?.body).toEqual({
+			kind: 'private', name: 'Static collection', description: null
+		});
+		expect(request.mock.calls[1][1]?.body).toEqual({ name: 'Renamed', description: 'Notes' });
 	});
 
 	it('uses the SH1 page envelope paths with verbatim cursors', () => {
@@ -85,16 +84,19 @@ describe('shelf API helpers', () => {
 	});
 
 	it('sends catalog filters and sort to collection and system book endpoints', () => {
-		const options = { library_id: 2, author_id: 3, series_id: 4, tag_id: 5, sort: 'series' as const, cursor: 'next/+page' };
+		const options = { library_id: 2, author_id: 3, series_id: 4, tag_id: 5, reading_status: 'unread,reading', sort: 'series' as const, cursor: 'next/+page' };
 		for (const path of [buildShelfBooksPath(7, options), buildSystemShelfBooksPath('unshelved', options)]) {
 			const params = new URLSearchParams(path.split('?')[1]);
 			expect(Object.fromEntries(params)).toEqual({
-				limit: '50', cursor: 'next/+page', sort: 'series',
+				limit: '50', cursor: 'next/+page', sort: 'series', reading_status: 'unread,reading',
 				library_id: '2', author_id: '3', series_id: '4', tag_id: '5'
 			});
 		}
 		expect(new URLSearchParams(buildShelfBooksPath(7, { author_id: 3 }).split('?')[1]).get('sort')).toBe('title');
 		expect(new URLSearchParams(buildShelfBooksPath(7, { library_id: 2 }).split('?')[1]).has('sort')).toBe(false);
+		const statusOnly = new URLSearchParams(buildShelfBooksPath(7, { reading_status: 'unread' }).split('?')[1]);
+		expect(statusOnly.get('reading_status')).toBe('unread');
+		expect(statusOnly.get('sort')).toBe('title');
 	});
 
 	it('sends the exact create, update, delete, and membership request shapes', async () => {

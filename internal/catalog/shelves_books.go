@@ -23,12 +23,10 @@ func shelfOrderSignature(ids []int64) string {
 	return base64.RawURLEncoding.EncodeToString(hash.Sum(nil))
 }
 
-// ListShelfBooks returns visible, fully hydrated books. Rule-free manual shelves use manual
-// order and a cursor that is invalidated if the viewer's visible membership or order
-// changes. Collections with rules (and legacy automatic shelves) are evaluated live
-// and ordered by sort title and ID; their cursors are bound to the current groups.
-// An optional positive library ID intersects
-// membership with that accessible library and binds cursors to that scope.
+// ListShelfBooks returns visible, fully hydrated books in the collection's manual
+// order. The cursor is invalidated if the viewer's visible membership or order
+// changes. An optional positive library ID intersects membership with that
+// accessible library and binds cursors to that scope.
 func (s *Service) ListShelfBooks(ctx context.Context, viewer Viewer, shelfID int64, options PageOptions, libraryIDs ...int64) (Page[Book], error) {
 	if err := checkViewer(viewer); err != nil {
 		return Page[Book]{}, err
@@ -47,12 +45,8 @@ func (s *Service) ListShelfBooks(ctx context.Context, viewer Viewer, shelfID int
 		if err := checkShelfLibrary(ctx, queries, viewer, libraryID); err != nil {
 			return Page[Book]{}, err
 		}
-		shelf, err := shelfForViewer(ctx, queries, viewer, shelfID)
-		if err != nil {
+		if _, err := shelfForViewer(ctx, queries, viewer, shelfID); err != nil {
 			return Page[Book]{}, err
-		}
-		if shelf.Mode == ShelfModeAutomatic || shelf.RuleGroups != "[]" {
-			return listAutomaticShelfBooks(ctx, queries, viewer, shelf, options, libraryID)
 		}
 		return listManualShelfBooks(ctx, queries, viewer, shelfID, options, libraryID)
 	})
@@ -96,8 +90,8 @@ func (s *Service) listShelfBooksFiltered(ctx context.Context, viewer Viewer, she
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("load visible shelf membership: %w", err)
 		}
-		scope := fmt.Sprintf("%s:shelf:%d:rules:%s:members:%s", bookFilterScope(viewer, filters), shelf.ID,
-			rulesSignature(shelf.RuleGroups), shelfOrderSignature(ids))
+		scope := fmt.Sprintf("%s:shelf:%d:members:%s", bookFilterScope(viewer, filters), shelf.ID,
+			shelfOrderSignature(ids))
 		limit, after, err := parsePage(options, kind, scope, filters.Sort)
 		if err != nil {
 			return Page[Book]{}, err
@@ -106,9 +100,10 @@ func (s *Service) listShelfBooksFiltered(ctx context.Context, viewer Viewer, she
 		if after.Null {
 			afterNull = 1
 		}
-		rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
+		rows, err := queries.ShelfBrowseBooks(ctx, sqlc.ShelfBrowseBooksParams{UserID: viewer.UserID, ShelfID: shelf.ID,
 			IncludeHidden: hiddenFlag(includeHidden), LibraryID: filters.LibraryID, AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
-			SortMode: filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
+			ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+			SortMode:      filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
 			AfterNull: afterNull, AfterIndex: after.Index, PageSize: int64(limit + 1),
 		})
 		if err != nil {
@@ -169,23 +164,6 @@ func listManualShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer Vie
 		items = append(items, book)
 	}
 	return Page[Book]{Items: items, NextCursor: next}, nil
-}
-
-func listAutomaticShelfBooks(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelf sqlc.Shelf, options PageOptions, libraryID int64) (Page[Book], error) {
-	scope := shelfLibraryScope(fmt.Sprintf("%s:%d:automatic:%s", viewerScope(viewer), shelf.ID, rulesSignature(shelf.RuleGroups)), libraryID)
-	limit, after, err := parsePage(options, "shelf_books", scope, "title")
-	if err != nil {
-		return Page[Book]{}, err
-	}
-	rows, err := queries.ShelfAutomaticBooks(ctx, sqlc.ShelfAutomaticBooksParams{UserID: viewer.UserID, RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID,
-		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
-		LibraryID:     libraryID,
-		SortMode:      "title", AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
-	})
-	if err != nil {
-		return Page[Book]{}, fmt.Errorf("list automatic shelf books: %w", err)
-	}
-	return titlePage(ctx, queries, viewer, rows, limit, "shelf_books", scope, viewer.PrivateShelfUnlocked)
 }
 
 // titlePage hydrates a sort-title/ID keyset page fetched with limit+1 rows.
@@ -346,8 +324,7 @@ func putShelfBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, she
 	return touchShelf(ctx, queries, shelfID, now, changed || memberIndex < 0)
 }
 
-// RemoveShelfBook idempotently removes manual provenance for a visible book from
-// a managed shelf. Matching rule groups may still include the book.
+// RemoveShelfBook idempotently removes a visible book from a managed collection.
 func (s *Service) RemoveShelfBook(ctx context.Context, viewer Viewer, shelfID, bookID int64) error {
 	if err := checkViewer(viewer); err != nil {
 		return err

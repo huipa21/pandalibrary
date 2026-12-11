@@ -51,6 +51,7 @@ export function buildBookQueryPath(
 		const value = filters[key];
 		if (value !== undefined) params.set(key, String(value));
 	}
+	if (filters.reading_status) params.set('reading_status', filters.reading_status);
 	if (filters.include_hidden) params.set('include_hidden', '1');
 	return `${path}?${params.toString()}`;
 }

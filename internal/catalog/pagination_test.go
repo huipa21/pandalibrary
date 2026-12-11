@@ -174,3 +174,58 @@ func TestOtherCatalogListsUseKeysetPagination(t *testing.T) {
 		})
 	}
 }
+
+func TestReadingStatusFilterAndCursorScope(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES
+			(1, 101, 'finished', 1, 1), (1, 103, 'reading', 1, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	list := func(filters BookFilters, options PageOptions) ([]int64, *string, error) {
+		page, err := fixture.service.ListBooks(ctx, admin, filters, options)
+		ids := make([]int64, 0, len(page.Items))
+		for _, book := range page.Items {
+			ids = append(ids, book.ID)
+		}
+		return ids, page.NextCursor, err
+	}
+	for _, test := range []struct {
+		name   string
+		status []string
+		want   []int64
+	}{
+		// Canonical order is unread…finished, and book 104 has no user_books row.
+		{"multi value", []string{"reading", "finished"}, []int64{103, 101}},
+		{"reversed and deduplicated", []string{"finished", "reading", "finished"}, []int64{103, 101}},
+		{"single", []string{"finished"}, []int64{101}},
+		{"default unread", []string{"unread"}, []int64{104}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ids, _, err := list(BookFilters{ReadingStatuses: test.status}, PageOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(ids, test.want) {
+				t.Fatalf("ids = %v, want %v", ids, test.want)
+			}
+		})
+	}
+	if _, _, err := list(BookFilters{ReadingStatuses: []string{"done"}}, PageOptions{}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown status = %v, want invalid", err)
+	}
+	ids, next, err := list(BookFilters{ReadingStatuses: []string{"finished", "reading"}, Sort: "title"}, PageOptions{Limit: 1})
+	if err != nil || len(ids) != 1 || next == nil {
+		t.Fatalf("first status page = %v, %v, %v", ids, next, err)
+	}
+	for _, statuses := range [][]string{{"reading"}, {"finished"}} {
+		if _, _, err := list(BookFilters{ReadingStatuses: statuses, Sort: "title"}, PageOptions{Cursor: *next}); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("cursor reused with statuses %v = %v, want invalid", statuses, err)
+		}
+	}
+	if _, _, err := list(BookFilters{ReadingStatuses: []string{"finished", "reading"}, Sort: "title"}, PageOptions{Cursor: *next}); err != nil {
+		t.Fatalf("cursor reused with the same statuses = %v", err)
+	}
+}

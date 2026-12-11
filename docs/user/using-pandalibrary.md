@@ -63,12 +63,16 @@ available from the sidebar.
 
 ## Browsing books
 
-Library, collection, author, series and tag pages list the books you can see.
-The computed **All Books** page remains available at `/books`, but is no
-longer a sidebar menu item. You can:
+The **Public Library** and **Private Library** pages list the books you can
+see. Collection, author, series and tag pages use the same author/series/tag
+filters and sort order; the reading-status filter is available on the two
+library pages only. Open a library from the sidebar, then:
 
 - switch between grid and list view with the view button;
 - filter by author, series or tag and change the sort order;
+- filter by reading status under **Reading Status (Personal)**, a multi-select
+  that reflects your own reading data for the current account and never changes
+  library membership;
 - clear filters with the clear-filters button;
 - select books to show the selection bar; on your private shelf, **Hide** them.
 
@@ -604,7 +608,7 @@ Its active state indicates that the page is bookmarked; select it again to remov
 that bookmark. When text is selected, it becomes the bookmark's initial label.
 For pages without text, such as comic pages, a page label is used instead.
 A bookmark can be opened only in its original file. Older links to the former
-Bookmarks page now open **All Books**.
+Bookmarks page now open the hidden all-books list.
 
 ## Annotations, reviews and comments
 
@@ -653,22 +657,17 @@ not embedded). Oversized exports fail rather than silently dropping items.
 Use the **Collections** section in the sidebar to browse collections across
 all libraries. Its **⋮** menu creates or manages collections. Existing shelves
 are preserved as collections; older `/shelves` links and API routes still work.
-To edit a collection, manage its rules, or add and remove books, choose
-**All Collections** from the **⋮** menu beside **Collections**, then open the
-collection's cover. Choose **Back to books** to return to browsing.
+To edit a collection or add and remove books, choose **All Collections** from
+the **⋮** menu beside **Collections**, then open the collection's cover. Choose
+**Back to books** to return to browsing.
 
 - **Favorites** is a special collection opened from the star button in the
   header, not from the sidebar or the collection list. It is created for you and
   cannot be renamed or deleted.
   Use the star beside Download on a book page to add or remove a favorite.
-- Add books manually, automatically with rules, or both in the same collection.
-- Rules can match title, author, series, tag, language, format or reading status.
-  Each named rule has its own all/any conditions and works independently:
-  a book matching any rule appears in the collection.
-- Removing a rule asks whether to remove its matching books or retain them
-  as manually added books. Removing rule-mapped books does not remove manual
-  additions or books still matched by another rule, and never deletes books
-  from their libraries.
+- Add and remove books manually; a collection only ever contains the books you
+  add by hand.
+- Creating or editing a collection only sets its name, icon and description.
 
 Collections are always private to their owner; shared collections are not
 supported. Collections never bypass book visibility or library access restrictions.
@@ -677,20 +676,11 @@ For API clients, the existing `/api/v1/shelves` endpoints remain supported.
 The collection and system-collection book endpoints accept `author_id`,
 `series_id`, `tag_id` and `sort` (`title`, `added` or `series`); series sorting
 requires `series_id`. Without these options, existing manual ordering and cursor
-behavior remain unchanged. `library_id` can additionally scope either mode.
-Collection metadata includes `rule_groups`, an array of
-`{id, name, rules: {match: "all" | "any", conditions}}`. Conditions retain the
-existing `{field, op, value}` shape. Creating or patching a collection accepts
-`rule_groups`; a patch replaces the complete array. Group IDs are stable:
-editing a group's conditions updates its live matches immediately.
-
-When deleting group IDs, send `remove_rule_books: true` to stop including their
-rule-only matches, or `false` (the default) to retain their currently
-actor-visible matches as manual membership. Other groups and existing manual
-membership are unaffected. `PUT /api/v1/shelves/{id}/books/{bookID}` adds manual
-membership even when rules exist. The corresponding `DELETE` removes only
-manual membership; a book still matched by a rule remains in the collection.
-These operations never delete the library's book or file.
+behavior remain unchanged. `library_id` can additionally scope the results.
+Collection requests no longer accept `mode`, `rules` or `rule_groups`, and
+collection metadata no longer includes them. `PUT /api/v1/shelves/{id}/books/{bookID}`
+adds a book to the collection, and the corresponding `DELETE` removes only that
+membership; neither operation deletes the library's book or file.
 
 ## Search
 

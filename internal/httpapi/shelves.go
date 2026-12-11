@@ -94,7 +94,7 @@ func (h *catalogHTTP) getSystemShelf(w http.ResponseWriter, r *http.Request, vie
 }
 
 func (h *catalogHTTP) listSystemShelfBooks(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	values, ok := h.query(w, r, "limit", "cursor", "library_id", "author_id", "series_id", "tag_id", "sort")
+	values, ok := h.query(w, r, "limit", "cursor", "library_id", "author_id", "series_id", "tag_id", "reading_status", "sort")
 	if !ok {
 		return
 	}
@@ -201,7 +201,7 @@ func (h *catalogHTTP) listShelfBooks(w http.ResponseWriter, r *http.Request, vie
 	if !ok {
 		return
 	}
-	values, ok := h.query(w, r, "limit", "cursor", "library_id", "author_id", "series_id", "tag_id", "sort")
+	values, ok := h.query(w, r, "limit", "cursor", "library_id", "author_id", "series_id", "tag_id", "reading_status", "sort")
 	if !ok {
 		return
 	}
@@ -232,7 +232,7 @@ func (h *catalogHTTP) listShelfBooks(w http.ResponseWriter, r *http.Request, vie
 }
 
 func hasBookBrowseParameters(values url.Values) bool {
-	for _, name := range []string{"author_id", "series_id", "tag_id", "sort"} {
+	for _, name := range []string{"author_id", "series_id", "tag_id", "reading_status", "sort"} {
 		if _, present := values[name]; present {
 			return true
 		}

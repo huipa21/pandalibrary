@@ -380,7 +380,7 @@ func TestShelfHTTPInternalErrorsAreNotExposed(t *testing.T) {
 	}
 }
 
-func TestShelfHTTPSystemAndAutomaticShelves(t *testing.T) {
+func TestShelfHTTPSystemShelvesAndManualCollections(t *testing.T) {
 	fixture := newShelfHTTPFixture(t)
 	response := fixture.request(http.MethodGet, "/api/v1/shelves/system/favorites", nil, fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusOK)
@@ -388,7 +388,7 @@ func TestShelfHTTPSystemAndAutomaticShelves(t *testing.T) {
 		Shelf catalog.SystemShelf `json:"shelf"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &favorites); err != nil || favorites.Shelf.ShelfID == nil ||
-		favorites.Shelf.Key != "favorites" || favorites.Shelf.Mode != "manual" {
+		favorites.Shelf.Key != "favorites" {
 		t.Fatalf("favorites response = %s, %v", response.Body.String(), err)
 	}
 	favoritesID := *favorites.Shelf.ShelfID
@@ -408,8 +408,7 @@ func TestShelfHTTPSystemAndAutomaticShelves(t *testing.T) {
 	response = fixture.request(http.MethodGet, "/api/v1/shelves/system/unshelved", nil, fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusOK)
 	if !strings.Contains(response.Body.String(), `"key":"unshelved"`) ||
-		!strings.Contains(response.Body.String(), `"shelf_id":null`) ||
-		!strings.Contains(response.Body.String(), `"mode":"automatic"`) {
+		!strings.Contains(response.Body.String(), `"shelf_id":null`) {
 		t.Fatalf("unshelved response = %s", response.Body.String())
 	}
 	response = fixture.request(http.MethodGet, "/api/v1/shelves/system/unshelved/books?limit=1", nil, fixture.admin, nil)
@@ -437,31 +436,28 @@ func TestShelfHTTPSystemAndAutomaticShelves(t *testing.T) {
 	}
 	expectShelfStatus(t, fixture.request(http.MethodGet, "/api/v1/shelves/system/unshelved", nil, nil, nil), http.StatusUnauthorized)
 
-	rulesJSON := `{"match":"all","conditions":[{"field":"author_id","op":"eq","value":1}]}`
 	response = fixture.request(http.MethodPost, "/api/v1/shelves", strings.NewReader(
-		`{"kind":"private","mode":"automatic","name":"Auto","rules":`+rulesJSON+`}`), fixture.reader, nil)
+		`{"kind":"private","name":"Manual"}`), fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusCreated)
 	var created struct {
 		Shelf catalog.Shelf `json:"shelf"`
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil || created.Shelf.Mode != "automatic" ||
-		!strings.Contains(response.Body.String(), `"rules":`+rulesJSON) || !strings.Contains(response.Body.String(), `"system_key":null`) {
-		t.Fatalf("created automatic shelf = %s, %v", response.Body.String(), err)
+	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil ||
+		!strings.Contains(response.Body.String(), `"system_key":null`) ||
+		strings.Contains(response.Body.String(), `"mode":`) ||
+		strings.Contains(response.Body.String(), `"rules":`) {
+		t.Fatalf("created collection = %s, %v", response.Body.String(), err)
 	}
+	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(created.Shelf.ID, 101), nil, fixture.reader, nil), http.StatusOK)
 	response = fixture.request(http.MethodGet, shelfHTTPPath(created.Shelf.ID)+"/books", nil, fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusOK)
 	if !strings.Contains(response.Body.String(), `"id":101`) {
-		t.Fatalf("automatic shelf books = %s", response.Body.String())
+		t.Fatalf("manual collection books = %s", response.Body.String())
 	}
 	for name, body := range map[string]string{
-		"shared":         `{"kind":"shared","mode":"automatic","name":"S","rules":` + rulesJSON + `}`,
-		"missing rules":  `{"kind":"private","mode":"automatic","name":"S"}`,
-		"unknown key":    `{"kind":"private","mode":"automatic","name":"S","rules":{"match":"all","extra":1,"conditions":[{"field":"format","op":"eq","value":"epub"}]}}`,
-		"nested":         `{"kind":"private","mode":"automatic","name":"S","rules":{"match":"all","conditions":[{"match":"any","conditions":[]}]}}`,
-		"condition key":  `{"kind":"private","mode":"automatic","name":"S","rules":{"match":"all","conditions":[{"field":"format","op":"eq","value":"epub","nott":true}]}}`,
-		"string id":      `{"kind":"private","mode":"automatic","name":"S","rules":{"match":"all","conditions":[{"field":"tag_id","op":"eq","value":"1"}]}}`,
-		"rules array":    `{"kind":"private","mode":"automatic","name":"S","rules":[]}`,
-		"manual + rules": `{"kind":"private","name":"S","rules":` + rulesJSON + `}`,
+		"shared":        `{"kind":"shared","name":"S"}`,
+		"unknown field": `{"kind":"private","name":"S","mode":"automatic"}`,
+		"rules":         `{"kind":"private","name":"S","rules":{"match":"all","conditions":[]}}`,
 	} {
 		cookie := fixture.reader
 		if name == "shared" {
@@ -473,12 +469,14 @@ func TestShelfHTTPSystemAndAutomaticShelves(t *testing.T) {
 		}
 	}
 	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(created.Shelf.ID),
-		strings.NewReader(`{"mode":"manual"}`), fixture.reader, nil), http.StatusConflict)
-	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(created.Shelf.ID),
-		strings.NewReader(`{"rules":{"match":"any","conditions":[{"field":"format","op":"eq","value":"epub"}]}}`), fixture.reader, nil), http.StatusOK)
-	expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(created.Shelf.ID),
-		strings.NewReader(`{"rules":null}`), fixture.reader, nil), http.StatusBadRequest)
-	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(created.Shelf.ID, 101), nil, fixture.reader, nil), http.StatusOK)
+		strings.NewReader(`{"description":"mine"}`), fixture.reader, nil), http.StatusOK)
+	for _, body := range []string{
+		`{"mode":"manual"}`,
+		`{"rules":{"match":"any","conditions":[{"field":"format","op":"eq","value":"epub"}]}}`,
+	} {
+		expectShelfStatus(t, fixture.request(http.MethodPatch, shelfHTTPPath(created.Shelf.ID),
+			strings.NewReader(body), fixture.reader, nil), http.StatusBadRequest)
+	}
 	expectShelfStatus(t, fixture.request(http.MethodDelete, shelfHTTPBookPath(created.Shelf.ID, 101), nil, fixture.reader, nil), http.StatusOK)
 }
 
@@ -508,7 +506,7 @@ func TestShelfHTTPBookShelves(t *testing.T) {
 	favoritesID := *favorites.Shelf.ShelfID
 	expectShelfStatus(t, fixture.request(http.MethodPut, shelfHTTPBookPath(favoritesID, 101), nil, fixture.reader, nil), http.StatusOK)
 	response = fixture.request(http.MethodPost, "/api/v1/shelves", strings.NewReader(
-		`{"kind":"private","mode":"automatic","name":"Auto","rules":{"match":"all","conditions":[{"field":"author_id","op":"eq","value":1}]}}`),
+		`{"kind":"private","name":"Empty"}`),
 		fixture.reader, nil)
 	expectShelfStatus(t, response, http.StatusCreated)
 

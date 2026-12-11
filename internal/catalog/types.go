@@ -159,9 +159,29 @@ type BookFilters struct {
 	SeriesID  int64
 	TagID     int64
 	Sort      string
+	// ReadingStatuses restricts books to these viewer-private statuses. It is
+	// normalized to the canonical order and deduplicated before use.
+	ReadingStatuses []string
 	// IncludeHidden includes the viewer's hidden rows. It is only honored for
 	// the viewer's own personal library while the private shelf is unlocked.
 	IncludeHidden bool
+}
+
+// readingStatusOrder is the single source of truth for the reader's statuses in
+// canonical (display and validation) order.
+var readingStatusOrder = []string{
+	"unread", "want_to_read", "reading", "on_hold",
+	"rereading", "finished", "skimmed", "abandoned",
+}
+
+// ReadingStatusAllowed reports whether value is one of the eight stored statuses.
+func ReadingStatusAllowed(value string) bool {
+	for _, status := range readingStatusOrder {
+		if status == value {
+			return true
+		}
+	}
+	return false
 }
 
 // Optional distinguishes an absent PATCH field from an explicit null.

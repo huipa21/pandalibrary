@@ -50,7 +50,7 @@ async function seed(page: Page) {
 	const book = await upload(page.request, library.id, `BD8 The Emerald Library ${suffix}`);
 	const other = await upload(page.request, library.id, `BD8 Another Journey ${suffix}`);
 	const shelfResponse = await checked(await page.request.post('/api/v1/shelves', {
-		data: { kind: 'private', mode: 'manual', name: `BD8 Collection ${suffix}` }
+		data: { kind: 'private', name: `BD8 Collection ${suffix}` }
 	}), 201);
 	const { shelf } = await shelfResponse.json() as { shelf: { id: number; name: string } };
 	await checked(await page.request.put(`/api/v1/shelves/${shelf.id}/books/${book.id}`, { data: {} }));
@@ -161,7 +161,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 
 		await test.step('R1/R2: private and Favorites membership deletion persists; foreign private collection is invisible', async () => {
 			const response = await checked(await reader.request.post('/api/v1/shelves', {
-				data: { kind: 'private', mode: 'manual', name: 'BD8 Private' }
+				data: { kind: 'private', name: 'BD8 Private' }
 			}), 201);
 			const { shelf } = await response.json() as { shelf: { id: number } };
 			await reader.goto(`${bookPath}/files`);

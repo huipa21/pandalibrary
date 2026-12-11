@@ -23,7 +23,6 @@ func TestAssignableShelves(t *testing.T) {
 	}
 	adminPrivate := create(admin, "private", "Admin private")
 	readerPrivate := create(reader, "private", "Reader private")
-	automatic := createAutomaticShelf(t, fixture.service, admin, "Auto", rules("all", condition("title", "contains", `"tie"`))).ID
 	adminFavorites := favoritesID(t, fixture.service, admin)
 	readerFavorites := favoritesID(t, fixture.service, reader)
 
@@ -37,7 +36,6 @@ func TestAssignableShelves(t *testing.T) {
 		{"admin favorites", admin, adminFavorites, nil},
 		{"admin other private", admin, readerPrivate, ErrNotFound},
 		{"admin other favorites", admin, readerFavorites, ErrNotFound},
-		{"admin automatic", admin, automatic, ErrConflict},
 		{"admin missing", admin, 99999, ErrNotFound},
 		{"admin invalid", admin, 0, ErrInvalid},
 		{"reader own private", reader, readerPrivate, nil},
@@ -69,9 +67,6 @@ func TestAssignableShelves(t *testing.T) {
 	}
 	if err := add(reader, adminPrivate, 101); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reader add to admin's private shelf = %v", err)
-	}
-	if err := add(admin, automatic, 101); !errors.Is(err, ErrConflict) {
-		t.Fatalf("add to automatic shelf = %v", err)
 	}
 	// Public library books are visible to every reader and may be shelved.
 	if err := add(reader, readerPrivate, 103); err != nil {

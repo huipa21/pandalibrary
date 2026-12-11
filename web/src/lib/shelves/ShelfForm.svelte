@@ -3,9 +3,6 @@
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { translate } from '#lib/paging/translate.js';
 	import { fieldErrorKey, validateShelfDraft, type ShelfFormValue } from './form.js';
-	import type { RuleGroup } from './types.js';
-	import RuleGroupsEditor from './RuleGroupsEditor.svelte';
-	import { removedRuleGroups, validRuleGroups } from './rules.js';
 	import IconPicker from './IconPicker.svelte';
 
 	let {
@@ -16,7 +13,6 @@
 		initialIcon = '',
 		initialDescription = '',
 		readOnly = false,
-		initialRuleGroups = [],
 		nameLabel,
 		resetOnSuccess = false,
 		onsave,
@@ -29,7 +25,6 @@
 		initialIcon?: string;
 		initialDescription?: string;
 		readOnly?: boolean;
-		initialRuleGroups?: RuleGroup[];
 		nameLabel?: string;
 		resetOnSuccess?: boolean;
 		/** Returns an error message, or null when the save succeeded. */
@@ -44,16 +39,11 @@
 	let error = $state('');
 	let nameError = $state('');
 	let nameInput = $state<HTMLInputElement | null>(null);
-	let groups = $state<RuleGroup[]>([]);
-	let removeRuleBooks = $state<boolean | undefined>(undefined);
-	const hasRemovedRules = $derived(removedRuleGroups(initialRuleGroups, groups));
 
 	$effect.pre(() => {
 		name = initialName;
 		icon = initialIcon;
 		description = initialDescription;
-		groups = initialRuleGroups.map((group) => ({ ...group, rules: { ...group.rules, conditions: group.rules.conditions.map((condition) => ({ ...condition })) } }));
-		removeRuleBooks = undefined;
 	});
 
 	async function submit(event: SubmitEvent) {
@@ -71,26 +61,16 @@
 			}
 			return;
 		}
-		if (!validRuleGroups(groups)) {
-			error = m['ux3.shelves.rules_invalid']();
-			return;
-		}
-		if (hasRemovedRules && removeRuleBooks === undefined) {
-			error = m['collections.rules.removal_required']();
-			return;
-		}
 		busy = true;
 		try {
 			const failure = await onsave({
-				name: result.name, description: result.description, icon,
-				rule_groups: groups, ...(hasRemovedRules ? { remove_rule_books: removeRuleBooks } : {})
+				name: result.name, description: result.description, icon
 			});
 			if (failure) error = failure;
 			else if (resetOnSuccess) {
 				name = '';
 				icon = '';
 				description = '';
-				groups = [];
 			}
 		} finally {
 			busy = false;
@@ -123,21 +103,6 @@
 			bind:value={description}
 		></textarea>
 	</label>
-	<RuleGroupsEditor idPrefix={`${idPrefix}-rules`} bind:groups disabled={busy} />
-	{#if hasRemovedRules}
-		<fieldset class="grid gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm" disabled={busy}>
-			<legend class="font-medium">{m['collections.rules.removal_heading']()}</legend>
-			<p>{m['collections.rules.removal_help']()}</p>
-			<label class="flex items-start gap-2">
-				<input type="radio" name={`${idPrefix}-removed-books`} value={false} bind:group={removeRuleBooks} required />
-				{m['collections.rules.retain_books']()}
-			</label>
-			<label class="flex items-start gap-2">
-				<input type="radio" name={`${idPrefix}-removed-books`} value={true} bind:group={removeRuleBooks} required />
-				{m['collections.rules.remove_books']()}
-			</label>
-		</fieldset>
-	{/if}
 	{#if error}<AppMessage kind="error" message={error} />{/if}
 	{#if !readOnly}
 	<div class="flex flex-wrap gap-3">

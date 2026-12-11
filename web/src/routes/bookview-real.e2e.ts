@@ -177,7 +177,7 @@ async function seed(api: APIRequestContext, suffix: string): Promise<Seed> {
 	};
 
 	const shelfName = `BV Collection ${suffix}`;
-	const shelfResponse = await api.post('/api/v1/shelves', { data: { kind: 'private', mode: 'manual', name: shelfName } });
+	const shelfResponse = await api.post('/api/v1/shelves', { data: { kind: 'private', name: shelfName } });
 	expect(shelfResponse.status(), await shelfResponse.text()).toBe(201);
 	const { shelf } = await shelfResponse.json() as { shelf: { id: number } };
 	expect((await api.put(`/api/v1/shelves/${shelf.id}/books/${coveredID}`, { data: {} })).ok()).toBe(true);

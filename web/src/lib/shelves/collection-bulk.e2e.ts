@@ -34,7 +34,6 @@ const shelf = (id: number, name: string, visibleBookCount = 2) => ({
 	visible_book_count: visibleBookCount,
 	created_at: timestamp,
 	updated_at: timestamp,
-	mode: 'manual' as const,
 	system_key: null
 });
 
@@ -63,7 +62,6 @@ const book = (id: number, title: string) => ({
 
 type MockBook = ReturnType<typeof book>;
 type CollectionPageOptions = {
-	automaticRules?: boolean;
 	shelfBooks?: (removedIDs: readonly number[]) => readonly MockBook[];
 };
 
@@ -76,15 +74,8 @@ async function mockCollectionPage(page: Page, options: CollectionPageOptions = {
 	const bulkBodies: RecordedBulkBody[] = [];
 	const shelfBookQueries: string[] = [];
 	const removedShelfBookIDs = new Set<number>();
-	const ruleGroup = {
-		id: 'rule-1',
-		name: 'Rule matches',
-		rules: { match: 'all' as const, conditions: [{ field: 'title', op: 'contains', value: 'Rule' }] }
-	};
 	const shelves = [
-		options.automaticRules
-			? { ...shelf(7, 'Weekend reads'), mode: 'automatic' as const, rule_groups: [ruleGroup] }
-			: shelf(7, 'Weekend reads'),
+		shelf(7, 'Weekend reads'),
 		shelf(9, 'Later reads')
 	];
 	const books = [book(21, 'A Book'), book(22, 'B Book')];
@@ -162,7 +153,6 @@ async function mockCollectionPage(page: Page, options: CollectionPageOptions = {
 			return route.fulfill({ json: { shelf: {
 				key,
 				name: key === 'favorites' ? 'Favorites' : 'Unshelved',
-				mode: 'automatic',
 				shelf_id: null,
 				visible_book_count: 0
 			} } });
@@ -278,10 +268,10 @@ test('Remove only clears collection membership', async ({ page }) => {
 
 	const dialog = page.locator('dialog#collection-bulk-remove');
 	await expect(dialog).toBeVisible();
-	await expect(dialog).toContainText(/automatic rules stay in the collection/i);
+	await expect(dialog).toContainText(/books themselves are not deleted/i);
 	await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
 
-	await expect(page.getByTestId('toast').filter({ hasText: 'manual membership' })).toBeVisible();
+	await expect(page.getByTestId('toast').filter({ hasText: 'Removed 1 book(s) from this collection.' })).toBeVisible();
 	const events = await recordedBulkEvents(page);
 	expect(events).toContain('pandalibrary-shelves-changed');
 	expect(events).not.toContain('pandalibrary-books-changed');
@@ -351,44 +341,4 @@ test('Move adds to target collection then removes from current', async ({ page }
 	await expect.poll(() => server.shelfBookQueries.length).toBe(listLoads + 1);
 	await expect(page.getByTestId('selection-bulk-bar')).toHaveCount(0);
 	await expect(main.locator('button[aria-pressed]')).toBeFocused();
-});
-
-test('Remove keeps books still matched by automatic rules', async ({ page }) => {
-	const manualBook = book(21, 'A Book');
-	const ruleBook = book(22, 'Rule Book');
-	const server = await mockCollectionPage(page, {
-		automaticRules: true,
-		shelfBooks: (removedIDs) => removedIDs.includes(21) ? [ruleBook] : [manualBook, ruleBook]
-	});
-	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.goto('/shelves/7');
-
-	const main = page.getByRole('main');
-	const grid = main.locator('ul.book-grid');
-	await expect(grid.getByTitle('A Book', { exact: true })).toBeVisible();
-	await expect(grid.getByTitle('Rule Book', { exact: true })).toBeVisible();
-	const listLoads = server.shelfBookQueries.length;
-	await main.locator('button[aria-pressed]').click();
-	await main.getByRole('checkbox', { name: 'Select A Book', exact: true }).check();
-	await page.getByTestId('selection-remove').click();
-
-	const dialog = page.locator('dialog#collection-bulk-remove');
-	await expect(dialog).toBeVisible();
-	await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
-
-	await expect(page.getByTestId('toast')
-		.filter({ hasText: /manual membership/i })
-		.filter({ hasText: /automatic rules remain/i })).toBeVisible();
-	expect(server.requests.filter((request) => request.method === 'POST')).toEqual([{
-		method: 'POST',
-		pathname: '/api/v1/shelves/7/books/remove',
-		search: ''
-	}]);
-	expect(server.bulkBodies).toEqual([{
-		path: '/shelves/7/books/remove',
-		body: { book_ids: [21] }
-	}]);
-	await expect.poll(() => server.shelfBookQueries.length).toBe(listLoads + 1);
-	await expect(grid.getByTitle('Rule Book', { exact: true })).toBeVisible();
-	await expect(grid.getByTitle('A Book', { exact: true })).toHaveCount(0);
 });

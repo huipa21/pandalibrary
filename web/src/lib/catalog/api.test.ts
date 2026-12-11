@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
 import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBook, getBookShelves, hideBook, listAllLibraries, lockPersonalShelf, MAX_PAGE_SIZE, moveBook, moveBooks, personalShelfInfo, personalShelfStorage, unhideBook, unlockPersonalShelf } from './api';
-import { allowsCatalogFilters, bookFiltersFromSearch, hasNextPage, selectedSort, setCatalogFilter } from './query';
+import { allowsCatalogFilters, bookFiltersFromSearch, hasNextPage, normalizeReadingStatus, readingStatuses, selectedSort, setCatalogFilter } from './query';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -12,9 +12,7 @@ describe('getBookShelves', () => {
 	const shelf: Shelf = {
 		id: 7,
 		kind: 'private',
-		mode: 'manual',
 		system_key: 'favorites',
-		rules: null,
 		owner_id: 1,
 		name: 'Favorites',
 		description: null,
@@ -177,7 +175,7 @@ describe('catalog API helpers', () => {
 
 	it('creates book requests with the C1 filter names and server sort', () => {
 		const path = buildBooksPath(
-			{ library_id: 4, author_id: 8, series_id: 11, tag_id: 13 },
+			{ library_id: 4, author_id: 8, series_id: 11, tag_id: 13, reading_status: 'unread,reading' },
 			'series',
 			{ cursor: 'opaque cursor' }
 		);
@@ -189,9 +187,31 @@ describe('catalog API helpers', () => {
 			author_id: '8',
 			series_id: '11',
 			tag_id: '13',
+			reading_status: 'unread,reading',
 			sort: 'series',
 			cursor: 'opaque cursor'
 		});
+	});
+
+	it('normalizes reading status filters in canonical order and drops unknown values', () => {
+		expect(readingStatuses(null)).toEqual([]);
+		expect(readingStatuses('reading,unread,reading,bogus')).toEqual(['unread', 'reading']);
+		expect(normalizeReadingStatus('finished,reading,unread')).toBe('unread,reading,finished');
+		expect(normalizeReadingStatus('bogus')).toBe('');
+		expect(bookFiltersFromSearch({ library_id: 5 }, new URLSearchParams('reading_status=reading,unread')))
+			.toEqual({ library_id: 5, reading_status: 'unread,reading' });
+		expect(bookFiltersFromSearch({ series_id: 3 }, new URLSearchParams('reading_status=unread')))
+			.toEqual({ series_id: 3 });
+	});
+
+	it('clears the reading status key and its cursor when the filter changes', () => {
+		const current = new URLSearchParams('reading_status=unread,reading&cursor=opaque');
+		const updated = setCatalogFilter(current, 'reading_status', '');
+
+		expect(updated.has('reading_status')).toBe(false);
+		expect(updated.has('cursor')).toBe(false);
+		expect(setCatalogFilter(current, 'reading_status', 'finished').toString())
+			.toBe('reading_status=finished');
 	});
 
 	it('resets cursor when filters or sort change and avoids invalid series sorting', () => {

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import CoverActions from '#lib/bookview/CoverActions.svelte';
+	import FormatBadge from '#lib/bookview/FormatBadge.svelte';
+	import ReadStatusBadge from '#lib/bookview/ReadStatusBadge.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import type { Book } from './types.js';
@@ -57,18 +59,24 @@
 		{#if actions}<div class="mt-2">{@render actions()}</div>{/if}
 	{:else}
 		<CoverActions {book} variant="list" {detailQuery} />
-		<div class="min-w-0 space-y-2">
-			<h3 class="line-clamp-2 font-semibold leading-snug break-words" title={book.title}>
-				<a class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900" href={`/books/${book.id}${detailQuery}`}>
-					{book.title}
-				</a>
-				{#if book.hidden}
-					<span class="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 align-middle text-xs font-medium text-amber-800" data-testid="book-hidden-badge">
-						<Icon name="eye-off" class="size-3" />
-						{m['catalog.books.hidden']()}
-					</span>
-				{/if}
-			</h3>
+		<div class="min-w-0 flex-1 space-y-2">
+			<div class="flex items-start justify-between gap-3">
+				<h3 class="min-w-0 flex-1 line-clamp-2 font-semibold leading-snug break-words" title={book.title}>
+					<a class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900" href={`/books/${book.id}${detailQuery}`}>
+						{book.title}
+					</a>
+					{#if book.hidden}
+						<span class="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 align-middle text-xs font-medium text-amber-800" data-testid="book-hidden-badge">
+							<Icon name="eye-off" class="size-3" />
+							{m['catalog.books.hidden']()}
+						</span>
+					{/if}
+				</h3>
+				<div class="flex shrink-0 flex-col items-end gap-1">
+					<FormatBadge files={book.files} size="xs" />
+					<ReadStatusBadge bookId={book.id} size="sm" />
+				</div>
+			</div>
 			{#if book.subtitle}<p class="text-sm text-slate-600">{book.subtitle}</p>{/if}
 			{#if book.authors.length}
 				<p class="text-sm text-slate-600">{book.authors.map((author) => author.name).join(', ')}</p>

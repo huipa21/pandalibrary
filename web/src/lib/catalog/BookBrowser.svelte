@@ -9,11 +9,12 @@
 	import { catalogErrorMessage } from './errors.js';
 	import { listAllEntities, listBooks, type BulkBookOutcome } from './api.js';
 	import { controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
-	import { allowsCatalogFilters, bookFiltersFromSearch, bookPageOptions, hasNextPage, selectedSort, setCatalogFilter } from './query.js';
+	import { allowsCatalogFilters, bookFiltersFromSearch, bookPageOptions, hasNextPage, readingStatuses, selectedSort, setCatalogFilter } from './query.js';
 	import type { Book, BookFilters, BookSort, BulkAction, CatalogEntity, EntityKind, LibraryBookPermissions } from './types.js';
 	import BookCard from './BookCard.svelte';
 	import BulkBookActions from './BulkBookActions.svelte';
 	import ClearFiltersButton from './ClearFiltersButton.svelte';
+	import ReadingStatusFilter from './ReadingStatusFilter.svelte';
 	import ViewToggle from './ViewToggle.svelte';
 	import BookDisplayPresets from './BookDisplayPresets.svelte';
 	import { bookGridStyle } from './book-display.svelte.js';
@@ -38,6 +39,7 @@
 		showCoverSize = false,
 		permissions,
 		includeHidden = false,
+		showReadingStatus = false,
 		toolbarActions
 	}: {
 		scope: BookFilters;
@@ -57,6 +59,8 @@
 		permissions?: LibraryBookPermissions;
 		/** Requests hidden personal-shelf books and appends the detail query to book links. */
 		includeHidden?: boolean;
+		/** Shows the viewer's reading-status multi-select; only library pages offer it. */
+		showReadingStatus?: boolean;
 		/** Extra toolbar controls, rendered beside the selection toggle. */
 		toolbarActions?: Snippet;
 	} = $props();
@@ -94,6 +98,7 @@
 	const selectedAuthor = $derived(page.url.searchParams.get('author_id') ?? '');
 	const selectedSeries = $derived(page.url.searchParams.get('series_id') ?? '');
 	const selectedTag = $derived(page.url.searchParams.get('tag_id') ?? '');
+	const selectedReadingStatuses = $derived(readingStatuses(page.url.searchParams.get('reading_status')));
 	const sort = $derived(
 		selectedSort(
 			page.url.searchParams,
@@ -263,7 +268,7 @@
 		}
 	}
 
-	async function changeQuery(key: 'author_id' | 'series_id' | 'tag_id' | 'sort', value: string) {
+	async function changeQuery(key: 'author_id' | 'series_id' | 'tag_id' | 'reading_status' | 'sort', value: string) {
 		clearBulkError();
 		const params = setCatalogFilter(
 			new URLSearchParams(page.url.searchParams.toString()),
@@ -282,7 +287,7 @@
 	async function clearFilters() {
 		clearBulkError();
 		const params = new URLSearchParams(page.url.searchParams.toString());
-		for (const key of [...settingKeys, 'cursor']) params.delete(key);
+		for (const key of [...settingKeys, 'reading_status', 'cursor']) params.delete(key);
 		const query = params.toString();
 		try {
 			await goto(`${page.url.pathname}${query ? `?${query}` : ''}`, { replaceState: true });
@@ -426,6 +431,14 @@
 						</select>
 					</label>
 				</div>
+				{#if showReadingStatus}
+					<div class="flex flex-wrap gap-3" role="group" aria-label={m['catalog.books.reading_status_filter']()}>
+						<ReadingStatusFilter
+							selected={selectedReadingStatuses}
+							onchange={(value) => changeQuery('reading_status', value)}
+						/>
+					</div>
+				{/if}
 			{/if}
 			<label class="grid gap-1 text-sm font-medium" for="sort-books">
 				<span class="sr-only">{m['catalog.books.sort']()}</span>
@@ -448,7 +461,7 @@
 				<ClearFiltersButton
 					label={m['catalog.books.clear_filters']()}
 					onclick={clearFilters}
-					disabled={!selectedAuthor && !selectedSeries && !selectedTag && sort === 'title'}
+					disabled={!selectedAuthor && !selectedSeries && !selectedTag && !selectedReadingStatuses.length && sort === 'title'}
 				/>
 			{/if}
 			{#if selectionEnabled && canSelect}

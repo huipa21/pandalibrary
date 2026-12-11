@@ -11,6 +11,9 @@ import (
 )
 
 const (
+	SystemShelfFavorites = "favorites"
+	SystemShelfUnshelved = "unshelved"
+
 	favoritesDefaultName = "Favorites"
 	unshelvedDefaultName = "Unshelved"
 )
@@ -20,7 +23,6 @@ const (
 type SystemShelf struct {
 	Key              string `json:"key"`
 	Name             string `json:"name"`
-	Mode             string `json:"mode"`
 	VisibleBookCount int64  `json:"visible_book_count"`
 	ShelfID          *int64 `json:"shelf_id"`
 }
@@ -97,7 +99,7 @@ func (s *Service) GetSystemShelf(ctx context.Context, viewer Viewer, key string,
 			return SystemShelf{}, err
 		}
 		return SystemShelf{
-			Key: key, Name: shelf.Name, Mode: shelf.Mode, VisibleBookCount: shelf.VisibleBookCount, ShelfID: &id,
+			Key: key, Name: shelf.Name, VisibleBookCount: shelf.VisibleBookCount, ShelfID: &id,
 		}, nil
 	}
 	return readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (SystemShelf, error) {
@@ -111,7 +113,7 @@ func (s *Service) GetSystemShelf(ctx context.Context, viewer Viewer, key string,
 			return SystemShelf{}, fmt.Errorf("count unshelved books: %w", err)
 		}
 		return SystemShelf{
-			Key: key, Name: unshelvedDefaultName, Mode: ShelfModeAutomatic, VisibleBookCount: count,
+			Key: key, Name: unshelvedDefaultName, VisibleBookCount: count,
 		}, nil
 	})
 }
@@ -199,7 +201,8 @@ func (s *Service) ListSystemShelfBooksFiltered(ctx context.Context, viewer Viewe
 		rows, err := queries.ShelfUnshelvedBooks(ctx, sqlc.ShelfUnshelvedBooksParams{UserID: viewer.UserID, LibraryID: filters.LibraryID,
 			IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
 			AuthorID:      filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
-			SortMode: filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
+			ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+			SortMode:      filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
 			AfterNull: afterNull, AfterIndex: after.Index, PageSize: int64(limit + 1),
 		})
 		if err != nil {

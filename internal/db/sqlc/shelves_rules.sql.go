@@ -10,72 +10,7 @@ import (
 	"database/sql"
 )
 
-const shelfAutomaticBookCount = `-- name: ShelfAutomaticBookCount :one
-SELECT count(*) FROM active_books b
-WHERE (CAST(?1 AS INTEGER) = 0 OR b.library_id = ?1)
-AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
-AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
-    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
-))
-AND (EXISTS (SELECT 1 FROM shelf_books sb
-    WHERE sb.shelf_id = ?4 AND sb.book_id = b.id)
-OR EXISTS (SELECT 1 FROM json_each(CAST(?5 AS TEXT)) g
-WHERE (CASE json_extract(g.value, '$.rules.match')
-    WHEN 'all' THEN NOT EXISTS (
-        SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
-        WHERE COALESCE(CASE json_extract(c.value, '$.field')
-            WHEN 'title' THEN instr(lower(b.title), lower(json_extract(c.value, '$.value'))) > 0
-            WHEN 'author_id' THEN EXISTS (SELECT 1 FROM book_authors ba
-                WHERE ba.book_id = b.id AND ba.author_id = json_extract(c.value, '$.value'))
-            WHEN 'tag_id' THEN EXISTS (SELECT 1 FROM book_tags bt
-                WHERE bt.book_id = b.id AND bt.tag_id = json_extract(c.value, '$.value'))
-            WHEN 'series_id' THEN b.series_id = json_extract(c.value, '$.value')
-            WHEN 'language' THEN lower(b.language) = lower(json_extract(c.value, '$.value'))
-            WHEN 'format' THEN EXISTS (SELECT 1 FROM book_files bf
-                WHERE bf.book_id = b.id AND bf.deleted_at IS NULL AND bf.format = json_extract(c.value, '$.value'))
-            WHEN 'reading_status' THEN COALESCE((SELECT ub.status FROM user_books ub
-                WHERE ub.user_id = ?2 AND ub.book_id = b.id), 'unread') = json_extract(c.value, '$.value')
-            ELSE 0 END, 0) != (CASE WHEN json_extract(c.value, '$.not') = 1 THEN 0 ELSE 1 END))
-    WHEN 'any' THEN EXISTS (
-        SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
-        WHERE COALESCE(CASE json_extract(c.value, '$.field')
-            WHEN 'title' THEN instr(lower(b.title), lower(json_extract(c.value, '$.value'))) > 0
-            WHEN 'author_id' THEN EXISTS (SELECT 1 FROM book_authors ba
-                WHERE ba.book_id = b.id AND ba.author_id = json_extract(c.value, '$.value'))
-            WHEN 'tag_id' THEN EXISTS (SELECT 1 FROM book_tags bt
-                WHERE bt.book_id = b.id AND bt.tag_id = json_extract(c.value, '$.value'))
-            WHEN 'series_id' THEN b.series_id = json_extract(c.value, '$.value')
-            WHEN 'language' THEN lower(b.language) = lower(json_extract(c.value, '$.value'))
-            WHEN 'format' THEN EXISTS (SELECT 1 FROM book_files bf
-                WHERE bf.book_id = b.id AND bf.deleted_at IS NULL AND bf.format = json_extract(c.value, '$.value'))
-            WHEN 'reading_status' THEN COALESCE((SELECT ub.status FROM user_books ub
-                WHERE ub.user_id = ?2 AND ub.book_id = b.id), 'unread') = json_extract(c.value, '$.value')
-            ELSE 0 END, 0) = (CASE WHEN json_extract(c.value, '$.not') = 1 THEN 0 ELSE 1 END))
-    ELSE 0 END) = 1))
-`
-
-type ShelfAutomaticBookCountParams struct {
-	LibraryID     int64
-	UserID        int64
-	IncludeHidden int64
-	ShelfID       int64
-	RuleGroups    string
-}
-
-func (q *Queries) ShelfAutomaticBookCount(ctx context.Context, arg ShelfAutomaticBookCountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, shelfAutomaticBookCount,
-		arg.LibraryID,
-		arg.UserID,
-		arg.IncludeHidden,
-		arg.ShelfID,
-		arg.RuleGroups,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const shelfAutomaticBooks = `-- name: ShelfAutomaticBooks :many
+const shelfBrowseBooks = `-- name: ShelfBrowseBooks :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 CROSS JOIN (SELECT CAST(?1 AS TEXT) AS sort_mode) browse
 WHERE (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
@@ -83,41 +18,14 @@ AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR 
 AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
 ))
-AND (EXISTS (SELECT 1 FROM shelf_books sb
+AND EXISTS (SELECT 1 FROM shelf_books sb
     WHERE sb.shelf_id = ?5 AND sb.book_id = b.id)
-OR EXISTS (SELECT 1 FROM json_each(CAST(?6 AS TEXT)) g
-WHERE (CASE json_extract(g.value, '$.rules.match')
-    WHEN 'all' THEN NOT EXISTS (
-        SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
-        WHERE COALESCE(CASE json_extract(c.value, '$.field')
-            WHEN 'title' THEN instr(lower(b.title), lower(json_extract(c.value, '$.value'))) > 0
-            WHEN 'author_id' THEN EXISTS (SELECT 1 FROM book_authors ba
-                WHERE ba.book_id = b.id AND ba.author_id = json_extract(c.value, '$.value'))
-            WHEN 'tag_id' THEN EXISTS (SELECT 1 FROM book_tags bt
-                WHERE bt.book_id = b.id AND bt.tag_id = json_extract(c.value, '$.value'))
-            WHEN 'series_id' THEN b.series_id = json_extract(c.value, '$.value')
-            WHEN 'language' THEN lower(b.language) = lower(json_extract(c.value, '$.value'))
-            WHEN 'format' THEN EXISTS (SELECT 1 FROM book_files bf
-                WHERE bf.book_id = b.id AND bf.deleted_at IS NULL AND bf.format = json_extract(c.value, '$.value'))
-            WHEN 'reading_status' THEN COALESCE((SELECT ub.status FROM user_books ub
-                WHERE ub.user_id = ?3 AND ub.book_id = b.id), 'unread') = json_extract(c.value, '$.value')
-            ELSE 0 END, 0) != (CASE WHEN json_extract(c.value, '$.not') = 1 THEN 0 ELSE 1 END))
-    WHEN 'any' THEN EXISTS (
-        SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
-        WHERE COALESCE(CASE json_extract(c.value, '$.field')
-            WHEN 'title' THEN instr(lower(b.title), lower(json_extract(c.value, '$.value'))) > 0
-            WHEN 'author_id' THEN EXISTS (SELECT 1 FROM book_authors ba
-                WHERE ba.book_id = b.id AND ba.author_id = json_extract(c.value, '$.value'))
-            WHEN 'tag_id' THEN EXISTS (SELECT 1 FROM book_tags bt
-                WHERE bt.book_id = b.id AND bt.tag_id = json_extract(c.value, '$.value'))
-            WHEN 'series_id' THEN b.series_id = json_extract(c.value, '$.value')
-            WHEN 'language' THEN lower(b.language) = lower(json_extract(c.value, '$.value'))
-            WHEN 'format' THEN EXISTS (SELECT 1 FROM book_files bf
-                WHERE bf.book_id = b.id AND bf.deleted_at IS NULL AND bf.format = json_extract(c.value, '$.value'))
-            WHEN 'reading_status' THEN COALESCE((SELECT ub.status FROM user_books ub
-                WHERE ub.user_id = ?3 AND ub.book_id = b.id), 'unread') = json_extract(c.value, '$.value')
-            ELSE 0 END, 0) = (CASE WHEN json_extract(c.value, '$.not') = 1 THEN 0 ELSE 1 END))
-    ELSE 0 END) = 1))
+AND (CAST(?6 AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(?6 AS TEXT) = ''
+        THEN '[]' ELSE CAST(?6 AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = ?3 AND ub.book_id = b.id), 'unread')
+))
 AND (CAST(?7 AS INTEGER) = 0 OR b.series_id = ?7)
 AND (CAST(?8 AS INTEGER) = 0 OR EXISTS (
     SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?8
@@ -149,13 +57,13 @@ ORDER BY
 LIMIT CAST(?15 AS INTEGER)
 `
 
-type ShelfAutomaticBooksParams struct {
+type ShelfBrowseBooksParams struct {
 	SortMode       string
 	LibraryID      int64
 	UserID         int64
 	IncludeHidden  int64
 	ShelfID        int64
-	RuleGroups     string
+	ReadingStatus  string
 	SeriesID       int64
 	AuthorID       int64
 	TagID          int64
@@ -167,14 +75,14 @@ type ShelfAutomaticBooksParams struct {
 	PageSize       int64
 }
 
-func (q *Queries) ShelfAutomaticBooks(ctx context.Context, arg ShelfAutomaticBooksParams) ([]ActiveBook, error) {
-	rows, err := q.db.QueryContext(ctx, shelfAutomaticBooks,
+func (q *Queries) ShelfBrowseBooks(ctx context.Context, arg ShelfBrowseBooksParams) ([]ActiveBook, error) {
+	rows, err := q.db.QueryContext(ctx, shelfBrowseBooks,
 		arg.SortMode,
 		arg.LibraryID,
 		arg.UserID,
 		arg.IncludeHidden,
 		arg.ShelfID,
-		arg.RuleGroups,
+		arg.ReadingStatus,
 		arg.SeriesID,
 		arg.AuthorID,
 		arg.TagID,
@@ -229,81 +137,10 @@ func (q *Queries) ShelfAutomaticBooks(ctx context.Context, arg ShelfAutomaticBoo
 	return items, nil
 }
 
-const shelfRuleMatchingBookIDs = `-- name: ShelfRuleMatchingBookIDs :many
-SELECT b.id FROM active_books b
-WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
-AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
-    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
-))
-AND EXISTS (SELECT 1 FROM json_each(CAST(?3 AS TEXT)) g
-WHERE (CASE json_extract(g.value, '$.rules.match')
-    WHEN 'all' THEN NOT EXISTS (
-        SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
-        WHERE COALESCE(CASE json_extract(c.value, '$.field')
-            WHEN 'title' THEN instr(lower(b.title), lower(json_extract(c.value, '$.value'))) > 0
-            WHEN 'author_id' THEN EXISTS (SELECT 1 FROM book_authors ba
-                WHERE ba.book_id = b.id AND ba.author_id = json_extract(c.value, '$.value'))
-            WHEN 'tag_id' THEN EXISTS (SELECT 1 FROM book_tags bt
-                WHERE bt.book_id = b.id AND bt.tag_id = json_extract(c.value, '$.value'))
-            WHEN 'series_id' THEN b.series_id = json_extract(c.value, '$.value')
-            WHEN 'language' THEN lower(b.language) = lower(json_extract(c.value, '$.value'))
-            WHEN 'format' THEN EXISTS (SELECT 1 FROM book_files bf
-                WHERE bf.book_id = b.id AND bf.deleted_at IS NULL AND bf.format = json_extract(c.value, '$.value'))
-            WHEN 'reading_status' THEN COALESCE((SELECT ub.status FROM user_books ub
-                WHERE ub.user_id = ?1 AND ub.book_id = b.id), 'unread') = json_extract(c.value, '$.value')
-            ELSE 0 END, 0) != (CASE WHEN json_extract(c.value, '$.not') = 1 THEN 0 ELSE 1 END))
-    WHEN 'any' THEN EXISTS (
-        SELECT 1 FROM json_each(g.value, '$.rules.conditions') c
-        WHERE COALESCE(CASE json_extract(c.value, '$.field')
-            WHEN 'title' THEN instr(lower(b.title), lower(json_extract(c.value, '$.value'))) > 0
-            WHEN 'author_id' THEN EXISTS (SELECT 1 FROM book_authors ba
-                WHERE ba.book_id = b.id AND ba.author_id = json_extract(c.value, '$.value'))
-            WHEN 'tag_id' THEN EXISTS (SELECT 1 FROM book_tags bt
-                WHERE bt.book_id = b.id AND bt.tag_id = json_extract(c.value, '$.value'))
-            WHEN 'series_id' THEN b.series_id = json_extract(c.value, '$.value')
-            WHEN 'language' THEN lower(b.language) = lower(json_extract(c.value, '$.value'))
-            WHEN 'format' THEN EXISTS (SELECT 1 FROM book_files bf
-                WHERE bf.book_id = b.id AND bf.deleted_at IS NULL AND bf.format = json_extract(c.value, '$.value'))
-            WHEN 'reading_status' THEN COALESCE((SELECT ub.status FROM user_books ub
-                WHERE ub.user_id = ?1 AND ub.book_id = b.id), 'unread') = json_extract(c.value, '$.value')
-            ELSE 0 END, 0) = (CASE WHEN json_extract(c.value, '$.not') = 1 THEN 0 ELSE 1 END))
-    ELSE 0 END) = 1)
-ORDER BY b.sort_title, b.id
-`
-
-type ShelfRuleMatchingBookIDsParams struct {
-	UserID        int64
-	IncludeHidden int64
-	RuleGroups    string
-}
-
-func (q *Queries) ShelfRuleMatchingBookIDs(ctx context.Context, arg ShelfRuleMatchingBookIDsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, shelfRuleMatchingBookIDs, arg.UserID, arg.IncludeHidden, arg.RuleGroups)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const shelfSystemEnsure = `-- name: ShelfSystemEnsure :exec
-INSERT OR IGNORE INTO shelves (kind, owner_id, name, description, created_by, created_at, updated_at, mode, system_key)
+INSERT OR IGNORE INTO shelves (kind, owner_id, name, description, created_by, created_at, updated_at, system_key)
 VALUES ('private', ?1, ?2, NULL, ?1, ?3, ?3,
-    'manual', ?4)
+    ?4)
 `
 
 type ShelfSystemEnsureParams struct {
@@ -325,7 +162,7 @@ func (q *Queries) ShelfSystemEnsure(ctx context.Context, arg ShelfSystemEnsurePa
 
 const shelfSystemGet = `-- name: ShelfSystemGet :one
 
-SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.mode, s.system_key, s.rules, s.rule_groups, s.icon FROM shelves s
+SELECT s.id, s.kind, s.owner_id, s.name, s.description, s.created_by, s.created_at, s.updated_at, s.system_key, s.icon FROM shelves s
 WHERE s.owner_id = ?1 AND s.system_key = ?2
 `
 
@@ -334,10 +171,9 @@ type ShelfSystemGetParams struct {
 	SystemKey sql.NullString
 }
 
-// UX2 system and automatic shelf queries. Every book query repeats the catalog
-// visibility predicate (library grant or admin, and not hidden for the viewer).
-// sqlc.arg(rule_groups) is canonical RuleGroup JSON validated by the catalog service.
-// Rule provenance is live, viewer-scoped, and unioned with manual shelf_books.
+// System shelf and manual collection browse queries. Every book query repeats
+// the catalog visibility predicate (library grant or admin, and not hidden for
+// the viewer). Collections are manual: membership is exactly shelf_books.
 func (q *Queries) ShelfSystemGet(ctx context.Context, arg ShelfSystemGetParams) (Shelf, error) {
 	row := q.db.QueryRowContext(ctx, shelfSystemGet, arg.OwnerID, arg.SystemKey)
 	var i Shelf
@@ -350,10 +186,7 @@ func (q *Queries) ShelfSystemGet(ctx context.Context, arg ShelfSystemGetParams) 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.Mode,
 		&i.SystemKey,
-		&i.Rules,
-		&i.RuleGroups,
 		&i.Icon,
 	)
 	return i, err
@@ -399,27 +232,33 @@ AND NOT EXISTS (
     WHERE sb.book_id = b.id AND s.kind = 'private' AND s.owner_id = ?3
     AND s.system_key IS NULL
 )
-AND (CAST(?5 AS INTEGER) = 0 OR b.series_id = ?5)
-AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?6
+AND (CAST(?5 AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(?5 AS TEXT) = ''
+        THEN '[]' ELSE CAST(?5 AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = ?3 AND ub.book_id = b.id), 'unread')
 ))
+AND (CAST(?6 AS INTEGER) = 0 OR b.series_id = ?6)
 AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?7
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?7
 ))
-AND (CAST(?8 AS INTEGER) = 0
+AND (CAST(?8 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?8
+))
+AND (CAST(?9 AS INTEGER) = 0
     OR (browse.sort_mode = 'title' AND (
-        b.sort_title > CAST(?9 AS TEXT)
-        OR (b.sort_title = CAST(?9 AS TEXT) AND b.id > ?8)))
+        b.sort_title > CAST(?10 AS TEXT)
+        OR (b.sort_title = CAST(?10 AS TEXT) AND b.id > ?9)))
     OR (browse.sort_mode = 'added' AND (
-        b.created_at < CAST(?10 AS INTEGER)
-        OR (b.created_at = CAST(?10 AS INTEGER) AND b.id < ?8)))
+        b.created_at < CAST(?11 AS INTEGER)
+        OR (b.created_at = CAST(?11 AS INTEGER) AND b.id < ?9)))
     OR (browse.sort_mode = 'series' AND (
-        (CAST(?11 AS INTEGER) = 0 AND (
+        (CAST(?12 AS INTEGER) = 0 AND (
             b.series_index IS NULL
-            OR b.series_index > CAST(?12 AS REAL)
-            OR (b.series_index = CAST(?12 AS REAL) AND b.id > ?8)))
-        OR (CAST(?11 AS INTEGER) = 1
-            AND b.series_index IS NULL AND b.id > ?8))))
+            OR b.series_index > CAST(?13 AS REAL)
+            OR (b.series_index = CAST(?13 AS REAL) AND b.id > ?9)))
+        OR (CAST(?12 AS INTEGER) = 1
+            AND b.series_index IS NULL AND b.id > ?9))))
 ORDER BY
     CASE WHEN browse.sort_mode = 'title' THEN b.sort_title END,
     CASE WHEN browse.sort_mode = 'added' THEN b.created_at END DESC,
@@ -427,7 +266,7 @@ ORDER BY
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index END,
     CASE WHEN browse.sort_mode = 'added' THEN b.id END DESC,
     b.id
-LIMIT CAST(?13 AS INTEGER)
+LIMIT CAST(?14 AS INTEGER)
 `
 
 type ShelfUnshelvedBooksParams struct {
@@ -435,6 +274,7 @@ type ShelfUnshelvedBooksParams struct {
 	LibraryID      int64
 	UserID         int64
 	IncludeHidden  int64
+	ReadingStatus  string
 	SeriesID       int64
 	AuthorID       int64
 	TagID          int64
@@ -452,6 +292,7 @@ func (q *Queries) ShelfUnshelvedBooks(ctx context.Context, arg ShelfUnshelvedBoo
 		arg.LibraryID,
 		arg.UserID,
 		arg.IncludeHidden,
+		arg.ReadingStatus,
 		arg.SeriesID,
 		arg.AuthorID,
 		arg.TagID,

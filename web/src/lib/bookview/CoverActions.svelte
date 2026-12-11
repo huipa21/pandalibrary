@@ -11,8 +11,7 @@
 	import CoverProgress from './CoverProgress.svelte';
 	import Icon from './Icon.svelte';
 	import { readTarget } from './read.js';
-	import StatusIcon from './StatusIcon.svelte';
-	import { readStatusLabel, statusTone } from './user-book.js';
+	import ReadStatusBadge from './ReadStatusBadge.svelte';
 
 	interface Props {
 		book: Book | SearchResult;
@@ -36,7 +35,7 @@
 	const readable = $derived(variant !== 'search' && files.some((file) => readerFormat(file.format) !== null));
 	const coverState = $derived.by(() => {
 		$offlineStatus.account;
-		return variant === 'search' ? null : bookState(book.id);
+		return tile ? bookState(book.id) : null;
 	});
 	const hasProgress = $derived(
 		tile && coverState !== null && !coverState.loading && !coverState.error &&
@@ -71,12 +70,12 @@
 		coverUrl={book.cover_url}
 		{files}
 		size={tile ? 'md' : 'sm'}
-		badge={variant !== 'search'}
+		badge={tile}
 	/>
 {/snippet}
 
-<div class={tile ? 'min-w-0 w-full' : 'w-20 shrink-0 sm:w-24'}>
-	<div class="cover-frame relative" class:tile class:book-tile-lift={tile} class:list-cover={variant === 'list'} class:has-progress={hasProgress}>
+<div class={tile ? 'min-w-0 w-full' : variant === 'search' ? 'w-20 shrink-0 sm:w-24' : 'w-16 shrink-0 sm:w-20'}>
+	<div class="cover-frame relative" class:tile class:book-tile-lift={tile} class:has-progress={hasProgress}>
 		<a
 			class="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
 			href={`/books/${book.id}${detailQuery}`}
@@ -95,13 +94,7 @@
 		</a>
 		{#if coverState && !coverState.loading && !coverState.error}
 			<div class="cover-status pointer-events-none absolute top-2 right-2 z-10" class:unread={coverState.status === 'unread'}>
-				<span
-					class="inline-flex size-7 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-black/5"
-					role="img"
-					aria-label={m['bv3.status_menu_current']({ status: readStatusLabel(coverState.status) })}
-				>
-					<StatusIcon status={coverState.status} class={`size-5 shrink-0 ${statusTone(coverState.status).text}`} />
-				</span>
+				<ReadStatusBadge bookId={book.id} />
 			</div>
 		{/if}
 		{#if readable}
@@ -129,10 +122,6 @@
 </div>
 
 <style>
-	.cover-frame {
-		container-type: inline-size;
-	}
-
 	.cover-overlay {
 		position: absolute;
 		inset: 0;
@@ -145,12 +134,6 @@
 
 	.cover-button {
 		pointer-events: auto;
-	}
-
-	@container (max-width: 6rem) {
-		.list-cover :global(.book-cover > div.absolute.top-2.left-2) {
-			top: 2.5rem;
-		}
 	}
 
 	@media (hover: hover) {

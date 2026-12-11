@@ -29,7 +29,6 @@
 	const pager = new CursorPager<Book>();
 	let panel = $state<HTMLElement | null>(null);
 	let shelfState = $state<ShelfState | undefined>(undefined);
-	let shelfMode: Shelf['mode'] | undefined;
 	let started = $state(false);
 	let requestVersion = 0;
 	const label = $derived(sectionLabel(id, shelfState));
@@ -56,8 +55,7 @@
 		const refreshShelf = () => { if (started && shelfId(id) !== null) void load(); };
 		const refreshBookState = () => {
 			if (!started || !navigator.onLine) return;
-			if ((isBuiltInSection(id) && id !== 'recently_added') ||
-				shelfMode === 'automatic') void load();
+			if (isBuiltInSection(id) && id !== 'recently_added') void load();
 		};
 		const reconnect = () => { if (started) void load(); };
 		const visible = () => { if (!document.hidden) refreshShelf(); };
@@ -118,7 +116,6 @@
 				return;
 			}
 			if (version !== requestVersion) return;
-			shelfMode = shelf.mode;
 			await pager.reset(uniquePages((cursor, signal) =>
 				listShelfBooks(numericId, { cursor, signal, limit: DASHBOARD_PAGE_SIZE })
 			));

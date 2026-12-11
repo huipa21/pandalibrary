@@ -20,8 +20,6 @@ func TestShelfLibraryScope(t *testing.T) {
 	}
 	manual := createTestShelf(t, f.service, reader, "private", "Across libraries")
 	empty := createTestShelf(t, f.service, reader, "private", "Empty reusable shelf")
-	automatic := createAutomaticShelf(t, f.service, reader, "All books",
-		rules("all", condition("title", "contains", `"e"`)))
 	favorites := favoritesID(t, f.service, reader)
 	for _, id := range []int64{101, 103} {
 		if err := f.service.PutShelfBook(ctx, reader, manual.ID, id, nil); err != nil {
@@ -43,20 +41,19 @@ func TestShelfLibraryScope(t *testing.T) {
 	for _, test := range []struct {
 		libraryID int64
 		manual    []int64
-		automatic []int64
 		favorites []int64
 		unshelved []int64
 	}{
-		{10, []int64{101}, []int64{101, 104}, []int64{101, 104}, []int64{104}},
-		{20, []int64{103}, []int64{105, 103}, []int64{103, 105}, []int64{105}},
-		{30, []int64{}, []int64{}, []int64{}, []int64{}},
+		{10, []int64{101}, []int64{101, 104}, []int64{104}},
+		{20, []int64{103}, []int64{103, 105}, []int64{105}},
+		{30, []int64{}, []int64{}, []int64{}},
 	} {
 		libraryID := test.libraryID
 		page, err := f.service.ListShelves(ctx, reader, PageOptions{}, libraryID)
-		if err != nil || len(page.Items) != 4 {
+		if err != nil || len(page.Items) != 3 {
 			t.Fatalf("library %d shelves = %+v, %v", libraryID, page, err)
 		}
-		counts := map[int64]int{manual.ID: len(test.manual), automatic.ID: len(test.automatic), favorites: len(test.favorites), empty.ID: 0}
+		counts := map[int64]int{manual.ID: len(test.manual), favorites: len(test.favorites), empty.ID: 0}
 		for _, shelf := range page.Items {
 			if shelf.VisibleBookCount != int64(counts[shelf.ID]) {
 				t.Fatalf("library %d shelf %+v", libraryID, shelf)
@@ -65,7 +62,7 @@ func TestShelfLibraryScope(t *testing.T) {
 		for _, shelf := range []struct {
 			id   int64
 			want []int64
-		}{{manual.ID, test.manual}, {automatic.ID, test.automatic}, {favorites, test.favorites}, {empty.ID, []int64{}}} {
+		}{{manual.ID, test.manual}, {favorites, test.favorites}, {empty.ID, []int64{}}} {
 			meta, err := f.service.GetShelf(ctx, reader, shelf.id, libraryID)
 			if err != nil || meta.VisibleBookCount != int64(len(shelf.want)) {
 				t.Fatalf("scoped metadata = %+v, %v", meta, err)
@@ -107,16 +104,14 @@ func TestShelfLibraryScope(t *testing.T) {
 			}
 		}
 	}
-	for _, shelfID := range []int64{automatic.ID, favorites} {
-		page, err := f.service.ListShelfBooks(ctx, reader, shelfID, PageOptions{Limit: 1}, 10)
-		if err != nil || page.NextCursor == nil {
-			t.Fatalf("first page = %+v, %v", page, err)
-		}
-		for _, scope := range [][]int64{nil, {20}} {
-			_, err := f.service.ListShelfBooks(ctx, reader, shelfID, PageOptions{Cursor: *page.NextCursor}, scope...)
-			if !errors.Is(err, ErrInvalid) {
-				t.Fatalf("cross-library cursor = %v", err)
-			}
+	page, err := f.service.ListShelfBooks(ctx, reader, favorites, PageOptions{Limit: 1}, 10)
+	if err != nil || page.NextCursor == nil {
+		t.Fatalf("first page = %+v, %v", page, err)
+	}
+	for _, scope := range [][]int64{nil, {20}} {
+		_, err := f.service.ListShelfBooks(ctx, reader, favorites, PageOptions{Cursor: *page.NextCursor}, scope...)
+		if !errors.Is(err, ErrInvalid) {
+			t.Fatalf("cross-library cursor = %v", err)
 		}
 	}
 	list, err := f.service.ListShelves(ctx, reader, PageOptions{Limit: 1}, 10)
@@ -155,8 +150,7 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 		t.Fatal(err)
 	}
 	manual := createTestShelf(t, f.service, reader, "private", "Browse")
-	automatic := createAutomaticShelf(t, f.service, reader, "Rule browse",
-		rules("all", condition("title", "contains", `"Tie"`)))
+	other := createTestShelf(t, f.service, reader, "private", "Browse two")
 	favorites := favoritesID(t, f.service, reader)
 	for _, shelfID := range []int64{manual.ID, favorites} {
 		for _, id := range []int64{104, 101, 105, 106} {
@@ -168,15 +162,15 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := f.service.PutShelfBook(ctx, reader, automatic.ID, 103, nil); err != nil {
+	if err := f.service.PutShelfBook(ctx, reader, other.ID, 103, nil); err != nil {
 		t.Fatal(err)
 	}
 	type listBooks func(BookFilters, PageOptions) (Page[Book], error)
 	manualBooks := func(filters BookFilters, options PageOptions) (Page[Book], error) {
 		return f.service.ListShelfBooksFiltered(ctx, reader, manual.ID, filters, options)
 	}
-	automaticBooks := func(filters BookFilters, options PageOptions) (Page[Book], error) {
-		return f.service.ListShelfBooksFiltered(ctx, reader, automatic.ID, filters, options)
+	otherBooks := func(filters BookFilters, options PageOptions) (Page[Book], error) {
+		return f.service.ListShelfBooksFiltered(ctx, reader, other.ID, filters, options)
 	}
 	systemBooks := func(key string) listBooks {
 		return func(filters BookFilters, options PageOptions) (Page[Book], error) {
@@ -233,8 +227,6 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 		filters BookFilters
 		want    []int64
 	}{
-		{"automatic union", automaticBooks, BookFilters{Sort: "title"}, []int64{103, 101, 104, 105, 106, 107, 108}},
-		{"automatic filtered", automaticBooks, BookFilters{AuthorID: 2, TagID: 2, Sort: "added"}, []int64{106, 103}},
 		{"unshelved series", systemBooks(SystemShelfUnshelved), BookFilters{SeriesID: 1, Sort: "series"}, []int64{107, 108}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -272,7 +264,7 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 			return err
 		},
 		"collection": func() error {
-			_, err := automaticBooks(BookFilters{}, PageOptions{Cursor: *first.NextCursor})
+			_, err := otherBooks(BookFilters{}, PageOptions{Cursor: *first.NextCursor})
 			return err
 		},
 		"system endpoint": func() error {
@@ -315,18 +307,6 @@ func TestShelfFilteredBrowsing(t *testing.T) {
 	}
 	if _, err := manualBooks(BookFilters{}, PageOptions{Cursor: *first.NextCursor}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("changed membership cursor = %v", err)
-	}
-	rulePage, err := automaticBooks(BookFilters{}, PageOptions{Limit: 1})
-	if err != nil || rulePage.NextCursor == nil {
-		t.Fatalf("rule page = %+v, %v", rulePage, err)
-	}
-	if _, err := f.service.UpdateShelf(ctx, reader, automatic.ID, ShelfPatch{
-		Rules: Optional[RuleSet]{Set: true, Value: rules("all", condition("title", "contains", `"changed"`))},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := automaticBooks(BookFilters{}, PageOptions{Cursor: *rulePage.NextCursor}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("changed rules cursor = %v", err)
 	}
 }
 

@@ -156,3 +156,38 @@ for (const theme of ['light', 'dark']) {
 		await expect(page).toHaveURL(/sort=newest/);
 	});
 }
+
+test('library reading status is a multi-select URL filter while collections and All Books omit it', async ({ page }) => {
+	await mockApi(page);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/library/1');
+
+	const main = page.getByRole('main');
+	const summary = main.locator('summary').filter({ hasText: 'Reading Status (Personal)' });
+	const help = main.getByText('Filters your own reading data only; collection membership is not changed.');
+	await expect(summary).toBeVisible();
+	await expect(help).toBeHidden();
+	await summary.click();
+	await expect(help).toBeVisible();
+
+	const openFilter = async () => {
+		if (!await help.isVisible()) await summary.click();
+	};
+	await main.getByRole('checkbox', { name: 'Unread', exact: true }).check();
+	await expect.poll(() => new URL(page.url()).searchParams.get('reading_status')).toBe('unread');
+	await openFilter();
+	await main.getByRole('checkbox', { name: 'Reading', exact: true }).check();
+	await expect.poll(() => new URL(page.url()).searchParams.get('reading_status')).toBe('unread,reading');
+	await openFilter();
+	await main.getByRole('checkbox', { name: 'Unread', exact: true }).uncheck();
+	await expect.poll(() => new URL(page.url()).searchParams.get('reading_status')).toBe('reading');
+
+	await main.getByRole('button', { name: 'Clear filters' }).click();
+	await expect.poll(() => new URL(page.url()).searchParams.has('reading_status')).toBe(false);
+
+	await page.goto('/shelves/7');
+	await expect(page.getByRole('main').locator('summary').filter({ hasText: 'Reading Status (Personal)' })).toHaveCount(0);
+
+	await page.goto('/books');
+	await expect(page.getByRole('main').locator('summary').filter({ hasText: 'Reading Status (Personal)' })).toHaveCount(0);
+});

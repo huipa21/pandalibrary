@@ -14,7 +14,7 @@ vi.mock('#lib/shelves/api.js', () => ({
 const viewer: SessionViewer = { id: 1, username: 'reader', display_name: '', role: 'user' };
 const shelf = (id: number, name = `Shelf ${id}`, extra: Partial<Shelf> = {}): Shelf => ({
 	id, name, kind: 'private', owner_id: 1, description: null, created_by: 1,
-	visible_book_count: 1, created_at: '', updated_at: '', mode: 'manual', ...extra
+	visible_book_count: 1, created_at: '', updated_at: '', ...extra
 });
 function deferred<T>() {
 	let resolve!: (value: T) => void;
@@ -66,21 +66,8 @@ describe('book shelf membership', () => {
 		await settle();
 		expect(store.canRemove(shelf(1))).toBe(true);
 		expect(store.canRemove(shelf(2, 'Other private', { owner_id: 2 }))).toBe(false);
-		expect(store.canRemove(shelf(4, 'Automatic', { mode: 'automatic' }))).toBe(true);
 		expect(store.canRemove(shelf(5, 'Unshelved', { system_key: 'unshelved' }))).toBe(false);
 		expect(store.canRemove(shelf(6, 'Favorites', { system_key: 'favorites' }))).toBe(true);
-	});
-
-	it('refreshes automatic memberships after removing manual provenance so rule matches remain visible', async () => {
-		const automatic = shelf(4, 'Automatic', { mode: 'automatic' });
-		vi.mocked(getBookShelves).mockResolvedValue([automatic]);
-		const store = create();
-		await settle();
-		await store.remove(automatic);
-		await settle();
-		expect(removeBookFromShelf).toHaveBeenCalledWith(4, 21);
-		expect(getBookShelves).toHaveBeenCalledTimes(2);
-		expect(store.memberIds).toEqual([4]);
 	});
 
 	it('removes optimistically, broadcasts once, and ignores its own event', async () => {

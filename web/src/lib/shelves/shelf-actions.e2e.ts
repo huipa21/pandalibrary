@@ -32,7 +32,7 @@ type ShelfDraft = ShelfInput;
 
 const shelf = (id: number, name: string, systemKey: string | null = null): Shelf => ({
 	id, kind: 'private', owner_id: 1, name, description: null, created_by: 1, visible_book_count: 0,
-	created_at: timestamp, updated_at: timestamp, mode: 'manual', system_key: systemKey
+	created_at: timestamp, updated_at: timestamp, system_key: systemKey
 });
 
 function problem(route: Route, status: number) {
@@ -199,14 +199,14 @@ test('one creation dialog refreshes the management page and sidebar', async ({ p
 	await expect(creator).toHaveCount(0);
 	await expect(trigger).toBeFocused();
 	expect(server.requests.at(-1)).toEqual({
-		kind: 'private', name: 'New reading', description: '  Notes  ', icon: 'clock', rule_groups: []
+		kind: 'private', name: 'New reading', description: '  Notes  ', icon: 'clock'
 	});
 	await expect(main.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
 	await expect(main.locator('ul.book-grid').getByRole('link', { name: 'New reading', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: 'New reading 0' })).toBeVisible();
 });
 
-test('mobile administrator drawer keeps focus and creates a private collection with automatic rules', async ({ page }, info) => {
+test('mobile administrator drawer keeps focus and creates a private collection', async ({ page }, info) => {
 	const { promise: pendingCreate, resolve } = Promise.withResolvers<void>();
 	const releaseCreate: () => void = resolve;
 	page.on('close', releaseCreate);
@@ -257,10 +257,6 @@ test('mobile administrator drawer keeps focus and creates a private collection w
 	await expect(creator.getByRole('radio', { name: 'Rocket', exact: true })).toBeChecked();
 	await expect(creator.getByLabel('Shared', { exact: true })).toHaveCount(0);
 	await expect(creator.getByRole('group', { name: 'Visibility', exact: true })).toHaveCount(0);
-	await creator.getByRole('button', { name: 'Add group' }).click();
-	await creator.getByLabel('Rule Name', { exact: true }).fill('Moon titles');
-	await creator.getByRole('combobox', { name: 'Field', exact: true }).selectOption('title');
-	await creator.getByLabel('Value', { exact: true }).fill('Moon');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	try {
 		await expect(creator.getByRole('button', { name: 'Creating collection…' })).toBeDisabled();
@@ -272,8 +268,7 @@ test('mobile administrator drawer keeps focus and creates a private collection w
 	}
 	await expect(creator).toHaveCount(0);
 	expect(server.requests).toEqual([{
-		kind: 'private', name: 'Private recommendations', description: null, icon: 'rocket',
-		rule_groups: [{ id: expect.any(String), name: 'Moon titles', rules: { match: 'all', conditions: [{ field: 'title', op: 'contains', value: 'Moon' }] } }]
+		kind: 'private', name: 'Private recommendations', description: null, icon: 'rocket'
 	}]);
 	await expect(drawer).toBeVisible();
 	await expect(trigger).toBeFocused();

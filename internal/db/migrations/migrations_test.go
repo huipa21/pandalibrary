@@ -376,6 +376,79 @@ func TestDefaultOptionsReadMigrationEnvironment(t *testing.T) {
 	}
 }
 
+func TestStaticCollectionsMigration(t *testing.T) {
+	ctx := context.Background()
+	databases, databasePath := openTestDB(t)
+	options := DefaultOptions()
+	options.Backup = false
+
+	before := newTestRunner(t, databases.Writer, databasePath, embeddedPrefixFS(t, 4), options)
+	if err := before.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES (1, 'owner', 'x', 1, 1)`,
+		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (1, 'Public', 'public', 1, 1)`,
+		`INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at) VALUES (1, 1, 'Alpha', 'alpha', 1, 1)`,
+		`INSERT INTO shelves (id, kind, owner_id, name, created_by, created_at, updated_at, mode, rules, rule_groups)
+			VALUES (1, 'private', 1, 'Manual', 1, 1, 1, 'manual', NULL, '[]')`,
+		`INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES (1, 1, 5, 1, 1)`,
+		`INSERT INTO shelves (id, kind, owner_id, name, created_by, created_at, updated_at, mode, rules, rule_groups)
+			VALUES (2, 'private', 1, 'Automatic', 1, 1, 1, 'automatic',
+				'{"match":"all","conditions":[{"field":"title","op":"contains","value":"Alpha"}]}',
+				'[{"id":"g1","name":"Alpha","rules":{"match":"all","conditions":[{"field":"title","op":"contains","value":"Alpha"}]}}]')`,
+	} {
+		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed %q: %v", statement, err)
+		}
+	}
+
+	upgrade := newTestRunner(t, databases.Writer, databasePath, embedded, options)
+	if err := upgrade.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var removedColumns int
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM pragma_table_info('shelves') WHERE name IN ('mode', 'rules', 'rule_groups')`,
+	).Scan(&removedColumns); err != nil {
+		t.Fatal(err)
+	}
+	if removedColumns != 0 {
+		t.Fatalf("rule columns still present after migration: %d", removedColumns)
+	}
+	var members, automaticMembers int
+	if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM shelf_books`).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM shelf_books WHERE shelf_id = 2`,
+	).Scan(&automaticMembers); err != nil {
+		t.Fatal(err)
+	}
+	if members != 2 || automaticMembers != 1 {
+		t.Fatalf("shelf_books = %d total, %d snapshotted; want 2 total, 1 snapshotted", members, automaticMembers)
+	}
+
+	if err := upgrade.DownTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	var restoredColumns int
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM pragma_table_info('shelves') WHERE name IN ('mode', 'rules', 'rule_groups')`,
+	).Scan(&restoredColumns); err != nil {
+		t.Fatal(err)
+	}
+	if restoredColumns != 3 {
+		t.Fatalf("rule columns after down = %d, want 3", restoredColumns)
+	}
+	if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM shelf_books`).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	if members != 2 {
+		t.Fatalf("shelf_books after down = %d, want 2", members)
+	}
+}
+
 func openTestDB(t *testing.T) (*db.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "library.db")
@@ -401,7 +474,7 @@ func newTestRunner(t *testing.T, writer *sql.DB, path string, files fs.FS, optio
 	return runner
 }
 
-const embeddedLatest = 4
+const embeddedLatest = 5
 
 // embeddedPrefixFS returns the embedded migrations up to and including version max, with a matching sum.
 func embeddedPrefixFS(t *testing.T, max int) fstest.MapFS {

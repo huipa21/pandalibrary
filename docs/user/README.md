@@ -22,17 +22,16 @@ Installation, configuration, backups and upgrades are in the
 | Part | Where | What it does |
 |---|---|---|
 | Dashboard | Sidebar → **Dashboard** | Statistics home with **Overview**, **Reading**, **Books** and **Annotations** tabs; Overview adds reading and library summaries above the feeds you choose to show |
-| All Books | `/books` (not a sidebar item) | Computed list of every book you can see, with filters and sorting |
 | Favorites | Header → **Favorites** | Your special collection of favorite books |
 | Wordbooks | Sidebar → **Others → Wordbooks** | Browse and search private notebook covers; collect text with dictionary snapshots and source context; import, export and archive |
 | Trash | Sidebar → **Others → Trash** | Find deleted books, wordbooks and annotations, restore them or permanently delete them |
-| Libraries | Sidebar → **Libraries** | Public Library and your Private Library; each book belongs to one library |
+| Libraries | Sidebar → **Public Library / Private Library** | Two system libraries; each book belongs to one library |
 | Authors, Series, Tags | Book metadata links or catalog filters | Browse by author, series or tag |
 | Book page | Open any book | Details, reading status, rating, reviews, collections, files, activity, book-scoped annotations and saved Words |
 | Reader | **Read** on a book | Read in the browser and add highlights, passage comments and bookmarks |
 | Bookmarks | Open a book in the reader | Saved reading positions for that book |
 | Annotations | Sidebar → **Dashboard → Annotations** | Reviews, comments, highlights and comment images in date order; consistent search results and direct navigation |
-| Collections | Sidebar → **Collections** | Logical containers across libraries, with manual additions and independent automatic rules |
+| Collections | Sidebar → **Collections** | Logical containers across libraries with manual members |
 | Search | Header search | Find books by title, author or series |
 | Statistics | Sidebar → **Dashboard → Reading, Books** | Monthly reading summary, daily reading time, habits, per-book and all-time catalog totals |
 | Settings | Account menu → **Profile** | Profile, language (system default, English, or Chinese), app passwords for devices, and offline storage |

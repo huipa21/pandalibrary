@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -145,12 +146,14 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 		case "title":
 			rows, err = queries.CatalogListBooksByTitle(ctx, sqlc.CatalogListBooksByTitleParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
 				AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
-				AfterID: after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
+				ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+				AfterID:       after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
 			})
 		case "added":
 			rows, err = queries.CatalogListBooksByAdded(ctx, sqlc.CatalogListBooksByAddedParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
 				AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
-				AfterID: after.ID, AfterCreatedAt: after.Time, PageSize: int64(limit + 1),
+				ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+				AfterID:       after.ID, AfterCreatedAt: after.Time, PageSize: int64(limit + 1),
 			})
 		case "series":
 			afterNull := int64(0)
@@ -159,7 +162,8 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 			}
 			rows, err = queries.CatalogListBooksBySeries(ctx, sqlc.CatalogListBooksBySeriesParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
 				AuthorID: filters.AuthorID, SeriesID: sql.NullInt64{Int64: filters.SeriesID, Valid: true},
-				TagID: filters.TagID, AfterID: after.ID, AfterNull: afterNull,
+				TagID: filters.TagID, ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+				AfterID: after.ID, AfterNull: afterNull,
 				AfterIndex: after.Index, PageSize: int64(limit + 1),
 			})
 		}
@@ -183,12 +187,40 @@ func normalizeBookFilters(filters BookFilters) (BookFilters, error) {
 	if filters.Sort == "series" && filters.SeriesID == 0 {
 		return BookFilters{}, invalid("series sorting requires a series filter")
 	}
+	statuses := make(map[string]bool, len(filters.ReadingStatuses))
+	for _, status := range filters.ReadingStatuses {
+		if !ReadingStatusAllowed(status) {
+			return BookFilters{}, invalid("reading status is invalid")
+		}
+		statuses[status] = true
+	}
+	normalized := make([]string, 0, len(statuses))
+	for _, status := range readingStatusOrder {
+		if statuses[status] {
+			normalized = append(normalized, status)
+		}
+	}
+	filters.ReadingStatuses = normalized
 	return filters, nil
 }
 
+// readingStatusParam renders the canonical status selection as a JSON array for
+// SQLite json_each. An empty selection means no reading-status filter.
+func readingStatusParam(statuses []string) string {
+	if len(statuses) == 0 {
+		return ""
+	}
+	encoded, err := json.Marshal(statuses)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
+}
+
 func bookFilterScope(viewer Viewer, filters BookFilters) string {
-	return fmt.Sprintf("%s:%d:%d:%d:%d:%t", viewerScope(viewer),
-		filters.LibraryID, filters.AuthorID, filters.SeriesID, filters.TagID, filters.IncludeHidden)
+	return fmt.Sprintf("%s:%d:%d:%d:%d:%t:%s", viewerScope(viewer),
+		filters.LibraryID, filters.AuthorID, filters.SeriesID, filters.TagID, filters.IncludeHidden,
+		readingStatusParam(filters.ReadingStatuses))
 }
 
 // apiVisibility maps the internal visibility vocabulary onto the public API.

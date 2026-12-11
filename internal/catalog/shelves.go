@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -15,75 +14,52 @@ import (
 )
 
 // Shelf is shelf metadata with a count filtered for the requesting viewer.
-// OwnerID, Description, CreatedBy, SystemKey, and Rules are null when not present;
-// Mode is "manual" or "automatic"; timestamps are UTC. An empty Icon selects the
-// client's fallback.
+// OwnerID, Description, CreatedBy, and SystemKey are null when not present.
+// Collections hold manual membership only; timestamps are UTC. An empty Icon
+// selects the client's fallback.
 type Shelf struct {
-	ID               int64       `json:"id"`
-	Kind             string      `json:"kind"`
-	Mode             string      `json:"mode"`
-	SystemKey        *string     `json:"system_key"`
-	Rules            *RuleSet    `json:"rules"`
-	RuleGroups       []RuleGroup `json:"rule_groups"`
-	OwnerID          *int64      `json:"owner_id"`
-	Name             string      `json:"name"`
-	Icon             string      `json:"icon"`
-	Description      *string     `json:"description"`
-	CreatedBy        *int64      `json:"created_by"`
-	VisibleBookCount int64       `json:"visible_book_count"`
-	CreatedAt        time.Time   `json:"created_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
+	ID               int64     `json:"id"`
+	Kind             string    `json:"kind"`
+	SystemKey        *string   `json:"system_key"`
+	OwnerID          *int64    `json:"owner_id"`
+	Name             string    `json:"name"`
+	Icon             string    `json:"icon"`
+	Description      *string   `json:"description"`
+	CreatedBy        *int64    `json:"created_by"`
+	VisibleBookCount int64     `json:"visible_book_count"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
-// ShelfInput creates a personal collection owned by the viewer. An omitted Mode
-// means manual; automatic mode remains personal. RuleGroups may supplement either
-// mode's manual membership; legacy Rules cannot be combined with RuleGroups.
+// ShelfInput creates a personal collection owned by the viewer. Collections are
+// always private and manual.
 type ShelfInput struct {
-	Kind        string      `json:"kind"`
-	Mode        string      `json:"mode"`
-	Name        string      `json:"name"`
-	Icon        string      `json:"icon"`
-	Description *string     `json:"description"`
-	Rules       *RuleSet    `json:"rules"`
-	RuleGroups  []RuleGroup `json:"rule_groups"`
+	Kind        string  `json:"kind"`
+	Name        string  `json:"name"`
+	Icon        string  `json:"icon"`
+	Description *string `json:"description"`
 }
 
 // ShelfPatch distinguishes omitted fields from an explicit null description.
 // Icon cannot be null; an empty string clears it and omission preserves it.
-// Mode may only repeat the current mode; legacy Rules update the first automatic
-// group. RuleGroups replaces all groups. Deleted groups retain current actor-visible
-// matches as manual books unless RemoveRuleBooks is true.
 type ShelfPatch struct {
-	Name            Optional[string]      `json:"name"`
-	Icon            Optional[string]      `json:"icon"`
-	Description     Optional[string]      `json:"description"`
-	Mode            Optional[string]      `json:"mode"`
-	Rules           Optional[RuleSet]     `json:"rules"`
-	RuleGroups      Optional[[]RuleGroup] `json:"rule_groups"`
-	RemoveRuleBooks bool                  `json:"remove_rule_books"`
+	Name        Optional[string] `json:"name"`
+	Icon        Optional[string] `json:"icon"`
+	Description Optional[string] `json:"description"`
 }
 
-func shelfDTO(row sqlc.Shelf, count int64) (Shelf, error) {
-	shelf := Shelf{
-		ID: row.ID, Kind: row.Kind, Mode: row.Mode, SystemKey: stringPointer(row.SystemKey),
+func shelfDTO(row sqlc.Shelf, count int64) Shelf {
+	return Shelf{
+		ID: row.ID, Kind: row.Kind, SystemKey: stringPointer(row.SystemKey),
 		OwnerID: &row.OwnerID, Name: row.Name, Icon: row.Icon, Description: stringPointer(row.Description),
 		CreatedBy: intPointer(row.CreatedBy), VisibleBookCount: count,
 		CreatedAt: utcMillis(row.CreatedAt), UpdatedAt: utcMillis(row.UpdatedAt),
 	}
-	if err := json.Unmarshal([]byte(row.RuleGroups), &shelf.RuleGroups); err != nil {
-		return Shelf{}, fmt.Errorf("decode collection rule groups: %w", err)
-	}
-	if row.Mode == ShelfModeAutomatic {
-		if len(shelf.RuleGroups) > 0 {
-			shelf.Rules = &shelf.RuleGroups[0].Rules
-		}
-	}
-	return shelf, nil
 }
 
 func checkShelfMutable(shelf sqlc.Shelf) error {
 	if shelf.SystemKey.Valid {
-		return conflict("system shelves cannot be renamed, deleted, or converted")
+		return conflict("system shelves cannot be renamed or deleted")
 	}
 	return nil
 }
@@ -116,15 +92,6 @@ func checkShelfManager(viewer Viewer, shelf sqlc.Shelf) error {
 }
 
 func visibleShelfCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer, shelf sqlc.Shelf, libraryID int64) (int64, error) {
-	if shelf.Mode == ShelfModeAutomatic || shelf.RuleGroups != "[]" {
-		count, err := queries.ShelfAutomaticBookCount(ctx, sqlc.ShelfAutomaticBookCountParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
-			RuleGroups: shelf.RuleGroups, ShelfID: shelf.ID, LibraryID: libraryID,
-		})
-		if err != nil {
-			return 0, fmt.Errorf("count automatic shelf books: %w", err)
-		}
-		return count, nil
-	}
 	count, err := queries.ShelfVisibleBookCount(ctx, sqlc.ShelfVisibleBookCountParams{
 		ShelfID: shelf.ID, UserID: viewer.UserID, LibraryID: libraryID,
 		IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked),
@@ -144,7 +111,7 @@ func shelfWithCount(ctx context.Context, queries *sqlc.Queries, viewer Viewer, r
 	if err != nil {
 		return Shelf{}, err
 	}
-	return shelfDTO(row, count)
+	return shelfDTO(row, count), nil
 }
 
 func checkShelfName(ctx context.Context, queries *sqlc.Queries, row sqlc.Shelf, name string) error {
@@ -250,9 +217,9 @@ func (s *Service) GetShelf(ctx context.Context, viewer Viewer, id int64, library
 // maximumBookShelves caps the shelves returned by ListBookShelves.
 const maximumBookShelves = 200
 
-// ListBookShelves returns collections with manual provenance for a visible book,
-// sorted by case-insensitive name and ID. Rule-only membership and the virtual
-// Unshelved view are excluded. A missing or invisible book is ErrNotFound.
+// ListBookShelves returns collections that list a visible book, sorted by
+// case-insensitive name and ID. The virtual Unshelved view is excluded. A missing
+// or invisible book is ErrNotFound.
 func (s *Service) ListBookShelves(ctx context.Context, viewer Viewer, bookID int64) ([]Shelf, error) {
 	if err := checkViewer(viewer); err != nil {
 		return nil, err
@@ -282,8 +249,8 @@ func (s *Service) ListBookShelves(ctx context.Context, viewer Viewer, bookID int
 	})
 }
 
-// CreateShelf creates a personal collection owned by the viewer. Shared shelves are
-// no longer supported. Rule groups are populated live and supplement manual membership.
+// CreateShelf creates a personal collection owned by the viewer. Shared and
+// rule-driven collections are no longer supported; membership is manual.
 func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInput) (Shelf, error) {
 	if err := checkViewer(viewer); err != nil {
 		return Shelf{}, err
@@ -295,43 +262,6 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 		return Shelf{}, invalid("collections must be private")
 	}
 	input.Kind = "private"
-	if input.Mode == "" {
-		input.Mode = ShelfModeManual
-	}
-	if input.Mode != ShelfModeManual && input.Mode != ShelfModeAutomatic {
-		return Shelf{}, invalid("shelf mode must be manual or automatic")
-	}
-	rules := sql.NullString{}
-	if input.Rules != nil && input.RuleGroups != nil {
-		return Shelf{}, invalid("rules and rule_groups cannot be supplied together")
-	}
-	switch input.Mode {
-	case ShelfModeManual:
-		if input.Rules != nil {
-			return Shelf{}, invalid("rules are only allowed on automatic shelves")
-		}
-	case ShelfModeAutomatic:
-		if input.Rules == nil && len(input.RuleGroups) == 0 {
-			return Shelf{}, invalid("automatic shelves require rules")
-		}
-		set := input.Rules
-		if set == nil {
-			set = &input.RuleGroups[0].Rules
-		}
-		_, stored, err := normalizeRules(*set)
-		if err != nil {
-			return Shelf{}, err
-		}
-		rules = sql.NullString{String: stored, Valid: true}
-	}
-	groups := input.RuleGroups
-	if input.Rules != nil {
-		groups = []RuleGroup{{ID: "legacy", Name: "Rules", Rules: *input.Rules}}
-	}
-	_, storedGroups, err := normalizeRuleGroups(groups)
-	if err != nil {
-		return Shelf{}, err
-	}
 	name, err := validateName(input.Name, "shelf name")
 	if err != nil {
 		return Shelf{}, err
@@ -351,7 +281,6 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 		row, err := queries.ShelfCreate(ctx, sqlc.ShelfCreateParams{
 			Kind: input.Kind, OwnerID: owner, Name: name, Icon: input.Icon, Description: description,
 			CreatedBy: sql.NullInt64{Int64: viewer.UserID, Valid: true}, CreatedAt: now, UpdatedAt: now,
-			Mode: input.Mode, Rules: rules, RuleGroups: storedGroups,
 		})
 		if err != nil {
 			return fmt.Errorf("create shelf: %w", err)
@@ -362,14 +291,13 @@ func (s *Service) CreateShelf(ctx context.Context, viewer Viewer, input ShelfInp
 	return result, err
 }
 
-// UpdateShelf updates the name, icon, description, and/or automatic rules of a shelf
-// managed by the viewer. Mode conversion is rejected; system shelves only accept
-// description and icon changes.
+// UpdateShelf updates the name, icon, and/or description of a shelf managed by
+// the viewer. System shelves only accept description and icon changes.
 func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patch ShelfPatch) (Shelf, error) {
 	if err := checkViewer(viewer); err != nil {
 		return Shelf{}, err
 	}
-	if id < 1 || !patch.Name.Set && !patch.Icon.Set && !patch.Description.Set && !patch.Mode.Set && !patch.Rules.Set && !patch.RuleGroups.Set {
+	if id < 1 || !patch.Name.Set && !patch.Icon.Set && !patch.Description.Set {
 		return Shelf{}, invalid("shelf ID and at least one update are required")
 	}
 	if patch.Icon.Set {
@@ -381,9 +309,7 @@ func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patc
 		}
 	}
 	var name string
-	var description, rules sql.NullString
-	var groups []RuleGroup
-	var storedGroups string
+	var description sql.NullString
 	var err error
 	if patch.Name.Set {
 		if patch.Name.Value == nil {
@@ -400,32 +326,6 @@ func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patc
 			return Shelf{}, err
 		}
 	}
-	if patch.Mode.Set && (patch.Mode.Value == nil ||
-		*patch.Mode.Value != ShelfModeManual && *patch.Mode.Value != ShelfModeAutomatic) {
-		return Shelf{}, invalid("shelf mode must be manual or automatic")
-	}
-	if patch.Rules.Set {
-		if patch.RuleGroups.Set {
-			return Shelf{}, invalid("rules and rule_groups cannot be supplied together")
-		}
-		if patch.Rules.Value == nil {
-			return Shelf{}, invalid("shelf rules cannot be null")
-		}
-		_, stored, err := normalizeRules(*patch.Rules.Value)
-		if err != nil {
-			return Shelf{}, err
-		}
-		rules = sql.NullString{String: stored, Valid: true}
-	}
-	if patch.RuleGroups.Set {
-		if patch.RuleGroups.Value == nil {
-			return Shelf{}, invalid("rule_groups cannot be null")
-		}
-		groups, storedGroups, err = normalizeRuleGroups(*patch.RuleGroups.Value)
-		if err != nil {
-			return Shelf{}, err
-		}
-	}
 	var result Shelf
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
@@ -436,14 +336,8 @@ func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patc
 		if err := checkShelfManager(viewer, row); err != nil {
 			return err
 		}
-		if row.SystemKey.Valid && (patch.Name.Set || patch.Mode.Set || patch.Rules.Set || patch.RuleGroups.Set) {
+		if row.SystemKey.Valid && patch.Name.Set {
 			return checkShelfMutable(row)
-		}
-		if patch.Mode.Set && *patch.Mode.Value != row.Mode {
-			return conflict("shelf mode cannot be changed after creation")
-		}
-		if patch.Rules.Set && row.Mode != ShelfModeAutomatic {
-			return conflict("rules can only be changed on automatic shelves")
 		}
 		if !patch.Name.Set {
 			name = row.Name
@@ -455,50 +349,13 @@ func (s *Service) UpdateShelf(ctx context.Context, viewer Viewer, id int64, patc
 		if !patch.Description.Set {
 			description = row.Description
 		}
-		if !patch.Rules.Set {
-			rules = row.Rules
-		}
-		if patch.Rules.Set {
-			groups = []RuleGroup{}
-			if err := json.Unmarshal([]byte(row.RuleGroups), &groups); err != nil {
-				return fmt.Errorf("decode collection rule groups: %w", err)
-			}
-			normalized, err := decodeStoredRules(rules.String)
-			if err != nil {
-				return err
-			}
-			if len(groups) == 0 {
-				groups = append(groups, RuleGroup{ID: "legacy", Name: "Rules"})
-			}
-			groups[0].Rules = *normalized
-			_, storedGroups, err = normalizeRuleGroups(groups)
-			if err != nil {
-				return err
-			}
-		} else if !patch.RuleGroups.Set {
-			storedGroups = row.RuleGroups
-		}
-		if patch.RuleGroups.Set {
-			if !patch.RemoveRuleBooks {
-				if err := retainRemovedRuleBooks(ctx, queries, viewer, row, groups, s.now().UnixMilli()); err != nil {
-					return err
-				}
-			}
-			if row.Mode == ShelfModeAutomatic && len(groups) > 0 {
-				_, stored, err := normalizeRules(groups[0].Rules)
-				if err != nil {
-					return err
-				}
-				rules = sql.NullString{String: stored, Valid: true}
-			}
-		}
 		if !row.SystemKey.Valid {
 			if err := checkShelfName(ctx, queries, row, name); err != nil {
 				return err
 			}
 		}
 		updated, err := queries.ShelfUpdate(ctx, sqlc.ShelfUpdateParams{
-			ID: id, Name: name, Icon: icon, Description: description, Rules: rules, RuleGroups: storedGroups, UpdatedAt: s.now().UnixMilli(),
+			ID: id, Name: name, Icon: icon, Description: description, UpdatedAt: s.now().UnixMilli(),
 		})
 		if err != nil {
 			return fmt.Errorf("update shelf: %w", err)

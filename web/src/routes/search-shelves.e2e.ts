@@ -308,7 +308,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	await creator.getByLabel('Collection Name').fill('  To read  ');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'Collection created.' })).toBeVisible();
-	expect(created.at(-1)).toEqual({ kind: 'private', name: 'To read', description: null, icon: '', rule_groups: [] });
+	expect(created.at(-1)).toEqual({ kind: 'private', name: 'To read', description: null, icon: '' });
 	await expect(creator).toHaveCount(0);
 	await expect(page.getByRole('main').locator('ul.book-grid').getByRole('link', { name: 'To read', exact: true })).toHaveCount(1);
 
@@ -331,7 +331,7 @@ test('creates, browses, edits, and deletes a private shelf', async ({ page }) =>
 	await expect(page.getByRole('heading', { name: 'Collection Settings', level: 1 })).toBeVisible();
 	await expect(page.getByText('Collection updated.')).toBeVisible();
 	await expect(page.getByText('Old notes')).toHaveCount(0);
-	expect(patches).toEqual([{ name: 'Best books', description: null, rule_groups: [] }]);
+	expect(patches).toEqual([{ name: 'Best books', description: null }]);
 
 	await page.goto('/shelves/7');
 	await expect(page.getByRole('link', { name: 'Open Book Details', exact: true })).toHaveAttribute('href', '/books/21');
@@ -377,7 +377,7 @@ test('creates private collections for administrators and reports collection perm
 	await creator.getByLabel('Collection Name').fill('Staff favourites');
 	await creator.getByRole('button', { name: 'Create Collection' }).click();
 	await expect(page.getByText('Collection created.')).toBeVisible();
-	expect(created).toEqual([{ kind: 'private', name: 'Staff favourites', description: null, icon: '', rule_groups: [] }]);
+	expect(created).toEqual([{ kind: 'private', name: 'Staff favourites', description: null, icon: '' }]);
 
 	await page.goto('/books/21');
 	const picker = page.getByRole('dialog', { name: 'Add to Collection' });

@@ -340,19 +340,12 @@ test('real libraries, collections and Favorites share filtering and series order
 	const created = await page.request.post('/api/v1/shelves', { data: { kind: 'private', name: 'Browse collection' } });
 	expect(created.status()).toBe(201);
 	const { shelf } = await created.json() as { shelf: { id: number } };
-	const automatic = await page.request.post('/api/v1/shelves', { data: {
-		kind: 'private', mode: 'automatic', name: 'Browse automatic',
-		rules: { match: 'all', conditions: [{ field: 'title', op: 'contains', value: 'Browse' }] }
-	} });
-	expect(automatic.status()).toBe(201);
-	const { shelf: ruleShelf } = await automatic.json() as { shelf: { id: number } };
 	for (const item of imported.slice(0, 2)) {
 		expect((await page.request.put(`/api/v1/shelves/${shelf.id}/books/${item.bookID}`, { data: {} })).status()).toBe(200);
 	}
 	for (const destination of [
 		{ path: `/library/${imported[0].libraryID}`, ids: [imported[0].bookID] },
 		{ path: `/shelves/${shelf.id}`, ids: [imported[1].bookID, imported[0].bookID] },
-		{ path: `/shelves/${ruleShelf.id}`, ids: [imported[1].bookID, imported[0].bookID, imported[2].bookID] },
 		{ path: '/shelves/system/unshelved', ids: [imported[2].bookID] }
 	]) {
 		await page.goto(destination.path);
@@ -370,7 +363,7 @@ test('real libraries, collections and Favorites share filtering and series order
 	}
 });
 
-test('real sidebar shelves, automatic rule changes, favorites and bilingual responsive routes', async ({ page }, info) => {
+test('real sidebar shelves, static membership, favorites and bilingual responsive routes', async ({ page }, info) => {
 	test.setTimeout(150_000);
 	await signInRealAdmin(page);
 	const books = await (await page.request.get('/api/v1/books?limit=100')).json() as { items: Array<{ id: number; title: string; library_id: number }> };
@@ -405,26 +398,21 @@ test('real sidebar shelves, automatic rule changes, favorites and bilingual resp
 	await shelfNavigation.getByRole('button', { name: 'Shelf actions' }).click();
 	await shelfNavigation.getByRole('menuitem', { name: 'New shelf' }).click();
 	creator = page.getByRole('dialog', { name: 'Create shelf' });
-	await creator.getByLabel('Automatic', { exact: true }).check();
-	await creator.getByLabel('Shelf name').fill('Automatic UX shelf with a deliberately long bilingual name 自动书架');
-	if (await creator.getByLabel('Field', { exact: true }).count() === 0) {
-		await creator.getByRole('button', { name: 'Add Condition' }).click();
-	}
-	await creator.getByLabel('Field', { exact: true }).selectOption('title');
-	await creator.getByLabel('Operator', { exact: true }).selectOption('contains');
-	await creator.getByLabel('Value', { exact: true }).fill('UXPDF');
+	await creator.getByLabel('Shelf name').fill('Static UX shelf with a deliberately long bilingual name 静态书架');
 	await creator.getByRole('button', { name: 'Create shelf', exact: true }).click();
-	const automatic = sidebar.getByRole('link', { name: /^Automatic UX shelf/ });
-	await expect(automatic).toContainText('1');
-	await automatic.click();
+	const staticShelf = sidebar.getByRole('link', { name: /^Static UX shelf/ });
+	await expect(staticShelf).toContainText('0');
+	await page.goto(`/books/${book.id}`);
+	await page.getByRole('button', { name: 'Add to Collection', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Add to Collection' })
+		.getByRole('button', { name: /^Static UX shelf/ }).click();
+	await expect(staticShelf).toContainText('1');
+	await staticShelf.click();
 	const shelfBook = page.getByRole('main').locator(`a[href="/books/${book.id}"]`);
-	await expect(shelfBook).toBeVisible();
 	await expect(shelfBook).toHaveAttribute('title', 'UXPDF');
 	expect((await page.request.patch(`/api/v1/books/${book.id}`, { data: { title: 'Changed shelf input' } })).ok()).toBe(true);
 	await page.reload();
-	await expect(page.getByText('This shelf has no books you can see.')).toBeVisible();
-	await expect(shelfBook).toHaveCount(0);
-	await expect(automatic).toContainText('0');
+	await expect(shelfBook).toHaveAttribute('title', 'Changed shelf input');
 	expect((await page.request.patch(`/api/v1/books/${book.id}`, { data: { title: 'UXPDF' } })).ok()).toBe(true);
 	const { shelf: favorites } = await (await page.request.get('/api/v1/shelves/system/favorites')).json() as { shelf: { shelf_id: number } };
 	expect((await page.request.put(`/api/v1/shelves/${favorites.shelf_id}/books/${book.id}`, { data: {} })).ok()).toBe(true);

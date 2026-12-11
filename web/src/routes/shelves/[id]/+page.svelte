@@ -22,7 +22,6 @@
 	} from '#lib/shelves/api.js';
 	import { offersShelfManagement, shelfErrorKey, type ShelfFormValue } from '#lib/shelves/form.js';
 	import ShelfForm from '#lib/shelves/ShelfForm.svelte';
-	import { shelfRuleGroups } from '#lib/shelves/rules.js';
 	import type { SessionViewer, Shelf } from '#lib/shelves/types.js';
 
 	let shelf = $state<Shelf | null>(null);
@@ -36,7 +35,6 @@
 	let metadataController: AbortController | null = null;
 	const manageable = $derived(shelf !== null && offersShelfManagement(shelf, viewer));
 	const editable = $derived(manageable && !shelf?.system_key);
-	const initialRuleGroups = $derived(shelf ? shelfRuleGroups(shelf, m['ux3.shelves.rules_label']()) : []);
 	const currentID = $derived(page.params.id ?? '');
 	const libraryScope = $derived(collectionLibraryID(page.url));
 	const browseScope = $derived({ library_id: libraryID });
@@ -112,8 +110,7 @@
 			const request = requestVersion;
 			await updateShelf(id, {
 				name: value.name, description: value.description,
-				...(value.icon !== (shelf.icon ?? '') ? { icon: value.icon } : {}),
-				rule_groups: value.rule_groups, remove_rule_books: value.remove_rule_books
+				...(value.icon !== (shelf.icon ?? '') ? { icon: value.icon } : {})
 			});
 			window.dispatchEvent(new CustomEvent('pandalibrary-shelves-changed'));
 			if (request !== requestVersion) return null;
@@ -175,7 +172,6 @@
 				initialIcon={shelf.icon ?? ''}
 				initialDescription={shelf.description ?? ''}
 				readOnly={!editable}
-				{initialRuleGroups}
 				onsave={save}
 			/>
 			{#if editable}

@@ -110,8 +110,7 @@ func TestListBookShelves(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := fixture.service.CreateShelf(ctx, reader, ShelfInput{
-		Kind: "private", Mode: ShelfModeAutomatic, Name: "Auto",
-		Rules: &RuleSet{Match: "all", Conditions: []RuleCondition{{Field: "author_id", Op: "eq", Value: json.RawMessage("1")}}},
+		Kind: "private", Name: "Empty collection",
 	}); err != nil {
 		t.Fatal(err)
 	}

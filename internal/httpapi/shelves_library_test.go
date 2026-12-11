@@ -13,15 +13,15 @@ func TestShelfHTTPLibraryScope(t *testing.T) {
 	shelf := createHTTPShelf(t, f, f.reader, "private", "Reusable")
 	expectShelfStatus(t, f.request(http.MethodPut, shelfHTTPBookPath(shelf.ID, 101), nil, f.reader, nil), http.StatusOK)
 	response := f.request(http.MethodPost, "/api/v1/shelves",
-		strings.NewReader(`{"kind":"private","mode":"automatic","name":"All","rules":{"match":"all","conditions":[{"field":"title","op":"contains","value":"i"}]}}`), f.reader, nil)
+		strings.NewReader(`{"kind":"private","name":"All"}`), f.reader, nil)
 	expectShelfStatus(t, response, http.StatusCreated)
-	automatic := decodeBody[map[string]catalog.Shelf](t, response.Result())["shelf"]
+	second := decodeBody[map[string]catalog.Shelf](t, response.Result())["shelf"]
 	paths := []string{
 		"/api/v1/shelves",
 		shelfHTTPPath(shelf.ID),
 		shelfHTTPPath(shelf.ID) + "/books",
-		shelfHTTPPath(automatic.ID),
-		shelfHTTPPath(automatic.ID) + "/books",
+		shelfHTTPPath(second.ID),
+		shelfHTTPPath(second.ID) + "/books",
 		"/api/v1/shelves/system/favorites",
 		"/api/v1/shelves/system/favorites/books",
 		"/api/v1/shelves/system/unshelved",
@@ -91,6 +91,7 @@ func TestShelfHTTPFilteredBrowsing(t *testing.T) {
 		for _, query := range []string{
 			"author_id=0", "series_id=abc", "tag_id=-1", "sort=unknown",
 			"sort=series", "sort=title&sort=added", "sort=title&library_id=9999",
+			"reading_status=done", "reading_status=finished,,reading",
 		} {
 			want := http.StatusBadRequest
 			if strings.Contains(query, "library_id=9999") {
@@ -107,5 +108,50 @@ func TestShelfHTTPFilteredBrowsing(t *testing.T) {
 	page := decodeBody[catalog.Page[catalog.Book]](t, response.Result())
 	if len(page.Items) != 1 || page.Items[0].ID != 101 {
 		t.Fatalf("filtered shelf books = %+v", page)
+	}
+}
+
+func TestShelfHTTPReadingStatusFilter(t *testing.T) {
+	f := newShelfHTTPFixture(t)
+	shelf := createHTTPShelf(t, f, f.reader, "private", "Statuses")
+	if _, err := f.db.Writer.Exec(`
+		INSERT INTO books (id, library_id, title, sort_title, created_at, updated_at)
+		VALUES (107, 10, 'Second', 'second', 1, 1);
+		INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES
+			(2, 101, 'finished', 1, 1), (2, 107, 'finished', 1, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{101, 107} {
+		expectShelfStatus(t, f.request(http.MethodPut, shelfHTTPBookPath(shelf.ID, id), nil, f.reader, nil), http.StatusOK)
+	}
+	path := shelfHTTPPath(shelf.ID) + "/books"
+	response := f.request(http.MethodGet, path+"?reading_status=finished", nil, f.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	if page := decodeBody[catalog.Page[catalog.Book]](t, response.Result()); len(page.Items) != 2 {
+		t.Fatalf("finished shelf books = %+v", page)
+	}
+	response = f.request(http.MethodGet, path+"?reading_status=reading", nil, f.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	if page := decodeBody[catalog.Page[catalog.Book]](t, response.Result()); len(page.Items) != 0 {
+		t.Fatalf("reading shelf books = %+v", page)
+	}
+	for _, target := range []string{
+		path + "?reading_status=done",
+		path + "?reading_status=finished,,reading",
+		"/api/v1/shelves/system/unshelved/books?reading_status=done",
+	} {
+		expectShelfStatus(t, f.request(http.MethodGet, target, nil, f.reader, nil), http.StatusBadRequest)
+	}
+	response = f.request(http.MethodGet, path+"?reading_status=finished&limit=1", nil, f.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	page := decodeBody[catalog.Page[catalog.Book]](t, response.Result())
+	if len(page.Items) != 1 || page.NextCursor == nil {
+		t.Fatalf("first finished page = %+v", page)
+	}
+	expectShelfStatus(t, f.request(http.MethodGet, path+"?reading_status=reading&cursor="+*page.NextCursor, nil, f.reader, nil), http.StatusBadRequest)
+	response = f.request(http.MethodGet, "/api/v1/shelves/system/unshelved/books?reading_status=finished", nil, f.reader, nil)
+	expectShelfStatus(t, response, http.StatusOK)
+	if unsafe := decodeBody[catalog.Page[catalog.Book]](t, response.Result()); len(unsafe.Items) != 0 {
+		t.Fatalf("unshelved finished books = %+v (both books are shelved)", unsafe)
 	}
 }
