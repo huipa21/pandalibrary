@@ -82,6 +82,16 @@ async function expectNoHorizontalOverflow(page: Page) {
 	expect(widths.content).toBeLessThanOrEqual(widths.viewport);
 }
 
+async function mockSystemLibraries(page: Page) {
+	const timestamp = '2026-11-03T00:00:00Z';
+	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: { items: [
+		{ id: 1, name: 'Public Library', slug: 'public', icon: '', personal: false, visible_book_count: 7,
+			created_at: timestamp, updated_at: timestamp },
+		{ id: 2, name: 'Private Library', slug: 'private', icon: '', personal: true, visible_book_count: 2,
+			created_at: timestamp, updated_at: timestamp }
+	], next_cursor: null } }));
+}
+
 function contrastRatio(foreground: string, background: string): number {
 	const luminance = (color: string) => {
 		const channels = color.match(/\d+(?:\.\d+)?/g)?.slice(0, 3).map(Number);
@@ -125,37 +135,30 @@ test('Favorites opens from the header on desktop and mobile, never from the side
 	}
 });
 
-test('Libraries and Collections are disclosure headings sharing one heading size', async ({ page }) => {
+test('Collections stays a disclosure heading while sidebar libraries are two titleless rows', async ({ page }) => {
 	await authenticate(page);
 	await mockCatalog(page);
+	await mockSystemLibraries(page);
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/books');
 
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const libraries = sidebar.locator('#sidebar-libraries-heading');
+	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
 	const collections = sidebar.locator('#sidebar-shelves-heading');
-	await expect(libraries).toContainText('Libraries');
+	await expect(libraries.getByRole('heading')).toHaveCount(0);
+	await expect(libraries.getByRole('link')).toHaveCount(2);
+	await expect(libraries.getByRole('link', { name: /^Public Library/ }).locator('svg')).toHaveAttribute('data-icon', 'globe');
+	await expect(libraries.getByRole('link', { name: /^Private Library/ }).locator('svg')).toHaveAttribute('data-icon', 'lock');
 	await expect(collections).toContainText('Collections');
 	await expect(collections.locator('a')).toHaveCount(0);
 
-	const libraryToggle = libraries.getByRole('button', { name: 'Libraries', exact: true });
 	const collectionToggle = collections.getByRole('button', { name: 'Collections', exact: true });
-	await expect(libraryToggle).toHaveAttribute('aria-expanded', 'true');
 	await expect(collectionToggle).toHaveAttribute('aria-expanded', 'true');
-	await libraryToggle.click();
-	await expect(libraryToggle).toHaveAttribute('aria-expanded', 'false');
-	await expect(sidebar.locator('#sidebar-library-list')).toBeHidden();
-	await libraryToggle.click();
-	await expect(sidebar.locator('#sidebar-library-list')).toBeVisible();
-
-	const fontSizes = await sidebar.evaluate(() =>
-		['sidebar-libraries-heading', 'sidebar-shelves-heading'].map((id) => {
-			const heading = document.getElementById(id);
-			if (!heading) throw new Error(`Missing sidebar heading: ${id}`);
-			return getComputedStyle(heading).fontSize;
-		})
-	);
-	expect(new Set(fontSizes).size).toBe(1);
+	await collectionToggle.click();
+	await expect(collectionToggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(sidebar.locator('#sidebar-collection-list')).toBeHidden();
+	await collectionToggle.click();
+	await expect(sidebar.locator('#sidebar-collection-list')).toBeVisible();
 });
 
 test('header and sidebar float as matching panels, content cards sit on an invisible area and scroll under an opaque header band', async ({ page }) => {
@@ -304,9 +307,10 @@ test('sidebar navigation keeps shell geometry stable between scrolling and non-s
 	}
 });
 
-test('desktop sidebar lists Dashboard, Others, Library, and All Books across every library', async ({ page }) => {
+test('desktop sidebar lists Dashboard, Others, the two system libraries, and All Books', async ({ page }) => {
 	await authenticate(page);
 	const bookQueries = await mockCatalog(page);
+	await mockSystemLibraries(page);
 	await page.setViewportSize({ width: 1280, height: 800 });
 
 	await page.goto('/books?author_id=4&sort=added');
@@ -327,9 +331,12 @@ test('desktop sidebar lists Dashboard, Others, Library, and All Books across eve
 	const collections = sidebar.getByRole('region', { name: 'Collections', exact: true });
 	// Libraries and collections each keep their own region, whatever the catalog filter is.
 	await expect(collections.getByRole('link', { name: /Weekend reads/ })).toHaveCount(1);
-	await expect(collections.getByRole('link', { name: /^Fiction/ })).toHaveCount(0);
-	await expect(libraries.getByRole('link', { name: /^Fiction/ })).toHaveCount(1);
-	// LIBRARIES lists every library without an actions menu; only COLLECTIONS keeps one.
+	await expect(collections.getByRole('link', { name: /^Public Library/ })).toHaveCount(0);
+	await expect(libraries.getByRole('link')).toHaveCount(2);
+	await expect(libraries.getByRole('link', { name: /^Public Library/ })).toBeVisible();
+	await expect(libraries.getByRole('link', { name: /^Private Library/ })).toBeVisible();
+	// LIBRARIES has no heading or actions menu; only COLLECTIONS keeps one.
+	await expect(libraries.getByRole('button')).toHaveCount(0);
 	await expect(libraries.getByRole('button', { name: 'Library Actions', exact: true })).toHaveCount(0);
 	await expect(collections.getByRole('button', { name: 'Collection Actions', exact: true })).toBeVisible();
 	await expect(collections.getByRole('link', { name: /Favorites/ })).toHaveCount(0);
@@ -359,9 +366,9 @@ test('desktop sidebar lists Dashboard, Others, Library, and All Books across eve
 
 	await page.getByTitle('A Book', { exact: true }).click({ position: { x: 10, y: 40 } });
 	await expect(page).toHaveURL('/books/21');
-	await libraries.getByRole('link', { name: /^Fiction/ }).click();
+	await libraries.getByRole('link', { name: /^Public Library/ }).click();
 	await expect(page).toHaveURL('/library/1');
-	await expect(libraries.getByRole('link', { name: /^Fiction/ })).toHaveAttribute('aria-current', 'page');
+	await expect(libraries.getByRole('link', { name: /^Public Library/ })).toHaveAttribute('aria-current', 'page');
 
 	await sidebar.getByRole('link', { name: 'Dashboard' }).click();
 	await expect(page).toHaveURL('/');

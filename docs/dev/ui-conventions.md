@@ -139,12 +139,15 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
   the `sections` list in `web/src/lib/nav.ts`. Others owns **Wordbooks** and
   **Trash** the same way. Tabs are route links with `aria-current`, never a
   custom `role="tablist"`.
-- **Libraries** and **Collections** headings are disclosure buttons that keep the
-  `<h2>` semantics, `aria-expanded`/`aria-controls`, and a rotating chevron. They
-  open by default, preview four rows, and append **View All** to `/libraries` or
-  `/shelves` when more exist.
+- **Libraries** is a plain group with no visible heading: it renders only the two
+  system libraries — **Public Library** (`globe`) and **Private Library** (`lock`) —
+  so their icons distinguish them without a title or a disclosure toggle.
+  **Collections** stays a disclosure button with `<h2>` semantics,
+  `aria-expanded`/`aria-controls`, and a rotating chevron. It opens by default,
+  previews four rows, and appends **View All** to `/shelves` when more exist.
 - Row counts use `.shell-count-quiet` (muted `tabular-nums`, no capsule fill).
-  Annotations and Wordbooks counts live on their tab labels, not in the sidebar.
+  The Annotations count lives on its tab label, not in the sidebar; the Wordbooks
+  tab carries no count.
 
 ## Color Consistency (Statistics Charts)
 
