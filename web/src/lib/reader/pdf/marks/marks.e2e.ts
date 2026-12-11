@@ -400,6 +400,81 @@ test('marking the same PDF range twice keeps one row', async ({ page }) => {
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
 });
 
+test('an existing mark offers lookup, wordbook and bookmark for its own text', async ({ page }) => {
+	const state = await setup(page, { highlights: [seededMark] });
+	const lookups: unknown[] = [];
+	const entries: unknown[] = [];
+	await page.route('**/api/v1/dictionary/status', (route) => route.fulfill({
+		json: { directions: [{ from: 'en', to: 'zh', sources: ['fixture'] }], sources: [] }
+	}));
+	await page.route('**/api/v1/wordbooks', (route) => route.fulfill({
+		json: {
+			wordbooks: [{
+				id: 1, name: 'Default', description: '', entry_count: 0, book_count: 0,
+				is_default: true, archived: false, created_at: base.created_at, updated_at: base.updated_at
+			}]
+		}
+	}));
+	await page.route('**/api/v1/books/21/word-lookups', (route) => {
+		lookups.push(route.request().postDataJSON());
+		return route.fulfill({
+			json: {
+				result: { query: seededMark.text, term: seededMark.text, from: 'en', to: 'zh', entries: [] },
+				word: null, recorded: true, limit_reached: false
+			}
+		});
+	});
+	await page.route('**/api/v1/wordbooks/entries', (route) => {
+		entries.push(route.request().postDataJSON());
+		return route.fulfill({ json: { entry: {} } });
+	});
+	const toolbar = markToolbar(page);
+	const expectedLocator = { type: 'pdf', page: 1, rects: seededMark.locator.rects };
+
+	await page.locator('.reader-pdf-highlight').first().click();
+	await expect(toolbar).toBeVisible();
+	await toolbar.getByTestId('pv8-mark-lookup').click();
+	await expect.poll(() => lookups.length).toBe(1);
+	expect(lookups[0]).toMatchObject({
+		kind: 'phrase', text: seededMark.text,
+		source: { book_file_id: 31, locator: expectedLocator, fraction: 0 }
+	});
+	await expect(page.locator('.dict-query')).toHaveText(seededMark.text);
+	await page.keyboard.press('Escape');
+	await expect(toolbar).toBeVisible();
+
+	await toolbar.getByTestId('selection-wordbook-add').click();
+	await toolbar.getByTestId('wordbook-destination-1').click();
+	await expect.poll(() => entries.length).toBe(1);
+	expect(entries[0]).toMatchObject({
+		kind: 'phrase', text: seededMark.text,
+		source: { book_id: 21, book_file_id: 31, locator: expectedLocator, fraction: 0 }
+	});
+	await expect(toolbar).toHaveCount(0);
+
+	await page.locator('.reader-pdf-highlight').first().click();
+	await toolbar.getByRole('button', { name: 'Bookmark', exact: true }).click();
+	await expect.poll(() => state.pushes.filter((row) => row.entity === 'bookmarks')).toHaveLength(1);
+	expect(state.pushes.find((row) => row.entity === 'bookmarks')?.data).toMatchObject({
+		label: seededMark.text, locator: expectedLocator, position: 0
+	});
+});
+
+test('a mark without text keeps only the appearance actions', async ({ page }) => {
+	const pageOnly = {
+		...seededMark, id: id(2), text: '',
+		locator: { type: 'pdf', page: 1, rects: [{ x: 0.11, y: 0.5, width: 0.32, height: 0.04 }] }
+	};
+	await setup(page, { highlights: [pageOnly] });
+	await page.locator('.reader-pdf-highlight').first().click();
+	const toolbar = markToolbar(page);
+	await expect(toolbar).toBeVisible();
+	await expect(toolbar.getByTestId('pv8-mark-lookup')).toHaveCount(0);
+	await expect(toolbar.getByTestId('selection-wordbook-add')).toHaveCount(0);
+	await expect(toolbar.getByRole('button', { name: 'Bookmark', exact: true })).toHaveCount(0);
+	await expect(toolbar.getByRole('button', { name: 'Delete mark', exact: true })).toBeVisible();
+});
+
 for (const theme of ['light', 'dark']) {
 	test(`mark palettes pass axe in the ${theme} theme`, async ({ page }) => {
 		await page.addInitScript((value) => localStorage.setItem('pandalibrary.theme', value), theme);

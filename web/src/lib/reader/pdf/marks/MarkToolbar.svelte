@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { highlightColor, type MarkColor } from '../../annotations.js';
@@ -12,7 +12,7 @@
 
 	let {
 		mark, anchor, bounds, hasNote, disabled = false,
-		oncolor, onstyle, oncomment, oncopy, ondelete, onclose
+		oncolor, onstyle, oncomment, oncopy, ondelete, onclose, onlookup, onbookmark, wordbook
 	}: {
 		mark: Highlight;
 		anchor: RectLike;
@@ -25,6 +25,12 @@
 		oncopy: () => void;
 		ondelete: () => void;
 		onclose: () => void;
+		/** Dictionary lookup for the marked text; omitted when it holds no word or phrase. */
+		onlookup?: () => void;
+		/** Bookmark for the marked range; omitted when the row carries no text. */
+		onbookmark?: () => void;
+		/** The wordbook trigger, rendered as one more toolbar action. */
+		wordbook?: Snippet;
 	} = $props();
 
 	let element = $state<HTMLDivElement>();
@@ -91,12 +97,25 @@
 		</div>
 		<span class="pv8-divider" aria-hidden="true"></span>
 		<div class="pv8-actions" role="toolbar" tabindex="-1" aria-label={m['pv8.mark_actions']()} use:roving>
+			{#if onlookup}
+				<button type="button" class="pv4-button" data-roving data-testid="pv8-mark-lookup"
+					aria-label={m['dict.lookup']()} title={m['dict.lookup']()} onclick={onlookup}>
+					<Icon name="search" />
+				</button>
+			{/if}
+			{@render wordbook?.()}
+			<span class="pv8-divider" aria-hidden="true"></span>
 			<button type="button" class="pv4-button" data-roving aria-label={hasNote ? m['pv8.edit_comment']() : m['pv8.add_comment']()} title={hasNote ? m['pv8.edit_comment']() : m['pv8.add_comment']()} {disabled} onclick={oncomment}>
 				<Icon name="message" />
 			</button>
 			<button type="button" class="pv4-button" data-roving aria-label={m['pv8.copy']()} title={m['pv8.copy']()} onclick={oncopy}>
 				<Icon name="copy" />
 			</button>
+			{#if onbookmark}
+				<button type="button" class="pv4-button" data-roving aria-label={m['pv8.bookmark']()} title={m['pv8.bookmark']()} {disabled} onclick={onbookmark}>
+					<Icon name="bookmark-plus" />
+				</button>
+			{/if}
 			<button type="button" class="pv4-button" data-roving aria-label={m['pv8.delete']()} title={m['pv8.delete']()} {disabled} onclick={ondelete}>
 				<Icon name="trash" />
 			</button>

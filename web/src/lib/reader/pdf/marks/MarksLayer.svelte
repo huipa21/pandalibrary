@@ -18,6 +18,7 @@
 	import { outlineIndex, sectionTitleAt, warmOutlineIndex } from '../sidebar/toc/outline-model.js';
 	import { wireOcr, type OcrWiring } from './ocr-wiring.js';
 	import { markColors } from './mark-colors.svelte.js';
+	import { markSelection } from './mark-selection.js';
 	import SelectionToolbar from './SelectionToolbar.svelte';
 	import MarkToolbar from './MarkToolbar.svelte';
 	import CommentPopover from './CommentPopover.svelte';
@@ -68,28 +69,36 @@
 	let flowRects = new Map<number, NormalizedRect[]>();
 	const lookupable = $derived(selection ? lookupKind(selection.text) : null);
 
-	function openLookup() {
-		if (!selection) return;
-		const kind = lookupKind(selection.text);
+	/** Opens the dictionary for text the toolbar already nailed down; its locator is the source. */
+	function openLookupFor(chosen: ReaderSelection | null, anchor: RectLike) {
+		if (!chosen) return;
+		const kind = lookupKind(chosen.text);
 		if (!kind) return;
-		const chosen = pdfWordbookSelection(selection, engine.state.pageCount, selection.text);
 		lookup = {
-			text: selection.text,
-			anchor: selection.anchor,
+			text: chosen.text,
+			anchor,
 			kind,
 			source: {
 				book_file_id: controller.file?.id ?? null,
-				locator: chosen?.locator ?? {},
-				fraction: chosen?.fraction ?? 0,
-				...(chosen?.chapter ? { chapter: chosen.chapter } : {})
+				locator: chosen.locator,
+				fraction: chosen.fraction,
+				...(chosen.chapter ? { chapter: chosen.chapter } : {})
 			}
 		};
+	}
+
+	function openLookup() {
+		if (!selection) return;
+		openLookupFor(pdfWordbookSelection(selection, engine.state.pageCount, selection.text), selection.anchor);
 	}
 	let flowSession: FlowSession | null = null;
 	let customSelection = false;
 
 	const marks = $derived(textMarks(controller.highlights, controller.file?.id));
 	const markRow = $derived(markTarget ? controller.highlights.find((row) => row.id === markTarget!.id && !row.deleted_at) ?? null : null);
+	/** The marked range rebuilt as a selection, so a mark can offer the non-mark actions too. */
+	const markChosen = $derived(markSelection(markRow));
+	const markLookupable = $derived(!!markChosen && !!lookupKind(markChosen.text));
 	const busy = $derived(working || controller.busy);
 	const liveComment = (highlightId: string) =>
 		controller.highlights.find((row) => row.id === highlightId && !row.deleted_at && (row.body_md.trim() || row.asset_sha256));
@@ -372,17 +381,29 @@
 		});
 	}
 
+	/** Saves one bookmark for a range the caller already resolved. */
+	function saveBookmark(at: ReaderSelection, page: number, label: string, done?: () => void) {
+		void run(async () => {
+			await idle();
+			const saved = await controller.addBookmark({ label: label.replace(/\s+/g, ' ').trim().slice(0, 80), at });
+			if (!saved) return;
+			done?.();
+			ctx.announce(m['pv8.bookmarked']({ page }));
+		});
+	}
+
 	function bookmarkSelection() {
 		const chosen = selection;
 		if (!chosen) return;
 		const first = chosen.parts[0];
-		void run(async () => {
-			await idle();
-			const saved = await controller.addBookmark({ label: chosen.text.replace(/\s+/g, ' ').trim().slice(0, 80), at: readerSelection(first) });
-			if (!saved) return;
-			clearSelection();
-			ctx.announce(m['pv8.bookmarked']({ page: first.page }));
-		});
+		saveBookmark(readerSelection(first), first.page, chosen.text, clearSelection);
+	}
+
+	/** A mark carries its own range, so bookmarking it needs no live selection. */
+	function bookmarkMark(row: Highlight) {
+		const at = markSelection(row);
+		if (!at || !isPdfLocator(at.locator)) return;
+		saveBookmark(at, at.locator.page, at.text);
 	}
 
 	/**
@@ -808,7 +829,7 @@
 	/>
 {/if}
 
-{#if markTarget && markRow && !comment}
+{#if markTarget && markRow && !comment && !lookup}
 	{@const row = markRow}
 	{#key row.id}
 		<MarkToolbar
@@ -821,9 +842,18 @@
 			onstyle={(style) => changeMark(row, { style })}
 			oncomment={() => { if (markTarget) openComment(row.id, markTarget.anchor); }}
 			oncopy={() => void copyText(row.text)}
+			onlookup={markLookupable ? () => { if (markTarget) openLookupFor(markChosen, markTarget.anchor); } : undefined}
+			onbookmark={markChosen ? () => bookmarkMark(row) : undefined}
 			ondelete={() => deleteMark(row)}
 			onclose={() => { markTarget = null; focusViewport(); }}
-		/>
+		>
+			{#snippet wordbook()}
+				{#if markChosen}
+					<WordbookAction {controller} classify capture={() => markSelection(markRow)}
+						onadded={() => { markTarget = null; focusViewport(); }} />
+				{/if}
+			{/snippet}
+		</MarkToolbar>
 	{/key}
 {/if}
 
