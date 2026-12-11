@@ -1,8 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { READ_STATUSES, readStatusLabel, type ReadStatus } from '#lib/bookview/user-book.js';
-	import { filterControlClass } from './filter-styles.js';
-	import Icon from '#lib/bookview/Icon.svelte';
 
 	let { selected = [], onchange }: {
 		selected?: readonly ReadStatus[];
@@ -17,31 +15,20 @@
 	}
 </script>
 
-<details class="relative">
-	<summary
-		class="{filterControlClass} flex min-w-48 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"
-	>
-		<span class="truncate">{m['catalog.books.reading_status_filter']()}</span>
-		{#if selected.length}
-			<span class="text-slate-500">{selected.length}</span>
-		{/if}
-		<Icon name="chevron-down" class="size-4 shrink-0" />
-	</summary>
-	<div class="absolute left-0 z-20 mt-1 grid min-w-56 gap-2 rounded-md border border-slate-200 bg-white p-3 shadow-lg">
-		<p class="text-xs text-slate-600">{m['catalog.books.reading_status_help']()}</p>
-		<fieldset class="grid gap-1.5">
-			<legend class="sr-only">{m['catalog.books.reading_status_filter']()}</legend>
-			{#each READ_STATUSES as status (status)}
-				<label class="flex items-center gap-2 text-sm font-normal text-slate-800">
-					<input
-						type="checkbox"
-						class="size-4 rounded border-slate-300"
-						checked={selected.includes(status)}
-						onchange={(event) => toggle(status, event.currentTarget.checked)}
-					/>
-					<span>{readStatusLabel(status)}</span>
-				</label>
-			{/each}
-		</fieldset>
+<fieldset class="grid gap-1">
+	<legend class="text-sm font-medium">{m['catalog.books.reading_status_filter']()}</legend>
+	<p class="text-xs text-slate-600">{m['catalog.books.reading_status_help']()}</p>
+	<div class="grid grid-cols-2 gap-x-2 gap-y-1">
+		{#each READ_STATUSES as status (status)}
+			<label class="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm font-normal text-slate-800 hover:bg-slate-50">
+				<input
+					type="checkbox"
+					class="size-4 shrink-0 rounded border-slate-300"
+					checked={selected.includes(status)}
+					onchange={(event) => toggle(status, event.currentTarget.checked)}
+				/>
+				<span>{readStatusLabel(status)}</span>
+			</label>
+		{/each}
 	</div>
-</details>
+</fieldset>

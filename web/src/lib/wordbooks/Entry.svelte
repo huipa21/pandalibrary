@@ -2,7 +2,7 @@
 	import type { WordbookEntry } from './api.js';
 	import type { DictionaryEntry } from '#lib/dictionary/types.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { Volume2 } from '@lucide/svelte';
+	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import { entryPreview } from './preview.js';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import EntryDetail from './EntryDetail.svelte';

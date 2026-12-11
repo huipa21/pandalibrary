@@ -373,14 +373,12 @@ test('library and collection controls are left-aligned without repeated headings
 			const settings = main.getByRole('button', { name: 'Cover Size', exact: true });
 			await expect(settings).toHaveCount(destination.type === 'library' ? 1 : 0);
 			const viewSwitch = main.getByRole('button', { name: 'Switch to list view', exact: true });
+			const filtersButton = main.getByRole('button', { name: /^Filters/ });
 			const controls = [
-				main.getByRole('combobox', { name: 'Author', exact: true }),
-				main.getByRole('combobox', { name: 'Series', exact: true }),
-				main.getByRole('combobox', { name: 'Tag', exact: true }),
+				filtersButton,
 				main.getByRole('combobox', { name: 'Sort', exact: true }),
 				viewSwitch,
-				...(destination.type === 'library' ? [settings] : []),
-				main.getByRole('button', { name: 'Clear filters', exact: true })
+				...(destination.type === 'library' ? [settings] : [])
 			];
 			const gridBox = await grid.boundingBox();
 			expect(gridBox).not.toBeNull();
@@ -390,16 +388,30 @@ test('library and collection controls are left-aligned without repeated headings
 				expect(box!.x).toBeGreaterThanOrEqual(gridBox!.x - 1);
 				expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
 			}
+			// The Filters trigger opens the row at the grid's left edge; sort, view and actions sit right.
 			expect(Math.abs(boxes[0]!.x - gridBox!.x)).toBeLessThanOrEqual(1);
 			if (width === 1440) {
-				for (let index = 1; index < boxes.length; index += 1) {
+				const baseline = boxes[0]!.y + boxes[0]!.height;
+				for (const box of boxes) {
+					expect(Math.abs(box!.y + box!.height - baseline)).toBeLessThanOrEqual(1);
+				}
+				for (let index = 2; index < boxes.length; index += 1) {
 					const gap = boxes[index]!.x - boxes[index - 1]!.x - boxes[index - 1]!.width;
 					expect(gap).toBeGreaterThanOrEqual(0);
 					expect(gap).toBeLessThanOrEqual(13);
-					expect(Math.abs((boxes[index]!.y + boxes[index]!.height) -
-						(boxes[0]!.y + boxes[0]!.height))).toBeLessThanOrEqual(1);
 				}
+				expect(boxes[1]!.x - boxes[0]!.x).toBeGreaterThan(boxes[0]!.width);
 			}
+			// Facets live in the popover and stay inside the viewport at every width.
+			await filtersButton.click();
+			for (const name of ['Author', 'Series', 'Tag']) {
+				const box = await main.getByRole('combobox', { name, exact: true }).boundingBox();
+				expect(box).not.toBeNull();
+				expect(box!.x).toBeGreaterThanOrEqual(0);
+				expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+			}
+			await page.keyboard.press('Escape');
+			await expect(main.locator('#filter-author')).toHaveCount(0);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
 			await viewSwitch.click();
@@ -450,7 +462,12 @@ test('collections and system collections apply catalog filters, sorting, paging,
 	]) {
 		await page.goto(destination.path);
 		const main = page.getByRole('main');
+		const filtersButton = main.getByRole('button', { name: /^Filters/ });
+		const openFilters = async () => {
+			if (await main.locator('#filter-author').count() === 0) await filtersButton.click();
+		};
 		await expect(main.getByTitle('First book', { exact: true })).toBeVisible();
+		await openFilters();
 		await expect(main.getByRole('combobox', { name: 'Author', exact: true })).toBeEnabled();
 		const metadataCount = requests.filter((url) => url.pathname === destination.api).length;
 		const latest = () => bookURLs.filter((url) => url.pathname === `${destination.api}/books`).at(-1);
@@ -458,6 +475,7 @@ test('collections and system collections apply catalog filters, sorting, paging,
 		await main.getByRole('button', { name: 'Load More Books', exact: true }).click();
 		await expect(main.getByTitle('Second book', { exact: true })).toBeVisible();
 		expect(latest()?.searchParams.get('cursor')).toBe('next/+page');
+		await openFilters();
 		await main.getByRole('combobox', { name: 'Author', exact: true }).selectOption('4');
 		await expect.poll(() => latest()?.searchParams.get('author_id')).toBe('4');
 		await main.getByRole('combobox', { name: 'Series', exact: true }).selectOption('8');
@@ -475,6 +493,7 @@ test('collections and system collections apply catalog filters, sorting, paging,
 		expect(requests.filter((url) => url.pathname === destination.api)).toHaveLength(metadataCount);
 
 		await main.getByRole('button', { name: 'Clear filters', exact: true }).click();
+		await openFilters();
 		await expect(main.getByRole('combobox', { name: 'Author', exact: true })).toHaveValue('');
 		await expect(main.getByRole('combobox', { name: 'Series', exact: true })).toHaveValue('');
 		await expect(main.getByRole('combobox', { name: 'Tag', exact: true })).toHaveValue('');

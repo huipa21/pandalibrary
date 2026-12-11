@@ -14,7 +14,7 @@
 	import DeleteWordbookDialog from '#lib/wordbooks/DeleteWordbookDialog.svelte';
 	import BookCover from '#lib/bookview/BookCover.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import { Flag } from '@lucide/svelte';
+	import Flag from '@lucide/svelte/icons/flag';
 	import { bookGridStyle } from '#lib/catalog/book-display.svelte.js';
 	import {
 		downloadWordbook, filterEntries, filterWordbooks, involvedBookCount, readPreferences,

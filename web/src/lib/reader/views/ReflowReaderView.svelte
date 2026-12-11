@@ -13,7 +13,6 @@
 	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry } from '#lib/reader/pdf/sidebar/annotations/annotations-list.js';
 	import { VIRTUAL_THRESHOLD } from '#lib/reader/pdf/sidebar/annotations/virtual-window.js';
 	import '#lib/reader/pdf/sidebar/annotations/annotations.css';
-	import WordsPanel from '#lib/reader/pdf/sidebar/words/WordsPanel.svelte';
 	import SearchPanel from '#lib/reader/SearchPanel.svelte';
 	import ReflowSelectionToolbar from './ReflowSelectionToolbar.svelte';
 	import FormatMenu from '#lib/reader/toolbar/FormatMenu.svelte';
@@ -545,7 +544,9 @@
 			{/if}
 		</section>
 				{:else if tab === 'words'}
-					<WordsPanel {controller} />
+					{#await import('#lib/reader/pdf/sidebar/words/WordsPanel.svelte') then { default: WordsPanel }}
+						<WordsPanel {controller} />
+					{/await}
 				{/if}
 				</div>
 				{/if}

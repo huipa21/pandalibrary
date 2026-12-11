@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
+/** Catalog facets live in the Filters popover; open it only when it is closed. */
+async function openFilters(page: Page) {
+	if (await page.locator('#filter-author').count() === 0) {
+		await page.getByRole('button', { name: /^Filters/ }).click();
+	}
+}
+
 async function authenticate(page: Page, locale = 'en') {
 	await page.route('**/api/v1/wordbooks', (route) => route.fulfill({ json: { wordbooks: [] } }));
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
@@ -137,6 +144,7 @@ test('filters and sorts with server cursors, then opens a hash-versioned downloa
 	await expect(page.getByText('You have reached the end of the list.')).toBeVisible();
 	expect(bookQueries[1].get('cursor')).toBe('opaque/+cursor=');
 
+	await openFilters(page);
 	await page.locator('#filter-series').selectOption('');
 	await expect.poll(() => bookQueries.at(-1)?.get('sort')).toBe('title');
 	expect(bookQueries.at(-1)?.has('cursor')).toBe(false);
@@ -207,6 +215,7 @@ test('All Books remembers filters, sort, and view until manually changed', async
 	});
 
 	await page.goto('/books');
+	await openFilters(page);
 	await page.locator('#filter-author').selectOption('4');
 	await page.locator('#filter-series').selectOption('4');
 	await page.locator('#filter-tag').selectOption('4');
@@ -217,6 +226,7 @@ test('All Books remembers filters, sort, and view until manually changed', async
 	await page.goto('/libraries');
 	await expect(page).toHaveURL(/\/libraries$/);
 	await page.goto('/books');
+	await openFilters(page);
 	await expect(page.locator('#filter-author')).toHaveValue('4');
 	await expect(page.locator('#filter-series')).toHaveValue('4');
 	await expect(page.locator('#filter-tag')).toHaveValue('4');
@@ -227,22 +237,26 @@ test('All Books remembers filters, sort, and view until manually changed', async
 	await page.reload();
 	await expect(page.locator('button[data-view="list"]')).toBeVisible();
 	await page.getByRole('button', { name: 'Clear filters' }).click();
+	await openFilters(page);
 	await expect(page.locator('#filter-author')).toHaveValue('');
 	await expect(page.locator('#filter-series')).toHaveValue('');
 	await expect(page.locator('#filter-tag')).toHaveValue('');
 	await expect(page.locator('#sort-books')).toHaveValue('title');
 	await page.goto('/libraries');
 	await page.goto('/books');
+	await openFilters(page);
 	await expect(page.locator('#filter-tag')).toHaveValue('');
 	await expect(page.locator('#sort-books')).toHaveValue('title');
 	await expect(page.locator('button[data-view="list"]')).toBeVisible();
 
 	await page.goto('/books?author_id=4&sort=added');
+	await openFilters(page);
 	await expect(page.locator('#filter-author')).toHaveValue('4');
 	await expect(page.locator('#sort-books')).toHaveValue('added');
 	await expect(page.locator('#filter-tag')).toHaveValue('');
 	await page.locator('button[data-view="list"]').click();
 	await page.goto('/books');
+	await openFilters(page);
 	await expect(page.locator('#filter-author')).toHaveValue('4');
 	await expect(page.locator('#sort-books')).toHaveValue('added');
 	await expect(page.locator('button[data-view="grid"]')).toBeVisible();

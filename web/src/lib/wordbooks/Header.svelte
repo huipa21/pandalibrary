@@ -3,7 +3,10 @@
 	import SearchField from '#lib/search/SearchField.svelte';
 	import ViewToggle from '#lib/catalog/ViewToggle.svelte';
 	import HeaderMenu from '#lib/shell/HeaderMenu.svelte';
-	import { Settings, ArrowDownUp, Trash2, ArrowLeft } from '@lucide/svelte';
+	import Settings from '@lucide/svelte/icons/settings';
+	import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { filterControlClass, iconControlClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
 	import type { Category, EntrySort, EntryView, WordbookSort, WordbookStatus } from './management.js';
 

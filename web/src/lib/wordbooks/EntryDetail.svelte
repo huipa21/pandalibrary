@@ -9,7 +9,8 @@
 	import { lexicalEntry, lexicalKind, sourceHref } from './management.js';
 	import { appropriateSnapshots } from './preview.js';
 	import PronunciationButton from '#lib/dictionary/PronunciationButton.svelte';
-	import { Pencil, Trash2 } from '@lucide/svelte';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	let { entry, disabled = false, readonly = false, language = '', meaningLanguage = '', meaningLanguages, onsave, ondelete, onclose }: {
 		entry: WordbookEntry;

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Volume2 } from '@lucide/svelte';
+	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let { url }: { url: string | undefined } = $props();
