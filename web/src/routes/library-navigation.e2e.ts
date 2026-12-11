@@ -118,23 +118,41 @@ async function mockLibraries(page: Page, role = 'admin', locale = 'en') {
 	return { requests, unexpected };
 }
 
-test('Libraries and Collections are disclosure headings while collection navigation remains global', async ({ page }) => {
+async function mockSystemLibraries(page: Page) {
+	await page.route('**/api/v1/libraries?*', (route) => route.fulfill({ json: { items: [
+		{ id: 1, name: 'Public Library', slug: 'public', icon: '', personal: false, visible_book_count: 7,
+			created_at: timestamp, updated_at: timestamp },
+		{ id: 2, name: 'Private Library', slug: 'private', icon: '', personal: true, visible_book_count: 2,
+			created_at: timestamp, updated_at: timestamp }
+	], next_cursor: null } }));
+}
+
+test('Collections is a disclosure heading while sidebar libraries show only the two system libraries', async ({ page }) => {
 	const { requests, unexpected } = await mockLibraries(page);
+	await mockSystemLibraries(page);
 	await page.goto('/library/1');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	const heading = sidebar.getByRole('heading', { name: 'Libraries', exact: true });
-	await expect(heading.getByRole('button', { name: 'Libraries', exact: true })).toHaveAttribute('aria-expanded', 'true');
+	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
+	await expect(libraries.getByRole('heading')).toHaveCount(0);
+	await expect(libraries.getByRole('button')).toHaveCount(0);
+	await expect(libraries.getByRole('link')).toHaveCount(2);
+	const publicLibrary = libraries.getByRole('link', { name: /^Public Library/ });
+	const privateLibrary = libraries.getByRole('link', { name: /^Private Library/ });
+	await expect(publicLibrary).toHaveAttribute('href', '/library/1');
+	await expect(publicLibrary.locator('svg')).toHaveAttribute('data-icon', 'globe');
+	await expect(privateLibrary).toHaveAttribute('href', '/library/2');
+	await expect(privateLibrary.locator('svg')).toHaveAttribute('data-icon', 'lock');
 	const collections = sidebar.getByRole('heading', { name: 'Collections', exact: true });
 	await expect(collections.getByRole('button', { name: 'Collections', exact: true })).toHaveAttribute('aria-expanded', 'true');
 	await expect(collections).toHaveText('Collections');
 	await expect(sidebar.getByRole('button', { name: 'Show more', exact: true })).toHaveCount(0);
-	await expect(sidebar.getByRole('link', { name: /^Fiction/ })).toBeVisible();
-	await expect(sidebar.locator('a[href="/library/2"]')).toBeVisible();
+	await expect(publicLibrary).toBeVisible();
+	await expect(privateLibrary).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).toBeVisible();
 	await expect(sidebar.locator('a[href="/books"]')).toHaveCount(0);
-	await sidebar.getByRole('link', { name: /^Fiction/ }).click();
+	await publicLibrary.click();
 	await expect(page).toHaveURL('/library/1');
-	await expect(sidebar.getByRole('link', { name: /^Fiction/ })).toHaveAttribute('aria-current', 'page');
+	await expect(publicLibrary).toHaveAttribute('aria-current', 'page');
 	const secondPage = sidebar.getByRole('link', { name: /Second-page shelf/ });
 	await expect(secondPage).toHaveAttribute('href', '/shelves/12');
 	await secondPage.click();
@@ -150,7 +168,7 @@ test('Libraries and Collections are disclosure headings while collection navigat
 	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
 	await expect(page).toHaveURL('/shelves');
 	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).not.toHaveAttribute('aria-current', 'page');
-	await sidebar.getByRole('link', { name: /^Fiction/ }).click();
+	await publicLibrary.click();
 	await expect(page).toHaveURL('/library/1');
 	await expect(sidebar.getByRole('link', { name: /Weekend reads/ })).toBeVisible();
 	expect(requests.filter((url) => url.pathname.endsWith('/shelves')).every((url) => !url.searchParams.has('library_id'))).toBe(true);
@@ -158,38 +176,22 @@ test('Libraries and Collections are disclosure headings while collection navigat
 });
 
 for (const width of [1280, 390]) {
-	for (const count of [4, 7]) {
-		test(`Libraries previews four rows and links to all libraries with ${count} libraries at ${width}px`, async ({ page }) => {
-			const { unexpected } = await mockLibraries(page);
-			const items = Array.from({ length: count }, (_, index) => ({
-				...libraries[0], id: index + 1, name: `Library ${index + 1}`, slug: `library-${index + 1}`
-			}));
-			await page.route('**/api/v1/libraries?*', (route) =>
-				route.fulfill({ json: { items, next_cursor: null } }));
-			await page.route(`**/api/v1/libraries/${count}`, (route) =>
-				route.fulfill({ json: { library: items[count - 1] } }));
-			await page.setViewportSize({ width, height: 900 });
-			await page.goto(`/library/${count}`);
-			if (width < 1024) await page.getByRole('button', { name: 'Open navigation menu', exact: true }).click();
-			const section = page.locator('[data-slot="sidebar-libraries"]');
-			await expect(section.getByRole('link', { name: /^Library \d/ })).toHaveCount(4);
-			const viewAll = section.getByRole('link', { name: 'View All', exact: true });
-			if (count === 4) {
-				await expect(viewAll).toHaveCount(0);
-				await expect(section.locator(`a[href="/library/${count}"]`)).toHaveAttribute('aria-current', 'page');
-			} else {
-				await expect(viewAll).toHaveAttribute('href', '/libraries');
-				await expect(section.locator(`a[href="/library/${count}"]`)).toHaveCount(0);
-			}
-			const toggle = section.getByRole('button', { name: 'Libraries', exact: true });
-			await toggle.click();
-			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-			await expect(section.locator('#sidebar-library-list')).toBeHidden();
-			await toggle.click();
-			await expect(section.locator('#sidebar-library-list')).toBeVisible();
-			expect(unexpected).toEqual([]);
-		});
-	}
+	test(`Sidebar shows only Public Library and Private Library with distinct icons at ${width}px`, async ({ page }) => {
+		const { unexpected } = await mockLibraries(page);
+		await mockSystemLibraries(page);
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/library/1');
+		if (width < 1024) await page.getByRole('button', { name: 'Open navigation menu', exact: true }).click();
+		const section = page.locator('[data-slot="sidebar-libraries"]');
+		await expect(section.getByRole('link')).toHaveCount(2);
+		await expect(section.getByRole('link', { name: /^Public Library/ })).toHaveAttribute('href', '/library/1');
+		await expect(section.getByRole('link', { name: /^Private Library/ })).toHaveAttribute('href', '/library/2');
+		await expect(section.getByRole('link', { name: /^Public Library/ }).locator('svg')).toHaveAttribute('data-icon', 'globe');
+		await expect(section.getByRole('link', { name: /^Private Library/ }).locator('svg')).toHaveAttribute('data-icon', 'lock');
+		await expect(section.getByRole('button')).toHaveCount(0);
+		await expect(section.getByRole('link', { name: 'View All', exact: true })).toHaveCount(0);
+		expect(unexpected).toEqual([]);
+	});
 }
 
 test('Admin navigation replaces the sidebar menu and omits libraries', async ({ page }) => {
@@ -205,17 +207,16 @@ test('Admin navigation replaces the sidebar menu and omits libraries', async ({ 
 	expect(unexpected).toEqual([]);
 });
 
-test('navigation and popup items lead with icons, preserving selected and semantic automatic icons', async ({ page }) => {
+test('navigation and popup items lead with icons, system libraries use distinct semantic icons', async ({ page }) => {
 	const { unexpected } = await mockLibraries(page);
+	await mockSystemLibraries(page);
 	await page.goto('/library/1');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await expect(sidebar.locator('a[href="/library/1"] > svg').first()).toHaveAttribute('data-icon', 'star');
+	await expect(sidebar.locator('a[href="/library/1"] > svg').first()).toHaveAttribute('data-icon', 'globe');
+	await expect(sidebar.locator('a[href="/library/2"] > svg').first()).toHaveAttribute('data-icon', 'lock');
 	await expect(sidebar.locator('a[href="/shelves/11"] > svg').first()).toHaveAttribute('data-icon', 'pen');
 	await expect(sidebar.locator('a[href="/others"] > svg').first()).toHaveAttribute('data-icon', 'notebook');
 	await expect(sidebar.locator('a[href="/shelves/12"] > svg').first()).toHaveAttribute('data-icon', 'folder');
-	const fallback = sidebar.locator('a[href="/library/2"] > svg').first();
-	await expect(fallback).toBeVisible();
-	await expect(fallback).toHaveAttribute('data-icon', 'library');
 	for (const link of await sidebar.locator('.shell-link').all()) {
 		await expect(link.locator(':scope > svg:first-child')).toBeVisible();
 	}
@@ -233,18 +234,19 @@ test('navigation and popup items lead with icons, preserving selected and semant
 	await expect(page.locator('.language-option:not(:has(svg))')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await page.reload();
-	await expect(sidebar.locator('a[href="/library/1"] > svg').first()).toHaveAttribute('data-icon', 'star');
-	await expect(fallback).toHaveAttribute('data-icon', 'library');
+	await expect(sidebar.locator('a[href="/library/1"] > svg').first()).toHaveAttribute('data-icon', 'globe');
+	await expect(sidebar.locator('a[href="/library/2"] > svg').first()).toHaveAttribute('data-icon', 'lock');
 	expect(unexpected).toEqual([]);
 });
 
 test('direct scoped shelf links restore the library on mobile', async ({ page }) => {
 	const { requests, unexpected } = await mockLibraries(page, 'user');
+	await mockSystemLibraries(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/shelves/11?library_id=2');
 	await page.getByRole('button', { name: 'Open navigation menu' }).first().click();
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await expect(sidebar.getByRole('link', { name: 'History 2', exact: true })).toBeVisible();
+	await expect(sidebar.getByRole('link', { name: 'Private Library 2', exact: true })).toBeVisible();
 	await expect(sidebar.getByRole('link', { name: /Weekend reads/ })).toContainText('3');
 	expect(requests.some((url) =>
 		url.pathname.endsWith('/shelves/11/books') && url.searchParams.get('library_id') === '2'

@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { deLocalizeHref } from '#lib/paraglide/runtime.js';
-	import WordbooksCount from '#lib/wordbooks/WordbooksCount.svelte';
 
 	const pathname = $derived(deLocalizeHref(page.url.pathname).replace(/\/+$/, '') || '/');
 	const tabs = [
@@ -25,7 +24,7 @@
 						]}
 						href={tab.href}
 						aria-current={active ? 'page' : undefined}
-					>{tab.label()}{#if tab.id === 'wordbooks'}<WordbooksCount quiet />{/if}</a>
+					>{tab.label()}</a>
 				</li>
 			{/each}
 		</ul>

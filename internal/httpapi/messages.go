@@ -25,18 +25,14 @@ func MessagesMount(service *messages.Service, catalogService *catalog.Service, a
 			secured.Use(SessionMiddleware(authentication, logger))
 			secured.Get("/api/v1/messages", handler.catalog.withViewer(handler.list))
 			secured.Get("/api/v1/messages/unread-count", handler.catalog.withViewer(handler.unread))
-			secured.Get("/api/v1/messages/{id}", handler.catalog.withViewer(handler.get))
+			secured.With(cookieProtection).Delete("/api/v1/messages", handler.catalog.withViewer(handler.deleteMany))
 			secured.With(cookieProtection).Post("/api/v1/messages/{id}/read", handler.catalog.withViewer(handler.markRead))
-			secured.Group(func(admin chi.Router) {
-				admin.Use(RequireRole("admin", logger))
-				admin.With(cookieProtection).Post("/api/v1/admin/messages", handler.catalog.withViewer(handler.send))
-			})
 		})
 	}
 }
 
 func (h *messagesHTTP) list(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	values, ok := h.catalog.query(w, r, "filter", "cursor", "limit")
+	values, ok := h.catalog.query(w, r, "cursor", "limit")
 	if !ok {
 		return
 	}
@@ -49,7 +45,7 @@ func (h *messagesHTTP) list(w http.ResponseWriter, r *http.Request, viewer catal
 		}
 		limit = parsed
 	}
-	page, err := h.service.List(r.Context(), viewer, values.Get("filter"), limit, values.Get("cursor"))
+	page, err := h.service.List(r.Context(), viewer, limit, values.Get("cursor"))
 	if err != nil {
 		h.catalog.writeError(w, r, err)
 		return
@@ -66,19 +62,6 @@ func (h *messagesHTTP) unread(w http.ResponseWriter, r *http.Request, viewer cat
 	h.catalog.writeJSON(w, http.StatusOK, map[string]int64{"unread": count})
 }
 
-func (h *messagesHTTP) get(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	id, ok := h.catalog.pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	message, err := h.service.Get(r.Context(), viewer, id)
-	if err != nil {
-		h.catalog.writeError(w, r, err)
-		return
-	}
-	h.catalog.writeJSON(w, http.StatusOK, map[string]messages.Message{"message": message})
-}
-
 func (h *messagesHTTP) markRead(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
 	id, ok := h.catalog.pathID(w, r, "id")
 	if !ok {
@@ -92,20 +75,16 @@ func (h *messagesHTTP) markRead(w http.ResponseWriter, r *http.Request, viewer c
 	h.catalog.writeJSON(w, http.StatusOK, map[string]messages.Message{"message": message})
 }
 
-func (h *messagesHTTP) send(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+func (h *messagesHTTP) deleteMany(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
 	var body struct {
-		All     bool    `json:"all"`
-		UserIDs []int64 `json:"user_ids"`
-		Title   string  `json:"title"`
-		Body    string  `json:"body"`
+		IDs []int64 `json:"ids"`
 	}
 	if !h.catalog.decodeJSON(w, r, &body) {
 		return
 	}
-	id, err := h.service.SendAnnouncement(r.Context(), viewer, body.All, body.UserIDs, body.Title, body.Body)
-	if err != nil {
+	if _, err := h.service.DeleteMany(r.Context(), viewer, body.IDs); err != nil {
 		h.catalog.writeError(w, r, err)
 		return
 	}
-	h.catalog.writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
+	w.WriteHeader(http.StatusNoContent)
 }

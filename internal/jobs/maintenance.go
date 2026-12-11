@@ -30,6 +30,8 @@ const (
 	maintenanceTimeout   = 5 * time.Minute
 	tombstoneRetention   = 180 * 24 * time.Hour
 	importRetention      = 30 * 24 * time.Hour
+	messageReadRetention = 30 * 24 * time.Hour
+	messageReadCap       = 100
 	orphanGracePeriod    = 24 * time.Hour
 	backupRetention      = 7
 	maxOrphanCandidates  = 1000
@@ -330,6 +332,7 @@ func (m *Maintenance) cleanupExpiredAt(ctx context.Context, instant time.Time) e
 	now := instant.UnixMilli()
 	importCutoff := instant.Add(-importRetention).UnixMilli()
 	tombstoneCutoff := instant.Add(-tombstoneRetention).UnixMilli()
+	messageReadCutoff := instant.Add(-messageReadRetention).UnixMilli()
 	tx, err := m.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin expired-state cleanup: %w", err)
@@ -351,6 +354,28 @@ func (m *Maintenance) cleanupExpiredAt(ctx context.Context, instant time.Time) e
 	if _, err := tx.ExecContext(ctx, `DELETE FROM bookmarks WHERE deleted_at IS NOT NULL AND deleted_at < ?
 		AND NOT EXISTS (SELECT 1 FROM books WHERE books.id = bookmarks.book_id AND books.deleted_at IS NOT NULL)`, tombstoneCutoff); err != nil {
 		return rollback(tx, fmt.Errorf("prune bookmark tombstones: %w", err))
+	}
+	// Read messages are bounded per recipient: purge expired reads first, then cap
+	// each user's remaining read history, then drop messages no longer referenced.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM message_recipients WHERE read_at IS NOT NULL AND read_at <= ?`, messageReadCutoff); err != nil {
+		return rollback(tx, fmt.Errorf("delete expired read messages: %w", err))
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM message_recipients
+		WHERE read_at IS NOT NULL AND (user_id, message_id) IN (
+			SELECT user_id, message_id FROM (
+				SELECT user_id, message_id,
+					ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY message_id DESC) AS position
+				FROM message_recipients
+				WHERE read_at IS NOT NULL
+			) AS ranked
+			WHERE ranked.position > ?
+		)`, messageReadCap); err != nil {
+		return rollback(tx, fmt.Errorf("prune read messages beyond cap: %w", err))
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM messages
+		WHERE NOT EXISTS (SELECT 1 FROM message_recipients r WHERE r.message_id = messages.id)
+		  AND id < (SELECT max(id) FROM messages)`); err != nil {
+		return rollback(tx, fmt.Errorf("delete orphaned messages: %w", err))
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit expired-state cleanup: %w", err)

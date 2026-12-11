@@ -24,13 +24,18 @@
 	let { pathname, role }: { pathname: string; role: string } = $props();
 	let libraries = $state<Library[]>([]);
 	let shelves = $state<Shelf[]>([]);
-	let librariesOpen = $state(true);
 	let collectionsOpen = $state(true);
 	let loading = $state(true);
 	let libraryError = $state('');
 	let collectionError = $state('');
 	let refreshVersion = $state(0);
-	const visibleLibraries = $derived(libraries.slice(0, PREVIEW_LIMIT));
+	/** The sidebar only exposes the two system libraries, not a paginated library list. */
+	const libraryRows = $derived(
+		[
+			libraries.find((library) => library.personal !== true),
+			libraries.find((library) => library.personal === true)
+		].filter((library): library is Library => library !== undefined)
+	);
 	const visibleShelves = $derived(shelves.slice(0, PREVIEW_LIMIT));
 	const currentLibraryID = $derived(
 		Number(/^\/library\/([1-9]\d*)\/?$/.exec(pathname)?.[1]) || undefined
@@ -79,45 +84,27 @@
 	});
 </script>
 
-<section class="shell-section" aria-labelledby="sidebar-libraries-heading" data-slot="sidebar-libraries">
-	<div class="flex items-center justify-between gap-2 pr-1">
-		<h2 id="sidebar-libraries-heading" class="shell-heading min-w-0 flex-1">
-			<button type="button" class="flex w-full items-center gap-1 text-left" aria-expanded={librariesOpen} aria-controls="sidebar-library-list" onclick={() => { librariesOpen = !librariesOpen; }}>
-				<span class="min-w-0 truncate">{m['organize.libraries']()}</span>
-				<span class="flex shrink-0 transition-transform" style:transform={librariesOpen ? undefined : 'rotate(-90deg)'}><Icon name="chevron-down" class="size-3.5" /></span>
-			</button>
-		</h2>
-	</div>
-	<div id="sidebar-library-list" hidden={!librariesOpen}>
-		{#if libraryError}
-			<AppMessage kind="error" inline class="mt-1" message={libraryError}
-				action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
-		{:else if loading}
-			<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['catalog.loading']()}</p>
-		{:else if libraries.length}
-			<ul class="mt-1 space-y-0.5">
-				{#each visibleLibraries as library (library.id)}
-					<li>
-						<a class="shell-link" href={`/library/${library.id}`} aria-current={currentLibraryID === library.id ? 'page' : undefined}>
-							<Icon name={entityIcon(library.icon, `library:${library.id}`)} class="size-4 shrink-0" />
-							<span class="min-w-0 flex-1 truncate">{libraryDisplayName(library)}</span>
-							<span class="shell-count-quiet">{library.visible_book_count}</span>
-						</a>
-					</li>
-				{/each}
-				{#if libraries.length > PREVIEW_LIMIT}
-					<li>
-						<a class="shell-link text-[color:var(--shell-muted)]" href="/libraries">
-							<Icon name="chevron-right" class="size-4 shrink-0" />
-							{m['organize.view_all']()}
-						</a>
-					</li>
-				{/if}
-			</ul>
-		{:else}
-			<p class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]">{m['organize.library_empty']()}</p>
-		{/if}
-	</div>
+<section class="shell-section" aria-label={m['organize.libraries']()} data-slot="sidebar-libraries">
+	{#if libraryError}
+		<AppMessage kind="error" inline class="mt-1" message={libraryError}
+			action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
+	{:else if loading}
+		<p use:showLoadingAfterDelay class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]" role="status">{m['catalog.loading']()}</p>
+	{:else if libraryRows.length}
+		<ul class="mt-1 space-y-0.5">
+			{#each libraryRows as library (library.id)}
+				<li>
+					<a class="shell-link" href={`/library/${library.id}`} aria-current={currentLibraryID === library.id ? 'page' : undefined}>
+						<Icon name={library.personal === true ? 'lock' : 'globe'} class="size-4 shrink-0" />
+						<span class="min-w-0 flex-1 truncate">{libraryDisplayName(library)}</span>
+						<span class="shell-count-quiet">{library.visible_book_count}</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]">{m['organize.library_empty']()}</p>
+	{/if}
 </section>
 
 <section class="shell-section" aria-labelledby="sidebar-shelves-heading" data-slot="sidebar-shelves">
