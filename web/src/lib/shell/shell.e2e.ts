@@ -135,7 +135,7 @@ test('Favorites opens from the header on desktop and mobile, never from the side
 	}
 });
 
-test('Collections stays a disclosure heading while sidebar libraries are two titleless rows', async ({ page }) => {
+test('Collections stays a disclosure heading while the Libraries section keeps its own title', async ({ page }) => {
 	await authenticate(page);
 	await mockCatalog(page);
 	await mockSystemLibraries(page);
@@ -145,7 +145,8 @@ test('Collections stays a disclosure heading while sidebar libraries are two tit
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
 	const collections = sidebar.locator('#sidebar-shelves-heading');
-	await expect(libraries.getByRole('heading')).toHaveCount(0);
+	await expect(libraries.getByRole('heading')).toHaveCount(1);
+	await expect(libraries.getByRole('heading')).toHaveText('Libraries');
 	await expect(libraries.getByRole('link')).toHaveCount(2);
 	await expect(libraries.getByRole('link', { name: /^Public Library/ }).locator('svg')).toHaveAttribute('data-icon', 'globe');
 	await expect(libraries.getByRole('link', { name: /^Private Library/ }).locator('svg')).toHaveAttribute('data-icon', 'lock');
@@ -335,10 +336,12 @@ test('desktop sidebar lists Dashboard, Others, the two system libraries, and All
 	await expect(libraries.getByRole('link')).toHaveCount(2);
 	await expect(libraries.getByRole('link', { name: /^Public Library/ })).toBeVisible();
 	await expect(libraries.getByRole('link', { name: /^Private Library/ })).toBeVisible();
-	// LIBRARIES has no heading or actions menu; only COLLECTIONS keeps one.
+	// Both sections carry a static heading and neither keeps an actions menu.
+	await expect(libraries.getByRole('heading', { name: 'Libraries', exact: true })).toBeVisible();
 	await expect(libraries.getByRole('button')).toHaveCount(0);
 	await expect(libraries.getByRole('button', { name: 'Library Actions', exact: true })).toHaveCount(0);
-	await expect(collections.getByRole('button', { name: 'Collection Actions', exact: true })).toBeVisible();
+	await expect(collections.getByRole('button', { name: 'Collection Actions', exact: true })).toHaveCount(0);
+	await expect(collections.getByRole('button', { name: 'New collection', exact: true })).toBeVisible();
 	await expect(collections.getByRole('link', { name: /Favorites/ })).toHaveCount(0);
 	await expect(page.locator('[data-slot="sidebar-footer"]')).toBeVisible();
 
@@ -669,16 +672,22 @@ test('device book display overrides control the shared book grid size and spacin
 	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*160px/);
 
 	await control.click();
+	await main.getByRole('option', { name: /^Big/ }).click();
 	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*208px/);
 	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*20px/);
-	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}')))
-		.toEqual({ size: 208, spacing: 20 });
+	await expect.poll(() => page.evaluate(() => {
+		const saved = JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}');
+		return Object.values(saved.overrides ?? {});
+	})).toEqual([{ size: 208, spacing: 20 }]);
 
 	await control.click();
+	await main.getByRole('option', { name: /^Large/ }).click();
 	await expect(grid).toHaveAttribute('style', /--book-cover-size:\s*240px/);
 	await expect(grid).toHaveAttribute('style', /--book-cover-spacing:\s*24px/);
-	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}')))
-		.toEqual({ size: 240, spacing: 24 });
+	await expect.poll(() => page.evaluate(() => {
+		const saved = JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}');
+		return Object.values(saved.overrides ?? {});
+	})).toEqual([{ size: 240, spacing: 24 }]);
 });
 
 test('header brand uses the favicon and weight feedback without shifting', async ({ page }) => {

@@ -182,8 +182,7 @@ test('invalid explicit legacy library filters show an error without requesting c
 test('creates a static collection with only name and description', async ({ page }) => {
 	const server = await mockCollection(page);
 	await page.goto('/library/1');
-	await page.getByRole('button', { name: 'Collection Actions', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'New collection', exact: true }).click();
+	await page.getByRole('button', { name: 'New collection', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Create Collection' });
 	await dialog.getByLabel('Collection Name', { exact: true }).fill('Reading list');
 	await dialog.getByLabel('Description (Optional)').fill('Monthly picks');

@@ -369,8 +369,10 @@ test('wordbook covers use book proportions, numeric badges and persistent displa
 	await expect(collection).toHaveCSS('gap', '32px');
 	bounds = await cover.boundingBox();
 	expect(bounds?.width).toBeCloseTo(180, 0);
-	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}')))
-		.toEqual({ size: 180, spacing: 32 });
+	await expect.poll(() => page.evaluate(() => {
+		const saved = JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}');
+		return Object.values(saved.overrides ?? {});
+	})).toEqual([{ size: 180, spacing: 32 }]);
 });
 
 test('wordbook modal traps focus, cancels without saving, restores focus and shows save failures in place', async ({ page }) => {

@@ -40,9 +40,9 @@ The **Libraries** sidebar group lists the two system libraries directly: the
 **Public Library** and your **Private Library**, each with its visible book
 count. PandaLibrary keeps exactly one public library, so there is no library
 list, creation dialog, deletion flow or per-library access editor; the old
-`/libraries` address redirects to the public library. The **Collections** menu
-offers **New collection** and **All Collections**, and previews four
-collections before **View All** opens the full list. Collection covers open
+`/libraries` address redirects to the public library. The **Collections** group
+previews four collections and ends with **All Collections** and
+**New collection** rows; **All Collections** opens the full list. Collection covers open
 their settings; sidebar collection links still browse their books. Collection
 settings use a Back icon in the top-right corner of their settings card.
 Collections are private: add books from a library or a book's **Details** tab,

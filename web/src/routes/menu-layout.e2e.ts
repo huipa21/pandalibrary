@@ -184,8 +184,8 @@ test('shelf descriptions remain available without showing introductory text by d
 	await page.goto('/shelves/11');
 	await expect(page.getByText('Picked for weekends.')).toBeHidden();
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
-	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
+	await sidebar.getByRole('link', { name: 'All Collections', exact: true }).click();
+	await expect(page).toHaveURL('/shelves');
 	await page.getByRole('main').getByRole('link', { name: 'Weekend reads', exact: true }).click();
 	await expect(page.getByLabel('Description (Optional)')).toHaveValue('Picked for weekends.');
 	expect(unexpected).toEqual([]);

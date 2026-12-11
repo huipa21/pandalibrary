@@ -47,7 +47,7 @@
 				{#if shelves}
 					{@render shelves()}
 				{:else}
-					<SidebarShelves {pathname} {role} />
+					<SidebarShelves {pathname} />
 				{/if}
 				<div class="border-t border-[color:var(--shell-border)]" role="presentation"></div>
 				{@render links(othersEntry)}

@@ -8,15 +8,17 @@ afterEach(() => {
 });
 
 describe('BookDisplayPresets', () => {
-	it('renders one cover-size button without the old visible label or preset group', () => {
+	it('renders one closed cover-size trigger without widening the toolbar', () => {
 		const { body } = render(BookDisplayPresets);
 
 		expect(body.match(/<button\b/g)).toHaveLength(1);
 		expect(body).toContain('aria-label="Cover Size"');
+		expect(body).toContain('aria-haspopup="dialog"');
+		expect(body).toContain('aria-expanded="false"');
 		expect(body).toContain('data-book-display-presets');
 		expect(body).toContain('data-cover-preset="auto"');
-		expect(body).toContain('Cover Size · ');
-		expect(body).not.toContain('role="group"');
+		expect(body).toContain('Cover Size · Auto · ');
+		expect(body).not.toContain('role="listbox"');
 	});
 
 	it('marks a saved preset and keeps its translated label', () => {

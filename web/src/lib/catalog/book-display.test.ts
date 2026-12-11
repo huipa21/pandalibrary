@@ -71,7 +71,6 @@ describe('book display presets', () => {
 			{ id: 'big', size: 208, spacing: 20 },
 			{ id: 'large', size: 240, spacing: 24 }
 		]);
-		expect(store.BOOK_DISPLAY_CYCLE).toEqual(['small', 'medium', 'big', 'large', 'auto']);
 	});
 
 	it('starts from the default big preset', () => {
@@ -91,21 +90,6 @@ describe('screen classes', () => {
 });
 
 describe('cover-size choices', () => {
-	it('cycles all five choices and wraps auto back to small', () => {
-		expect(store.nextBookDisplayChoice('small')).toBe('medium');
-		expect(store.nextBookDisplayChoice('medium')).toBe('big');
-		expect(store.nextBookDisplayChoice('big')).toBe('large');
-		expect(store.nextBookDisplayChoice('large')).toBe('auto');
-		expect(store.nextBookDisplayChoice('auto')).toBe('small');
-	});
-
-	it('moves custom appearance sizes to the next larger preset', () => {
-		expect(store.nextBookDisplayChoice(120)).toBe('medium');
-		expect(store.nextBookDisplayChoice(200)).toBe('big');
-		expect(store.nextBookDisplayChoice(100)).toBe('small');
-		expect(store.nextBookDisplayChoice(260)).toBe('small');
-	});
-
 	it('uses auto defaults until an override is saved, then clears back to auto', async () => {
 		const dispose = store.initializeBookDisplay();
 		await coverStore.loadCoverDefaults();
@@ -114,17 +98,55 @@ describe('cover-size choices', () => {
 
 		store.updateBookDisplay({ size: 180, spacing: 18 });
 		expect(store.bookDisplay).toMatchObject({ size: 180, spacing: 18 });
-		expect(values.get(STORAGE_KEY)).toBe('{"size":180,"spacing":18}');
+		expect(values.get(STORAGE_KEY)).toBe('{"version":2,"overrides":{"tablet":{"size":180,"spacing":18}}}');
 		expect(store.currentBookDisplayChoice()).toBe('custom');
 
 		store.applyBookDisplayPreset('large');
 		expect(store.bookDisplay).toMatchObject({ size: 240, spacing: 24 });
+		expect(values.get(STORAGE_KEY)).toBe('{"version":2,"overrides":{"tablet":{"size":240,"spacing":24}}}');
 		expect(store.currentBookDisplayChoice()).toBe('large');
 
 		store.resetBookDisplay();
 		expect(store.bookDisplay).toMatchObject({ size: 160, spacing: 12 });
 		expect(values.has(STORAGE_KEY)).toBe(false);
 		expect(store.currentBookDisplayChoice()).toBe('auto');
+		dispose();
+	});
+
+	it('keeps manual sizes scoped to their screen class', async () => {
+		const dispose = store.initializeBookDisplay();
+		await coverStore.loadCoverDefaults();
+		store.updateBookDisplay({ size: 180, spacing: 18 });
+		expect(store.currentBookDisplayChoice()).toBe('custom');
+
+		width = 1300;
+		emit('resize', {});
+		expect(store.bookDisplay).toMatchObject({ size: 240, spacing: 24 });
+		expect(store.currentBookDisplayChoice()).toBe('auto');
+
+		width = 639;
+		emit('resize', {});
+		expect(store.bookDisplay).toMatchObject({ size: 120, spacing: 8 });
+		expect(store.currentBookDisplayChoice()).toBe('auto');
+
+		width = 800;
+		emit('resize', {});
+		expect(store.bookDisplay).toMatchObject({ size: 180, spacing: 18 });
+		expect(store.currentBookDisplayChoice()).toBe('custom');
+		dispose();
+	});
+
+	it('migrates the legacy single override to the current screen class', async () => {
+		await setup({ [STORAGE_KEY]: '{"size":140,"spacing":10}' }, 800);
+		const dispose = store.initializeBookDisplay();
+		await coverStore.loadCoverDefaults();
+		expect(store.bookDisplay).toMatchObject({ size: 140, spacing: 10 });
+		expect(store.currentBookDisplayChoice()).toBe('custom');
+		expect(values.get(STORAGE_KEY)).toBe('{"version":2,"overrides":{"tablet":{"size":140,"spacing":10}}}');
+
+		width = 639;
+		emit('resize', {});
+		expect(store.bookDisplay).toMatchObject({ size: 120, spacing: 8 });
 		dispose();
 	});
 
@@ -152,8 +174,13 @@ describe('cover-size choices', () => {
 		emit('resize', {});
 		expect(store.bookDisplay).toMatchObject({ size: 240, spacing: 24 });
 
-		emit('storage', { key: STORAGE_KEY, newValue: '{"size":140,"spacing":10}' });
+		emit('storage', {
+			key: STORAGE_KEY,
+			newValue: '{"version":2,"overrides":{"large_screen":{"size":140,"spacing":10}}}'
+		});
 		expect(store.bookDisplay).toMatchObject({ size: 140, spacing: 10 });
+		emit('storage', { key: STORAGE_KEY, newValue: '{"size":150,"spacing":12}' });
+		expect(store.bookDisplay).toMatchObject({ size: 150, spacing: 12 });
 		emit('storage', { key: STORAGE_KEY, newValue: null });
 		expect(store.bookDisplay).toMatchObject({ size: 240, spacing: 24 });
 

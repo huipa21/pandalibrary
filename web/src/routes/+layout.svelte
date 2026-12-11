@@ -365,7 +365,7 @@
 <AppShell pathname={shellPathname} {viewer} onlogout={logout} onlocale={changeLocale}
 	onsettings={openSettings}>
 	{#snippet shelves()}
-		<ShelfNavigation pathname={page.url.pathname} role={viewer?.role ?? ''} />
+		<ShelfNavigation pathname={page.url.pathname} />
 	{/snippet}
 	{#snippet footer()}
 		<BuildVersion />

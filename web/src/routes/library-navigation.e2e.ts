@@ -133,7 +133,8 @@ test('Collections is a disclosure heading while sidebar libraries show only the 
 	await page.goto('/library/1');
 	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
 	const libraries = sidebar.getByRole('region', { name: 'Libraries', exact: true });
-	await expect(libraries.getByRole('heading')).toHaveCount(0);
+	await expect(libraries.getByRole('heading')).toHaveCount(1);
+	await expect(libraries.getByRole('heading')).toHaveText('Libraries');
 	await expect(libraries.getByRole('button')).toHaveCount(0);
 	await expect(libraries.getByRole('link')).toHaveCount(2);
 	const publicLibrary = libraries.getByRole('link', { name: /^Public Library/ });
@@ -161,11 +162,11 @@ test('Collections is a disclosure heading while sidebar libraries show only the 
 	await expect.poll(() => requests.some((url) =>
 		url.pathname.endsWith('/shelves/12/books') && !url.searchParams.has('library_id')
 	)).toBe(true);
-	await sidebar.getByRole('button', { name: 'Collection Actions', exact: true }).click();
-	await expect(sidebar.getByRole('menuitem', { name: 'New collection', exact: true })).toBeVisible();
-	await expect(sidebar.getByRole('menuitem', { name: 'All Collections', exact: true })).toHaveAttribute('href', '/shelves');
-	await expect(sidebar.getByRole('menuitem', { name: 'Manage collection', exact: true })).toHaveCount(0);
-	await sidebar.getByRole('menuitem', { name: 'All Collections', exact: true }).click();
+	await expect(sidebar.getByRole('button', { name: 'New collection', exact: true })).toBeVisible();
+	await expect(sidebar.getByRole('menuitem')).toHaveCount(0);
+	const allCollections = sidebar.getByRole('link', { name: 'All Collections', exact: true });
+	await expect(allCollections).toHaveAttribute('href', '/shelves');
+	await allCollections.click();
 	await expect(page).toHaveURL('/shelves');
 	await expect(sidebar.getByRole('link', { name: /^Weekend reads/ })).not.toHaveAttribute('aria-current', 'page');
 	await publicLibrary.click();
@@ -189,7 +190,7 @@ for (const width of [1280, 390]) {
 		await expect(section.getByRole('link', { name: /^Public Library/ }).locator('svg')).toHaveAttribute('data-icon', 'globe');
 		await expect(section.getByRole('link', { name: /^Private Library/ }).locator('svg')).toHaveAttribute('data-icon', 'lock');
 		await expect(section.getByRole('button')).toHaveCount(0);
-		await expect(section.getByRole('link', { name: 'View All', exact: true })).toHaveCount(0);
+		await expect(section.getByRole('link', { name: 'All Collections', exact: true })).toHaveCount(0);
 		expect(unexpected).toEqual([]);
 	});
 }
@@ -220,7 +221,7 @@ test('navigation and popup items lead with icons, system libraries use distinct 
 	for (const link of await sidebar.locator('.shell-link').all()) {
 		await expect(link.locator(':scope > svg:first-child')).toBeVisible();
 	}
-	for (const label of ['Collection Actions', 'Account Menu']) {
+	for (const label of ['Account Menu']) {
 		await page.getByRole('button', { name: label, exact: true }).click();
 		const items = page.getByRole('menuitem');
 		expect(await items.count()).toBeGreaterThan(0);
@@ -305,7 +306,7 @@ test('shared display controls change cover width and spacing and persist across 
 	expect(unexpected).toEqual([]);
 });
 
-test('library cover-size control cycles presets, persists, and stays out of other views', async ({ page }) => {
+test('library cover-size control picks presets, persists, and stays out of other views', async ({ page }) => {
 	const { unexpected } = await mockLibraries(page);
 	await page.route('**/api/v1/books?*', (route) => route.fulfill({ json: { items: [displayBook], next_cursor: null } }));
 	await page.goto('/library/1');
@@ -316,11 +317,16 @@ test('library cover-size control cycles presets, persists, and stays out of othe
 	await expect(grid.locator(':scope > li')).toHaveCSS('width', '208px');
 
 	await control.click();
+	await expect(main.getByRole('listbox', { name: 'Cover Size', exact: true })).toBeVisible();
+	await main.getByRole('option', { name: /Large/ }).click();
+	await expect(main.getByRole('listbox', { name: 'Cover Size', exact: true })).toHaveCount(0);
 	await expect(control).toHaveAttribute('data-cover-preset', 'large');
 	await expect(grid.locator(':scope > li')).toHaveCSS('width', '240px');
 	await expect(grid).toHaveCSS('column-gap', '24px');
-	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}')))
-		.toEqual({ size: 240, spacing: 24 });
+	await expect.poll(() => page.evaluate(() => {
+		const saved = JSON.parse(localStorage.getItem('pandalibrary.book-display') ?? '{}');
+		return Object.values(saved.overrides ?? {});
+	})).toEqual([{ size: 240, spacing: 24 }]);
 
 	await page.reload();
 	await expect(grid.locator(':scope > li')).toHaveCSS('width', '240px');
@@ -420,7 +426,9 @@ test('library and collection controls are left-aligned without repeated headings
 			if (destination.type === 'library') {
 				const before = await grid.evaluate((element) => getComputedStyle(element).getPropertyValue('--book-cover-size').trim());
 				await settings.click();
-				await expect(settings).toHaveAttribute('data-cover-preset', /^(?:small|medium|big|large|auto)$/);
+				const target = (await settings.getAttribute('data-cover-preset')) === 'small' ? 'Large' : 'Small';
+				await main.getByRole('option', { name: new RegExp(target) }).click();
+				await expect(settings).toHaveAttribute('data-cover-preset', target.toLowerCase());
 				await expect.poll(() => grid.evaluate((element) => getComputedStyle(element).getPropertyValue('--book-cover-size').trim())).not.toBe(before);
 				await expect(grid.locator(':scope > li')).toHaveCount(1);
 			}

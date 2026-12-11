@@ -13,7 +13,7 @@
 	import { translate } from '#lib/paging/translate.js';
 	import { listAllShelves } from './api.js';
 	import { shelfErrorKey } from './form.js';
-	import ShelfActionsMenu from './ShelfActionsMenu.svelte';
+	import ShelfCreateDialog from './ShelfCreateDialog.svelte';
 	import type { Shelf } from './types.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { entityIcon } from '#lib/navigation-icons.js';
@@ -21,10 +21,11 @@
 	/** Sidebar groups stay compact; the catalog pages carry the full list. */
 	const PREVIEW_LIMIT = 4;
 
-	let { pathname, role }: { pathname: string; role: string } = $props();
+	let { pathname }: { pathname: string } = $props();
 	let libraries = $state<Library[]>([]);
 	let shelves = $state<Shelf[]>([]);
 	let collectionsOpen = $state(true);
+	let createOpen = $state(false);
 	let loading = $state(true);
 	let libraryError = $state('');
 	let collectionError = $state('');
@@ -84,7 +85,8 @@
 	});
 </script>
 
-<section class="shell-section" aria-label={m['organize.libraries']()} data-slot="sidebar-libraries">
+<section class="shell-section" aria-labelledby="sidebar-libraries-heading" data-slot="sidebar-libraries">
+	<h2 id="sidebar-libraries-heading" class="shell-heading">{m['organize.libraries']()}</h2>
 	{#if libraryError}
 		<AppMessage kind="error" inline class="mt-1" message={libraryError}
 			action={{ label: m['ux1.shelves.retry'](), onclick: () => { refreshVersion += 1; } }} />
@@ -108,15 +110,12 @@
 </section>
 
 <section class="shell-section" aria-labelledby="sidebar-shelves-heading" data-slot="sidebar-shelves">
-	<div class="flex items-center justify-between gap-2 pr-1">
-		<h2 id="sidebar-shelves-heading" class="shell-heading min-w-0 flex-1">
-			<button type="button" class="flex w-full items-center gap-1 text-left" aria-expanded={collectionsOpen} aria-controls="sidebar-collection-list" onclick={() => { collectionsOpen = !collectionsOpen; }}>
-				<span class="min-w-0 truncate">{m['organize.collections']()}</span>
-				<span class="flex shrink-0 transition-transform" style:transform={collectionsOpen ? undefined : 'rotate(-90deg)'}><Icon name="chevron-down" class="size-3.5" /></span>
-			</button>
-		</h2>
-		<ShelfActionsMenu {pathname} {role} />
-	</div>
+	<h2 id="sidebar-shelves-heading" class="shell-heading">
+		<button type="button" class="flex w-full items-center gap-1 text-left" aria-expanded={collectionsOpen} aria-controls="sidebar-collection-list" onclick={() => { collectionsOpen = !collectionsOpen; }}>
+			<span class="min-w-0 truncate">{m['organize.collections']()}</span>
+			<span class="flex shrink-0 transition-transform" style:transform={collectionsOpen ? undefined : 'rotate(-90deg)'}><Icon name="chevron-down" class="size-3.5" /></span>
+		</button>
+	</h2>
 	<div id="sidebar-collection-list" hidden={!collectionsOpen}>
 		{#if collectionError}
 			<AppMessage kind="error" inline class="mt-1" message={collectionError}
@@ -134,17 +133,34 @@
 						</a>
 					</li>
 				{/each}
-				{#if shelves.length > PREVIEW_LIMIT}
-					<li>
-						<a class="shell-link text-[color:var(--shell-muted)]" href="/shelves">
-							<Icon name="chevron-right" class="size-4 shrink-0" />
-							{m['organize.view_all']()}
-						</a>
-					</li>
-				{/if}
 			</ul>
 		{:else}
 			<p class="mt-1 px-3 text-sm text-[color:var(--shell-muted)]">{m['organize.collection_empty']()}</p>
 		{/if}
+		<ul class="mt-0.5 space-y-0.5">
+			<li>
+				<a
+					class="shell-link text-[color:var(--shell-muted)]"
+					href="/shelves"
+					aria-current={deLocalizeHref(pathname).replace(/\/+$/, '') === '/shelves' ? 'page' : undefined}
+				>
+					<Icon name="list-tree" class="size-4 shrink-0" />
+					{m['ux1.shelves.more']()}
+				</a>
+			</li>
+			<li>
+				<button
+					type="button"
+					class="shell-link w-full cursor-pointer text-left text-[color:var(--shell-muted)]"
+					aria-haspopup="dialog"
+					onclick={() => { createOpen = true; }}
+				>
+					<Icon name="plus" class="size-4 shrink-0" />
+					<span class="min-w-0 flex-1 truncate">{m['ux1.shelves.create']()}</span>
+				</button>
+			</li>
+		</ul>
 	</div>
 </section>
+
+<ShelfCreateDialog open={createOpen} onclose={() => { createOpen = false; }} />

@@ -468,7 +468,7 @@
 					</select>
 				</label>
 				<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
-				{#if showCoverSize}<BookDisplayPresets />{/if}
+				{#if showCoverSize && viewMode.mode === 'grid'}<BookDisplayPresets />{/if}
 				{#if selectionEnabled && canSelect}
 					<button
 						bind:this={selectionToggle}

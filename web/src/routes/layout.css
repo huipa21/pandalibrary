@@ -280,29 +280,6 @@ body {
 		color: var(--shell-active);
 	}
 
-	/* Frameless dots trigger on sidebar rows (dashboard configure): no bordered frame, just the
-	   glyph with the shared tinted hover wash; see docs/dev/ui-conventions.md. */
-	.sidebar-dots-button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 1.75rem;
-		height: 1.75rem;
-		border-radius: var(--control-radius);
-		color: var(--shell-muted);
-		transition: background-color 120ms, color 120ms;
-	}
-
-	.sidebar-dots-button:hover {
-		background-color: var(--shell-hover);
-		color: var(--shell-active);
-	}
-
-	.sidebar-dots-button:focus-visible {
-		outline: 2px solid var(--shell-active);
-		outline-offset: -2px;
-	}
-
 	.shell-text-button {
 		border-radius: 0.25rem;
 		text-decoration: underline;
@@ -481,6 +458,12 @@ body {
 
 .header-menu-panel.shelf-actions-menu {
 	width: 12rem;
+	font-size: 0.875rem;
+}
+
+/* Cover-size menu (`web/src/lib/catalog/BookDisplayPresets.svelte`): five short rows. */
+.header-menu-panel.cover-size-menu {
+	width: 13rem;
 	font-size: 0.875rem;
 }
 

@@ -58,13 +58,8 @@ Implementations:
   is frameless by design: the control itself is the initials square and its green fill covers the entire
   box instead of sitting inside a framed icon button.
 
-Frameless exceptions (bare glyph, shared tinted hover wash, no border):
+Frameless exception (bare glyph, shared tinted hover wash, no border):
 
-- Every sidebar section "three-dots" trigger is frameless: the dashboard configure dots
-  (`Sidebar.svelte`) and the COLLECTIONS actions dots (`ShelfActionsMenu.svelte`) both render
-  just the three-dot glyph via `.sidebar-dots-button`, matching the surrounding nav rows — no
-  bordered box, ever. Any future sidebar section dots trigger joins this exception and reuses
-  `.sidebar-dots-button`.
 - Info help triggers use `helpControlClass` (`control-help` from `web/src/lib/catalog/filter-styles.ts`)
   and open an anchored help popover via `web/src/lib/ui/HelpPopover.svelte`: the info icon buttons on
   `admin/users`, `admin/dictionaries`, and `admin/providers`. They are disclosure controls, not toolbar
@@ -73,9 +68,9 @@ Frameless exceptions (bare glyph, shared tinted hover wash, no border):
   `.header-menu-panel`), which closes on outside click, focus-out and Escape (with focus returned to the
   trigger). Any future info button joins this exception and reuses `HelpPopover.svelte`.
 
-Forbidden: a standalone icon button rendered without the frame outside the two exceptions above (bare
-hover-only background), and any circular avatar presentation. Do not hand-roll the frame with Tailwind
-utilities; use one of the two shared classes.
+Forbidden: a standalone icon button rendered without the frame outside the info help exception
+above (bare hover-only background), and any circular avatar presentation. Do not hand-roll the
+frame with Tailwind utilities; use the shared class.
 
 Exempt: reader chrome (`web/src/lib/reader/**`) keeps its own control system, and the compact `shell-menu-row`
 drawer rows are text rows, not icon buttons. Inline row/chip removal controls rendered via the shared classes
@@ -156,12 +151,17 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
   the `sections` list in `web/src/lib/nav.ts`. Others owns **Wordbooks** and
   **Trash** the same way. Tabs are route links with `aria-current`, never a
   custom `role="tablist"`.
-- **Libraries** is a plain group with no visible heading: it renders only the two
-  system libraries — **Public Library** (`globe`) and **Private Library** (`lock`) —
-  so their icons distinguish them without a title or a disclosure toggle.
-  **Collections** stays a disclosure button with `<h2>` semantics,
-  `aria-expanded`/`aria-controls`, and a rotating chevron. It opens by default,
-  previews four rows, and appends **View All** to `/shelves` when more exist.
+- **Libraries** renders a static `.shell-heading` title (**Libraries**) above the two
+  system library rows; the title is not a control (no button, no disclosure), and the
+  globe/lock icons still distinguish the two rows — **Public Library** (`globe`) and
+  **Private Library** (`lock`). **Collections** stays a disclosure button with `<h2>`
+  semantics, `aria-expanded`/`aria-controls`, and a rotating chevron. It opens by default
+  and previews four rows.
+- The Collections list always ends with two utility rows: **All Collections** (`/shelves`,
+  marked `aria-current="page"` on that route) and the inline **New collection** button
+  (`.shell-link` styling, muted, plus icon) that opens `ShelfCreateDialog`. No section
+  keeps an actions menu; the sidebar is navigation only and carries no edit or delete
+  actions, so collection management lives on `/shelves` and the collection page.
 - Row counts use `.shell-count-quiet` (muted `tabular-nums`, no capsule fill).
   The Annotations count lives on its tab label, not in the sidebar; the Wordbooks
   tab carries no count.

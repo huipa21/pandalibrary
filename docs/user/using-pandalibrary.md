@@ -95,9 +95,12 @@ left-aligned filters, sort and view controls. Use the sidebar to switch between 
 The server sets default cover size and spacing for phone, tablet, small-screen
 desktop and large-screen desktop layouts. Administrators change them in
 **Admin → Appearance**. Devices choose the matching default automatically by
-screen width; use the cover button on a library page to override it on that
-device or switch back to **Auto**. Cover size and spacing are no longer saved
-separately for each library or collection.
+screen width; use the cover button on a library page to override it for that
+screen size or switch back to **Auto**. The manual override is remembered per
+screen size, so a large external display and a small laptop window keep
+independent sizes. Cover size and spacing are no longer saved
+separately for each library or collection. The cover button is a grid-view
+control and is hidden in list view, where covers use a fixed list thumbnail.
 
 Books without a cover automatically get a generated default cover showing the
 title and authors, whatever the book's format. There is nothing to run: once a
@@ -119,8 +122,8 @@ ownership boundary, while a collection is a logical grouping that can span
 libraries. Adding a book to a collection never copies or moves it.
 
 The **Collections** heading is a disclosure button. It previews four
-collections, and **View All** opens the full collection list when more exist.
-Use its **⋮** menu to create a collection or open **All Collections**.
+collections and always ends with two rows: **All Collections**, which opens the
+full collection list, and **New collection**, which opens the creation dialog.
 Collection covers open settings (or read-only details); sidebar collection
 links open the books instead. When choosing an icon for a collection, select
 the last button in the icon row to show all 100 choices. Scroll the tray to
@@ -654,11 +657,11 @@ not embedded). Oversized exports fail rather than silently dropping items.
 ## Collections
 
 Use the **Collections** section in the sidebar to browse collections across
-all libraries. Its **⋮** menu creates or manages collections. Existing shelves
+all libraries. Its rows end with **All Collections**, which opens the full
+collection list, and **New collection**, which creates one. Existing shelves
 are preserved as collections; older `/shelves` links and API routes still work.
-To edit a collection or add and remove books, choose **All Collections** from
-the **⋮** menu beside **Collections**, then open the collection's cover. Choose
-**Back to books** to return to browsing.
+To edit a collection or add and remove books, open **All Collections**, then
+open the collection's cover. Choose **Back to books** to return to browsing.
 
 - **Favorites** is a special collection opened from the star button in the
   header, not from the sidebar or the collection list. It is created for you and
