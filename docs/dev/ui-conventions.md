@@ -32,8 +32,6 @@ Exempt:
   `web/src/lib/reader/StickyNote.svelte`, `web/src/lib/reader/frame/ReaderCloseButton.svelte`.
 - Popovers and menus that dismiss on outside-click/Escape without a visible X (shelf popover, format menu, wordbook
   menu, mark toolbar, note editor).
-- Panel-level (non-dialog) dismiss buttons, which stay text buttons because they dismiss an inline panel rather than
-  a dialog: "Close access" in `web/src/routes/admin/libraries/+page.svelte`.
 
 Reference implementation: `web/src/lib/bookheap/UploadDialog.svelte`, the upload dialog opened from a library toolbar (header X + confirm-on-busy close guard). Its
 header X is a bare inline `<svg>` and is an explicit exemption from the forbidden bare-`<svg>` rule above, because the
@@ -63,10 +61,10 @@ Implementations:
 Frameless exceptions (bare glyph, shared tinted hover wash, no border):
 
 - Every sidebar section "three-dots" trigger is frameless: the dashboard configure dots
-  (`Sidebar.svelte`), the LIBRARIES actions dots (`LibraryActionsMenu.svelte`) and the COLLECTIONS
-  actions dots (`ShelfActionsMenu.svelte`) all render just the three-dot glyph via
-  `.sidebar-dots-button`, matching the surrounding nav rows — no bordered box, ever. Any future
-  sidebar section dots trigger joins this exception and reuses `.sidebar-dots-button`.
+  (`Sidebar.svelte`) and the COLLECTIONS actions dots (`ShelfActionsMenu.svelte`) both render
+  just the three-dot glyph via `.sidebar-dots-button`, matching the surrounding nav rows — no
+  bordered box, ever. Any future sidebar section dots trigger joins this exception and reuses
+  `.sidebar-dots-button`.
 - Info help triggers use `helpControlClass` (`control-help` from `web/src/lib/catalog/filter-styles.ts`)
   and open an anchored help popover via `web/src/lib/ui/HelpPopover.svelte`: the info icon buttons on
   `admin/users`, `admin/dictionaries`, and `admin/providers`. They are disclosure controls, not toolbar
@@ -118,7 +116,7 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
 - **Scope-correct actions:** Every bulk bar Must offer only mutations that match the page scope. Library scope (`web/src/lib/catalog/BulkBookActions.svelte`) offers Move and Delete with `catalog.selection.*` copy and the `moveBooks` / `deleteBooks` APIs in `web/src/lib/catalog/api.ts`. Collection scope offers Move and Remove with `shelves.bulk.*` copy: Move means moving books to another collection via `moveBooksToShelf` and Remove means clearing manual membership in the current collection via `removeBooksFromShelf`, both from `web/src/lib/shelves/api.ts`. Never route a collection Remove to `deleteBooks` or any other book-destructive API.
 - **In-place toolbar swap:** The bulk bar (`role="group"` in `web/src/lib/catalog/BulkBookActions.svelte`, buttons styled with `controlButtonClass` / `controlIconClass` from `web/src/lib/catalog/filter-styles.ts`) Must replace the filter/toolbar row in place: the filter/toolbar row in `BookBrowser.svelte` stays in normal flow as the only height source, and the bar is absolutely positioned (`absolute inset-0`) over that same region. While the bar is active, the filter/toolbar row Must carry both `inert` and `invisible`, so it cannot be reached or focused but keeps its measured height. `BulkBookActions` Must render its count in a span with `aria-live="polite"`, and Must provide an explicit Exit control using `catalog.books.exit_multi_select`. Every exit, and every bulk operation whose selected items all succeed, Must return focus to the selection toggle button (`button[aria-pressed]` with `iconControlClass`) in `BookBrowser.svelte`.
 - **Confirmation dialogs:** Every destructive or scope-changing bulk action — library Delete/Move and collection Remove/Move — Must confirm through `web/src/lib/bookheap/HeapDialog.svelte`. Its X comes from `web/src/lib/shell/DialogCloseButton.svelte`, already built in; consumers Must not hand-roll a second header close control. Confirmation, success, failure and partial-result copy Must follow the Messages section: floating receipts through `pushToast` and `web/src/lib/ui/ToastRegion.svelte`, inline batch results through `web/src/lib/ui/AppMessage.svelte`.
-- **Rule-backed collections:** For collection scope, Remove clears only manual membership; books that match automatic rules stay in the collection and no books are deleted. Confirm and success copy Must say this explicitly (`shelves.bulk.remove_confirm`, `shelves.bulk.remove_success`, `shelves.bulk.remove_partial`); never borrow a `catalog.selection.delete_*` message. The API contract is `removeBooksFromShelf` and `moveBooksToShelf` in `web/src/lib/shelves/api.ts` — client and copy Must agree with those semantics.
+- **Collection membership:** For collection scope, Remove clears only manual membership; no books are deleted. Confirm and success copy Must say this explicitly (`shelves.bulk.remove_confirm`, `shelves.bulk.remove_success`, `shelves.bulk.remove_partial`); never borrow a `catalog.selection.delete_*` message. The API contract is `removeBooksFromShelf` and `moveBooksToShelf` in `web/src/lib/shelves/api.ts` — client and copy Must agree with those semantics.
 - **Post-success refresh:** After a successful collection bulk operation, `web/src/lib/catalog/BulkBookActions.svelte` dispatches only `pandalibrary-shelves-changed` (for sidebar/count consumers); it does not refresh the current book list. The list refresh is owned by `BookBrowser.finishBulk`: on full success it increments `reloadVersion`, while a partial failure removes the succeeded books locally so failed selections — including books on later pages — stay selected for retry. `pandalibrary-shelves-changed` does not refresh the current list, and the event dispatched by other sources does not refresh it either; `web/src/routes/shelves/[id]/+page.svelte` Must not add its own reload listener for it. Never call `notifyBooksChanged()` from `web/src/lib/catalog/events.ts` or dispatch `pandalibrary-libraries-changed` from collection scope. Library scope keeps its existing semantics (`notifyBooksChanged()`, plus `pandalibrary-libraries-changed` after Move).
 - Forbidden:
   - Collapsing the `BookBrowser.svelte` filter/toolbar row with `hidden` or `display:none`; this removes the row's height and shifts page content.
@@ -230,7 +228,7 @@ Five kinds, with fixed rail/badge colours, live semantics and lifetimes:
 - `pnpm --dir web test`
 - `pnpm --dir web exec vitest run src/lib/shelves/api.test.ts src/lib/shelves/addable.test.ts`
 
-`web/src/lib/shelves/collection-bulk.e2e.ts` covers the collection selection entry, scope-correct Move/Remove, rule-member retention, the in-place toolbar swap/focus return and the shelves-only refresh event. Every collection bulk change Must extend it.
+`web/src/lib/shelves/collection-bulk.e2e.ts` covers the collection selection entry, scope-correct Move/Remove, the in-place toolbar swap/focus return and the shelves-only refresh event. Every collection bulk change Must extend it.
 `web/src/lib/ui/close-buttons.test.ts` enforces the X rule and the glyph ban.
 `web/src/lib/ui/message-tokens.test.ts` enforces dark-theme remaps for every message colour class.
 `web/src/lib/ui/message-surfaces.test.ts` forbids hand-rolled message boxes outside `messageBox(kind)`.

@@ -15,10 +15,11 @@ The review checks file type,
 size, empty files, and repeated selections; import verifies contents and
 duplicates before attaching files without replacing existing editions.
 
-The **Metadata** tab lets authorized users edit fields directly without entering
-an edit mode. Its edit icon becomes a save action when values change.
-Reading-status badges on covers in Dashboard, Favorites, Library, and Collections
-are display-only; change reading status from the book's **Details** tab.
+The **Metadata** tab opens read-only. Authorized users select the **Edit** pencil
+under the cover to enable editing; it becomes **Save metadata**, and saving
+returns the tab to read-only. Reading-status badges on covers in Dashboard,
+Favorites, Library, and Collections are display-only; change reading status from
+the book's **Details** tab.
 
 **Wordbooks** use book-sized covers with entry and source-book count badges,
 category search, sorting and list/grid display controls. Cover size and spacing
@@ -35,18 +36,18 @@ compressed in the browser. Each book's **Words**
 tab lists its saved words, phrases, sentences and passages. Within a wordbook,
 open an entry to see its details and return to its original reading position.
 
-The **Libraries** sidebar shows five libraries initially; use its expand control
-to see the rest. The Libraries three-dot menu offers **All Libraries** and, for
-administrators, **New Library** in a creation dialog. The Collections menu offers
-**New collection** and **All Collections**. Both all-items pages use cover cards
-that open the item's settings; sidebar library and collection links still browse
-their books. Library and collection settings use a Back icon in the top-right
-corner of their settings card; New Library uses the same layout. Library deletion
-is available inside a library's settings, with confirmation, rather than on its
-cover card. Library settings include a searchable, scrollable access picker.
+The **Libraries** sidebar group lists the two system libraries directly: the
+**Public Library** and your **Private Library**, each with its visible book
+count. PandaLibrary keeps exactly one public library, so there is no library
+list, creation dialog, deletion flow or per-library access editor; the old
+`/libraries` address redirects to the public library. The **Collections** menu
+offers **New collection** and **All Collections**, and previews four
+collections before **View All** opens the full list. Collection covers open
+their settings; sidebar collection links still browse their books. Collection
+settings use a Back icon in the top-right corner of their settings card.
 Collections are private: add books from a library or a book's **Details** tab,
 and remove them while browsing the collection. Collection settings contain only
-the collection's details and rules, without membership or visibility controls.
+the collection's name, icon and description.
 
 ## Run with a container
 
@@ -89,7 +90,8 @@ Missing or invalid provenance fails the image build; it never creates a fake
 version. The image does not include Git or Node.js.
 
 The image is based on `scratch`, runs as UID/GID `65532:65532`, keeps all persistent
-state under `/data`, and includes a binary `/healthz` healthcheck. Release binaries
+state under `/data`, and runs `pandalibrary healthcheck`, which probes the local
+`/healthz` endpoint. Release binaries
 must be built and attached manually. The project does not publish a container image;
 build the image locally or publish it through your own registry.
 
@@ -104,14 +106,15 @@ logs. To create or reset an account from a host binary instead, use the interact
 ```
 
 CLI-created and CLI-reset accounts must change their password at next sign-in, and a
-user created in the **Admin -> User accounts** panel starts in **Pending** status
+user created in the **Admin -> Users** panel starts in **Pending** status
 until it does.
 
 Administrators can also manage accounts through the session-authenticated
 `/api/v1/admin/users` API.
-The **Admin -> User accounts** panel supports paged accounts, create/edit,
-disable/re-enable, deletion, password reset and credential revocation. Grants
-and hide lists select accounts by username/display name rather than guessed IDs.
+The **Admin -> Users** panel supports paged accounts, search by category,
+create/edit, disable/re-enable, deletion, password reset and credential
+revocation. Selection offers single-account **Edit** and **Reset password** plus
+bulk **Enable**, **Disable**, **Revoke credentials** and **Delete**.
 Password resets (including the CLI) and account disabling revoke all browser
 sessions and OPDS/KOReader app passwords. Devices must be issued new app passwords.
 Self-service administrator reset/revocation also signs the administrator out.
@@ -139,9 +142,11 @@ variables.
 | `PANDA_DROP_POLL` | `0` | Optional polling fallback for network mounts; use a duration of at least `1s` |
 | `PANDA_TRUSTED_PROXIES` | unset | Comma-separated CIDRs allowed to set forwarded headers |
 | `PANDA_MAX_UPLOAD_MB` | `1024` | Maximum request size in MiB |
+| `PANDA_METADATA_ONLY_IMPORT` | `false` | Import book metadata and covers without storing book bytes |
 | `PANDA_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` |
 | `PANDA_AUTO_MIGRATE` | `true` | Apply pending migrations during startup |
 | `PANDA_MIGRATE_BACKUP` | `true` | Create a database backup before a migration |
+| `PANDA_DEV_FRONTEND_PORT` | unset | Development-only frontend port for browser redirects; leave unset in production |
 
 Metadata provider options, including the **Auto-Complete** switch, are not
 environment variables. Set them on the `/admin/providers` page instead, where
@@ -199,10 +204,10 @@ by that user and keep it outside the drop folder and `files/`, `covers/`, `asset
 See the [user guide](docs/user/README.md) for what each part of PandaLibrary does:
 
 - [Using PandaLibrary](docs/user/using-pandalibrary.md): dashboard, browsing, book pages,
-  the reader, dictionary lookup, wordbooks, offline reading, bookmarks, notes, collections, search and statistics.
+  the reader, dictionary lookup, wordbooks, offline reading, bookmarks, annotations, collections, search and statistics.
 - [Reading apps and devices](docs/user/devices.md): OPDS apps and KOReader progress sync.
-- [Administration](docs/user/administration.md): adding books, the Bookheap, accounts,
-  libraries and access, metadata providers, dictionaries and maintenance.
+- [Administration](docs/user/administration.md): adding books, upload review and limits,
+  messages, accounts, metadata providers, dictionaries, maintenance and backups.
 
 ## Upgrades and health
 
@@ -315,17 +320,16 @@ models and run on their own: `pnpm --dir web test:e2e:ocr`. On Linux, install a
 CJK font first or run the gate in the dedicated Playwright image; see
 [CJK fonts for the OCR browser gate](web/README.md#cjk-fonts-for-the-ocr-browser-gate).
 
-The [PDF engine](web/src/lib/reader/pdf.ts) exposes `viewState` and
-`subscribeView`, plus `setLayout`, `setZoom`, `zoomBy`, `rotate`, and
-`setCoverAlone`. Layouts are `single`, `single-continuous`, `split`, and
+The [PDF engine](web/src/lib/reader/pdf/engine.ts) exposes the `PdfViewerEngine`
+class, whose `setLayout`, `setZoom`, `zoomBy` and `rotate` methods drive the
+view. Layouts are `single`, `single-continuous`, `split`, and
 `split-continuous`. Zoom accepts `auto`, `page-actual`, `page-fit`, `page-width`,
 or a scale from `0.1` to `5` (1 = 100%). PDF settings use `pdfLayout`,
-`pdfZoom`, `pdfRotation`, and `pdfCoverAlone` in the existing format/book
-settings. Consumers should unsubscribe on teardown and copy view changes
-back to saved settings when offering gesture-driven zoom. Continuous layouts
-keep page placeholders but render only nearby canvases. Highlight rectangles
-remain normalized in the page's original orientation; rotation is applied
-only when selecting or painting them.
+`pdfZoom`, and `pdfRotation` in the existing format/book settings; the retired
+`pdfCoverAlone` flag is ignored. Continuous layouts keep page placeholders but
+render only nearby canvases. Highlight rectangles remain normalized in the
+page's original orientation; rotation is applied only when selecting or
+painting them.
 
 Reflowable readers keep viewport zoom separate from typography size. Paginated
 layouts reflow to the available viewport after zooming or resizing, so text that

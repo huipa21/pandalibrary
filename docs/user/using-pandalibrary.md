@@ -3,10 +3,11 @@
 ## Signing in and layout
 
 Sign in with the account your administrator gave you. The header holds the
-search box, language, theme (light or dark) and your account menu. Search is
-only in the header; the sidebar has no Search entry. The sidebar holds
-navigation, libraries and collections; on small screens it opens as a drawer from the
-menu button. Select the PandaLibrary logo to return to the dashboard.
+search box, **Favorites**, **Messages**, language, theme (light or dark) and
+your account menu. Search is only in the header; the sidebar has no Search
+entry. On small screens the hamburger button opens the sidebar as a drawer. The
+sidebar holds navigation, the two system libraries and collections. Select the
+PandaLibrary logo to return to the dashboard.
 
 Clearing a header search with **✕** (or submitting an empty search) returns to
 the page where you started, keeping its URL filters and scroll position. If you
@@ -19,7 +20,9 @@ switching between pages with and without a vertical scrollbar.
 
 Accounts have a global role: **Administrator** or **Reader**. Administrators
 manage server-wide settings and are implicit owners of every public library.
-Administrators open **Account menu → Admin** to manage **Users**. There is no Overview tab.
+Administrators open **Sidebar → Admin Panel** to reach the admin tabs
+(**Appearance**, **Users**, **Uploads**, **Metadata Providers**, **Dicts**,
+**Maintenance**, **Storage**, **Backup**); **Exit Admin** returns to the library.
 Server CLI account commands are listed at the bottom of Users.
 
 Choose a search category, enter text, and select **Search accounts** to search
@@ -63,12 +66,18 @@ available from the sidebar.
 
 ## Browsing books
 
-Library, collection, author, series and tag pages list the books you can see.
-The computed **All Books** page remains available at `/books`, but is no
-longer a sidebar menu item. You can:
+The **Public Library** and **Private Library** pages list the books you can
+see. Collection, author, series and tag pages use the same controls. The
+computed **All Books** list remains at `/books` for old links and direct URLs,
+but it is not a sidebar destination; `/bookmarks` redirects there.
+
+Open a library from the sidebar, then:
 
 - switch between grid and list view with the view button;
 - filter by author, series or tag and change the sort order;
+- filter by reading status under **Reading Status (Personal)**, a multi-select
+  that reflects your own reading data for the current account and never changes
+  library membership;
 - clear filters with the clear-filters button;
 - select books to show the selection bar; on your private shelf, **Hide** them.
 
@@ -96,40 +105,28 @@ status.
 
 ### Libraries
 
-The **Libraries** heading is a disclosure button; select it to collapse or
-expand the list. Up to four libraries are previewed, and **View All** opens the
-full library cards when more exist. Select a library to browse only its books.
-**All Libraries** in the **⋮** menu opens the same cards, each showing its
-visible book count.
+The **Libraries** group has no heading link. It lists the two system libraries
+directly: the **Public Library** and your **Private Library**, each with its
+visible book count. Select one to browse only its books. PandaLibrary keeps
+exactly one public library, so there is no library list, creation dialog,
+deletion flow or per-library access editor; the old `/libraries` address
+redirects to the public library.
 
 Every catalog book belongs to exactly one library. A library is its physical
 ownership boundary, while a collection is a logical grouping that can span
 libraries. Adding a book to a collection never copies or moves it.
 
-Use the **⋮** beside the library heading for **New Library** or **All Libraries**.
-Creation opens a dialog with name, slug and icon selection. Open a library cover in
-**All Libraries** to see its settings. Administrators create, edit and delete
-libraries; a library owner or administrator manages editor and reader access.
-Deletion opens an in-app confirmation dialog, never a browser popup.
-The last library cannot be deleted; create another first. Select a destination
-library to receive **all books**, then confirm.
-The transfer and deletion are atomic: book IDs, files, ownership, visibility,
-collections, and reading data are preserved. Library-visible books follow the
-destination's access permissions; the deleted library's grants are not copied.
-If the deleted library was the default, the destination becomes the default.
-Cancel or press Escape to leave everything unchanged.
-Other destructive actions and unsaved-change warnings also use in-app dialogs.
-Save drafts before refreshing, closing the tab, or leaving the app: these actions
-cannot wait for an in-app dialog, and the app does not request browser popups.
-Readers can use **All Libraries** to return to the library cards.
-Library actions live in this **⋮** menu, not in the Admin tabs.
+The **Collections** heading is a disclosure button. It previews four
+collections, and **View All** opens the full collection list when more exist.
+Use its **⋮** menu to create a collection or open **All Collections**.
+Collection covers open settings (or read-only details); sidebar collection
+links open the books instead. When choosing an icon for a collection, select
+the last button in the icon row to show all 100 choices. Scroll the tray to
+see the rest, or select the button again to collapse it.
 
-The **Collections** heading opens all collections. Use its **⋮** menu to
-create a collection or open **All Collections**. Collection covers open settings
-(or read-only details); sidebar collection links open the books instead.
-When choosing an icon for a library or collection, select the last button in
-the icon row to show all 100 choices. Scroll the tray to see the rest, or
-select the button again to collapse it.
+Destructive actions and unsaved-change warnings use in-app dialogs, never
+browser popups. Save drafts before refreshing, closing the tab, or leaving the
+app: these actions cannot wait for an in-app dialog.
 
 ### Private shelf
 
@@ -178,14 +175,16 @@ clears any hidden state.
 
 ## Book pages
 
-Opening a book shows four tabs:
+Opening a book shows these tabs (administrators also see **Metadata**):
 
 | Tab | What it shows |
 |---|---|
 | **Details** | Description and metadata, your reading status and rating, collections, and reviews |
+| **Metadata** | Administrators only: edit bibliographic metadata, choose the cover and search providers |
 | **Files** | The book's files. Read, download or save a file for offline reading |
 | **Activities** | Your reading progress, reading sessions and summary. You can add a session by hand |
 | **Annotations** | Your reviews, comments, highlights, underlines, strikeouts and comment images for this book only |
+| **Words** | Words, phrases, sentences and passages you saved from this book |
 
 Reading statuses: Unread, Want to read, Reading, Re-reading, On hold, Read,
 Skimmed and Abandoned.
@@ -522,7 +521,7 @@ a separate footer instead of covering the book or sidebar. If a change is saved
 on this device but cannot sync, it remains queued and the status details explain
 the failure.
 
-The PDF reader's left rail has five tabs. Select an active tab again, or use
+The PDF reader's left rail has six tabs. Select an active tab again, or use
 **Collapse sidebar**, to close the panel. Its open state and selected tab are
 remembered on this device. On wide screens the panel sits beside the page; on
 narrow screens it overlays the page and closes with Escape when focus is in
@@ -532,7 +531,6 @@ the sidebar, or with a page click.
   there; the current section is marked.
 - **Pages** shows page thumbnails. Select one to jump to that page; the
   current page or spread is outlined.
-- **Search** finds text throughout the PDF and lists matching passages.
 - **Annotations** lists highlights, underlines, strikeouts and the images
   attached to their comments. Search the list, select an entry to jump to it,
   or expand it to see its full content and comments. All reader formats use
@@ -546,6 +544,9 @@ the sidebar, or with a page click.
 - **Bookmarks** lists saved positions. Click an entry to jump there, or use its
   Edit and Delete icons. The bookmark icon in the top toolbar adds or removes a
   bookmark for the current page.
+- **Search** finds text throughout the PDF and lists matching passages.
+- **Words** lists the words, phrases, sentences and passages saved from this
+  book, with links back to their wordbooks and reading positions.
 
 Changes are saved on this device while offline and sync when connected.
 
@@ -604,7 +605,7 @@ Its active state indicates that the page is bookmarked; select it again to remov
 that bookmark. When text is selected, it becomes the bookmark's initial label.
 For pages without text, such as comic pages, a page label is used instead.
 A bookmark can be opened only in its original file. Older links to the former
-Bookmarks page now open **All Books**.
+Bookmarks page now open the hidden all-books list.
 
 ## Annotations, reviews and comments
 
@@ -653,22 +654,17 @@ not embedded). Oversized exports fail rather than silently dropping items.
 Use the **Collections** section in the sidebar to browse collections across
 all libraries. Its **⋮** menu creates or manages collections. Existing shelves
 are preserved as collections; older `/shelves` links and API routes still work.
-To edit a collection, manage its rules, or add and remove books, choose
-**All Collections** from the **⋮** menu beside **Collections**, then open the
-collection's cover. Choose **Back to books** to return to browsing.
+To edit a collection or add and remove books, choose **All Collections** from
+the **⋮** menu beside **Collections**, then open the collection's cover. Choose
+**Back to books** to return to browsing.
 
 - **Favorites** is a special collection opened from the star button in the
   header, not from the sidebar or the collection list. It is created for you and
   cannot be renamed or deleted.
   Use the star beside Download on a book page to add or remove a favorite.
-- Add books manually, automatically with rules, or both in the same collection.
-- Rules can match title, author, series, tag, language, format or reading status.
-  Each named rule has its own all/any conditions and works independently:
-  a book matching any rule appears in the collection.
-- Removing a rule asks whether to remove its matching books or retain them
-  as manually added books. Removing rule-mapped books does not remove manual
-  additions or books still matched by another rule, and never deletes books
-  from their libraries.
+- Add and remove books manually; a collection only ever contains the books you
+  add by hand.
+- Creating or editing a collection only sets its name, icon and description.
 
 Collections are always private to their owner; shared collections are not
 supported. Collections never bypass book visibility or library access restrictions.
@@ -677,20 +673,11 @@ For API clients, the existing `/api/v1/shelves` endpoints remain supported.
 The collection and system-collection book endpoints accept `author_id`,
 `series_id`, `tag_id` and `sort` (`title`, `added` or `series`); series sorting
 requires `series_id`. Without these options, existing manual ordering and cursor
-behavior remain unchanged. `library_id` can additionally scope either mode.
-Collection metadata includes `rule_groups`, an array of
-`{id, name, rules: {match: "all" | "any", conditions}}`. Conditions retain the
-existing `{field, op, value}` shape. Creating or patching a collection accepts
-`rule_groups`; a patch replaces the complete array. Group IDs are stable:
-editing a group's conditions updates its live matches immediately.
-
-When deleting group IDs, send `remove_rule_books: true` to stop including their
-rule-only matches, or `false` (the default) to retain their currently
-actor-visible matches as manual membership. Other groups and existing manual
-membership are unaffected. `PUT /api/v1/shelves/{id}/books/{bookID}` adds manual
-membership even when rules exist. The corresponding `DELETE` removes only
-manual membership; a book still matched by a rule remains in the collection.
-These operations never delete the library's book or file.
+behavior remain unchanged. `library_id` can additionally scope the results.
+Collection requests no longer accept `mode`, `rules` or `rule_groups`, and
+collection metadata no longer includes them. `PUT /api/v1/shelves/{id}/books/{bookID}`
+adds a book to the collection, and the corresponding `DELETE` removes only that
+membership; neither operation deletes the library's book or file.
 
 ## Search
 
@@ -772,9 +759,13 @@ Old links to `/stats` open the Dashboard, and `/stats/history` opens **Reading**
 
 ## Settings
 
-Open Settings from **Account menu → Profile**.
+Open Settings from **Account menu → Settings**. Its tabs are **Profile**,
+**Date & Time**, **Storage**, **Conflicts** and **App Passwords**.
 
 - **Profile:** display name and language. The app follows your browser or system language by default; choose English or Chinese to override it, or use **Use browser language** to follow the system again.
-- **App passwords:** passwords for reading apps and devices. See
+- **Date & Time:** time zone, date format and time format.
+- **Storage:** offline storage usage and the private-library quota; see and
+  remove books saved on this device.
+- **Conflicts:** review rejected or stale offline changes.
+- **App Passwords:** passwords for reading apps and devices. See
   [Reading apps and devices](./devices.md).
-- **Offline storage:** see and remove books saved on this device.

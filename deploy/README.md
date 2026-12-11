@@ -78,8 +78,9 @@ build the image. `podman compose` requires a Compose provider.
 ### Local HTTP-only test
 
 For local testing without Caddy, use `docker-compose.dev.yml`. It publishes
-`127.0.0.1:8080`, sets `PANDA_BASE_URL=http://localhost:8080`, disables
-forwarded-header trust, and uses the same `./data` bind mount. From this
+`${PANDA_DEV_BIND:-0.0.0.0}:${PANDA_DEV_PORT:-8080}`, sets
+`PANDA_BASE_URL=http://localhost:8080`, disables forwarded-header trust, and
+uses the same `./data` bind mount. From this
 directory:
 
 ```sh
@@ -99,13 +100,16 @@ PANDA_DEV_PORT=8081 PANDA_DEV_BASE_URL=http://localhost:8081 \
   docker compose -f docker-compose.dev.yml up -d
 ```
 
-To test from another device on a trusted LAN, bind the host address and use
-the same address in the base URL:
+The default already binds every interface. To test from another device on a
+trusted LAN, use the host's address in the base URL:
 
 ```sh
-PANDA_DEV_BIND=0.0.0.0 PANDA_DEV_BASE_URL=http://192.0.2.10:8080 \
+PANDA_DEV_BASE_URL=http://192.0.2.10:8080 \
   docker compose -f docker-compose.dev.yml up -d
 ```
+
+To restrict the published port to loopback instead, set
+`PANDA_DEV_BIND=127.0.0.1`.
 
 This publishes plain HTTP with no TLS. Do not expose it to the public internet.
 If the host user is not UID/GID `1000`, set `PANDA_DEV_UID` and `PANDA_DEV_GID`

@@ -1,8 +1,9 @@
 # Reading apps and devices
 
 Reading apps and devices never use your web password. Create a separate **app
-password** for each one in **Settings → App passwords**. Each app password has a
-kind (`opds` or `kosync`) and only works for that kind of connection.
+password** for each one in **Account menu → Settings → App Passwords**. Each app
+password has a kind (`opds` or `kosync`) and only works for that kind of
+connection.
 
 App passwords are shown once when created. Revoke one in Settings if a device is
 lost. A password reset or account change by an administrator also revokes all
