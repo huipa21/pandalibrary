@@ -8,8 +8,6 @@
 	import { unreadMessageCount } from './api.js';
 	import MessagesDialog from './MessagesDialog.svelte';
 
-	let { isAdmin = false }: { isAdmin?: boolean } = $props();
-
 	const POLL_INTERVAL_MS = 60_000;
 	let unread = $state(0);
 	let open = $state(false);
@@ -89,4 +87,4 @@
 	{/if}
 </button>
 
-<MessagesDialog {open} {isAdmin} onclose={close} />
+<MessagesDialog {open} onclose={close} />

@@ -36,5 +36,5 @@ Installation, configuration, backups and upgrades are in the
 | Search | Header search | Find books by title, author or series |
 | Statistics | Sidebar → **Dashboard → Reading, Books** | Monthly reading summary, daily reading time, habits, per-book and all-time catalog totals |
 | Settings | Account menu → **Profile** | Profile, language (system default, English, or Chinese), app passwords for devices, and offline storage |
-| Messages | Header → envelope icon | Persistent system notices and administrator messages with All/Unread/Read filters |
+| Messages | Header → envelope icon | Persistent system notices in one expandable list, unread shown in bold, with manual delete |
 | Admin | Account menu → **Admin** (admins) | Accounts, uploads and review, metadata providers, dictionaries, maintenance |

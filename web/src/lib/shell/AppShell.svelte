@@ -128,7 +128,7 @@
 					<FavoritesButton />
 				{/if}
 				{#if !immersive}
-					<MessagesButton isAdmin={viewer?.role === 'admin'} />
+					<MessagesButton />
 				{/if}
 				{#if viewer}
 					<div class="hidden sm:block"><LanguageMenu {onlocale} /></div>

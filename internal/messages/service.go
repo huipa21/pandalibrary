@@ -1,5 +1,5 @@
-// Package messages stores the persistent in-app notification center: system
-// events (submission review outcomes) and administrator announcements.
+// Package messages stores the persistent in-app notification center for system
+// events such as submission review outcomes.
 //
 // Every message is addressed to explicit recipients through message_recipients,
 // which also records when each recipient read it. Messages are never edited, so
@@ -19,16 +19,18 @@ import (
 	"pandalibrary/internal/db"
 )
 
-// Message kinds and system events.
+// Message kinds and system events. The notification center only carries system
+// events; there is no administrator broadcast.
 const (
 	KindSystem = "system"
-	KindAdmin  = "admin"
 
 	EventSubmissionPending  = "submission_pending"
 	EventSubmissionApproved = "submission_approved"
 	EventSubmissionRejected = "submission_rejected"
-	EventAnnouncement       = "announcement"
 )
+
+// maxDeleteMany is the largest batch DeleteMany accepts.
+const maxDeleteMany = 500
 
 // Message is one notification as seen by a recipient.
 type Message struct {
@@ -37,7 +39,6 @@ type Message struct {
 	Event      string     `json:"event"`
 	Title      string     `json:"title"`
 	Body       string     `json:"body"`
-	SenderID   *int64     `json:"sender_id"`
 	EntityKind *string    `json:"entity_kind"`
 	EntityID   *int64     `json:"entity_id"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -51,17 +52,15 @@ type Page struct {
 	Unread     int64     `json:"unread"`
 }
 
-// CreateInput describes a message to store. A nil Recipients slice with All
-// false addresses nobody and is rejected.
+// CreateInput describes a notification to store. An empty Recipients slice
+// addresses nobody and is rejected.
 type CreateInput struct {
 	Kind       string
 	Event      string
 	Title      string
 	Body       string
-	SenderID   *int64
 	EntityKind string
 	EntityID   *int64
-	All        bool
 	Recipients []int64
 }
 
@@ -89,18 +88,15 @@ func validate(input CreateInput) (CreateInput, error) {
 	if len([]rune(input.Body)) > 10000 {
 		return input, fmt.Errorf("%w: the message body is too long", catalog.ErrInvalid)
 	}
-	if input.Kind != KindSystem && input.Kind != KindAdmin {
+	if input.Kind != KindSystem {
 		return input, fmt.Errorf("%w: message kind is invalid", catalog.ErrInvalid)
 	}
-	if input.Event == "" {
-		input.Event = EventAnnouncement
-	}
 	switch input.Event {
-	case EventSubmissionPending, EventSubmissionApproved, EventSubmissionRejected, EventAnnouncement:
+	case EventSubmissionPending, EventSubmissionApproved, EventSubmissionRejected:
 	default:
 		return input, fmt.Errorf("%w: message event is invalid", catalog.ErrInvalid)
 	}
-	if !input.All && len(input.Recipients) == 0 {
+	if len(input.Recipients) == 0 {
 		return input, fmt.Errorf("%w: at least one recipient is required", catalog.ErrInvalid)
 	}
 	return input, nil
@@ -130,9 +126,9 @@ func (s *Service) createTx(ctx context.Context, tx *sql.Tx, input CreateInput) (
 		entityKind = sql.NullString{String: input.EntityKind, Valid: true}
 	}
 	result, err := tx.ExecContext(ctx,
-		`INSERT INTO messages (kind, event, title, body, sender_id, entity_kind, entity_id, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		input.Kind, input.Event, input.Title, input.Body, nullableID(input.SenderID), entityKind, nullableInt(input.EntityID),
+		`INSERT INTO messages (kind, event, title, body, entity_kind, entity_id, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		input.Kind, input.Event, input.Title, input.Body, entityKind, nullableInt(input.EntityID),
 		s.now().UnixMilli())
 	if err != nil {
 		return 0, fmt.Errorf("insert message: %w", err)
@@ -142,26 +138,6 @@ func (s *Service) createTx(ctx context.Context, tx *sql.Tx, input CreateInput) (
 		return 0, fmt.Errorf("read message ID: %w", err)
 	}
 	recipients := input.Recipients
-	if input.All {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM users WHERE disabled = 0 ORDER BY id`)
-		if err != nil {
-			return 0, fmt.Errorf("list message recipients: %w", err)
-		}
-		recipients = recipients[:0]
-		for rows.Next() {
-			var userID int64
-			if err := rows.Scan(&userID); err != nil {
-				rows.Close()
-				return 0, fmt.Errorf("scan message recipient: %w", err)
-			}
-			recipients = append(recipients, userID)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("list message recipients: %w", err)
-		}
-		rows.Close()
-	}
 	seen := make(map[int64]bool, len(recipients))
 	statement, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO message_recipients (message_id, user_id) VALUES (?, ?)`)
 	if err != nil {
@@ -183,7 +159,6 @@ func (s *Service) createTx(ctx context.Context, tx *sql.Tx, input CreateInput) (
 // NotifyAdmins sends a system message to every enabled administrator.
 func (s *Service) NotifyAdmins(ctx context.Context, tx *sql.Tx, input CreateInput) error {
 	input.Kind = KindSystem
-	input.All = false
 	if input.Recipients == nil {
 		return s.createForRole(ctx, tx, input, "admin")
 	}
@@ -229,48 +204,16 @@ func (s *Service) NotifyUser(ctx context.Context, tx *sql.Tx, userID int64, inpu
 		return fmt.Errorf("%w: recipient is invalid", catalog.ErrInvalid)
 	}
 	input.Kind = KindSystem
-	input.All = false
 	input.Recipients = []int64{userID}
 	_, err := s.Create(ctx, tx, input)
 	return err
 }
 
-// SendAnnouncement stores an administrator message for all enabled users or the
-// listed user IDs. Administrators may address any enabled account.
-func (s *Service) SendAnnouncement(ctx context.Context, viewer catalog.Viewer, all bool, userIDs []int64, title, body string) (int64, error) {
-	if !viewer.IsAdmin || viewer.UserID < 1 {
-		return 0, catalog.ErrForbidden
-	}
-	input := CreateInput{
-		Kind: KindAdmin, Event: EventAnnouncement, Title: title, Body: body,
-		SenderID: &viewer.UserID, All: all, Recipients: userIDs,
-	}
-	input, err := validate(input)
-	if err != nil {
-		return 0, err
-	}
-	if !all {
-		for _, userID := range input.Recipients {
-			if userID < 1 {
-				return 0, fmt.Errorf("%w: recipient is invalid", catalog.ErrInvalid)
-			}
-		}
-	}
-	return s.Create(ctx, nil, input)
-}
-
-// List returns the viewer's messages filtered by all, unread or read.
-func (s *Service) List(ctx context.Context, viewer catalog.Viewer, filter string, limit int, cursor string) (Page, error) {
+// List returns a page of the viewer's messages, newest first.
+func (s *Service) List(ctx context.Context, viewer catalog.Viewer, limit int, cursor string) (Page, error) {
 	page := Page{Items: []Message{}}
 	if viewer.UserID < 1 {
 		return page, catalog.ErrForbidden
-	}
-	switch filter {
-	case "", "all":
-		filter = "all"
-	case "unread", "read":
-	default:
-		return page, fmt.Errorf("%w: message filter is invalid", catalog.ErrInvalid)
 	}
 	if limit < 1 {
 		limit = 30
@@ -286,18 +229,11 @@ func (s *Service) List(ctx context.Context, viewer catalog.Viewer, filter string
 		}
 		before = value
 	}
-	condition := ""
-	switch filter {
-	case "unread":
-		condition = " AND r.read_at IS NULL"
-	case "read":
-		condition = " AND r.read_at IS NOT NULL"
-	}
 	rows, err := s.reader.QueryContext(ctx,
-		`SELECT m.id, m.kind, m.event, m.title, m.body, m.sender_id, m.entity_kind, m.entity_id,
+		`SELECT m.id, m.kind, m.event, m.title, m.body, m.entity_kind, m.entity_id,
 		        m.created_at, r.read_at
 		 FROM messages m JOIN message_recipients r ON r.message_id = m.id
-		 WHERE r.user_id = ? AND (? = 0 OR m.id < ?)`+condition+`
+		 WHERE r.user_id = ? AND (? = 0 OR m.id < ?)
 		 ORDER BY m.id DESC LIMIT ?`,
 		viewer.UserID, before, before, limit+1)
 	if err != nil {
@@ -339,26 +275,13 @@ func (s *Service) UnreadCount(ctx context.Context, viewer catalog.Viewer) (int64
 	return count, nil
 }
 
-// Get returns one message addressed to the viewer.
-func (s *Service) Get(ctx context.Context, viewer catalog.Viewer, id int64) (Message, error) {
-	if viewer.UserID < 1 {
-		return Message{}, catalog.ErrForbidden
-	}
-	message, err := s.get(ctx, s.reader, viewer, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Message{}, catalog.ErrNotFound
-	}
-	if err != nil {
-		return Message{}, err
-	}
-	return message, nil
-}
-
+// get returns one message addressed to the viewer. It reports sql.ErrNoRows when
+// the viewer is not a recipient; callers translate that into catalog.ErrNotFound.
 func (s *Service) get(ctx context.Context, queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, viewer catalog.Viewer, id int64) (Message, error) {
 	row := queryer.QueryRowContext(ctx,
-		`SELECT m.id, m.kind, m.event, m.title, m.body, m.sender_id, m.entity_kind, m.entity_id,
+		`SELECT m.id, m.kind, m.event, m.title, m.body, m.entity_kind, m.entity_id,
 		        m.created_at, r.read_at
 		 FROM messages m JOIN message_recipients r ON r.message_id = m.id
 		 WHERE m.id = ? AND r.user_id = ?`, id, viewer.UserID)
@@ -390,6 +313,56 @@ func (s *Service) MarkRead(ctx context.Context, viewer catalog.Viewer, id int64)
 	return message, err
 }
 
+// DeleteMany removes the viewer's own copies of the listed messages and returns
+// how many rows were deleted. It touches only message_recipients: the shared
+// messages rows stay in place for their other recipients.
+func (s *Service) DeleteMany(ctx context.Context, viewer catalog.Viewer, ids []int64) (int64, error) {
+	if viewer.UserID < 1 {
+		return 0, catalog.ErrForbidden
+	}
+	unique := make([]int64, 0, len(ids))
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id < 1 {
+			return 0, fmt.Errorf("%w: message ID is invalid", catalog.ErrInvalid)
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return 0, fmt.Errorf("%w: at least one message ID is required", catalog.ErrInvalid)
+	}
+	if len(unique) > maxDeleteMany {
+		return 0, fmt.Errorf("%w: at most %d messages can be deleted at once", catalog.ErrInvalid, maxDeleteMany)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(unique)), ",")
+	args := make([]any, 0, len(unique)+1)
+	args = append(args, viewer.UserID)
+	for _, id := range unique {
+		args = append(args, id)
+	}
+	var deleted int64
+	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx,
+			`DELETE FROM message_recipients WHERE user_id = ? AND message_id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return fmt.Errorf("delete messages: %w", err)
+		}
+		deleted, err = result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("count deleted messages: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return deleted, nil
+}
+
 // EncodeCursor/DecodeCursor are intentionally absent: message cursors are the
 // plain numeric message ID, which is opaque enough for the client.
 
@@ -400,19 +373,14 @@ type scanner interface {
 func scanMessage(row scanner) (Message, error) {
 	var (
 		message    Message
-		senderID   sql.NullInt64
 		entityKind sql.NullString
 		entityID   sql.NullInt64
 		createdAt  int64
 		readAt     sql.NullInt64
 	)
 	if err := row.Scan(&message.ID, &message.Kind, &message.Event, &message.Title, &message.Body,
-		&senderID, &entityKind, &entityID, &createdAt, &readAt); err != nil {
+		&entityKind, &entityID, &createdAt, &readAt); err != nil {
 		return Message{}, err
-	}
-	if senderID.Valid {
-		value := senderID.Int64
-		message.SenderID = &value
 	}
 	if entityKind.Valid {
 		value := entityKind.String

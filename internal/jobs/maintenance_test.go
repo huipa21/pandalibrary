@@ -447,6 +447,114 @@ func TestCleanupExactBoundariesAndChildRetention(t *testing.T) {
 	}
 }
 
+func TestCleanupPrunesReadMessagesRetention(t *testing.T) {
+	fixture := newMaintenanceFixture(t)
+	seedUserAndLibrary(t, fixture.databases.Writer)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		if _, err := fixture.databases.Writer.ExecContext(ctx, statement, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []int64{2, 3} {
+		exec(`INSERT INTO users (id, username, password_hash, role, locale, created_at, updated_at)
+			VALUES (?, ?, 'test', 'user', 'en', 1, 1)`, id, fmt.Sprintf("user%d", id))
+	}
+	expired := now.Add(-31 * 24 * time.Hour).UnixMilli()
+	recent := now.Add(-29 * 24 * time.Hour).UnixMilli()
+	insertMessage := func(id int64) {
+		exec(`INSERT INTO messages (id, kind, title, created_at) VALUES (?, 'system', ?, ?)`,
+			id, fmt.Sprintf("message-%d", id), now.UnixMilli())
+	}
+	insertRecipient := func(messageID, userID int64, readAt any) {
+		exec(`INSERT INTO message_recipients (message_id, user_id, read_at) VALUES (?, ?, ?)`,
+			messageID, userID, readAt)
+	}
+
+	// Expired read is purged, a recent read is retained, and an old unread survives.
+	insertMessage(1)
+	insertRecipient(1, 1, expired)
+	insertMessage(2)
+	insertRecipient(2, 1, recent)
+	insertMessage(3)
+	insertRecipient(3, 1, nil)
+
+	// A user with 101 read messages keeps only the newest 100.
+	for id := int64(10); id <= 110; id++ {
+		insertMessage(id)
+		insertRecipient(id, 2, recent)
+	}
+	// Unread messages never count toward the cap and are never auto-deleted.
+	for id := int64(5); id <= 6; id++ {
+		insertMessage(id)
+		insertRecipient(id, 2, nil)
+	}
+
+	// A shared message survives while another recipient still references it.
+	insertMessage(200)
+	insertRecipient(200, 1, expired)
+	insertRecipient(200, 3, recent)
+
+	// The highest-ID orphan is protected by the max(id) guard.
+	insertMessage(5000)
+	insertRecipient(5000, 1, expired)
+
+	if err := fixture.service.cleanupExpiredAt(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+
+	messageExists := func(id int64) bool {
+		t.Helper()
+		var count int
+		if err := fixture.databases.Reader.QueryRowContext(ctx,
+			`SELECT count(*) FROM messages WHERE id = ?`, id).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count == 1
+	}
+	for id, want := range map[int64]bool{
+		1:    false, // expired read, its only recipient removed
+		2:    true,  // read within the retention window
+		3:    true,  // old unread is never auto-deleted
+		5:    true,  // unread does not count toward the cap
+		6:    true,  // unread does not count toward the cap
+		10:   false, // oldest of 101 reads falls beyond the cap
+		110:  true,  // newest read is kept
+		200:  true,  // shared message still has another recipient
+		5000: true,  // highest-ID orphan is protected from the cursor guard
+	} {
+		if got := messageExists(id); got != want {
+			t.Errorf("message %d exists = %v, want %v", id, got, want)
+		}
+	}
+	var readCount int
+	if err := fixture.databases.Reader.QueryRowContext(ctx,
+		`SELECT count(*) FROM message_recipients WHERE user_id = 2 AND read_at IS NOT NULL`).Scan(&readCount); err != nil {
+		t.Fatal(err)
+	}
+	if readCount != messageReadCap {
+		t.Fatalf("user 2 retained read messages = %d, want %d", readCount, messageReadCap)
+	}
+	var sharedExpired, sharedLive, orphanGuard int
+	for _, check := range []struct {
+		query string
+		dest  *int
+	}{
+		{`SELECT count(*) FROM message_recipients WHERE message_id = 200 AND user_id = 1`, &sharedExpired},
+		{`SELECT count(*) FROM message_recipients WHERE message_id = 200 AND user_id = 3`, &sharedLive},
+		{`SELECT count(*) FROM message_recipients WHERE message_id = 5000`, &orphanGuard},
+	} {
+		if err := fixture.databases.Reader.QueryRowContext(ctx, check.query).Scan(check.dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sharedExpired != 0 || sharedLive != 1 || orphanGuard != 0 {
+		t.Fatalf("recipient retention: shared expired=%d live=%d guard=%d", sharedExpired, sharedLive, orphanGuard)
+	}
+}
+
 func writeOldMaintenanceFile(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

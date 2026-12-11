@@ -99,15 +99,22 @@ and the time to wait.
 ## Messages
 
 The envelope button in the header opens the persistent message center. It shows
-**All**, **Unread** and **Read** messages with an unread badge that refreshes on
-focus and every minute while the page is visible. Open a message to mark it
-read. Administrators can send a message to all users or to specific accounts
-with **New Message**.
+all messages in one list; long messages are truncated until you select a row to
+expand the full text. Unread messages are shown in bold, and opening an unread
+message marks it read. An unread badge refreshes on focus and every minute while
+the page is visible.
+
+Select the checkbox on one or more messages, or select all loaded messages, then
+choose **Delete Selected Messages** to remove them. Deletion only affects your
+own inbox and cannot be undone.
 
 System messages cover new submissions (to administrators) and approval or
-rejection results (to the submitter). Messages are stored, so they survive
-navigation and restarts; an approved book link is still shown when the message
-is opened after the book was removed.
+rejection results (to the submitter). Each user keeps at most 100 read messages;
+read messages older than 30 days are removed automatically. Unread messages are
+never deleted automatically.
+
+Messages are stored, so they survive navigation and restarts; an approved book
+link is still shown when the message is opened after the book was removed.
 
 ## Moving books
 
