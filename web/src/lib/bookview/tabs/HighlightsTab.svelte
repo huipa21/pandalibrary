@@ -8,16 +8,16 @@
 	import { requestNotesExport, saveBlob } from '#lib/notes/export.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
+	import { confirmAction } from '#lib/shell/confirmation.js';
 	import type { BookFile } from '#lib/catalog/types.js';
-	import { getBookState } from '#lib/reader/api.js';
-	import { isPdfLocator, type BookState, type Highlight } from '#lib/reader/types.js';
-	import { currentAccount, offlineAvailable } from '#lib/sync/client.js';
-	import { readerState } from '#lib/sync/state.js';
+	import { isPdfLocator, type Highlight } from '#lib/reader/types.js';
+	import { deleteAnnotationRows } from '#lib/reader/annotations-delete.js';
 	import { getBookContext } from '../book-context.svelte.js';
-	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
+	import { BOOK_STATE_CHANGED_EVENT, notifyBookStateChanged, type BookStateChangedDetail } from '../events.js';
 	import HighlightList from '../highlights/HighlightList.svelte';
 	import HighlightsSidebar from '../highlights/HighlightsSidebar.svelte';
 	import HighlightsToolbar from '../highlights/HighlightsToolbar.svelte';
+	import { loadHighlights } from '../highlights/book-state.js';
 	import {
 		buildMarks,
 		chapterKey,
@@ -46,6 +46,9 @@
 	let online = $state(true);
 	let exporting = $state(false);
 	let exportError = $state('');
+	let selectedIds = $state<string[]>([]);
+	let deleting = $state(false);
+	let deleteError = $state('');
 	let now = $state(new Date());
 	let sectionTitles = $state<Record<number, SectionTitles>>({});
 	let requestVersion = 0;
@@ -76,19 +79,9 @@
 	const groups = $derived(groupByChapter(visible, untitled, sectionResolver));
 	const filtered = $derived(query !== '' || colors.size > 0 || types.size > 0);
 	const offline = $derived(context.offline || !online);
-
-	async function fetchState(id: number): Promise<BookState> {
-		if (!offlineAvailable()) return getBookState(id);
-		if (context.offline || !navigator.onLine) return (await readerState(currentAccount(), id)).state;
-		try {
-			const state = await getBookState(id);
-			// Replays queued offline edits on top of the server state.
-			return (await readerState(currentAccount(), id, { state, settings: [] })).state;
-		} catch (cause) {
-			if (cause instanceof TypeError) return (await readerState(currentAccount(), id)).state;
-			throw cause;
-		}
-	}
+	const selectedMarks = $derived(visible.filter((mark) => selectedIds.includes(mark.id)));
+	const hasSelection = $derived(selectedMarks.length > 0);
+	const allSelected = $derived(visible.length > 0 && selectedMarks.length === visible.length);
 
 	async function load(quiet = false) {
 		const id = bookId;
@@ -97,9 +90,9 @@
 		const version = ++requestVersion;
 		if (!quiet) status = 'loading';
 		try {
-			const state = await fetchState(id);
+			const rows = await loadHighlights(id, context.offline);
 			if (version !== requestVersion) return;
-			highlights = state.highlights.filter((row) => row.book_id === id);
+			highlights = rows.filter((row) => row.book_id === id);
 			now = new Date();
 			status = 'ready';
 		} catch (cause) {
@@ -107,6 +100,53 @@
 			console.error('Could not load book annotations', cause);
 			// A failed background refresh keeps the list that is already shown.
 			if (!quiet || status !== 'ready') status = 'error';
+		}
+	}
+
+	// A filter or refresh that hides selected annotations drops them from the selection too, so a
+	// bulk delete never reaches a row the reader cannot see.
+	$effect(() => {
+		const ids = new Set(visible.map((mark) => mark.id));
+		if (selectedIds.some((id) => !ids.has(id))) selectedIds = selectedIds.filter((id) => ids.has(id));
+	});
+
+	function toggleSelected(id: string, checked: boolean) {
+		selectedIds = checked ? [...selectedIds, id] : selectedIds.filter((value) => value !== id);
+	}
+
+	function toggleAllSelected() {
+		selectedIds = allSelected ? [] : visible.map((mark) => mark.id);
+	}
+
+	function clearSelection() {
+		selectedIds = [];
+	}
+
+	async function removeSelected() {
+		if (bookId === null || !hasSelection || deleting) return;
+		const targets = selectedMarks;
+		const count = targets.length;
+		if (!await confirmAction(m['bv9.delete_confirm']({ count }))) return;
+		// A multi-page PDF comment is several rows sharing one group; delete every part with it.
+		const ids = [...new Set(targets.flatMap((mark) => (mark.rows ?? [mark]).map((row) => row.id)))];
+		const previousHighlights = highlights;
+		const previousSelection = selectedIds;
+		const removed = new Set(ids);
+		deleting = true;
+		deleteError = '';
+		highlights = highlights.filter((row) => !removed.has(row.id));
+		selectedIds = [];
+		try {
+			await deleteAnnotationRows(ids);
+			pushToast({ kind: 'success', message: m['bv9.deleted']({ count }) });
+			notifyBookStateChanged(bookId);
+		} catch (cause) {
+			console.error('Could not move annotations to Trash', cause);
+			highlights = previousHighlights;
+			selectedIds = previousSelection;
+			deleteError = m['bv9.delete_error']();
+		} finally {
+			deleting = false;
 		}
 	}
 
@@ -301,9 +341,20 @@
 						{offline}
 						{exporting}
 						onExport={exportHighlights}
+						{allSelected}
+						anySelected={hasSelection}
+						selectableCount={visible.length}
+						selectedCount={selectedMarks.length}
+						{deleting}
+						onToggleAll={toggleAllSelected}
+						onClearSelection={clearSelection}
+						onDeleteSelected={removeSelected}
 					/>
 					{#if exportError}
 						<AppMessage kind="error" message={exportError} />
+					{/if}
+					{#if deleteError}
+						<AppMessage kind="error" message={deleteError} />
 					{/if}
 					{#if filtered}
 						<p class="text-sm text-slate-600" role="status">{m['bv9.showing']({ shown, total })}</p>
@@ -321,7 +372,8 @@
 						</div>
 					{:else if visible.length > 0}
 						<div class="card px-4 py-5 sm:px-6">
-							<HighlightList {groups} {chapterIds} {bookId} {files} {query} {compact} {locale} />
+							<HighlightList {groups} {chapterIds} {bookId} {files} {query} {compact} {locale}
+								{selectedIds} onselect={toggleSelected} />
 						</div>
 					{/if}
 				</div>
