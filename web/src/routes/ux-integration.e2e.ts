@@ -276,23 +276,8 @@ test('book-scoped PDF and CFI bookmarks jump, rename, survive offline reload and
 		await other.close();
 	}
 	await page.goto('/');
-	await page.screenshot({ path: info.outputPath('dashboard-before-restoration.png'), fullPage: true });
-	// Restore the intentionally empty dashboard left by its persistence test.
-	await page.getByRole('button', { name: 'Configure Dashboard' }).click();
-	const config = page.getByRole('dialog', { name: 'Configure Dashboard' });
-	await expect(config).toBeVisible();
-	const sections = config.locator('[data-config-section]');
-	let remaining = await sections.count();
-	while (remaining > 0) {
-		await sections.first().getByRole('button', { name: /^Remove / }).click();
-		await expect(sections).toHaveCount(--remaining);
-	}
-	for (const label of ['Continue Reading', 'Recently Added', 'Read']) {
-		await config.getByLabel('Choose a Section').selectOption({ label });
-		await config.getByRole('button', { name: 'Add Section', exact: true }).click();
-	}
-	await config.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.locator('[data-dashboard-section]')).toHaveCount(3);
+	await page.screenshot({ path: info.outputPath('dashboard-overview.png'), fullPage: true });
+	await expect(page.locator('[data-dashboard-section]')).toHaveCount(4);
 	const version = await page.request.get('/api/v1/version');
 	const data = await version.json() as { commit: string; commit_date: string; version: string };
 	expect(data.commit).toBe(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());

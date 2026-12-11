@@ -2,11 +2,11 @@ import { api } from '#lib/api/client.js';
 import { buildPagePath, type PageOptions } from '#lib/catalog/api.js';
 import type { Book, Page } from '#lib/catalog/types.js';
 import type { PageFetcher } from '#lib/paging/CursorPager.svelte.js';
-import type { BuiltInSection } from './layout.js';
+import type { DashboardSection } from './layout.js';
 
 export const DASHBOARD_PAGE_SIZE = 12;
 
-export function buildDashboardBooksPath(section: BuiltInSection, options: PageOptions = {}): string {
+export function buildDashboardBooksPath(section: DashboardSection, options: PageOptions = {}): string {
 	return buildPagePath(`/dashboard/sections/${section}/books`, {
 		limit: DASHBOARD_PAGE_SIZE,
 		...options
@@ -14,7 +14,7 @@ export function buildDashboardBooksPath(section: BuiltInSection, options: PageOp
 }
 
 export function listDashboardBooks(
-	section: BuiltInSection,
+	section: DashboardSection,
 	options: PageOptions & { signal?: AbortSignal } = {}
 ): Promise<Page<Book>> {
 	return api.request(buildDashboardBooksPath(section, options), { signal: options.signal });

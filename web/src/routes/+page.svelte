@@ -11,7 +11,7 @@
 
 	{#if $offlineStatus.account !== null}
 		{#key $offlineStatus.account}
-			<Dashboard account={$offlineStatus.account} />
+			<Dashboard />
 		{/key}
 	{:else}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['auth.loading']()}</p>

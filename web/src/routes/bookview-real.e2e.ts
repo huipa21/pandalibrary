@@ -245,12 +245,6 @@ test('book view works end to end against the real server', async ({ page, browse
 	expect(data.covered.title).toBe('BV Covered');
 	expect(data.multi.title).toBe('BV Multi Format');
 
-	// Other real-server specs may have emptied the dashboard; restore the defaults for this account.
-	await push(page.request, [{
-		entity: 'user_settings', key: 'dashboard.layout.v1', op: 'upsert', updated_at: Date.now(),
-		data: { value: { version: 1, sections: [{ id: 'continue_reading' }, { id: 'recently_added' }] } }
-	}]);
-
 	await test.step('covers and format badges on the dashboard', async () => {
 		await page.goto('/');
 		const recent = page.locator('[data-dashboard-section]').filter({ has: page.getByRole('heading', { name: 'Recently Added' }) });

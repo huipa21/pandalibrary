@@ -449,6 +449,48 @@ func TestStaticCollectionsMigration(t *testing.T) {
 	}
 }
 
+func TestPurgeDashboardLayoutMigration(t *testing.T) {
+	ctx := context.Background()
+	databases, databasePath := openTestDB(t)
+	options := DefaultOptions()
+	options.Backup = false
+
+	before := newTestRunner(t, databases.Writer, databasePath, embeddedPrefixFS(t, 5), options)
+	if err := before.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES (1, 'reader', 'x', 1, 1)`,
+		`INSERT INTO user_settings (user_id, key, value, updated_at, rev)
+			VALUES (1, 'dashboard.layout.v1', '{"version":1,"sections":[]}', 1, 1)`,
+		`INSERT INTO user_settings (user_id, key, value, updated_at, rev)
+			VALUES (1, 'reader.pdf', '{"zoom":1}', 2, 2)`,
+	} {
+		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed %q: %v", statement, err)
+		}
+	}
+
+	upgrade := newTestRunner(t, databases.Writer, databasePath, embedded, options)
+	if err := upgrade.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var dashboardRows, otherRows int
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM user_settings WHERE key = 'dashboard.layout.v1'`,
+	).Scan(&dashboardRows); err != nil {
+		t.Fatal(err)
+	}
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM user_settings WHERE key = 'reader.pdf'`,
+	).Scan(&otherRows); err != nil {
+		t.Fatal(err)
+	}
+	if dashboardRows != 0 || otherRows != 1 {
+		t.Fatalf("user_settings = %d dashboard rows, %d other rows; want 0 and 1", dashboardRows, otherRows)
+	}
+}
+
 func openTestDB(t *testing.T) (*db.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "library.db")
@@ -474,7 +516,7 @@ func newTestRunner(t *testing.T, writer *sql.DB, path string, files fs.FS, optio
 	return runner
 }
 
-const embeddedLatest = 5
+const embeddedLatest = 6
 
 // embeddedPrefixFS returns the embedded migrations up to and including version max, with a matching sum.
 func embeddedPrefixFS(t *testing.T, max int) fstest.MapFS {

@@ -13,7 +13,6 @@
 	import { readerChrome } from '#lib/shell/reader-chrome.js';
 	import { initializeBookDisplay } from '#lib/catalog/book-display.svelte.js';
 	import { initializeViewMode } from '#lib/catalog/view-mode.svelte.js';
-	import { prefetchDashboardSettings } from '#lib/dashboard/storage.js';
 	import { forgetDisplayOverrides, loadUserDisplayOverrides } from '#lib/display/user.js';
 	import { refreshDisplayContext } from '#lib/display/preferences.svelte.js';
 	import ShelfNavigation from '#lib/shelves/ShelfNavigation.svelte';
@@ -136,7 +135,6 @@
 					await applyLocale(response.user.locale);
 					if (path !== '/reset-password') await goto('/reset-password');
 				} else {
-					if (path === '/') prefetchDashboardSettings(response.user.id);
 					// The response was just verified, so activateOffline need not repeat it.
 					await activateOffline(response.user, false, true);
 					viewer = response.user;

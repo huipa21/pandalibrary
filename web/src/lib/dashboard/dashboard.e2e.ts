@@ -1,8 +1,7 @@
-import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
 
-type Layout = { version: number; sections: Array<{ id: string }> };
 type Shelf = {
 	id: number;
 	kind: 'private';
@@ -35,8 +34,6 @@ const shelf = (id: number, name: string): Shelf => ({
 interface ServerState {
 	account: number;
 	locale: 'en' | 'zh';
-	revision: number;
-	settings: Map<number, { value: Layout; rev: number; updated_at: string }>;
 	shelves: Map<number, Shelf>;
 	hidden: Set<number>;
 	feedFailure: Set<string>;
@@ -45,22 +42,16 @@ interface ServerState {
 	shelfRequests: Array<string | null>;
 	paginateShelves: boolean;
 	progressFile: number | null;
-	nextPush: 'applied' | 'stale' | 'rejected';
 }
 
 function state(): ServerState {
 	return {
-		account: 1, locale: 'en', revision: 0, settings: new Map(),
+		account: 1, locale: 'en',
 		shelves: new Map([[7, shelf(7, 'Server favorites')], [8, shelf(8, 'Evening picks')]]),
 		hidden: new Set(), feedFailure: new Set(), moreFailure: new Set(), feedRequests: [],
 		shelfRequests: [], paginateShelves: false,
-		progressFile: 12, nextPush: 'applied'
+		progressFile: 12
 	};
-}
-
-function seed(server: ServerState, account: number, value: Layout) {
-	server.revision += 1;
-	server.settings.set(account, { value, rev: server.revision, updated_at: timestamp });
 }
 
 function problem(route: Route, status: number) {
@@ -76,10 +67,6 @@ async function mockApi(page: Page, server: ServerState) {
 		const url = new URL(request.url());
 		const path = url.pathname.replace('/api/v1', '');
 		const method = request.method();
-		const current = server.settings.get(server.account);
-		const setting = current && {
-			key: 'dashboard.layout.v1', value: current.value, rev: current.rev, updated_at: current.updated_at
-		};
 
 		if (path === '/setup') return route.fulfill({ json: { required: false } });
 		if (path === '/auth/me') return route.fulfill({ json: { user: {
@@ -88,26 +75,15 @@ async function mockApi(page: Page, server: ServerState) {
 		if (path === '/sync/pull') {
 			const cursor = Number(url.searchParams.get('cursor') ?? 0);
 			return route.fulfill({ json: {
-				cursor: Math.max(cursor, server.revision), user_books: [], reading_progress: [], highlights: [], bookmarks: [],
-				user_settings: setting && setting.rev > cursor ? [setting] : []
+				cursor, user_books: [], reading_progress: [], highlights: [], bookmarks: [], user_settings: []
 			} });
 		}
 		if (path === '/sync/push' && method === 'POST') {
-			const body = request.postDataJSON() as {
-				mutations: Array<{ entity: string; key?: string; data: { value?: Layout } }>;
-			};
-			const results = body.mutations.map((mutation, index) => {
-				const status = server.nextPush;
-				server.nextPush = 'applied';
-				if (status === 'applied' && mutation.entity === 'user_settings' &&
-					mutation.key === 'dashboard.layout.v1' && mutation.data.value) {
-					seed(server, server.account, mutation.data.value);
-				}
-				return { index, status, ...(status === 'rejected' ? { reason: 'denied' } : {}) };
-			});
+			const body = request.postDataJSON() as { mutations: unknown[] };
+			const results = body.mutations.map((_, index) => ({ index, status: 'applied' }));
 			return route.fulfill({ json: { results } });
 		}
-		if (path === '/me/settings') return route.fulfill({ json: { settings: setting ? [setting] : [] } });
+		if (path === '/me/settings') return route.fulfill({ json: { settings: [] } });
 		if (path === '/me/book-states') return route.fulfill({ json: { items: [{
 			book_id: 21, status: 'reading', percentage: 0.4, book_file_id: 12, updated_at: timestamp
 		}] } });
@@ -182,259 +158,6 @@ async function mockApi(page: Page, server: ServerState) {
 		return problem(route, 404);
 	});
 }
-
-async function openConfig(page: Page) {
-	await page.getByRole('button', { name: 'Configure Dashboard' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Configure Dashboard' });
-	await expect(dialog).toBeVisible();
-	return dialog;
-}
-
-function configOrder(dialog: Locator) {
-	return dialog.locator('li[data-config-section]').evaluateAll((nodes) =>
-		nodes.map((node) => node.getAttribute('data-config-section'))
-	);
-}
-
-async function openShelfCreator(page: Page) {
-	const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
-	await sidebar.getByRole('button', { name: 'Collection Actions' }).click();
-	await sidebar.getByRole('menuitem', { name: 'New collection' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Create Collection' });
-	await expect(dialog).toBeVisible();
-	return dialog;
-}
-
-test('defaults, keyboard dialog behavior, reorder, and a persisted empty dashboard', async ({ page }) => {
-	const server = state();
-	await mockApi(page, server);
-	await page.goto('/');
-	const sections = page.locator('[data-dashboard-section]');
-	await expect(sections).toHaveCount(3);
-	await expect.poll(() => sections.evaluateAll((nodes) =>
-		nodes.map((node) => node.getAttribute('data-dashboard-section'))
-	)).toEqual(['continue_reading', 'recently_added', 'read']);
-
-	let dialog = await openConfig(page);
-	await expect(dialog.getByRole('heading', { name: 'Configure Dashboard' })).toBeFocused();
-	// Native modal dialogs let Tab reach browser chrome, so only assert focus never reaches the inert page.
-	for (let i = 0; i < 20; i++) {
-		await page.keyboard.press('Tab');
-		expect(await page.evaluate(() => {
-			const active = document.activeElement;
-			return !active || active === document.body || !!document.querySelector('dialog[open]')?.contains(active);
-		})).toBe(true);
-	}
-	await dialog.locator('li[data-config-section]').first().focus();
-	expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
-	await page.keyboard.press('Escape');
-	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Configure Dashboard' })).toBeFocused();
-
-	dialog = await openConfig(page);
-	await expect(dialog.getByRole('button', { name: /^Move / })).toHaveCount(0);
-	await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
-	const continueRow = dialog.locator('li[data-config-section="continue_reading"]');
-	await continueRow.focus();
-	await page.keyboard.press('Alt+ArrowDown');
-	await expect.poll(() => configOrder(dialog)).toEqual(['recently_added', 'continue_reading', 'read']);
-	await expect(continueRow).toBeFocused();
-	await page.keyboard.press('Alt+ArrowDown');
-	await page.keyboard.press('Alt+ArrowUp');
-	await expect.poll(() => configOrder(dialog)).toEqual(['recently_added', 'continue_reading', 'read']);
-	await dialog.getByRole('button', { name: 'Remove Read', exact: true }).click();
-	const addRow = dialog.locator('li[data-config-add]');
-	await addRow.getByLabel('Choose a Section').selectOption('unread');
-	await addRow.getByRole('button', { name: 'Add Section', exact: true }).click();
-	await expect.poll(() => configOrder(dialog)).toEqual(['recently_added', 'continue_reading', 'unread']);
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect.poll(() => server.settings.get(1)?.value.sections.map((item) => item.id))
-		.toEqual(['recently_added', 'continue_reading', 'unread']);
-	await page.reload();
-	await expect.poll(() => sections.evaluateAll((nodes) =>
-		nodes.map((node) => node.getAttribute('data-dashboard-section'))
-	)).toEqual(['recently_added', 'continue_reading', 'unread']);
-
-	dialog = await openConfig(page);
-	for (const name of ['Recently Added', 'Continue Reading', 'Unread']) {
-		await dialog.getByRole('button', { name: `Remove ${name}`, exact: true }).click();
-	}
-	await expect(dialog.getByText('No sections selected. Saving will leave your dashboard empty.')).toBeVisible();
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Your dashboard has no sections.' })).toBeVisible();
-	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Your dashboard has no sections.' })).toBeVisible();
-	await expect(sections).toHaveCount(0);
-	await expect(page.getByRole('main').getByRole('button', { name: 'Create Collection', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Collection Actions' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Configure Dashboard' })).toBeEnabled();
-	expect(server.settings.get(1)?.value).toEqual({ version: 1, sections: [] });
-});
-
-test('invalid layouts require explicit recovery and rejected saves remain visible', async ({ page }) => {
-	const server = state();
-	seed(server, 1, { version: 2, sections: [{ id: 'read' }] });
-	await mockApi(page, server);
-	await page.goto('/');
-	await expect(page.getByText(/invalid or use an unsupported version/)).toBeVisible();
-	expect(server.settings.get(1)?.value.version).toBe(2);
-	await page.getByRole('button', { name: 'Reset dashboard to defaults' }).click();
-	await expect.poll(() => server.settings.get(1)?.value.version).toBe(1);
-	await expect(page.locator('[data-dashboard-section]')).toHaveCount(3);
-
-	const dialog = await openConfig(page);
-	await dialog.getByRole('button', { name: 'Remove Read', exact: true }).click();
-	server.nextPush = 'stale';
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(dialog.getByRole('alert')).toContainText('rejected or conflicted');
-	await expect(dialog).toBeVisible();
-	expect(server.settings.get(1)?.value.sections).toHaveLength(3);
-});
-
-test('reorders sections by pointer drag in a scroll-button-free dashboard', async ({ page }) => {
-	const server = state();
-	await mockApi(page, server);
-	await page.goto('/');
-	const continuing = page.locator('[data-dashboard-section="continue_reading"]');
-	await expect(continuing.getByRole('region', { name: 'Continue Reading books' })).toBeVisible();
-	await expect(page.getByRole('button', { name: /^Scroll .* (left|right)$/ })).toHaveCount(0);
-
-	const dialog = await openConfig(page);
-	const source = dialog.locator('li[data-config-section="read"]');
-	const target = dialog.locator('li[data-config-section="continue_reading"]');
-	await expect(source).toHaveAttribute('tabindex', '0');
-	const from = await source.boundingBox();
-	const to = await target.boundingBox();
-	if (!from || !to) throw new Error('Missing configuration rows.');
-	const x = from.x + from.width * 0.3;
-	await page.mouse.move(x, from.y + from.height / 2);
-	await page.mouse.down();
-	await page.mouse.move(x, from.y + from.height / 2 - 12, { steps: 5 });
-	await expect(source).toHaveAttribute('data-dragging', 'true');
-	await page.mouse.move(to.x + to.width * 0.3, to.y + to.height / 4, { steps: 15 });
-	await expect(source).toHaveAttribute('data-dragging', 'true');
-	await page.mouse.up();
-	await expect(source).not.toHaveAttribute('data-dragging', 'true');
-	await expect.poll(() => configOrder(dialog)).toEqual(['read', 'continue_reading', 'recently_added']);
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(dialog).toBeHidden();
-	await expect.poll(() => server.settings.get(1)?.value.sections.map((item) => item.id))
-		.toEqual(['read', 'continue_reading', 'recently_added']);
-});
-
-test('labels saved shelf sections and removes unavailable shelves', async ({ page }) => {
-	const server = state();
-	server.shelves.set(9, shelf(9, 'Hidden private name'));
-	server.hidden.add(9);
-	seed(server, 1, { version: 1, sections: [{ id: 'continue_reading' }, { id: 'shelf:8' }, { id: 'shelf:7' }, { id: 'shelf:9' }] });
-	await mockApi(page, server);
-	await page.goto('/');
-	const createButton = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Collection Actions' });
-	const creator = await openShelfCreator(page);
-	expect(await creator.evaluate((node) => node.contains(document.activeElement))).toBe(true);
-	await page.keyboard.press('Escape');
-	await expect(creator).toBeHidden();
-	await expect(createButton).toBeFocused();
-	await openShelfCreator(page);
-	await creator.getByLabel('Collection Name').fill('Newly created');
-	await creator.getByRole('button', { name: 'Create Collection', exact: true }).click();
-	await expect(creator).toBeHidden();
-
-	let dialog = await openConfig(page);
-	await expect(dialog.getByRole('button', { name: 'Create Collection', exact: true })).toHaveCount(0);
-	await expect(dialog.getByLabel(/^Choose an existing/)).toHaveCount(0);
-	await expect(dialog.getByRole('button', { name: /^(Add (collection|shelf) section|Load more)/ })).toHaveCount(0);
-	await expect(dialog.locator('[data-config-section="shelf:8"]')).toContainText('Evening picks');
-	await expect(dialog.locator('[data-config-section="shelf:7"]')).toContainText('Favorites');
-	await expect(dialog.locator('[data-config-section="shelf:9"]')).toBeVisible();
-	await expect(dialog.locator('[data-config-section="shelf:9"]')).not.toContainText('Hidden private name');
-	await expect(dialog.locator('[data-config-section="shelf:20"]')).toHaveCount(0);
-	const choices = dialog.locator('li[data-config-add]').getByLabel('Choose a Section');
-	await expect(choices).not.toContainText('Continue Reading');
-	await expect(choices).not.toContainText('Evening picks');
-	await expect(choices).not.toContainText('Newly created');
-
-	await dialog.getByRole('button', { name: 'Remove Evening picks', exact: true }).click();
-	await expect(dialog.locator('[data-config-section="shelf:8"]')).toHaveCount(0);
-	await dialog.getByTestId('dialog-close').click();
-	await expect(dialog).toBeHidden();
-	expect(server.settings.get(1)?.value.sections.map((item) => item.id))
-		.toEqual(['continue_reading', 'shelf:8', 'shelf:7', 'shelf:9']);
-
-	dialog = await openConfig(page);
-	await dialog.locator('[data-config-section="shelf:7"]').focus();
-	await page.keyboard.press('Alt+ArrowUp');
-	await page.keyboard.press('Alt+ArrowUp');
-	await expect.poll(() => configOrder(dialog)).toEqual(['shelf:7', 'continue_reading', 'shelf:8', 'shelf:9']);
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(dialog).toBeHidden();
-	await expect.poll(() => server.settings.get(1)?.value.sections.map((item) => item.id))
-		.toEqual(['shelf:7', 'continue_reading', 'shelf:8', 'shelf:9']);
-
-	const panel = page.locator('[data-dashboard-section="shelf:8"]');
-	await panel.scrollIntoViewIfNeeded();
-	await expect(panel.getByRole('heading', { name: 'Evening picks' })).toBeVisible();
-	server.shelves.delete(8);
-	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-shelves-changed')));
-	await expect(panel.getByRole('heading', { name: 'Unavailable Collection' })).toBeVisible();
-	await expect(panel).not.toContainText('Evening picks');
-	await panel.getByRole('button', { name: 'Remove unavailable section' }).click();
-	await expect(panel).toHaveCount(0);
-	await expect.poll(() => server.settings.get(1)?.value.sections.map((item) => item.id))
-		.toEqual(['shelf:7', 'continue_reading', 'shelf:9']);
-});
-
-test('does not disclose metadata for an inaccessible saved shelf', async ({ page }) => {
-	const server = state();
-	server.shelves.set(9, shelf(9, 'Hidden private name'));
-	server.hidden.add(9);
-	seed(server, 1, { version: 1, sections: [{ id: 'shelf:9' }] });
-	await mockApi(page, server);
-	await page.goto('/');
-	const panel = page.locator('[data-dashboard-section="shelf:9"]');
-	await expect(panel.getByRole('heading', { name: 'Unavailable Collection' })).toBeVisible();
-	await expect(panel).not.toContainText('Hidden private name');
-	await panel.getByRole('button', { name: 'Remove unavailable section' }).click();
-	await expect(page.getByRole('heading', { name: 'Your dashboard has no sections.' })).toBeVisible();
-});
-
-test('discards a late shelf response after a refresh', async ({ page }) => {
-	// Holds a request open on purpose, so it needs headroom beyond the default budget.
-	test.slow();
-	const server = state();
-	seed(server, 1, { version: 1, sections: [{ id: 'shelf:8' }] });
-	await mockApi(page, server);
-	const { promise: started, resolve: resolveStarted } = Promise.withResolvers<void>();
-	const firstStarted: () => void = resolveStarted;
-	const { promise: release, resolve: resolveRelease } = Promise.withResolvers<void>();
-	const releaseFirst: () => void = resolveRelease;
-	page.on('close', releaseFirst);
-	const { promise: finished, resolve: resolveFinished } = Promise.withResolvers<void>();
-	const firstFinished: () => void = resolveFinished;
-	let requests = 0;
-	await page.route((url) => url.pathname === '/api/v1/shelves/8', async (route) => {
-		requests += 1;
-		if (requests === 1) {
-			firstStarted();
-			await release;
-			// The refresh aborts this request, so fulfilling it can throw; the test still needs
-			// to know the attempt finished.
-			await route.fulfill({ json: { shelf: shelf(8, 'Stale shelf') } }).catch(() => undefined);
-			firstFinished();
-		} else {
-			await route.fulfill({ json: { shelf: shelf(8, 'Fresh shelf') } });
-		}
-	});
-	await page.goto('/');
-	await started;
-	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-shelves-changed')));
-	const panel = page.locator('[data-dashboard-section="shelf:8"]');
-	await expect(panel.getByRole('heading', { name: 'Fresh shelf' })).toBeVisible();
-	releaseFirst();
-	await finished;
-	await expect(panel.getByRole('heading', { name: 'Fresh shelf' })).toBeVisible();
-	await expect(panel).not.toContainText('Stale shelf');
-});
 
 test('keeps feeds independent, pages with opaque cursors, and resumes the exact saved file', async ({ page }) => {
 	const server = state();
@@ -587,64 +310,6 @@ test('refreshes dashboard feeds immediately when books are added or made visible
 	await expect.poll(() => count('recently_added')).toBe(visibleBefore + 1);
 });
 
-test('isolates accounts and synchronizes a dashboard saved while offline', async ({ page, context }) => {
-	const server = state();
-	seed(server, 1, { version: 1, sections: [{ id: 'read' }] });
-	seed(server, 2, { version: 1, sections: [{ id: 'unread' }] });
-	await mockApi(page, server);
-	await page.goto('/');
-	await expect(page.locator('[data-dashboard-section="read"]')).toBeVisible();
-	server.account = 2;
-	await page.reload();
-	await expect(page.locator('[data-dashboard-section="unread"]')).toBeVisible();
-	await expect(page.locator('[data-dashboard-section="read"]')).toHaveCount(0);
-
-	await context.setOffline(true);
-	const dialog = await openConfig(page);
-	await dialog.getByRole('button', { name: 'Remove Unread' }).click();
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByText('Dashboard saved on this device and waiting to sync.')).toBeVisible();
-	expect(server.settings.get(2)?.value.sections).toEqual([{ id: 'unread' }]);
-	const queued = await page.evaluate(async () => {
-		const database = await new Promise<IDBDatabase>((resolve, reject) => {
-			const request = indexedDB.open('pandalibrary-offline');
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
-		});
-		const entries = await new Promise<Array<{ account: number; mutation: { key?: string } }>>((resolve, reject) => {
-			const request = database.transaction('outbox').objectStore('outbox').getAll();
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
-		});
-		database.close();
-		return entries.filter((entry) => entry.account === 2 && entry.mutation.key === 'dashboard.layout.v1').length;
-	});
-	expect(queued).toBe(1);
-	await context.setOffline(false);
-	await expect.poll(() => server.settings.get(2)?.value.sections).toEqual([]);
-	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Your dashboard has no sections.' })).toBeVisible();
-	expect(server.settings.get(1)?.value.sections).toEqual([{ id: 'read' }]);
-});
-
-test('reports an offline layout rejected after reconnection', async ({ page, context }) => {
-	const server = state();
-	seed(server, 1, { version: 1, sections: [{ id: 'read' }] });
-	await mockApi(page, server);
-	await page.goto('/');
-	await expect(page.locator('[data-dashboard-section="read"]')).toBeVisible();
-	await context.setOffline(true);
-	const dialog = await openConfig(page);
-	await dialog.getByRole('button', { name: 'Remove Read', exact: true }).click();
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Your dashboard has no sections.' })).toBeVisible();
-	server.nextPush = 'rejected';
-	await context.setOffline(false);
-	await expect(page.getByText(/A dashboard change was rejected or conflicted/)).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Review offline changes' })).toHaveAttribute('href', '/settings/conflicts');
-	await expect(page.locator('[data-dashboard-section="read"]')).toBeVisible();
-});
-
 test('localizes controls and fits a narrow viewport', async ({ page }) => {
 	const server = state();
 	server.locale = 'zh';
@@ -652,9 +317,7 @@ test('localizes controls and fits a narrow viewport', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 740 });
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: '概览', level: 1 })).toHaveClass('sr-only');
-	await page.getByRole('button', { name: '打开导航菜单' }).click();
-	await page.getByRole('button', { name: '配置仪表盘' }).click();
-	await expect(page.getByRole('dialog', { name: '配置仪表盘' })).toBeVisible();
+	await expect(page.locator('[data-dashboard-section]')).toHaveCount(4);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth))
 		.toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
 });

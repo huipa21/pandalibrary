@@ -54,10 +54,6 @@ async function seed(page: Page) {
 	}), 201);
 	const { shelf } = await shelfResponse.json() as { shelf: { id: number; name: string } };
 	await checked(await page.request.put(`/api/v1/shelves/${shelf.id}/books/${book.id}`, { data: {} }));
-	await push(page.request, [{
-		entity: 'user_settings', key: 'dashboard.layout.v1', op: 'upsert', updated_at: Date.now(),
-		data: { value: { version: 1, sections: [{ id: 'continue_reading' }, { id: 'recently_added' }] } }
-	}]);
 	return { book, other, library, shelf };
 }
 
