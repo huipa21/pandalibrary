@@ -244,18 +244,20 @@ func (h *catalogHTTP) moveBook(w http.ResponseWriter, r *http.Request, viewer ca
 	if !ok {
 		return
 	}
-	var body struct {
-		LibraryID int64 `json:"library_id"`
-	}
+	var body struct{}
 	if !h.decodeJSON(w, r, &body) {
 		return
 	}
-	book, err := h.service.MoveBook(r.Context(), viewer, id, body.LibraryID)
+	outcome, err := h.service.MoveBook(r.Context(), viewer, id)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, map[string]catalog.Book{"book": book})
+	status := http.StatusOK
+	if outcome.Status == "pending_review" {
+		status = http.StatusAccepted
+	}
+	h.writeJSON(w, status, outcome)
 }
 
 func (h *catalogHTTP) setVisibility(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
@@ -490,6 +492,11 @@ func (h *catalogHTTP) writeError(w http.ResponseWriter, r *http.Request, err err
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	var duplicate *bookheap.DuplicateError
+	if errors.As(err, &duplicate) {
+		WriteProblem(w, h.logger, http.StatusConflict, "A file with the same content already exists in the review queue.")
+		return
+	}
 	switch {
 	case errors.Is(err, catalog.ErrInvalid):
 		WriteProblem(w, h.logger, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid request: "))

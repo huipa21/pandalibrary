@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"time"
 
 	"pandalibrary/internal/catalog"
 	"pandalibrary/internal/db/sqlc"
 	"pandalibrary/internal/importer"
+	"pandalibrary/internal/search"
 )
 
 const lostJobMessage = "The import job was lost; assign the item again."
@@ -63,6 +65,9 @@ func (h assignHook) Imported(ctx context.Context, tx *sql.Tx, job importer.Job, 
 		if _, err := tx.ExecContext(ctx, `UPDATE books SET added_by = ? WHERE id = ?`, row.AddedBy.Int64, bookID); err != nil {
 			return fmt.Errorf("persist book submitter: %w", err)
 		}
+	}
+	if err := applyPublicationSnapshot(ctx, tx, row.ID, bookID); err != nil {
+		return fmt.Errorf("apply publication snapshot: %w", err)
 	}
 	var shelfIDs []int64
 	if err := json.Unmarshal([]byte(row.TargetShelfIds), &shelfIDs); err != nil {
@@ -226,4 +231,206 @@ func (h assignHook) Recover(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// applyPublicationSnapshot replaces importer-derived bibliographic data with the
+// public-only snapshot captured when a personal book was submitted for review.
+// Ownership, visibility and provenance established by the importer and the
+// assignment hook are never copied from the source book.
+func applyPublicationSnapshot(ctx context.Context, tx *sql.Tx, itemID, bookID int64) error {
+	var raw, itemSHA256 string
+	err := tx.QueryRowContext(ctx, `
+SELECT p.metadata_json, COALESCE(h.sha256, '')
+FROM bookheap_publications p JOIN bookheap_items h ON h.id = p.item_id
+WHERE p.item_id = ?`, itemID).Scan(&raw, &itemSHA256)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read publication snapshot: %w", err)
+	}
+	var snapshot publicationSnapshot
+	if err := json.Unmarshal([]byte(raw), &snapshot); err != nil {
+		return fmt.Errorf("decode publication snapshot: %w", err)
+	}
+	// The snapshot describes exactly the one blob staged for review. If the
+	// heap item no longer holds that file, fail so the import rolls back to the
+	// review queue instead of linking book_files to missing or replaced content.
+	if len(snapshot.Files) != 1 || snapshot.Files[0].SHA256 != itemSHA256 {
+		return fmt.Errorf("publication snapshot does not match the staged file")
+	}
+	now := time.Now().UnixMilli()
+	seriesID, err := publicationSeriesID(ctx, tx, snapshot.Series, now)
+	if err != nil {
+		return err
+	}
+	var seriesIndex *float64
+	var seriesTotal *int64
+	if seriesID.Valid && snapshot.Series != nil {
+		seriesIndex = snapshot.Series.Index
+		seriesTotal = snapshot.Series.Total
+	}
+	if _, err := tx.ExecContext(ctx, `
+UPDATE books SET title = ?, sort_title = ?, subtitle = ?, description = ?, language = ?,
+    publisher = ?, published_date = ?, page_count = ?, cover_sha256 = ?, cover_source = ?,
+    age_rating = ?, content_rating = ?, series_id = ?, series_index = ?, series_total = ?,
+    updated_at = ? WHERE id = ?`,
+		snapshot.Title, snapshot.SortTitle, nullableText(snapshot.Subtitle), nullableText(snapshot.Description),
+		nullableText(snapshot.Language), nullableText(snapshot.Publisher), nullableText(snapshot.PublishedDate),
+		nullableInt(snapshot.PageCount), nullableText(snapshot.CoverSHA256), nullableText(snapshot.CoverSource),
+		nullableInt(snapshot.AgeRating), nullableText(snapshot.ContentRating), seriesID,
+		nullableFloat(seriesIndex), nullableInt(seriesTotal), now, bookID); err != nil {
+		return fmt.Errorf("update publication book metadata: %w", err)
+	}
+	for _, statement := range []string{
+		`DELETE FROM book_authors WHERE book_id = ?`,
+		`DELETE FROM book_tags WHERE book_id = ?`,
+		`DELETE FROM book_identifiers WHERE book_id = ?`,
+		`DELETE FROM book_terms WHERE book_id = ?`,
+		`DELETE FROM book_ratings WHERE book_id = ?`,
+		`DELETE FROM book_field_sources WHERE book_id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement, bookID); err != nil {
+			return fmt.Errorf("clear publication associations: %w", err)
+		}
+	}
+	for _, author := range snapshot.Authors {
+		authorID, err := publicationAuthorID(ctx, tx, author, now)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO book_authors (book_id, author_id, role, position) VALUES (?, ?, ?, ?)
+ON CONFLICT (book_id, author_id, role) DO UPDATE SET position = excluded.position`,
+			bookID, authorID, author.Role, author.Position); err != nil {
+			return fmt.Errorf("link publication author: %w", err)
+		}
+	}
+	for _, name := range snapshot.Tags {
+		tagID, err := publicationTagID(ctx, tx, name, now)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO book_tags (book_id, tag_id) VALUES (?, ?)`, bookID, tagID); err != nil {
+			return fmt.Errorf("link publication tag: %w", err)
+		}
+	}
+	for _, identifier := range snapshot.Identifiers {
+		if _, err := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO book_identifiers (book_id, scheme, value) VALUES (?, ?, ?)`,
+			bookID, identifier.Scheme, identifier.Value); err != nil {
+			return fmt.Errorf("link publication identifier: %w", err)
+		}
+	}
+	for _, term := range snapshot.Terms {
+		if _, err := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO book_terms (book_id, kind, name, position) VALUES (?, ?, ?, ?)`,
+			bookID, term.Kind, term.Name, term.Position); err != nil {
+			return fmt.Errorf("link publication term: %w", err)
+		}
+	}
+	for _, rating := range snapshot.Ratings {
+		if _, err := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO book_ratings (book_id, provider, rating, rating_count) VALUES (?, ?, ?, ?)`,
+			bookID, rating.Provider, nullableFloat(rating.Rating), nullableInt(rating.RatingCount)); err != nil {
+			return fmt.Errorf("link publication rating: %w", err)
+		}
+	}
+	// chosen_by is deliberately omitted so the new public book carries no
+	// provenance from the submitting user's private record.
+	for _, source := range snapshot.FieldSources {
+		if _, err := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO book_field_sources (book_id, field, source, source_ref, chosen_at) VALUES (?, ?, ?, ?, ?)`,
+			bookID, source.Field, source.Source, nullableText(source.SourceRef), source.ChosenAt); err != nil {
+			return fmt.Errorf("link publication field source: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE book_files SET is_default = 0 WHERE book_id = ?`, bookID); err != nil {
+		return fmt.Errorf("clear publication default file: %w", err)
+	}
+	defaultUsed := false
+	for _, file := range snapshot.Files {
+		isDefault := file.IsDefault && !defaultUsed
+		if isDefault {
+			defaultUsed = true
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO book_files
+    (book_id, sha256, format, size_bytes, original_filename, koreader_md5, created_at, is_default, blank_page_count)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			bookID, file.SHA256, file.Format, file.SizeBytes, file.OriginalFilename,
+			nullableText(file.KoreaderMD5), now, boolFlag(isDefault), nullableInt(file.BlankPageCount)); err != nil {
+			return fmt.Errorf("insert publication file: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+UPDATE book_files SET original_filename = ?, koreader_md5 = ?, is_default = ?, blank_page_count = ?
+WHERE book_id = ? AND sha256 = ?`,
+			file.OriginalFilename, nullableText(file.KoreaderMD5), boolFlag(isDefault),
+			nullableInt(file.BlankPageCount), bookID, file.SHA256); err != nil {
+			return fmt.Errorf("update publication file: %w", err)
+		}
+	}
+	return search.IndexBook(ctx, tx, bookID)
+}
+
+func publicationSeriesID(ctx context.Context, tx *sql.Tx, series *publicationSeries, now int64) (sql.NullInt64, error) {
+	if series == nil {
+		return sql.NullInt64{}, nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO series (name, created_at) VALUES (?, ?)`, series.Name, now); err != nil {
+		return sql.NullInt64{}, fmt.Errorf("upsert publication series: %w", err)
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM series WHERE name = ?`, series.Name).Scan(&id); err != nil {
+		return sql.NullInt64{}, fmt.Errorf("find publication series: %w", err)
+	}
+	return nullID(id), nil
+}
+
+func publicationAuthorID(ctx context.Context, tx *sql.Tx, author publicationAuthor, now int64) (int64, error) {
+	sortName := author.SortName
+	if sortName == "" {
+		sortName = author.Name
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO authors (name, sort_name, created_at) VALUES (?, ?, ?)`,
+		author.Name, sortName, now); err != nil {
+		return 0, fmt.Errorf("upsert publication author: %w", err)
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM authors WHERE name = ?`, author.Name).Scan(&id); err != nil {
+		return 0, fmt.Errorf("find publication author: %w", err)
+	}
+	return id, nil
+}
+
+func publicationTagID(ctx context.Context, tx *sql.Tx, name string, now int64) (int64, error) {
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tags (name, created_at) VALUES (?, ?)`, name, now); err != nil {
+		return 0, fmt.Errorf("upsert publication tag: %w", err)
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM tags WHERE name = ?`, name).Scan(&id); err != nil {
+		return 0, fmt.Errorf("find publication tag: %w", err)
+	}
+	return id, nil
+}
+
+func nullableText(value *string) sql.NullString {
+	if value == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *value, Valid: true}
+}
+
+func nullableInt(value *int64) sql.NullInt64 {
+	if value == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: *value, Valid: true}
+}
+
+func nullableFloat(value *float64) sql.NullFloat64 {
+	if value == nil {
+		return sql.NullFloat64{}
+	}
+	return sql.NullFloat64{Float64: *value, Valid: true}
 }

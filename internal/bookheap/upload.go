@@ -115,9 +115,12 @@ func (s *Service) Upload(ctx context.Context, viewer catalog.Viewer, scope Scope
 }
 
 // CommitOptions controls one upload's approval state. The empty state means a
-// regular upload that needs no review.
+// regular upload that needs no review. AfterInsert, when set, runs inside the
+// commit transaction after the item row exists; returning an error rolls the
+// whole upload back and removes the placed file.
 type CommitOptions struct {
 	ApprovalState string
+	AfterInsert   func(ctx context.Context, tx *sql.Tx, itemID int64) error
 }
 
 // Commit stores an upload without review.
@@ -229,6 +232,11 @@ func (s *Service) CommitWith(ctx context.Context, viewer catalog.Viewer, scope S
 		}
 		if s.policy != nil {
 			if err := s.policy.Record(ctx, tx, pending.userID, scope, pending.size, row.ID); err != nil {
+				return err
+			}
+		}
+		if options.AfterInsert != nil {
+			if err := options.AfterInsert(ctx, tx, row.ID); err != nil {
 				return err
 			}
 		}

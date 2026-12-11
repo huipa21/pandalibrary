@@ -270,16 +270,15 @@ func TestMoveBookPreservesContentAndProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Public -> personal: an administrator may claim a book they did not upload.
-	book, err := fixture.service.MoveBook(ctx, admin, 101, personal)
-	if err != nil || book.LibraryID != personal || book.Visibility != "private" || book.OwnerID == nil ||
-		*book.OwnerID != admin.UserID {
-		t.Fatalf("move to personal = %+v, %v", book, err)
+	// Public -> personal keeps the book ID, files, and metadata provenance.
+	outcome, err := fixture.service.MoveBook(ctx, admin, 101)
+	if err != nil || outcome.Status != "moved" || outcome.Submission != nil || outcome.Book == nil {
+		t.Fatalf("move to personal = %+v, %v", outcome, err)
 	}
-	// Personal -> public: administrators implicitly own public libraries.
-	book, err = fixture.service.MoveBook(ctx, admin, 101, 20)
-	if err != nil || book.LibraryID != 20 || book.Visibility != "public" || book.OwnerID != nil {
-		t.Fatalf("move to public = %+v, %v", book, err)
+	book := outcome.Book
+	if book.LibraryID != personal || book.Visibility != "private" || book.OwnerID == nil ||
+		*book.OwnerID != admin.UserID || !book.CanMove {
+		t.Fatalf("moved book = %+v", book)
 	}
 	fields := make([]string, 0, len(book.FieldSources))
 	for _, source := range book.FieldSources {
@@ -288,48 +287,39 @@ func TestMoveBookPreservesContentAndProvenance(t *testing.T) {
 	if !reflect.DeepEqual(fields, []string{"title"}) {
 		t.Fatalf("field sources after move = %v", fields)
 	}
-	// Every signed-in user reads the public library, so the moved book is visible.
-	if moved, err := fixture.service.GetBook(ctx, Viewer{UserID: 2}, 101); err != nil || moved.LibraryID != 20 {
-		t.Fatalf("reader sees moved book: %+v, %v", moved, err)
-	}
-	if moved, err := fixture.service.GetBook(ctx, Viewer{UserID: 3}, 101); err != nil || moved.LibraryID != 20 {
-		t.Fatalf("destination reader cannot see moved book: %+v, %v", moved, err)
+	if _, err := fixture.service.GetBook(ctx, Viewer{UserID: 2}, 101); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reader sees another user's private book = %v", err)
 	}
 	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM books WHERE id = 101 AND library_id = 10`, 0)
 	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM book_files WHERE id = 201 AND book_id = 101`, 1)
 }
 
-func TestMoveBookRejectsInvalidTargets(t *testing.T) {
+func TestMoveBookRejectsInvalidRequests(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		viewer  Viewer
-		bookID  int64
-		target  int64
-		wantErr error
+		name        string
+		viewer      Viewer
+		bookID      int64
+		wantErr     error
+		wantLibrary int64
 	}{
-		{"same-library", Viewer{UserID: 1, IsAdmin: true}, 101, 10, ErrInvalid},
-		{"missing", Viewer{UserID: 1, IsAdmin: true}, 101, 999, ErrNotFound},
-		{"public-to-public", Viewer{UserID: 1, IsAdmin: true}, 101, 30, ErrInvalid},
-		{"not-uploader", Viewer{UserID: 2}, 101, 0, ErrForbidden},
-		{"public-to-public-reader", Viewer{UserID: 2}, 101, 30, ErrInvalid},
+		{"anonymous", Viewer{}, 101, ErrInvalid, 10},
+		{"missing-book", Viewer{UserID: 1, IsAdmin: true}, 999, ErrNotFound, 0},
+		{"not-uploader", Viewer{UserID: 2}, 101, ErrForbidden, 10},
+		{"hidden-personal-book", Viewer{UserID: 3, PrivateShelfUnlocked: true}, 102, ErrNotFound, 40},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newCatalogFixture(t)
 			ctx := context.Background()
-			target := tc.target
-			if target == 0 {
-				var err error
-				target, err = fixture.service.EnsurePersonalLibrary(ctx, tc.viewer.UserID)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			if _, err := fixture.service.MoveBook(ctx, tc.viewer, tc.bookID, target); !errors.Is(err, tc.wantErr) {
+			if _, err := fixture.service.MoveBook(ctx, tc.viewer, tc.bookID); !errors.Is(err, tc.wantErr) {
 				t.Fatalf("move error=%v, want %v", err, tc.wantErr)
 			}
-			book, err := fixture.service.GetBook(ctx, Viewer{UserID: 1, IsAdmin: true}, 101)
-			if err != nil || book.LibraryID != 10 || book.Title != "Tie A" {
-				t.Fatalf("rejected move changed source: %+v, %v", book, err)
+			if tc.wantLibrary == 0 {
+				return
+			}
+			var libraryID int64
+			if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT library_id FROM books WHERE id = ?`, tc.bookID).Scan(&libraryID); err != nil ||
+				libraryID != tc.wantLibrary {
+				t.Fatalf("rejected move changed source = %d, %v", libraryID, err)
 			}
 		})
 	}

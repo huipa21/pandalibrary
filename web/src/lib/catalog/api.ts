@@ -97,17 +97,39 @@ export async function getBook(
 	return response.book;
 }
 
-/** Moves one book to another library; the server picks the personal->public rules. */
-export async function moveBook(bookId: number, libraryId: number, signal?: AbortSignal): Promise<Book> {
-	const response = await api.request<{ book: Book }>(`/books/${bookId}/move`, {
+export interface MoveBookSubmission {
+	readonly id: number;
+	readonly book_id: number;
+	readonly status: string;
+	readonly title: string;
+}
+
+export interface MoveBookResult {
+	readonly status: 'moved' | 'pending_review';
+	readonly book?: Book;
+	readonly submission?: MoveBookSubmission;
+}
+
+/** Moves a public book to the personal shelf, or submits a private-book copy for review. */
+export async function moveBook(bookId: number, signal?: AbortSignal): Promise<MoveBookResult> {
+	const response = await api.request<MoveBookResult>(`/books/${bookId}/move`, {
 		method: 'POST',
-		body: { library_id: libraryId },
+		body: {},
 		...(signal === undefined ? {} : { signal })
 	});
-	if (!response?.book || response.book.id !== bookId || response.book.library_id !== libraryId) {
-		throw new Error('The server returned an invalid moved book.');
+	if (response?.status === 'moved') {
+		if (!response.book || response.book.id !== bookId || response.book.visibility !== 'private') {
+			throw new Error('The server returned an invalid moved book.');
+		}
+		return response;
 	}
-	return response.book;
+	if (response?.status === 'pending_review') {
+		if (!response.submission || !Number.isSafeInteger(response.submission.id) || response.submission.id <= 0) {
+			throw new Error('The server returned an invalid move submission.');
+		}
+		return response;
+	}
+	throw new Error('The server returned an invalid move response.');
 }
 
 export async function deleteBook(bookId: number, signal?: AbortSignal): Promise<void> {
@@ -129,7 +151,6 @@ function uniqueBookIDs(bookIds: readonly number[]): number[] {
 
 export async function moveBooks(
 	bookIds: readonly number[],
-	libraryId: number,
 	signal?: AbortSignal
 ): Promise<BulkBookOutcome> {
 	const succeeded: number[] = [];
@@ -141,8 +162,12 @@ export async function moveBooks(
 			break;
 		}
 		try {
-			await moveBook(id, libraryId, signal);
-			succeeded.push(id);
+			const result = await moveBook(id, signal);
+			if (result.status === 'moved' || result.status === 'pending_review') {
+				succeeded.push(id);
+			} else {
+				failed.push(id);
+			}
 		} catch {
 			failed.push(id);
 		}

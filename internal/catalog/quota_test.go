@@ -46,7 +46,7 @@ func TestMoveBookToPersonalEnforcesQuota(t *testing.T) {
 	}
 	quota := &recordingQuota{err: &storage.QuotaError{Resource: "books", Limit: 1, Used: 1, Requested: 1}}
 	fixture.service.SetQuota(quota)
-	if _, err := fixture.service.MoveBook(ctx, reader, 101, 40); err == nil {
+	if _, err := fixture.service.MoveBook(ctx, reader, 101); err == nil {
 		t.Fatal("move succeeded despite quota rejection")
 	} else {
 		var exceeded *storage.QuotaError
@@ -60,9 +60,9 @@ func TestMoveBookToPersonalEnforcesQuota(t *testing.T) {
 	}
 
 	quota.err = nil
-	book, err := fixture.service.MoveBook(ctx, reader, 101, 40)
-	if err != nil || book.LibraryID != 40 {
-		t.Fatalf("move after quota raised = %+v, %v", book, err)
+	outcome, err := fixture.service.MoveBook(ctx, reader, 101)
+	if err != nil || outcome.Status != "moved" || outcome.Book == nil || outcome.Book.LibraryID != 40 {
+		t.Fatalf("move after quota raised = %+v, %v", outcome, err)
 	}
 	calls := quota.recorded()
 	if len(calls) != 2 {

@@ -8,7 +8,7 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { controlButtonClass, controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
-	import { deleteBooks, hideBooks, listAllLibraries, moveBooks, type BulkBookOutcome } from './api.js';
+	import { deleteBooks, hideBooks, moveBooks, type BulkBookOutcome } from './api.js';
 	import { loadCollectionTargets } from '#lib/shelves/addable.js';
 	import { moveBooksToShelf, removeBooksFromShelf } from '#lib/shelves/api.js';
 	import { shelfErrorKey } from '#lib/shelves/form.js';
@@ -21,7 +21,6 @@
 
 	let {
 		selected,
-		excludeLibraryId,
 		shelfID,
 		onexit,
 		disabled = false,
@@ -69,25 +68,20 @@
 	}
 
 	async function loadTargets() {
+		if (mode !== 'collection') return;
 		const request = beginRequest();
 		loading = true;
 		targets = [];
 		error = '';
 		try {
-			const items: Target[] = mode === 'library'
-				? (await listAllLibraries(request.signal))
-					.filter((library) => library.id !== excludeLibraryId && library.personal !== true)
-					.map(({ id, name }) => ({ id, name }))
-			: (await loadCollectionTargets(shelfID!, request.signal))
+			const items: Target[] = (await loadCollectionTargets(shelfID!, request.signal))
 				.map((shelf) => ({ id: shelf.id, name: shelfLabel(shelf) }));
 			if (request.signal.aborted) return;
 			targets = items;
 		} catch (cause) {
 			if (request.signal.aborted) return;
-			console.error('Could not load bulk action targets', cause);
-			error = mode === 'library'
-				? m['catalog.selection.move_load_failure']()
-				: m['shelves.bulk.move_load_failure']();
+			console.error('Could not load collection move targets', cause);
+			error = m['shelves.bulk.move_load_failure']();
 		} finally {
 			if (!request.signal.aborted) loading = false;
 		}
@@ -98,7 +92,12 @@
 		dialog = 'move';
 		destination = '';
 		error = '';
-		void loadTargets();
+		if (mode === 'collection') {
+			void loadTargets();
+		} else {
+			loading = false;
+			targets = [];
+		}
 	}
 
 	function openDelete() {
@@ -141,21 +140,21 @@
 
 	async function submitMove(event: SubmitEvent) {
 		event.preventDefault();
-		if (busy || loading || !destination || count === 0) return;
-		const targetID = Number(destination);
-		const target = targets.find((item) => item.id === targetID);
-		if (!target) {
-			error = mode === 'library'
-				? m['catalog.selection.move_choose']()
-				: m['shelves.bulk.move_choose']();
-			return;
+		if (busy || loading || count === 0) return;
+		let targetID = 0;
+		if (mode === 'collection') {
+			targetID = Number(destination);
+			if (!targetID || !targets.some((item) => item.id === targetID)) {
+				error = m['shelves.bulk.move_choose']();
+				return;
+			}
 		}
 		const request = beginRequest();
 		busy = true;
 		error = '';
 		try {
 			const outcome = mode === 'library'
-				? await moveBooks(ids, targetID, request.signal)
+				? await moveBooks(ids, request.signal)
 				: await moveBooksToShelf(ids, shelfID!, targetID, request.signal);
 			finish(mode === 'library' ? 'move-library' : 'move-collection', outcome);
 		} catch (cause) {
@@ -248,45 +247,56 @@
 	</button>
 </div>
 
-<DialogShell open={dialog === 'move'} id={moveDialogId} title={mode === 'library' ? m['catalog.selection.move_title']() : m['shelves.bulk.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-destination`} onclose={close}>
-	<form onsubmit={submitMove} novalidate>
-		<p class="mt-3 text-sm text-slate-600">
-			{mode === 'library'
-				? m['catalog.selection.move_description']({ count })
-				: m['shelves.bulk.move_description']({ count })}
-		</p>
-		{#if loading}
-			<p use:showLoadingAfterDelay role="status" class="mt-3 text-sm text-slate-600">{m['catalog.loading']()}</p>
-		{:else if !error && targets.length === 0}
-			<p role="status" class="mt-3 text-sm text-slate-600">
-				{mode === 'library' ? m['catalog.selection.move_empty']() : m['shelves.bulk.move_empty']()}
-			</p>
-		{/if}
-		<label class="mt-4 grid gap-2 text-sm font-medium">
-			<span>{mode === 'library' ? m['catalog.selection.destination']() : m['shelves.bulk.destination']()}</span>
-			<select id={`${moveDialogId}-destination`} class={filterControlClass} bind:value={destination} disabled={loading || busy}>
-				<option value="">{mode === 'library' ? m['catalog.selection.move_choose']() : m['shelves.bulk.move_choose']()}</option>
-				{#each targets as target (target.id)}
-					<option value={String(target.id)}>{target.name}</option>
-				{/each}
-			</select>
-		</label>
-		{#if error}
-			<AppMessage kind="error" class="mt-3">
-				<p class="min-w-0 flex-1">{error}</p>
-				{#if targets.length === 0}
-					<button type="button" class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" disabled={loading || busy} onclick={loadTargets}>{m['catalog.retry']()}</button>
-				{/if}
-			</AppMessage>
-		{/if}
-		<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
-			<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
-			<button type="submit" class={primaryButton} disabled={busy || loading || !destination}>
-				{mode === 'library' ? m['catalog.selection.move']() : m['shelves.bulk.move']()}
-			</button>
-		</div>
-	</form>
-</DialogShell>
+{#if mode === 'library'}
+	<DialogShell open={dialog === 'move'} id={moveDialogId} title={m['catalog.selection.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-submit`} onclose={close}>
+		<form onsubmit={submitMove} novalidate>
+			<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.move_description']({ count })}</p>
+			{#if error}
+				<AppMessage kind="error" class="mt-3" message={error} />
+			{/if}
+			<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
+				<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
+				<button id={`${moveDialogId}-submit`} type="submit" class={primaryButton} disabled={busy}>
+					{m['catalog.selection.move']()}
+				</button>
+			</div>
+		</form>
+	</DialogShell>
+{:else}
+	<DialogShell open={dialog === 'move'} id={moveDialogId} title={m['shelves.bulk.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-destination`} onclose={close}>
+		<form onsubmit={submitMove} novalidate>
+			<p class="mt-3 text-sm text-slate-600">{m['shelves.bulk.move_description']({ count })}</p>
+			{#if loading}
+				<p use:showLoadingAfterDelay role="status" class="mt-3 text-sm text-slate-600">{m['catalog.loading']()}</p>
+			{:else if !error && targets.length === 0}
+				<p role="status" class="mt-3 text-sm text-slate-600">{m['shelves.bulk.move_empty']()}</p>
+			{/if}
+			<label class="mt-4 grid gap-2 text-sm font-medium">
+				<span>{m['shelves.bulk.destination']()}</span>
+				<select id={`${moveDialogId}-destination`} class={filterControlClass} bind:value={destination} disabled={loading || busy}>
+					<option value="">{m['shelves.bulk.move_choose']()}</option>
+					{#each targets as target (target.id)}
+						<option value={String(target.id)}>{target.name}</option>
+					{/each}
+				</select>
+			</label>
+			{#if error}
+				<AppMessage kind="error" class="mt-3">
+					<p class="min-w-0 flex-1">{error}</p>
+					{#if targets.length === 0}
+						<button type="button" class="shrink-0 rounded-sm underline underline-offset-4 focus-visible:outline-2" disabled={loading || busy} onclick={loadTargets}>{m['catalog.retry']()}</button>
+					{/if}
+				</AppMessage>
+			{/if}
+			<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
+				<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
+				<button type="submit" class={primaryButton} disabled={busy || loading || !destination}>
+					{m['shelves.bulk.move']()}
+				</button>
+			</div>
+		</form>
+	</DialogShell>
+{/if}
 
 <DialogShell open={dialog === 'hide'} id="catalog-bulk-hide" title={m['catalog.selection.hide_title']({ count })} busy={busy} initialFocus="#catalog-bulk-hide-cancel" onclose={close}>
 	<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.hide_description']({ count })}</p>

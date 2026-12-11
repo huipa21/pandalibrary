@@ -37,6 +37,32 @@ func (q denyQuota) CheckPersonal(context.Context, *sql.Tx, int64, int64, int64, 
 	return q
 }
 
+// stubPublicationRequester keeps HTTP tests independent of the bookheap worker.
+type stubPublicationRequester struct {
+	calls   int
+	request catalog.PublicationRequest
+	err     error
+}
+
+func (s *stubPublicationRequester) RequestPublication(_ context.Context, _ catalog.Viewer, bookID int64) (catalog.PublicationRequest, error) {
+	s.calls++
+	request := s.request
+	request.BookID = bookID
+	return request, s.err
+}
+
+// repeatingPublicationRequester accepts the first submission and reports the
+// second as a heap duplicate, mirroring a repeated publish of the same file.
+type repeatingPublicationRequester struct{ calls int }
+
+func (r *repeatingPublicationRequester) RequestPublication(_ context.Context, _ catalog.Viewer, bookID int64) (catalog.PublicationRequest, error) {
+	r.calls++
+	if r.calls == 1 {
+		return catalog.PublicationRequest{ID: 9, BookID: bookID, Status: "pending_review", Title: "Mine"}, nil
+	}
+	return catalog.PublicationRequest{}, &bookheap.DuplicateError{ItemID: 9}
+}
+
 func TestBookVisibilityHTTP(t *testing.T) {
 	f := newCatalogHTTPFixture(t)
 	for _, test := range []struct {
@@ -321,6 +347,10 @@ func TestBookMoveHTTP(t *testing.T) {
 	f := newCatalogHTTPFixture(t)
 	ctx := context.Background()
 	f.service.SetQuota(allowQuota{})
+	requester := &stubPublicationRequester{request: catalog.PublicationRequest{
+		ID: 9, Status: "pending_review", Title: "Mine",
+	}}
+	f.service.SetPublicationRequester(requester)
 	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -328,36 +358,102 @@ func TestBookMoveHTTP(t *testing.T) {
 	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET added_by = 2 WHERE id = 101`); err != nil {
 		t.Fatal(err)
 	}
-	move := func(cookie *http.Cookie, body string) *httptest.ResponseRecorder {
-		return f.request(http.MethodPost, "/api/v1/books/101/move", strings.NewReader(body), cookie,
-			map[string]string{"Content-Type": "application/json"})
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO books
+		(id, library_id, title, sort_title, owner_id, visibility, added_by, created_at, updated_at)
+		VALUES (150, ?, 'Mine', 'mine', 2, 'private', 2, 1, 1)`, personal); err != nil {
+		t.Fatal(err)
 	}
-	response := move(f.reader, fmt.Sprintf(`{"library_id":%d}`, personal))
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"visibility":"private"`) {
-		t.Fatalf("move to personal = %d %s", response.Code, response.Body.String())
-	}
-	requireProblem(t, move(f.reader, fmt.Sprintf(`{"library_id":%d}`, personal)), http.StatusBadRequest)
-	requireProblem(t, move(f.reader, `{}`), http.StatusBadRequest)
-	// The uploader may return their own book to the public library.
-	response = move(f.reader, `{"library_id":10}`)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"visibility":"public"`) {
-		t.Fatalf("move to public = %d %s", response.Code, response.Body.String())
-	}
-	// An editor cannot move someone else's upload into their personal shelf.
-	// Book 102 is admin's private book, so use a fresh public book uploaded by
-	// admin that the reader (now an editor) can still see.
 	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO books
 		(id, library_id, title, sort_title, added_by, created_at, updated_at)
 		VALUES (160, 10, 'Uploaded by admin', 'uploaded by admin', 1, 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	other := f.request(http.MethodPost, "/api/v1/books/160/move", strings.NewReader(fmt.Sprintf(`{"library_id":%d}`, personal)),
-		f.reader, map[string]string{"Content-Type": "application/json"})
-	if other.Code != http.StatusForbidden {
-		t.Fatalf("non-uploader move = %d %s", other.Code, other.Body.String())
+	move := func(bookID string, cookie *http.Cookie, body string, headers map[string]string) *httptest.ResponseRecorder {
+		all := map[string]string{"Content-Type": "application/json"}
+		for name, value := range headers {
+			all[name] = value
+		}
+		return f.request(http.MethodPost, "/api/v1/books/"+bookID+"/move", strings.NewReader(body), cookie, all)
 	}
-	requireProblem(t, f.request(http.MethodPost, "/api/v1/books/101/move", strings.NewReader(`{"library_id":10}`),
-		f.reader, map[string]string{"Sec-Fetch-Site": "cross-site", "Content-Type": "application/json"}), http.StatusForbidden)
+
+	// A personal source submits for review and stays in the personal shelf.
+	response := move("150", f.reader, `{}`, nil)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("pending publication = %d %s", response.Code, response.Body.String())
+	}
+	var outcome catalog.MoveOutcome
+	if err := json.Unmarshal(response.Body.Bytes(), &outcome); err != nil || outcome.Status != "pending_review" ||
+		outcome.Submission == nil || outcome.Submission.ID != 9 || outcome.Submission.BookID != 150 ||
+		outcome.Book == nil || outcome.Book.LibraryID != personal {
+		t.Fatalf("pending body=%s err=%v", response.Body.String(), err)
+	}
+	var libraryID int64
+	if err := f.db.Reader.QueryRow(`SELECT library_id FROM books WHERE id = 150`).Scan(&libraryID); err != nil || libraryID != personal {
+		t.Fatalf("source library = %d, %v", libraryID, err)
+	}
+
+	// A public source moves into the caller's own personal shelf.
+	response = move("101", f.reader, `{}`, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("move to personal = %d %s", response.Code, response.Body.String())
+	}
+	outcome = catalog.MoveOutcome{}
+	if err := json.Unmarshal(response.Body.Bytes(), &outcome); err != nil || outcome.Status != "moved" ||
+		outcome.Book == nil || outcome.Book.LibraryID != personal || outcome.Submission != nil {
+		t.Fatalf("moved body=%s err=%v", response.Body.String(), err)
+	}
+	// The same personal book now requests publication instead of repeating a move.
+	response = move("101", f.reader, `{}`, nil)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("second move = %d %s", response.Code, response.Body.String())
+	}
+	if requester.calls != 2 {
+		t.Fatalf("requester calls = %d, want 2", requester.calls)
+	}
+
+	requireProblem(t, move("160", f.reader, `{}`, nil), http.StatusForbidden)
+	requireProblem(t, move("101", nil, `{}`, nil), http.StatusUnauthorized)
+	requireProblem(t, move("0", f.reader, `{}`, nil), http.StatusBadRequest)
+	requireProblem(t, move("160", f.reader, `{"library_id":10}`, nil), http.StatusBadRequest)
+	requireProblem(t, move("160", f.reader, `{} {}`, nil), http.StatusBadRequest)
+	requireProblem(t, move("160", f.reader, `{}`, map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
+}
+
+func TestBookMoveDuplicatePublicationHTTP(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	requester := &repeatingPublicationRequester{}
+	f.service.SetPublicationRequester(requester)
+	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO books
+		(id, library_id, title, sort_title, owner_id, visibility, added_by, created_at, updated_at)
+		VALUES (150, ?, 'Mine', 'mine', 2, 'private', 2, 1, 1)`, personal); err != nil {
+		t.Fatal(err)
+	}
+	move := func() *httptest.ResponseRecorder {
+		return f.request(http.MethodPost, "/api/v1/books/150/move", strings.NewReader(`{}`), f.reader,
+			map[string]string{"Content-Type": "application/json"})
+	}
+	if response := move(); response.Code != http.StatusAccepted {
+		t.Fatalf("first publication = %d %s", response.Code, response.Body.String())
+	}
+	response := move()
+	if response.Code != http.StatusConflict {
+		t.Fatalf("duplicate publication = %d, want 409: %s", response.Code, response.Body.String())
+	}
+	var problem map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if problem["detail"] != "A file with the same content already exists in the review queue." {
+		t.Fatalf("problem = %v", problem)
+	}
+	if requester.calls != 2 {
+		t.Fatalf("requester calls = %d, want 2", requester.calls)
+	}
 }
 
 func TestBookMoveQuotaHTTP(t *testing.T) {
@@ -373,15 +469,11 @@ func TestBookMoveQuotaHTTP(t *testing.T) {
 			f := newCatalogHTTPFixture(t)
 			ctx := context.Background()
 			f.service.SetQuota(denyQuota{resource: test.resource})
-			personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
-			if err != nil {
-				t.Fatal(err)
-			}
 			if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET added_by = 2 WHERE id = 101`); err != nil {
 				t.Fatal(err)
 			}
 			response := f.request(http.MethodPost, "/api/v1/books/101/move",
-				strings.NewReader(fmt.Sprintf(`{"library_id":%d}`, personal)), f.reader,
+				strings.NewReader(`{}`), f.reader,
 				map[string]string{"Content-Type": "application/json"})
 			if response.Code != test.status {
 				t.Fatalf("move = %d %s", response.Code, response.Body.String())

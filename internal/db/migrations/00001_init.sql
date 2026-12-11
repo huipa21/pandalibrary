@@ -556,7 +556,7 @@ CREATE TABLE bookheap_items (
     visibility           TEXT    NOT NULL DEFAULT 'library'
                          CHECK (visibility IN ('public', 'private', 'library')),
     approval_state       TEXT    NOT NULL DEFAULT 'legacy'
-                         CHECK (approval_state IN ('legacy', 'pending_review', 'approving', 'approved', 'rejected')),
+                         CHECK (approval_state IN ('legacy', 'pending_review', 'approving', 'rejected')),
     approved_by          INTEGER REFERENCES users (id) ON DELETE SET NULL,
     approved_at          INTEGER,
     rejected_reason      TEXT

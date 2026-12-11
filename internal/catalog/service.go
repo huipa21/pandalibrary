@@ -49,6 +49,9 @@ type Service struct {
 	now         func() time.Time
 	fileCacheMu sync.RWMutex
 	fileCache   map[bookFileCacheKey]cachedBookFile
+
+	publicationMu        sync.RWMutex
+	publicationRequester PublicationRequester
 }
 
 // NewService constructs a catalog service using the existing database pools and blob store.

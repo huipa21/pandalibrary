@@ -58,11 +58,12 @@ const (
 
 // Approval states for heap items. Personal and administrator uploads are
 // 'legacy' (never reviewed); reader submissions arrive as 'pending_review'.
+// A successful review deletes the row, so there is no persisted 'approved'
+// state; 'approving' marks an in-flight import and guards concurrent reviews.
 const (
 	ApprovalLegacy    = "legacy"
 	ApprovalPending   = "pending_review"
 	ApprovalApproving = "approving"
-	ApprovalApproved  = "approved"
 	ApprovalRejected  = "rejected"
 )
 
@@ -76,6 +77,12 @@ type Policy interface {
 // Notifier records review outcomes for a submission's submitter.
 type Notifier interface {
 	SubmissionApproved(ctx context.Context, tx *sql.Tx, itemID, submitterID, bookID int64, title string) error
+}
+
+// PendingNotifier records that a publication request entered the review queue.
+// It is optional and independent of the review-outcome Notifier.
+type PendingNotifier interface {
+	SubmissionPending(ctx context.Context, itemID, submitterID int64, title, submitter string) error
 }
 
 // jobBinder is an optional half of Policy that links a queued import to the
@@ -102,23 +109,26 @@ type Options struct {
 	Policy Policy
 	// Notifier receives review outcomes for approved submissions.
 	Notifier Notifier
+	// PendingNotifier receives newly queued publication submissions.
+	PendingNotifier PendingNotifier
 }
 
 // Service owns the heap folder, its index rows and the background scan.
 type Service struct {
-	snapshotGate *sync.RWMutex
-	writer       *sql.DB
-	reader       *sql.DB
-	blobs        *blobstore.Store
-	dir          string
-	maxBytes     int64
-	logger       *slog.Logger
-	registry     *extract.Registry
-	importer     *importer.Service
-	catalog      *catalog.Service
-	quota        Quota
-	policy       Policy
-	notifier     Notifier
+	snapshotGate    *sync.RWMutex
+	writer          *sql.DB
+	reader          *sql.DB
+	blobs           *blobstore.Store
+	dir             string
+	maxBytes        int64
+	logger          *slog.Logger
+	registry        *extract.Registry
+	importer        *importer.Service
+	catalog         *catalog.Service
+	quota           Quota
+	policy          Policy
+	notifier        Notifier
+	pendingNotifier PendingNotifier
 
 	// assigned remembers the heap file staged for each job queued by this process so
 	// completion can confirm it removes the same file (os.SameFile).
@@ -174,7 +184,7 @@ func New(options Options) (*Service, error) {
 		writer:       options.Writer, reader: options.Reader, blobs: options.Blobs, dir: dir,
 		maxBytes: options.MaxBytes, logger: options.Logger, registry: registry,
 		importer: options.Importer, catalog: options.Catalog, quota: options.Quota,
-		policy: options.Policy, notifier: options.Notifier,
+		policy: options.Policy, notifier: options.Notifier, pendingNotifier: options.PendingNotifier,
 		ctx: ctx, cancel: cancel, now: time.Now, settle: 10 * time.Second,
 	}
 	if options.Importer != nil {

@@ -111,6 +111,7 @@ WHERE sha256 = ?1 AND id < ?2
   AND (added_by = ?4
     OR (CAST(?5 AS INTEGER) = 1 AND added_by IS NULL))
   AND status NOT IN ('queued', 'importing')
+  AND approval_state <> 'rejected'
 ORDER BY id LIMIT 1
 `
 

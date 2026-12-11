@@ -189,6 +189,13 @@ type BookheapItem struct {
 	RejectedReason    sql.NullString
 }
 
+type BookheapPublication struct {
+	ItemID       int64
+	SourceBookID sql.NullInt64
+	MetadataJson string
+	CreatedAt    int64
+}
+
 type Bookmark struct {
 	Seq        int64
 	ID         string

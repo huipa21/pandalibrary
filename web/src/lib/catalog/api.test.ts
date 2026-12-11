@@ -44,6 +44,13 @@ describe('getBookShelves', () => {
 });
 
 describe('bulk book actions', () => {
+	const movedBook = (id: number, libraryId: number) => ({
+		id, library_id: libraryId, title: `Book ${id}`, sort_title: `Book ${id}`, visibility: 'private'
+	});
+	const pendingSubmission = (bookId: number) => ({
+		id: 200 + bookId, book_id: bookId, status: 'pending_review', title: `Book ${bookId}`
+	});
+
 	it('deletes one book and validates the server confirmation', async () => {
 		const request = vi.spyOn(api, 'request').mockResolvedValue({ deleted: true });
 		await expect(deleteBook(21)).resolves.toBeUndefined();
@@ -53,18 +60,46 @@ describe('bulk book actions', () => {
 		await expect(deleteBook(22)).rejects.toThrow('did not confirm');
 	});
 
-	it('deduplicates selected IDs and reports partial move failures', async () => {
-		const book = (id: number, libraryId: number) => ({
-			id, library_id: libraryId, title: `Book ${id}`, sort_title: `Book ${id}`
-		});
+	it('posts an empty move body and unwraps a valid moved response', async () => {
+		const book = movedBook(2, 7);
+		const request = vi.spyOn(api, 'request').mockResolvedValueOnce({ status: 'moved', book });
+		await expect(moveBook(2)).resolves.toEqual({ status: 'moved', book });
+		expect(request).toHaveBeenCalledWith('/books/2/move', { method: 'POST', body: {} });
+
+		request.mockResolvedValueOnce({ status: 'moved', book: { ...book, id: 99 } });
+		await expect(moveBook(2)).rejects.toThrow('invalid moved book');
+
+		request.mockResolvedValueOnce({ status: 'moved', book: { ...book, visibility: 'public' } });
+		await expect(moveBook(2)).rejects.toThrow('invalid moved book');
+	});
+
+	it('accepts a pending review response only with a positive submission ID', async () => {
+		const submission = pendingSubmission(4);
 		const request = vi.spyOn(api, 'request')
-			.mockResolvedValueOnce({ book: book(2, 7) })
-			.mockRejectedValueOnce(new Error('destination conflict'));
-		await expect(moveBooks([2, 2, 3, 0, Number.NaN], 7)).resolves.toEqual({ succeeded: [2], failed: [3] });
+			.mockResolvedValueOnce({ status: 'pending_review', book: movedBook(4, 1), submission })
+			.mockResolvedValueOnce({ status: 'pending_review', submission: { ...submission, id: 0 } })
+			.mockResolvedValueOnce({ status: 'unknown' });
+		await expect(moveBook(4)).resolves.toEqual({ status: 'pending_review', book: movedBook(4, 1), submission });
+		await expect(moveBook(4)).rejects.toThrow('invalid move submission');
+		await expect(moveBook(4)).rejects.toThrow('invalid move response');
+	});
+
+	it('deduplicates selected IDs and reports partial move failures', async () => {
+		const request = vi.spyOn(api, 'request')
+			.mockResolvedValueOnce({ status: 'moved', book: movedBook(2, 7) })
+			.mockRejectedValueOnce(new Error('move failed'));
+		await expect(moveBooks([2, 2, 3, 0, Number.NaN])).resolves.toEqual({ succeeded: [2], failed: [3] });
 		expect(request.mock.calls.map(([path, options]) => [path, options?.method, options?.body])).toEqual([
-			['/books/2/move', 'POST', { library_id: 7 }],
-			['/books/3/move', 'POST', { library_id: 7 }]
+			['/books/2/move', 'POST', {}],
+			['/books/3/move', 'POST', {}]
 		]);
+	});
+
+	it('counts pending review responses as successful bulk moves', async () => {
+		vi.spyOn(api, 'request')
+			.mockResolvedValueOnce({ status: 'pending_review', submission: pendingSubmission(6) })
+			.mockResolvedValueOnce({ status: 'moved', book: movedBook(7, 4) });
+		await expect(moveBooks([6, 7])).resolves.toEqual({ succeeded: [6, 7], failed: [] });
 	});
 
 	it('summarizes successful and failed deletions', async () => {
@@ -75,39 +110,33 @@ describe('bulk book actions', () => {
 	});
 
 	it('passes an AbortSignal through single and bulk book requests', async () => {
-		const book = (id: number, libraryId: number) => ({
-			id, library_id: libraryId, title: `Book ${id}`, sort_title: `Book ${id}`
-		});
 		const controller = new AbortController();
 		const request = vi.spyOn(api, 'request')
-			.mockResolvedValueOnce({ book: book(31, 4) })
+			.mockResolvedValueOnce({ status: 'moved', book: movedBook(31, 4) })
 			.mockResolvedValueOnce({ deleted: true })
-			.mockResolvedValueOnce({ book: book(33, 4) })
+			.mockResolvedValueOnce({ status: 'pending_review', submission: pendingSubmission(33) })
 			.mockResolvedValueOnce({ deleted: true });
 
-		await moveBook(31, 4, controller.signal);
+		await moveBook(31, controller.signal);
 		await deleteBook(32, controller.signal);
-		await moveBooks([33], 4, controller.signal);
+		await moveBooks([33], controller.signal);
 		await deleteBooks([34], controller.signal);
 
 		expect(request.mock.calls).toEqual([
-			['/books/31/move', { method: 'POST', body: { library_id: 4 }, signal: controller.signal }],
+			['/books/31/move', { method: 'POST', body: {}, signal: controller.signal }],
 			['/books/32', { method: 'DELETE', signal: controller.signal }],
-			['/books/33/move', { method: 'POST', body: { library_id: 4 }, signal: controller.signal }],
+			['/books/33/move', { method: 'POST', body: {}, signal: controller.signal }],
 			['/books/34', { method: 'DELETE', signal: controller.signal }]
 		]);
 	});
 
 	it('keeps unprocessed IDs in failed when a bulk request is aborted', async () => {
-		const book = (id: number, libraryId: number) => ({
-			id, library_id: libraryId, title: `Book ${id}`, sort_title: `Book ${id}`
-		});
 		const moveController = new AbortController();
 		const request = vi.spyOn(api, 'request').mockImplementationOnce(async () => {
 			moveController.abort();
-			return { book: book(41, 8) };
+			return { status: 'moved', book: movedBook(41, 8) };
 		});
-		await expect(moveBooks([41, 42, 43], 8, moveController.signal)).resolves.toEqual({
+		await expect(moveBooks([41, 42, 43], moveController.signal)).resolves.toEqual({
 			succeeded: [41], failed: [42, 43]
 		});
 		expect(request).toHaveBeenCalledTimes(1);

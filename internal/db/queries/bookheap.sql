@@ -39,6 +39,7 @@ WHERE sha256 = sqlc.arg(sha256) AND id < sqlc.arg(before_id)
   AND (added_by = sqlc.arg(uploader_id)
     OR (CAST(sqlc.arg(include_legacy) AS INTEGER) = 1 AND added_by IS NULL))
   AND status NOT IN ('queued', 'importing')
+  AND approval_state <> 'rejected'
 ORDER BY id LIMIT 1;
 
 -- name: BookheapList :many

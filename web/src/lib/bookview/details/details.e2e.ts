@@ -1165,3 +1165,59 @@ test.describe('details card permission overrides', () => {
 		await expect(edit).toHaveAttribute('href', '/books/22/metadata');
 	});
 });
+
+test('details publishes a private-book copy for review without changing the original', async ({ page }) => {
+	const state = await setup(page);
+	const original = { ...book, can_move: true, visibility: 'private' as const, owner_id: 1, library_id: 1 };
+	state.book = original;
+	const moveBodies: unknown[] = [];
+	await page.route('**/api/v1/books/21/move', async (route) => {
+		moveBodies.push(route.request().postDataJSON());
+		await route.fulfill({ status: 202, json: {
+			status: 'pending_review', book: original,
+			submission: { id: 91, book_id: 21, status: 'pending_review', title: original.title }
+		} });
+	});
+	await page.goto('/books/21');
+	const trigger = page.getByTestId('move-book');
+	await expect(trigger).toHaveAttribute('aria-label', 'Publish to Public Library');
+	await trigger.click();
+	const dialog = page.getByRole('dialog', { name: 'Publish to Public Library' });
+	await expect(dialog).toContainText('copy');
+	await expect(dialog).toContainText('administrator review');
+	await expect(dialog).toContainText('private book stays in your library');
+	await expect(dialog).toContainText('Personal reading data is not copied');
+	await expect(dialog).toContainText('public metadata is submitted with the copy');
+	await expect(dialog.getByRole('combobox')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Publish to Public Library', exact: true }).click();
+	await expect(page.getByText('A copy was submitted for administrator review. Your private book is unchanged.', { exact: true })).toBeVisible();
+	expect(moveBodies).toEqual([{}]);
+	expect(state.book).toEqual(original);
+});
+
+test('details moves a public book to the private library without choosing a destination', async ({ page }) => {
+	const state = await setup(page);
+	state.book = { ...book, can_move: true, visibility: 'public', owner_id: 1, library_id: 1 };
+	const moved = { ...state.book, library_id: 3 };
+	const moveBodies: unknown[] = [];
+	await page.route('**/api/v1/libraries/3', (route) => route.fulfill({ json: {
+		library: { id: 3, name: 'Private Shelf', slug: 'private', visible_book_count: 1, created_at: stamp, updated_at: stamp }
+	} }));
+	await page.route('**/api/v1/books/21/move', async (route) => {
+		moveBodies.push(route.request().postDataJSON());
+		state.book = moved;
+		await route.fulfill({ status: 200, json: { status: 'moved', book: moved } });
+	});
+	await page.goto('/books/21');
+	const trigger = page.getByTestId('move-book');
+	await expect(trigger).toHaveAttribute('aria-label', 'Move to Personal Shelf');
+	await trigger.click();
+	const dialog = page.getByRole('dialog', { name: 'Move to Personal Shelf' });
+	await expect(dialog).toContainText('Move “The Emerald Library” to your personal shelf? It will be visible only to you.');
+	await expect(dialog.getByRole('combobox')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Move to Personal Shelf', exact: true }).click();
+	await expect(page.getByText('Moved “The Emerald Library” to your private library.', { exact: true })).toBeVisible();
+	expect(moveBodies).toEqual([{}]);
+	expect(state.book.library_id).toBe(3);
+	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText('Private Shelf');
+});

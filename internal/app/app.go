@@ -47,6 +47,15 @@ import (
 
 const shutdownTimeout = 10 * time.Second
 
+// pendingNotifier adapts the uploads service to bookheap's PendingNotifier.
+type pendingNotifier struct {
+	service *uploads.Service
+}
+
+func (n pendingNotifier) SubmissionPending(ctx context.Context, itemID, submitterID int64, title, submitter string) error {
+	return n.service.NotifySubmissionPending(ctx, itemID, submitterID, title, submitter)
+}
+
 type application struct {
 	dataLock    *backup.Lock
 	databases   *db.DB
@@ -256,11 +265,12 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		SnapshotGate: snapshotGate,
 		Writer:       databases.Writer, Reader: databases.Reader, Blobs: blobs, Dir: cfg.BookheapDir,
 		MaxBytes: cfg.MaxUploadBytes, Logger: logger, Importer: importService, Catalog: catalogService, Quota: storageService,
-		Policy: uploadsService, Notifier: uploadsService,
+		Policy: uploadsService, Notifier: uploadsService, PendingNotifier: pendingNotifier{service: uploadsService},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure bookheap: %w", err)
 	}
+	catalogService.SetPublicationRequester(bookheapService)
 	app := &application{
 		dataLock:    dataLock,
 		databases:   databases,

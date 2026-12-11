@@ -29,6 +29,22 @@ export interface UploadHistoryPage {
 	readonly next_cursor: string | null;
 }
 
+/** Review states the admin UI shows; the internal 'approving' state folds into 'approved'. */
+export type ReviewState = 'pending' | 'approved' | 'rejected';
+
+/** Maps the persisted approval state to the three admin review states. */
+export function reviewState(approvalState: string): ReviewState {
+	switch (approvalState) {
+		case 'rejected':
+			return 'rejected';
+		case 'approving':
+		case 'legacy':
+			return 'approved';
+		default:
+			return 'pending';
+	}
+}
+
 export interface Submission {
 	readonly id: number;
 	readonly file_name: string;
@@ -41,10 +57,15 @@ export interface Submission {
 	readonly has_cover: boolean;
 	readonly cover_url: string | null;
 	readonly added_by: number | null;
-	readonly approval_state: string;
+	readonly review_state: ReviewState;
 	readonly status: string;
 	readonly error: string | null;
 	readonly created_at: string;
+}
+
+/** Wire shape returned by the API; approval_state is normalized before use. */
+interface SubmissionWire extends Omit<Submission, 'review_state'> {
+	readonly approval_state: string;
 }
 
 export interface WindowLimit {
@@ -74,17 +95,21 @@ export function listUploads(
 	return api.request<UploadHistoryPage>(`/admin/uploads/history?${params.toString()}`, { signal });
 }
 
-export function listSubmissions(
+export async function listSubmissions(
 	options: { cursor?: string | null; q?: string; limit?: number } = {},
 	signal?: AbortSignal
 ): Promise<{ items: Submission[]; next_cursor: string | null }> {
 	const params = new URLSearchParams({ limit: String(options.limit ?? 50) });
 	if (options.cursor) params.set('cursor', options.cursor);
 	if (options.q) params.set('q', options.q);
-	return api.request<{ items: Submission[]; next_cursor: string | null }>(
+	const page = await api.request<{ items: SubmissionWire[]; next_cursor: string | null }>(
 		`/admin/uploads/submissions?${params.toString()}`,
 		{ signal }
 	);
+	return {
+		items: page.items.map(({ approval_state, ...item }) => ({ ...item, review_state: reviewState(approval_state) })),
+		next_cursor: page.next_cursor
+	};
 }
 
 export function approveSubmission(id: number): Promise<{ results: unknown[] }> {
