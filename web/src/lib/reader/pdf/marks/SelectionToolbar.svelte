@@ -1,8 +1,9 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { resolveMarkColor, type MarkColor, type HighlightStyle } from '../../annotations.js';
+	import type { Highlight } from '../../types.js';
 	import ColorPalette from './ColorPalette.svelte';
 	import { roving } from './roving.js';
 	import { floatAt } from './float-at.js';
@@ -10,38 +11,72 @@
 	import '../../toolbar/toolbar.css';
 
 	let {
-		anchor, bounds, hidden = false, highlightColor, lineColor, disabled = false,
-		oncopy, onlookup, onmark, oncomment, onbookmark, onpick, onescape, wordbook
+		anchor, bounds, hidden = false, mark = null, highlightColor, lineColor, disabled = false,
+		oncopy, onlookup, onmark, onstyle, oncomment, onbookmark, ondelete, onpick, onescape, wordbook
 	}: {
 		anchor: RectLike;
 		bounds: RectLike;
 		hidden?: boolean;
+		/** An existing mark: the toolbar then edits it as a dialog instead of marking a selection. */
+		mark?: Highlight | null;
 		highlightColor: MarkColor;
 		lineColor: MarkColor;
 		disabled?: boolean;
 		oncopy: () => void;
 		onlookup?: () => void;
-		onmark: (style: HighlightStyle) => void;
+		onmark?: (style: HighlightStyle) => void;
+		onstyle?: (style: HighlightStyle) => void;
 		oncomment: () => void;
-		onbookmark: () => void;
+		onbookmark?: () => void;
+		ondelete?: () => void;
 		onpick: (style: HighlightStyle, color: MarkColor) => void;
 		onescape: () => void;
 		wordbook?: Snippet;
 	} = $props();
 
-	let paletteOpen = $state<'highlight' | 'line' | null>(null);
-	let highlightCaret = $state<HTMLButtonElement>();
-	let lineCaret = $state<HTMLButtonElement>();
+	const styles: { value: HighlightStyle; icon: 'highlighter' | 'underline' | 'strikethrough'; label: () => string }[] = [
+		{ value: 'highlight', icon: 'highlighter', label: () => m['pv8.highlight']() },
+		{ value: 'underline', icon: 'underline', label: () => m['pv8.underline']() },
+		{ value: 'strikeout', icon: 'strikethrough', label: () => m['pv8.strikeout']() }
+	];
+	let paletteOpen = $state<HighlightStyle | null>(null);
+	let styleGroup = $state<HTMLDivElement>();
+	const current = $derived(mark ? mark.style ?? 'highlight' : null);
+	const hasNote = $derived(!!(mark && (mark.body_md.trim() || mark.asset_sha256)));
+	const paletteValue = $derived(paletteOpen === 'underline' ? lineColor : highlightColor);
+
+	onMount(() => {
+		if (!mark) return;
+		styleGroup?.querySelector<HTMLElement>(`[data-mark-style="${current ?? 'highlight'}"]`)?.focus({ preventScroll: true });
+	});
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
 		event.stopPropagation();
 		if (paletteOpen) {
-			const caret = paletteOpen === 'highlight' ? highlightCaret : lineCaret;
+			const style = paletteOpen;
 			paletteOpen = null;
-			caret?.focus();
+			styleGroup?.querySelector<HTMLElement>(`[data-mark-style="${style}"]`)?.focus();
 		} else onescape();
+	}
+
+	/** A style click lands the mark (or converts it) and opens the colour panel of that ink. */
+	function choose(style: HighlightStyle) {
+		if (mark) onstyle?.(style);
+		else onmark?.(style);
+		paletteOpen = style === 'strikeout' ? null : style;
+	}
+
+	function onstylekey(event: KeyboardEvent) {
+		const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+		if (!(event.key in keys)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const index = styles.findIndex((style) => style.value === (current ?? 'highlight'));
+		const next = styles[(index + keys[event.key] + styles.length) % styles.length];
+		choose(next.value);
+		styleGroup?.querySelector<HTMLElement>(`[data-mark-style="${next.value}"]`)?.focus();
 	}
 
 	function fitPalette(node: HTMLElement, params: { anchor: RectLike; bounds: RectLike }) {
@@ -88,82 +123,67 @@
 	use:floatAt={{ anchor, bounds }}
 	class="pv8-floating pv8-toolbar"
 	class:pv8-hidden={hidden}
-	role="toolbar"
+	role={mark ? 'dialog' : 'toolbar'}
 	tabindex="-1"
-	aria-label={m['pv8.selection_actions']()}
-	data-testid="pv8-selection-toolbar"
+	aria-label={mark ? m['pv8.mark_actions']() : m['pv8.selection_actions']()}
+	data-testid={mark ? 'pv8-mark-toolbar' : 'pv8-selection-toolbar'}
+	data-annotation-id={mark?.id}
 	{onkeydown}
 >
-	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.copy']()} title={m['pv8.copy']()} {disabled} onmousedown={keep} onclick={oncopy}>
-		<Icon name="copy" />
-	</button>
+	<div bind:this={styleGroup} class="pv8-styles" role="radiogroup" aria-label={m['pv8.style']()} tabindex="-1" onkeydown={onstylekey}>
+		{#each styles as style (style.value)}
+			<button
+				type="button"
+				role="radio"
+				class="pv4-button"
+				data-roving
+				data-mark-style={style.value}
+				aria-checked={current === style.value}
+				aria-label={style.label()}
+				title={style.label()}
+				{disabled}
+				onmousedown={keep}
+				onclick={() => choose(style.value)}
+			>
+				<Icon name={style.icon} />
+			</button>
+		{/each}
+	</div>
 	{#if onlookup}
-		<button type="button" class="pv4-button" data-roving aria-label={m['dict.lookup']()} title={m['dict.lookup']()} data-testid="pv8-lookup" onmousedown={keep} onclick={onlookup}>
+		<button type="button" class="pv4-button" data-roving aria-label={m['dict.lookup']()} title={m['dict.lookup']()} data-testid={mark ? 'pv8-mark-lookup' : 'pv8-lookup'} {disabled} onmousedown={keep} onclick={onlookup}>
 			<Icon name="search" />
 		</button>
 	{/if}
 	{@render wordbook?.()}
-	<span class="pv8-split">
-		<button type="button" class="pv4-button pv8-split-main" data-roving aria-label={m['pv8.highlight']()} title={m['pv8.highlight']()} {disabled} onmousedown={keep} onclick={() => onmark('highlight')}>
-			<Icon name="highlighter" />
-			<span class="pv8-colour-dot" style:background={resolveMarkColor(highlightColor)} aria-hidden="true"></span>
-		</button>
-		<button
-			bind:this={highlightCaret}
-			type="button"
-			class="pv4-button pv8-split-caret"
-			data-roving
-			aria-label={m['pv8.highlight_colors']()}
-			title={m['pv8.highlight_colors']()}
-			aria-haspopup="true"
-			aria-expanded={paletteOpen === 'highlight'}
-			{disabled}
-			onmousedown={keep}
-			onclick={() => { paletteOpen = paletteOpen === 'highlight' ? null : 'highlight'; }}
-		>
-			<Icon name="chevron-down" class="size-3" />
-		</button>
-	</span>
-	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.underline']()} title={m['pv8.underline']()} {disabled} onmousedown={keep} onclick={() => onmark('underline')}>
-		<Icon name="underline" />
-	</button>
-	<button
-		bind:this={lineCaret}
-		type="button"
-		class="pv4-button pv8-line-caret"
-		data-roving
-		aria-label={m['rp3.line_colors']()}
-		title={m['rp3.line_colors']()}
-		aria-haspopup="true"
-		aria-expanded={paletteOpen === 'line'}
-		{disabled}
-		onmousedown={keep}
-		onclick={() => { paletteOpen = paletteOpen === 'line' ? null : 'line'; }}
-	>
-		<Icon name="chevron-down" class="size-3" />
-		<span class="pv8-colour-dot" style:background={resolveMarkColor(lineColor)} aria-hidden="true"></span>
-	</button>
-	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.strikeout']()} title={m['pv8.strikeout']()} {disabled} onmousedown={keep} onclick={() => onmark('strikeout')}>
-		<Icon name="strikethrough" />
-	</button>
-	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.comment']()} title={m['pv8.comment']()} {disabled} onmousedown={keep} onclick={oncomment}>
+	<button type="button" class="pv4-button" data-roving aria-label={mark ? (hasNote ? m['pv8.edit_comment']() : m['pv8.add_comment']()) : m['pv8.comment']()} title={mark ? (hasNote ? m['pv8.edit_comment']() : m['pv8.add_comment']()) : m['pv8.comment']()} {disabled} onmousedown={keep} onclick={oncomment}>
 		<Icon name="message" />
 	</button>
-	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.bookmark']()} title={m['pv8.bookmark']()} {disabled} onmousedown={keep} onclick={onbookmark}>
-		<Icon name="bookmark-plus" />
+	<button type="button" class="pv4-button" data-roving aria-label={m['pv8.copy']()} title={m['pv8.copy']()} {disabled} onmousedown={keep} onclick={oncopy}>
+		<Icon name="copy" />
 	</button>
+	{#if onbookmark}
+		<button type="button" class="pv4-button" data-roving aria-label={m['pv8.bookmark']()} title={m['pv8.bookmark']()} {disabled} onmousedown={keep} onclick={onbookmark}>
+			<Icon name="bookmark-plus" />
+		</button>
+	{/if}
+	{#if mark && ondelete}
+		<button type="button" class="pv4-button" data-roving aria-label={m['pv8.delete']()} title={m['pv8.delete']()} {disabled} onmousedown={keep} onclick={ondelete}>
+			<Icon name="trash" />
+		</button>
+	{/if}
 	{#if paletteOpen}
 		<div use:fitPalette={{ anchor, bounds }} class="pv8-palette-popover">
 			<ColorPalette
-				value={paletteOpen === 'highlight' ? highlightColor : lineColor}
-				label={paletteOpen === 'highlight' ? m['pv8.highlight_colors']() : m['rp3.line_colors']()}
+				value={paletteValue}
+				label={paletteOpen === 'underline' ? m['rp3.line_colors']() : m['pv8.highlight_colors']()}
 				autofocus
 				{disabled}
 				onpick={(picked) => {
-					const style = paletteOpen === 'highlight' ? 'highlight' : 'underline';
+					const style = paletteOpen;
+					if (!style) return;
 					paletteOpen = null;
 					onpick(style, picked);
-					if (style === 'underline') lineCaret?.focus();
+					styleGroup?.querySelector<HTMLElement>(`[data-mark-style="${style}"]`)?.focus();
 				}}
 			/>
 		</div>

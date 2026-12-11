@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { confirmInApp } from '#lib/shell/confirmation.e2e-helper.js';
 import { pdfFixture, scannedPdfFixture } from '../../fixtures';
 
 declare global {
@@ -108,6 +109,21 @@ async function selectText(page: Page, from: string, to = from) {
 const selectionToolbar = (page: Page) => page.getByRole('toolbar', { name: 'Selection actions', exact: true });
 const markToolbar = (page: Page) => page.getByRole('dialog', { name: 'Mark actions', exact: true });
 const highlightPushes = (state: { pushes: Push[] }) => state.pushes.filter((row) => row.entity === 'highlights' && row.op === 'upsert');
+type Style = 'highlight' | 'underline' | 'strikeout';
+
+/** A style radio lands the ink immediately and opens that style's colour panel. */
+async function openPalette(toolbar: Locator, style: Exclude<Style, 'strikeout'>) {
+	const popover = toolbar.locator('.pv8-palette-popover');
+	await toolbar.locator(`[data-mark-style="${style}"]`).click();
+	await expect(popover).toBeVisible();
+	return popover;
+}
+
+async function pickColour(toolbar: Locator, style: Exclude<Style, 'strikeout'>, colour: string) {
+	const popover = await openPalette(toolbar, style);
+	await popover.locator(`[data-color="${colour}"]`).click();
+	await expect(popover).toHaveCount(0);
+}
 
 /** Opens a new comment on the first page text and returns the popover wrapper. */
 async function openCommentPopover(page: Page) {
@@ -135,7 +151,10 @@ test('the toolbar docks to the bottom of a 360 px viewport for a mouse selection
 	// Narrow screens dock the toolbar to the bottom edge instead of floating above the selection.
 	expect(740 - (bar.y + bar.height)).toBeLessThanOrEqual(16);
 	expect(bar.y).toBeGreaterThan(box.y + box.height);
-	for (const name of ['Copy', 'Highlight', 'Highlight colors', 'Underline', 'Line colors', 'Strikeout', 'Comment', 'Bookmark']) {
+	for (const style of ['highlight', 'underline', 'strikeout'] as const) {
+		await expect(toolbar.locator(`[data-mark-style="${style}"]`)).toBeVisible();
+	}
+	for (const name of ['Copy', 'Comment', 'Bookmark']) {
 		await expect(toolbar.getByRole('button', { name, exact: true })).toBeVisible();
 	}
 	await page.screenshot({ path: test.info().outputPath('selection-toolbar-360.png') });
@@ -143,72 +162,84 @@ test('the toolbar docks to the bottom of a 360 px viewport for a mouse selection
 	await expect(toolbar).toHaveCount(0);
 });
 
-test('copies the selection, keeps it, and is reachable by keyboard', async ({ page, context }) => {
+test('copies the selection, keeps it, and the style group is reachable by keyboard', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-	await setup(page);
+	const state = await setup(page);
 	await selectText(page, 'First PDF page text');
 	await expect(selectionToolbar(page)).toBeVisible();
 	await page.locator('#reader-surface').focus();
 	await page.keyboard.press('Tab');
-	await expect(selectionToolbar(page).getByRole('button', { name: 'Copy', exact: true })).toBeFocused();
-	for (const name of ['Look up', 'Add to wordbook', 'Highlight']) {
-		await page.keyboard.press('ArrowRight');
-		await expect(selectionToolbar(page).getByRole('button', { name, exact: true })).toBeFocused();
-	}
-	for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowLeft');
-	await expect(selectionToolbar(page).getByRole('button', { name: 'Copy', exact: true })).toBeFocused();
-	await page.keyboard.press('Enter');
-	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('First PDF page text');
-	await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('First PDF page text');
+	const toolbar = selectionToolbar(page);
+	await expect(toolbar.locator('[data-mark-style="highlight"]')).toBeFocused();
+	// Arrow keys belong to the style radiogroup: moving right lands that style and opens its palette.
+	await page.keyboard.press('ArrowRight');
+	await expect(toolbar.locator('[data-mark-style="underline"]')).toBeFocused();
+	await expect.poll(() => highlightPushes(state).at(-1)?.data.style).toBe('underline');
+	await expect(toolbar.locator('.pv8-palette-popover')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(toolbar.locator('[data-mark-style="underline"]')).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(selectionToolbar(page)).toHaveCount(0);
 	await expect(page.locator('#reader-surface')).toBeFocused();
+
+	// Copy keeps the native selection, so a following style click would still act on the same text.
+	await selectText(page, 'First PDF page text');
+	await selectionToolbar(page).getByRole('button', { name: 'Copy', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('First PDF page text');
+	await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('First PDF page text');
 });
 
-test('every colour and style pushes one mark and paints the matching element', async ({ page }) => {
+test('every colour and style lands a mark and paints the matching element', async ({ page }) => {
 	const state = await setup(page);
-	const colours = ['Yellow', 'Green', 'Blue', 'Pink', 'Orange', 'Purple'];
+	const colours = ['yellow', 'green', 'blue', 'pink', 'orange', 'purple'];
 	for (const [index, colour] of colours.entries()) {
 		await selectText(page, 'First PDF page text');
-		await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-		await page.getByRole('radio', { name: colour, exact: true }).click();
-		await expect.poll(() => highlightPushes(state).length).toBe(index + 1);
+		// The style button lands the mark, then one swatch recolours that same row.
+		await pickColour(selectionToolbar(page), 'highlight', colour);
+		await expect.poll(() => highlightPushes(state).length).toBe((index + 1) * 2);
 		const pushed = highlightPushes(state).at(-1)!;
-		expect(pushed.data).toMatchObject({ color: colour.toLowerCase(), style: 'highlight', text: 'First PDF page text', locator: { type: 'pdf', page: 1 } });
+		expect(pushed.data).toMatchObject({ color: colour, style: 'highlight', text: 'First PDF page text', locator: { type: 'pdf', page: 1 } });
 		await expect(page.locator(`.reader-pdf-highlight[data-annotation-id="${pushed.id}"]`)).toHaveAttribute('data-style', 'highlight');
 	}
 	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.highlight'))).toBe('purple');
-	for (const [name, style] of [['Underline', 'underline'], ['Strikeout', 'strikeout'], ['Highlight', 'highlight']] as const) {
+	for (const [style, color] of [['underline', '#000000'], ['strikeout', '#000000'], ['highlight', 'purple']] as const) {
 		await selectText(page, 'First PDF page text');
-		await selectionToolbar(page).getByRole('button', { name, exact: true }).click();
+		await selectionToolbar(page).locator(`[data-mark-style="${style}"]`).click();
 		await expect.poll(() => highlightPushes(state).at(-1)?.data.style).toBe(style);
 		const pushed = highlightPushes(state).at(-1)!;
-		expect(pushed.data.color).toBe(style === 'highlight' ? 'purple' : '#000000');
+		expect(pushed.data.color).toBe(color);
 		await expect(page.locator(`.reader-pdf-highlight[data-annotation-id="${pushed.id}"]`)).toHaveAttribute('data-style', style);
+		// The palette stays on the text; two Escapes close it and then the toolbar.
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Escape');
 		await expect(selectionToolbar(page)).toHaveCount(0);
 	}
-	expect(highlightPushes(state)).toHaveLength(9);
+	expect(highlightPushes(state)).toHaveLength(15);
 	await page.reload();
 	await expect(page.locator('.reader-pdf-text').first()).toContainText('First PDF page text');
 	await selectText(page, 'First PDF page text');
-	await expect(selectionToolbar(page).locator('.pv8-split .pv8-colour-dot')).toHaveCSS('background-color', 'rgb(167, 139, 250)');
+	await expect(selectionToolbar(page).locator('[data-mark-style="highlight"]')).toHaveAttribute('aria-checked', 'false');
+	const palette = await openPalette(selectionToolbar(page), 'highlight');
+	await expect(palette.locator('[data-color="purple"]')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('new highlights are yellow and both line styles are black by default', async ({ page }) => {
 	const state = await setup(page);
-	for (const [label, style, color] of [
-		['Underline', 'underline', '#000000'],
-		['Strikeout', 'strikeout', '#000000'],
-		['Highlight', 'highlight', 'yellow']
+	for (const [style, color] of [
+		['underline', '#000000'],
+		['strikeout', '#000000'],
+		['highlight', 'yellow']
 	] as const) {
 		await selectText(page, 'First PDF page text');
-		await selectionToolbar(page).getByRole('button', { name: label, exact: true }).click();
+		await selectionToolbar(page).locator(`[data-mark-style="${style}"]`).click();
 		await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ style, color });
 		const pushed = highlightPushes(state).at(-1)!;
 		const mark = page.locator(`.reader-pdf-highlight[data-annotation-id="${pushed.id}"]`);
 		await expect(mark).toHaveAttribute('data-style', style);
 		await expect(mark).toHaveCSS('opacity', style === 'highlight' ? '0.35' : '1');
 		await expect(mark).toHaveCSS('mix-blend-mode', style === 'highlight' ? 'multiply' : 'normal');
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Escape');
 	}
 });
 
@@ -221,28 +252,34 @@ test('a strikeout has no colour picker and paints fixed black', async ({ page })
 	await expect.poll(() => mark.evaluate((element) => getComputedStyle(element).getPropertyValue('--pv-mark').trim())).toBe('#000000');
 	await mark.click();
 	const toolbar = markToolbar(page);
-	await expect(toolbar.getByRole('radio', { name: 'Strikeout', exact: true })).toHaveAttribute('aria-checked', 'true');
+	await expect(toolbar.locator('[data-mark-style="strikeout"]')).toHaveAttribute('aria-checked', 'true');
+	// A strikeout is fixed black: its style button lands the ink but never opens a colour panel.
+	await toolbar.locator('[data-mark-style="strikeout"]').click();
+	await expect(toolbar.locator('.pv8-palette-popover')).toHaveCount(0);
 	await expect(toolbar.locator('.pv8-palette')).toHaveCount(0);
-	await expect(toolbar.getByRole('radio', { name: 'Pink', exact: true })).toHaveCount(0);
+	await expect(toolbar.locator('[data-color="pink"]')).toHaveCount(0);
 });
 
 test('preset and custom colours persist separately and a hex mark syncs and renders after reload', async ({ page }) => {
 	const state = await setup(page);
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Red', exact: true }).click();
-	await expect.poll(() => highlightPushes(state).length).toBe(1);
-	expect(highlightPushes(state)[0].data.color).toBe('red');
+	await pickColour(selectionToolbar(page), 'highlight', 'red');
+	await expect.poll(() => highlightPushes(state).length).toBe(2);
+	expect(highlightPushes(state).at(-1)?.data.color).toBe('red');
+	const highlight = highlightPushes(state).at(-1)!;
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
 
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Line colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Cyan', exact: true }).click();
-	expect(highlightPushes(state)).toHaveLength(1);
+	await pickColour(selectionToolbar(page), 'underline', 'cyan');
+	await expect.poll(() => highlightPushes(state).length).toBe(4);
 	await expect(selectionToolbar(page)).toBeVisible();
 	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.line'))).toBe('cyan');
 
-	await selectionToolbar(page).getByRole('button', { name: 'Line colors', exact: true }).click();
-	const palette = page.getByRole('radiogroup', { name: 'Line colors' });
+	// The line style button already landed the row, so the custom slot recolours that underline.
+	await selectionToolbar(page).locator('[data-mark-style="underline"]').click();
+	const palette = selectionToolbar(page).locator('.pv8-palette-popover');
+	await expect(palette).toBeVisible();
 	const picker = palette.locator('input[type="color"]');
 	await picker.evaluate((input) => input.addEventListener('click', (event) => {
 		event.preventDefault();
@@ -255,33 +292,32 @@ test('preset and custom colours persist separately and a hex mark syncs and rend
 		element.value = '#123456';
 		element.dispatchEvent(new Event('change', { bubbles: true }));
 	});
-	expect(highlightPushes(state)).toHaveLength(1);
 	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.custom'))).toBe('#123456');
-	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
-	await expect.poll(() => highlightPushes(state).length).toBe(2);
-	const line = highlightPushes(state)[1];
-	expect(line.data).toMatchObject({ color: '#123456', style: 'underline' });
+	await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ color: '#123456', style: 'underline' });
+	const line = highlightPushes(state).at(-1)!;
+	expect(line.id).not.toBe(highlight.id);
 
 	await page.reload();
 	await expect(page.locator('.reader-pdf-text').first()).toContainText('First PDF page text');
-	const paintedHighlight = page.locator(`.reader-pdf-highlight[data-annotation-id="${highlightPushes(state)[0].id}"]`);
+	const paintedHighlight = page.locator(`.reader-pdf-highlight[data-annotation-id="${highlight.id}"]`);
 	await expect.poll(() => paintedHighlight.evaluate((element) => getComputedStyle(element).getPropertyValue('--pv-mark').trim())).toBe('#ef4444');
 	const painted = page.locator(`.reader-pdf-highlight[data-annotation-id="${line.id}"]`);
 	await expect(painted).toHaveAttribute('data-style', 'underline');
 	await expect.poll(() => painted.evaluate((element) => getComputedStyle(element).getPropertyValue('--pv-mark').trim())).toBe('#123456');
 	await selectText(page, 'First PDF page text');
 	const toolbar = selectionToolbar(page);
-	await expect(toolbar.locator('.pv8-split .pv8-colour-dot')).toHaveCSS('background-color', 'rgb(239, 68, 68)');
-	await expect(toolbar.locator('.pv8-line-caret .pv8-colour-dot')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
-	await toolbar.getByRole('button', { name: 'Line colors', exact: true }).click();
-	await expect(page.getByRole('radio', { name: 'Custom…', exact: true })).toHaveAttribute('aria-checked', 'true');
+	const highlightPalette = await openPalette(toolbar, 'highlight');
+	await expect(highlightPalette.locator('[data-color="red"]')).toHaveAttribute('aria-checked', 'true');
+	await page.keyboard.press('Escape');
+	await toolbar.locator('[data-mark-style="underline"]').click();
+	await expect(toolbar.locator('.pv8-palette-popover').getByRole('radio', { name: 'Custom…', exact: true })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('mark palettes use a 2D keyboard grid, including the custom slot', async ({ page }) => {
 	const state = await setup(page);
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	const palette = page.getByRole('radiogroup', { name: 'Highlight colors' });
+	const toolbar = selectionToolbar(page);
+	const palette = await openPalette(toolbar, 'highlight');
 	await expect(palette.getByRole('radio')).toHaveCount(17);
 	const boxes = await palette.getByRole('radio').evaluateAll((buttons) =>
 		buttons.map((button) => {
@@ -289,11 +325,15 @@ test('mark palettes use a 2D keyboard grid, including the custom slot', async ({
 			return { x, y, width, height };
 		})
 	);
-	expect(boxes.every((box) => box.width === 24 && box.height === 24)).toBe(true);
-	expect(boxes[1].x - boxes[0].x).toBe(28);
-	expect(boxes.slice(0, 8).every((box) => box.y === boxes[0].y)).toBe(true);
-	expect(boxes.slice(8, 16).every((box) => box.y === boxes[0].y + 28)).toBe(true);
-	expect(boxes[16].y).toBe(boxes[0].y + 56);
+	// Eight equal squares per row: width 100% of an 8-column grid with a 1:1 aspect ratio.
+	expect(boxes.every((box) => box.width > 0 && Math.abs(box.width - box.height) < 0.5)).toBe(true);
+	expect(boxes.slice(0, 8).every((box) => box.y === boxes[0].y && box.width === boxes[0].width)).toBe(true);
+	expect(boxes.slice(8, 16).every((box) => box.y === boxes[8].y && box.y > boxes[0].y)).toBe(true);
+	expect(boxes[16].y).toBeGreaterThan(boxes[8].y);
+	const popoverBox = (await toolbar.locator('.pv8-palette-popover').boundingBox())!;
+	const toolbarBox = (await toolbar.boundingBox())!;
+	expect(Math.abs(popoverBox.x - toolbarBox.x)).toBeLessThanOrEqual(1);
+	expect(Math.abs(popoverBox.width - toolbarBox.width)).toBeLessThanOrEqual(1);
 	const yellow = palette.getByRole('radio', { name: 'Yellow', exact: true });
 	const lime = palette.getByRole('radio', { name: 'Lime', exact: true });
 	const custom = palette.getByRole('radio', { name: 'Custom…', exact: true });
@@ -312,16 +352,17 @@ test('mark palettes use a 2D keyboard grid, including the custom slot', async ({
 	await page.keyboard.press('End');
 	await expect(custom).toBeFocused();
 	await page.keyboard.press('Escape');
-	await expect(selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true })).toBeFocused();
-	await selectionToolbar(page).getByRole('button', { name: 'Line colors', exact: true }).click();
-	const linePalette = page.getByRole('radiogroup', { name: 'Line colors' });
+	await expect(toolbar.locator('[data-mark-style="highlight"]')).toBeFocused();
+	await toolbar.locator('[data-mark-style="underline"]').click();
+	const linePalette = toolbar.locator('.pv8-palette-popover');
+	await expect(linePalette.locator('[data-color="lime"]')).toBeEnabled();
 	await page.keyboard.press('Home');
 	await page.keyboard.press('ArrowDown');
 	await expect(linePalette.getByRole('radio', { name: 'Lime', exact: true })).toBeFocused();
 	await page.keyboard.press('Space');
 	await expect(linePalette).toHaveCount(0);
-	expect(highlightPushes(state)).toHaveLength(0);
-	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
+	// The underline style button landed one black row; the swatch recolours that same row.
+	expect(highlightPushes(state)).toHaveLength(2);
 	await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ style: 'underline', color: 'lime' });
 });
 
@@ -329,8 +370,7 @@ test('the selection palette stays inside a short reader viewport', async ({ page
 	await page.setViewportSize({ width: 360, height: 240 });
 	await setup(page, { settings: { pdfZoom: 'page-width' } });
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Line colors', exact: true }).click();
-	const popover = selectionToolbar(page).locator('.pv8-palette-popover');
+	const popover = await openPalette(selectionToolbar(page), 'underline');
 	const viewport = page.locator('.reader-pdf');
 	await expect.poll(async () => {
 		const [paletteBox, viewportBox] = await Promise.all([popover.boundingBox(), viewport.boundingBox()]);
@@ -374,20 +414,20 @@ test('recolouring an existing mark remembers its style family without changing i
 	const state = await setup(page, { highlights: [seededMark] });
 	await page.locator('.reader-pdf-highlight').first().click();
 	const toolbar = markToolbar(page);
-	await toolbar.getByRole('radio', { name: 'Blue', exact: true }).click();
+	await pickColour(toolbar, 'highlight', 'blue');
 	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.highlight'))).toBe('blue');
-	await toolbar.getByRole('radio', { name: 'Underline', exact: true }).click();
+	await toolbar.locator('[data-mark-style="underline"]').click();
 	await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ color: 'blue', style: 'underline' });
-	await toolbar.getByRole('radio', { name: 'Red', exact: true }).click();
+	await pickColour(toolbar, 'underline', 'red');
 	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.line'))).toBe('red');
-	await toolbar.getByRole('radio', { name: 'Highlight', exact: true }).click();
+	await toolbar.locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ color: 'red', style: 'highlight' });
 	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.highlight'))).toBe('blue');
 });
 
 test('marking the same PDF range twice keeps one row', async ({ page }) => {
 	const state = await setup(page);
-	const strikeout = selectionToolbar(page).getByRole('button', { name: 'Strikeout', exact: true });
+	const strikeout = selectionToolbar(page).locator('[data-mark-style="strikeout"]');
 	await selectText(page, 'First PDF page text');
 	await strikeout.click();
 	await expect.poll(() => highlightPushes(state)).toHaveLength(1);
@@ -489,10 +529,10 @@ for (const theme of ['light', 'dark']) {
 			}));
 		}, selector);
 		await selectText(page, 'First PDF page text');
-		await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
+		await openPalette(selectionToolbar(page), 'highlight');
 		expect(await violations('[data-testid="pv8-selection-toolbar"]')).toEqual([]);
 		await page.keyboard.press('Escape');
-		await selectionToolbar(page).getByRole('button', { name: 'Line colors', exact: true }).click();
+		await openPalette(selectionToolbar(page), 'underline');
 		expect(await violations('[data-testid="pv8-selection-toolbar"]')).toEqual([]);
 		await page.keyboard.press('Escape');
 		await page.keyboard.press('Escape');
@@ -580,10 +620,11 @@ test('comment saves a note with a marker, and closing an empty comment removes t
 	await selectText(page, 'Second PDF page text');
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Add comment', exact: true })).toBeVisible();
-	const pageTwo = page.locator('.reader-pdf-page[data-page="2"] .reader-pdf-highlight');
+	const pageTwo = page.locator('.reader-pdf-page[data-page="2"] .pv-mark-comment');
 	await expect(pageTwo).toHaveCount(1);
-	// Closing an empty new comment is a drop, not a discard prompt: the highlight the Comment
-	// action created goes away with the card.
+	// Closing an empty new comment is a drop, not a discard prompt: the note row the Comment
+	// action created goes away with the card, and the page keeps no text ink for it.
+	await expect(page.locator('.reader-pdf-page[data-page="2"] .reader-pdf-highlight')).toHaveCount(0);
 	await page.getByRole('dialog', { name: 'Add comment', exact: true }).getByRole('button', { name: 'Cancel' }).click();
 	const second = highlightPushes(state).at(-1)!;
 	await expect.poll(() => state.pushes.some((row) => row.entity === 'highlights' && row.op === 'delete' && row.id === second.id)).toBe(true);
@@ -591,35 +632,37 @@ test('comment saves a note with a marker, and closing an empty comment removes t
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 });
 
-test('commenting an existing red mark keeps its colour instead of recolouring it to the note default', async ({ page }) => {
+test('commenting an existing red mark adds an independent note and leaves the highlight red', async ({ page }) => {
 	const state = await setup(page);
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Red', exact: true }).click();
-	await expect.poll(() => highlightPushes(state).length).toBe(1);
-	const mark = highlightPushes(state)[0];
+	await pickColour(selectionToolbar(page), 'highlight', 'red');
+	await expect.poll(() => highlightPushes(state).length).toBe(2);
+	const mark = highlightPushes(state).at(-1)!;
 	expect(mark.data).toMatchObject({ color: 'red', style: 'highlight' });
 	const painted = page.locator(`.reader-pdf-highlight[data-annotation-id="${mark.id}"]`);
 	await expect(painted).toHaveAttribute('data-mark-color', '#ef4444');
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
 
-	// The comment editor seeds its tint from the mark, so the card agrees with the mark from the first paint.
+	// A comment is its own row: its tint comes from the note palette, never from the red mark.
 	await painted.click();
 	await markToolbar(page).getByRole('button', { name: 'Add comment', exact: true }).click();
 	const popover = page.getByRole('dialog', { name: 'Add comment', exact: true });
 	await expect(popover).toBeVisible();
-	await expect(popover).toHaveCSS('background-color', 'rgb(255, 215, 213)');
+	await expect(popover).toHaveCSS('background-color', 'rgb(255, 243, 175)');
 	await popover.getByRole('button', { name: 'Note color', exact: true }).click();
-	await expect(popover.getByRole('radio', { name: 'Red', exact: true })).toHaveAttribute('aria-checked', 'true');
+	await expect(popover.getByRole('radio', { name: 'Yellow', exact: true })).toHaveAttribute('aria-checked', 'true');
 
 	await popover.locator('textarea').fill('A red mark keeps its hue');
 	await popover.getByRole('button', { name: 'Save note', exact: true }).click();
-	// Saving the body upserts the mark itself, so the row keeps its red ink and tint.
-	await expect.poll(() => highlightPushes(state).length).toBe(2);
-	expect(highlightPushes(state).at(-1)?.id).toBe(mark.id);
-	expect(highlightPushes(state).at(-1)?.data).toMatchObject({ body_md: 'A red mark keeps its hue', color: 'red' });
-	await expect.poll(() => highlightPushes(state).filter((row) => row.data.color !== 'red').length).toBe(0);
-	expect(highlightPushes(state).map((row) => row.data.color)).not.toContain('yellow');
+	await expect.poll(() => highlightPushes(state).length).toBe(4);
+	const note = highlightPushes(state).at(-1)!;
+	expect(note.id).not.toBe(mark.id);
+	expect(note.data).toMatchObject({ body_md: 'A red mark keeps its hue', color: 'yellow' });
+	// The red highlight itself was never rewritten, and the page keeps its red ink.
+	expect(highlightPushes(state).filter((row) => row.id === mark.id).at(-1)?.data.color).toBe('red');
 	await expect(painted).toHaveAttribute('data-mark-color', '#ef4444');
+	await expect(page.locator(`.pv-mark-comment[data-annotation-id="${note.id}"]`)).toBeVisible();
 	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.highlight'))).toBe('red');
 });
 
@@ -634,8 +677,8 @@ test('closing a comment with text auto-saves the note instead of asking to disca
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 	const mark = highlightPushes(state)[0];
 	await expect.poll(() => highlightPushes(state).some((row) => row.id === mark.id && row.data.body_md === 'Kept by auto-save')).toBe(true);
-	// The comment keeps its highlight, and the marker reopens the saved body.
-	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
+	// The comment paints only its marker, and that marker reopens the saved body.
+	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(0);
 	const marker = page.locator(`.pv-mark-comment[data-annotation-id="${mark.id}"]`);
 	await expect(marker).toBeVisible();
 	await marker.click();
@@ -679,52 +722,51 @@ test('clearing a saved comment to blank reverts to its stored body when the card
 	// Nothing was written and nothing was deleted, so the marker still reopens the stored body.
 	expect(highlightPushes(state)).toHaveLength(writes);
 	expect(state.pushes.filter((row) => row.op === 'delete')).toEqual([]);
-	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
+	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(0);
 	await expect(marker).toBeVisible();
 	await marker.click();
 	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true }).getByRole('textbox')).toHaveValue('Stored body');
 });
 
-test('a cross-page comment shares one group and closing it empty removes every page part', async ({ page }) => {
+test('a cross-page comment is one note anchored at the last page and closing it empty removes it', async ({ page }) => {
 	const state = await setup(page, { settings: { pdfLayout: 'single-continuous', pdfZoom: 0.5 } });
 	await expect(page.locator('.reader-pdf-page[data-page="2"] .reader-pdf-text')).toContainText('Second PDF page text');
 	await selectText(page, 'First PDF page text', 'Second PDF page text');
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
-	await expect.poll(() => highlightPushes(state).length).toBe(2);
-	const [first, second] = highlightPushes(state);
-	const group = (first.data.locator as { group?: string }).group;
-	expect(group).toBeTruthy();
-	expect((second.data.locator as { group?: string }).group).toBe(group);
-	// Every part takes the note palette colour, not the last highlight colour.
-	expect(first.data.color).toBe('yellow');
-	expect(second.data.color).toBe('yellow');
-	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(2);
-	await page.getByRole('dialog', { name: 'Add comment', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect.poll(() => state.pushes.filter((row) => row.entity === 'highlights' && row.op === 'delete').length).toBe(2);
+	await expect.poll(() => highlightPushes(state).length).toBe(1);
+	const note = highlightPushes(state)[0];
+	// The note anchors on the range end, so it never paints either page's text.
+	expect(note.data).toMatchObject({ color: 'yellow', style: 'highlight', locator: { type: 'pdf', page: 2, note: true } });
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(0);
+	await expect(page.locator('.pv-mark-comment')).toHaveCount(1);
+	await page.getByRole('dialog', { name: 'Add comment', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect.poll(() => state.pushes.filter((row) => row.entity === 'highlights' && row.op === 'delete').length).toBe(1);
+	await expect(page.locator('.pv-mark-comment')).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 });
 
-test('deleting a comment from the mark toolbar confirms once and Undo restores every page part', async ({ page }) => {
-	const state = await setup(page, { settings: { pdfLayout: 'single-continuous', pdfZoom: 0.5 } });
-	await expect(page.locator('.reader-pdf-page[data-page="2"] .reader-pdf-text')).toContainText('Second PDF page text');
-	await selectText(page, 'First PDF page text', 'Second PDF page text');
+test('deleting an open comment from the sidebar closes its editor', async ({ page }) => {
+	await setup(page);
+	await selectText(page, 'First PDF page text');
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
 	const popover = page.getByRole('dialog', { name: 'Add comment', exact: true });
-	await popover.locator('textarea').fill('Grouped comment');
+	await popover.locator('textarea').fill('Removed while editing');
 	await popover.getByRole('button', { name: 'Save note', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'Edit comment', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
-	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(2);
-	await page.locator('.reader-pdf-highlight').first().click();
-	await markToolbar(page).getByRole('button', { name: 'Delete mark', exact: true }).click();
-	// One confirmation for the whole comment, named as a comment rather than as a highlight.
-	const confirm = page.locator('#app-confirmation');
-	await expect(confirm.locator('#app-confirmation-message')).toHaveText('Delete this comment and its highlight?');
-	await confirm.locator('#app-confirmation-confirm').click();
-	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(0);
-	await page.getByTestId('pv8-toast').getByRole('button', { name: 'Undo', exact: true }).click();
-	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(2);
+	await expect(page.getByTestId('pv8-comment')).toHaveCount(0);
+
+	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
+	const row = page.locator('.rp7-entry').filter({ hasText: 'Removed while editing' });
+	await expect(row).toHaveCount(1);
+	await page.locator('.pv-mark-comment').click();
+	const editor = page.getByRole('dialog', { name: 'Edit comment', exact: true });
+	await expect(editor).toBeVisible();
+	await confirmInApp(page, () => row.locator('[data-rp7-delete]').click(), true, (message) => {
+		expect(message).toBe('Delete this comment and its highlight?');
+	});
+	await expect(editor).toHaveCount(0);
+	await expect(row).toHaveCount(0);
+	await expect(page.locator('.pv-mark-comment')).toHaveCount(0);
 });
 
 test('note preview renders the Markdown and the Preview toggle hands the same source back to the field', async ({ page }) => {
@@ -892,7 +934,7 @@ test('a cross-page selection in continuous mode creates one mark per page', asyn
 	const state = await setup(page, { settings: { pdfLayout: 'single-continuous', pdfZoom: 0.5 } });
 	await expect(page.locator('.reader-pdf-page[data-page="2"] .reader-pdf-text')).toContainText('Second PDF page text');
 	await selectText(page, 'First PDF page text', 'Second PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => highlightPushes(state).length).toBe(2);
 	const [first, second] = highlightPushes(state);
 	expect(first.data).toMatchObject({ text: 'First PDF page text', locator: { page: 1 } });
@@ -908,12 +950,14 @@ test('the mark toolbar recolours, restyles, deletes and Undo restores', async ({
 	await mark.click();
 	const toolbar = markToolbar(page);
 	await expect(toolbar).toBeVisible();
-	await expect(toolbar.getByRole('radio', { name: 'Yellow', exact: true })).toHaveAttribute('aria-checked', 'true');
+	await expect(toolbar.locator('[data-mark-style="highlight"]')).toHaveAttribute('aria-checked', 'true');
 	await page.screenshot({ path: test.info().outputPath('mark-toolbar-light.png') });
-	await toolbar.getByRole('radio', { name: 'Blue', exact: true }).click();
+	let palette = await openPalette(toolbar, 'highlight');
+	await expect(palette.locator('[data-color="yellow"]')).toHaveAttribute('aria-checked', 'true');
+	await palette.locator('[data-color="blue"]').click();
 	await expect.poll(() => highlightPushes(state).at(-1)?.data.color).toBe('blue');
-	await expect(toolbar.getByRole('radio', { name: 'Blue', exact: true })).toHaveAttribute('aria-checked', 'true');
-	await toolbar.getByRole('radio', { name: 'Underline', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.highlight'))).toBe('blue');
+	await toolbar.locator('[data-mark-style="underline"]').click();
 	await expect.poll(() => highlightPushes(state).at(-1)?.data).toMatchObject({ color: 'blue', style: 'underline' });
 	await expect(mark).toHaveAttribute('data-style', 'underline');
 	await toolbar.getByRole('button', { name: 'Delete mark', exact: true }).click();
@@ -921,7 +965,7 @@ test('the mark toolbar recolours, restyles, deletes and Undo restores', async ({
 	await expect(mark).toHaveCount(0);
 	await expect(toolbar).toHaveCount(0);
 	await page.getByTestId('pv8-toast').getByRole('button', { name: 'Undo', exact: true }).click();
-	await expect.poll(() => highlightPushes(state).filter((row) => row.id === seededMark.id).length).toBe(3);
+	await expect.poll(() => highlightPushes(state).filter((row) => row.id === seededMark.id).length).toBe(4);
 	expect(highlightPushes(state).at(-1)!.data).toMatchObject({ color: 'blue', style: 'underline' });
 	await expect(mark).toHaveAttribute('data-style', 'underline');
 });
@@ -929,9 +973,10 @@ test('the mark toolbar recolours, restyles, deletes and Undo restores', async ({
 test('a mark made at rotation 90 is stored in unrotated page space', async ({ page }) => {
 	const state = await setup(page);
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => highlightPushes(state).length).toBe(1);
 	await page.locator('#reader-surface').focus();
+	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('r');
 	await expect(page.locator('.textLayer').first()).toHaveAttribute('data-main-rotation', '90');
@@ -942,7 +987,7 @@ test('a mark made at rotation 90 is stored in unrotated page space', async ({ pa
 	await markToolbar(page).getByRole('button', { name: 'Delete mark', exact: true }).click();
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(0);
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="underline"]').click();
 	await expect.poll(() => highlightPushes(state).length).toBe(2);
 	const [upright, rotated] = highlightPushes(state).map((row) => (row.data.locator as { rects: Rect[] }).rects);
 	expect(rotated).toHaveLength(upright.length);
@@ -969,7 +1014,7 @@ test('offline marks are queued in the outbox and painted', async ({ page }) => {
 	const state = await setup(page);
 	await page.route('**/api/v1/sync/push', (route) => route.abort('internetdisconnected'));
 	await selectText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
 	const id = await page.locator('.reader-pdf-highlight').getAttribute('data-annotation-id');
 	await expect.poll(() => page.evaluate(async () => {
@@ -994,8 +1039,7 @@ for (const theme of ['light', 'dark']) {
 		await page.addInitScript((value) => localStorage.setItem('pandalibrary.theme', value), theme);
 		await setup(page, { highlights: [seededMark], settings: { theme } });
 		await selectText(page, 'First PDF page text');
-		await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-		await expect(page.getByRole('radiogroup', { name: 'Highlight colors' })).toBeVisible();
+		await expect((await openPalette(selectionToolbar(page), 'highlight')).getByRole('radiogroup', { name: 'Highlight colors' })).toBeVisible();
 		await page.screenshot({ path: test.info().outputPath(`palette-${theme}.png`) });
 		await page.keyboard.press('Escape');
 		await page.keyboard.press('Escape');
@@ -1049,7 +1093,7 @@ test('scanned pages are recognized, marked with the recognized text, and the swi
 	await page.mouse.down();
 	await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 8 });
 	await page.mouse.up();
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => highlightPushes(state)[0]?.data.text).toContain('Scanned');
 	await expect(page.locator('.reader-pdf-highlight')).not.toHaveCount(0);
 	await page.getByRole('button', { name: 'Page Display', exact: true }).click();

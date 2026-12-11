@@ -6,7 +6,12 @@
 	import { focusableWithin, nextTrappedFocus } from '#lib/shell/focus.js';
 	import { lookupHref, type LookupWord } from './api.js';
 
-	let { word, onclose }: { word: LookupWord; onclose: () => void } = $props();
+	let { word, onclose, onjump }: {
+		word: LookupWord;
+		onclose: () => void;
+		/** When provided, "Read in context" jumps in place instead of following the reader link. */
+		onjump?: (word: LookupWord) => void;
+	} = $props();
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	const label = $derived(word.kind === 'word' ? m['wordbooks.word']() : m['wordbooks.phrase']());
@@ -107,7 +112,11 @@
 
 		<div class="space-y-1 text-sm text-slate-600">
 			{#if word.source.chapter}<p class="break-words">{word.source.chapter}</p>{/if}
-			{#if href}
+			{#if onjump}
+				<button type="button" class="underline underline-offset-2 focus-visible:outline-2" onclick={() => onjump(word)}>
+					{m['wordbooks.context']()}
+				</button>
+			{:else if href}
 				<a class="underline underline-offset-2 focus-visible:outline-2" {href}>{m['wordbooks.context']()}</a>
 			{:else}
 				<p>{m['wordbooks.source_unavailable']()}</p>

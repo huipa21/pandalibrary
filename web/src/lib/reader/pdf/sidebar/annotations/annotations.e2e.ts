@@ -94,7 +94,8 @@ async function setup(page: Page, options: { large?: boolean; width?: number; com
 
 const panel = (page: Page) => page.getByRole('tabpanel', { name: 'Annotations', exact: true });
 const entry = (page: Page, n: number) => panel(page).locator(`[data-panel-entry="${id(n)}"]`);
-const outline = (page: Page, n: number) => page.locator(`.pv-annotation-selection[data-annotation-selected="${id(n)}"]`);
+/** Page selection is sidebar-owned now: no outline element is painted. */
+const noOutline = (page: Page) => page.locator('.pv-annotation-selection, [data-annotation-selected]');
 
 test('shows compact rows for every annotation kind, without categories or bookmarks, and searches all text', async ({ page }) => {
 	await setup(page);
@@ -131,20 +132,20 @@ test('shows compact rows for every annotation kind, without categories or bookma
 	await expect(drawer.getByText('No annotations match your search.')).toBeVisible();
 });
 
-test('a ?highlight= deep link opens the annotations tab, selects the row and outlines it', async ({ page }) => {
+test('a ?highlight= deep link opens the annotations tab, selects the row and follows the page', async ({ page }) => {
 	await setup(page, { deepLink: `highlight=${id(2)}` });
 	await expect(page.getByRole('textbox', { name: 'Page 2 of 2', exact: true })).toHaveValue('2');
 	await expect(entry(page, 2)).toHaveAttribute('data-panel-selected', '');
 	await expect(entry(page, 2).locator('[data-panel-jump]')).toBeFocused();
-	await expect(outline(page, 2)).toBeVisible();
-	// A page change moves the selection to the nearest row on the new page and repaints the outline.
+	// The page no longer paints an outline for the selected row.
+	await expect(noOutline(page)).toHaveCount(0);
+	// A page change moves the selection to the nearest row on the new page.
 	await page.locator('#reader-surface').focus();
 	await page.keyboard.press('PageUp');
 	await expect(page.getByRole('textbox', { name: 'Page 1 of 2', exact: true })).toHaveValue('1');
 	await expect(panel(page).locator('[data-panel-selected]')).toHaveCount(1);
-	const selected = await panel(page).locator('[data-panel-selected]').getAttribute('data-panel-entry');
 	await expect(entry(page, 2)).not.toHaveAttribute('data-panel-selected', '');
-	await expect(page.locator(`.pv-annotation-selection[data-annotation-selected="${selected}"]`)).toBeVisible();
+	await expect(noOutline(page)).toHaveCount(0);
 });
 
 test('a page without annotations keeps the last selection', async ({ page }) => {
@@ -156,7 +157,7 @@ test('a page without annotations keeps the last selection', async ({ page }) => 
 	// Nothing on page 1 to follow, so the row the reader last pointed at stays selected.
 	await expect(entry(page, 2)).toHaveAttribute('data-panel-selected', '');
 	await expect(panel(page).locator('[data-panel-selected]')).toHaveCount(1);
-	await expect(page.locator('.pv-annotation-selection')).toHaveCount(0);
+	await expect(noOutline(page)).toHaveCount(0);
 });
 
 test('two-step deletion resets on blur and timeout, announces, and can be undone', async ({ page }) => {
@@ -214,7 +215,7 @@ test('a comment selection across two pages is one entry, and deleting it removes
 	await expect(row.locator('.rp7-comment')).toHaveText('Spanning comment');
 });
 
-test('a row delete is two-step, and a row jump collapses the overlay but keeps the outline', async ({ page }) => {
+test('a row delete is two-step, and a row jump collapses the overlay but keeps the selection', async ({ page }) => {
 	const state = await setup(page, { width: 800 });
 	const remove = entry(page, 4).locator('[data-rp7-delete]');
 	await remove.click();
@@ -227,8 +228,8 @@ test('a row delete is two-step, and a row jump collapses the overlay but keeps t
 	await entry(page, 2).locator('[data-panel-jump]').click();
 	await expect(panel(page)).toHaveCount(0);
 	await expect(page.getByRole('textbox', { name: 'Page 2 of 2', exact: true })).toHaveValue('2');
-	// The selection outlives the overlay, so its page outline stays painted after the sidebar closes.
-	await expect(outline(page, 2)).toBeVisible();
+	// The selection outlives the overlay, but it paints no page outline.
+	await expect(noOutline(page)).toHaveCount(0);
 });
 
 test('a failed delete restores the row, its selection and reports the error in the panel', async ({ page }) => {
@@ -327,13 +328,16 @@ test('note reveals clear a hiding search, select their rows and are followed by 
 	await expect(entry(page, 2)).toHaveAttribute('data-panel-selected', '');
 });
 
-test('a reduced-motion page jump outlines the selection statically and collapses the overlay', async ({ page }) => {
+test('a reduced-motion page jump collapses the overlay and keeps the row selected', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await setup(page, { width: 800 });
 	await entry(page, 4).locator('[data-panel-jump]').click();
 	await expect(panel(page)).toHaveCount(0);
-	await expect(outline(page, 4)).toBeVisible();
-	await expect(outline(page, 4)).toHaveCSS('outline-style', 'solid');
+	await expect(noOutline(page)).toHaveCount(0);
+	// Reopening the pane shows a selected row the controller still follows.
+	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
+	await expect(panel(page)).toBeVisible();
+	await expect(panel(page).locator('[data-panel-selected]')).toHaveCount(1);
 });
 
 test('deleting a mark offline queues the mutation and syncs it after reconnecting', async ({ page, context }) => {

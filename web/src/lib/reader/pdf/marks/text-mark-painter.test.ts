@@ -113,10 +113,10 @@ describe('textMarkPainter', () => {
 		return layer.children[0].children;
 	}
 
-	it('batches marks and comment markers in paint order with unchanged marks and labels', () => {
+	it('paints ink for a mark and only a marker for a comment', () => {
 		const painted = paint([
-			highlight('a', { style: 'underline', body_md: 'Body' }),
-			highlight('b', { color: 'blue', locator: { type: 'pdf', page: 2, rects: [rect] } })
+			highlight('a', { style: 'underline' }),
+			highlight('b', { body_md: 'Body' })
 		], 600, 800);
 		expect(painted).toHaveLength(2);
 		const mark = painted[0]!;
@@ -128,7 +128,7 @@ describe('textMarkPainter', () => {
 		expect(mark.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#facc15');
 		expect(mark.style).toMatchObject({ opacity: '1', mixBlendMode: 'normal' });
 		expect(comment).toMatchObject({
-			className: 'pv-mark-comment', dataset: { annotationId: 'a' }, attributes: { 'aria-label': 'Open comment' },
+			className: 'pv-mark-comment', dataset: { annotationId: 'b' }, attributes: { 'aria-label': 'Open comment' },
 			type: 'button', tabIndex: -1, title: 'Open comment'
 		});
 		expect(comment.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#fff3af');
@@ -138,21 +138,27 @@ describe('textMarkPainter', () => {
 		expect(comment.children[0]!.children[0]!.tag).toBe('path');
 	});
 
-	it('tints the comment marker with the pastel of the row colour while the mark keeps the saturated ink', () => {
+	it('paints no text ink under a comment body, only its marker', () => {
 		const painted = paint([highlight('a', { color: 'green', body_md: 'Body' })], 600, 800);
-		expect(painted[0]!.dataset.markColor).toBe('#4ade80');
-		expect(painted[0]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#4ade80');
-		expect(painted[1]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#d9f2d0');
+		expect(painted).toHaveLength(1);
+		expect(painted[0]).toMatchObject({ className: 'pv-mark-comment', dataset: { annotationId: 'a' } });
+		expect(painted[0]!.style.setProperty).toHaveBeenCalledWith('--pv-mark', '#d9f2d0');
+	});
+
+	it('paints only the marker for a note row that has no body yet', () => {
+		const painted = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [rect], note: true } })], 600, 800);
+		expect(painted).toHaveLength(1);
+		expect(painted[0]).toMatchObject({ className: 'pv-mark-comment', dataset: { annotationId: 'a' } });
 	});
 
 	it('paints a comment marker for an image-only comment', () => {
 		const painted = paint([highlight('a', { asset_sha256: 'a'.repeat(64) })], 600, 800);
-		expect(painted).toHaveLength(2);
-		expect(painted[1]).toMatchObject({ className: 'pv-mark-comment', dataset: { annotationId: 'a' } });
+		expect(painted).toHaveLength(1);
+		expect(painted[0]).toMatchObject({ className: 'pv-mark-comment', dataset: { annotationId: 'a' } });
 	});
 
 	it('places the comment marker in the gap after the last rect, centred on the line', () => {
-		const comment = paint([highlight('a', { body_md: 'Body' })], 600, 800)[1]!;
+		const comment = paint([highlight('a', { body_md: 'Body' })], 600, 800)[0]!;
 		// Right edge 240px + 4px gap; the 22px marker centres on the 160..176px line box.
 		expect(parseFloat(comment.style.left)).toBeCloseTo((244 / 600) * 100);
 		expect(parseFloat(comment.style.top)).toBeCloseTo((157 / 800) * 100);
@@ -160,7 +166,7 @@ describe('textMarkPainter', () => {
 
 	it('flips the comment marker left of the selection at the right page edge', () => {
 		const flush = { x: 0.7, y: 0.2, width: 0.3, height: 0.02 };
-		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [flush] }, body_md: 'Body' })], 600, 800)[1]!;
+		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [flush] }, body_md: 'Body' })], 600, 800)[0]!;
 		// 604px would leave the page, so the marker moves into the 4px gap on the left: 420 - 4 - 22.
 		expect(parseFloat(comment.style.left)).toBeCloseTo((394 / 600) * 100);
 		expect(parseFloat(comment.style.top)).toBeCloseTo((157 / 800) * 100);
@@ -168,7 +174,7 @@ describe('textMarkPainter', () => {
 
 	it('clamps the comment marker inside the bottom page edge', () => {
 		const bottom = { x: 0.1, y: 0.99, width: 0.3, height: 0.01 };
-		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [bottom] }, body_md: 'Body' })], 600, 800)[1]!;
+		const comment = paint([highlight('a', { locator: { type: 'pdf', page: 1, rects: [bottom] }, body_md: 'Body' })], 600, 800)[0]!;
 		// Centring would put it at 785px; the marker stops at 800 - 22.
 		expect(parseFloat(comment.style.left)).toBeCloseTo((244 / 600) * 100);
 		expect(parseFloat(comment.style.top)).toBeCloseTo((778 / 800) * 100);

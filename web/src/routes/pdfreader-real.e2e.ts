@@ -308,12 +308,18 @@ async function exerciseSelectionActions(page: Page, book: Book, text: string) {
 	await selectPdfText(page, text);
 	await selectionToolbar(page).getByRole('button', { name: 'Copy', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(text);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Blue', exact: true }).click();
+	// The style button lands the highlight and opens its palette; the swatch recolours that row.
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
+	const palette = page.locator('.pv8-palette-popover');
+	await expect(palette).toBeVisible();
+	await palette.locator('[data-color="blue"]').click();
 	await expect.poll(async () => (await state(page.request, book.id)).highlights.length).toBe(1);
-	for (const action of ['Highlight', 'Underline', 'Strikeout'] as const) {
+	await page.keyboard.press('Escape');
+	for (const style of ['highlight', 'underline', 'strikeout'] as const) {
 		await selectPdfText(page, text);
-		await selectionToolbar(page).getByRole('button', { name: action, exact: true }).click();
+		await selectionToolbar(page).locator(`[data-mark-style="${style}"]`).click();
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Escape');
 		await expect(selectionToolbar(page)).toHaveCount(0);
 	}
 	await selectPdfText(page, text);
@@ -342,7 +348,8 @@ async function exerciseSelectionActions(page: Page, book: Book, text: string) {
 		notes: [`PV11 comment: ${text}`], bookmarks: 1
 	});
 	expect((await state(page.request, book.id)).highlights.map((row) => `${row.style}:${row.color}`).sort()).toEqual([
-		'highlight:blue', 'highlight:blue', 'highlight:blue', 'strikeout:#000000', 'underline:#000000'
+		// Comments are independent note rows and keep the note palette colour.
+		'highlight:blue', 'highlight:blue', 'highlight:yellow', 'strikeout:#000000', 'underline:#000000'
 	]);
 }
 
@@ -399,7 +406,7 @@ test('downloaded PDF queues marks offline and syncs them on reconnect', async ({
 	await context.setOffline(true);
 	await expect(page.getByRole('button', { name: 'Reader sync status' })).toBeVisible();
 	await selectPdfText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="underline"]').click();
 	await expect(page.locator('.reader-pdf-highlight[data-style="underline"]')).toBeVisible();
 	await page.reload();
 	await openedPdf(page, 1, 'First PDF page text');
@@ -441,7 +448,7 @@ test('a mixed PDF recognizes only the scanned page', async ({ page }) => {
 	await expect(page.locator('.reader-pdf-page[data-page="2"] .pv-ocr-text'))
 		.toContainText('扫描', { timeout: 90_000 });
 	await selectPdfText(page, 'Scanned');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(async () => (await state(page.request, book.id)).highlights[0]?.locator)
 		.toMatchObject({ type: 'pdf', page: 2 });
 });
@@ -1042,8 +1049,11 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 	await setLayout(page, 'Single Page');
 	await setZoom(page, 'Fit Page');
 	await selectPdfText(page, 'First PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect(page.locator('.reader-pdf-highlight')).toHaveCount(1);
+	// The style button leaves its palette open; close it and the toolbar before the layout shots.
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
 	const shots: string[] = [];
 	async function shot(name: string) {
 		await page.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled' });
@@ -1083,8 +1093,8 @@ test('captures PDF visual, keyboard, reduced-motion and touch QA', async ({ page
 			}
 			await selectPdfText(page, 'First PDF page text');
 			await shot(`${prefix}-selection-toolbar`);
-			await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-			await expect(page.getByRole('radiogroup', { name: 'Highlight colors' })).toBeVisible();
+			await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
+			await expect(page.locator('.pv8-palette-popover').getByRole('radiogroup', { name: 'Highlight colors' })).toBeVisible();
 			await shot(`${prefix}-selection-palette`);
 			await page.keyboard.press('Escape');
 			await page.keyboard.press('Escape');

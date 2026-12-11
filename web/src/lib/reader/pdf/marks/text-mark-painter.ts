@@ -1,5 +1,5 @@
 import { isHighlightStyle, tintFor, type MarkColor } from '../../annotations.js';
-import { isPdfLocator, type Highlight, type HighlightStyle } from '../../types.js';
+import { isNoteLocator, isPdfLocator, type Highlight, type HighlightStyle } from '../../types.js';
 import type { NormalizedRect, PageLayerPainter } from '../types.js';
 import { observeMarkTone, paintMarkColor } from './mark-paint.js';
 
@@ -11,6 +11,8 @@ export interface TextMark {
 	style: HighlightStyle;
 	createdAt: string;
 	hasNote: boolean;
+	/** A standalone comment anchor: only the comment marker paints. */
+	note: boolean;
 }
 
 /** Live PDF marks of one file, oldest first, so that the newest mark is painted on top. */
@@ -27,14 +29,15 @@ export function textMarks(highlights: readonly Highlight[], fileId: number | nul
 				color: row.color,
 				style: isHighlightStyle(row.style) ? row.style : 'highlight',
 				createdAt: row.created_at,
-				hasNote: row.body_md.trim() !== '' || !!row.asset_sha256
+				hasNote: row.body_md.trim() !== '' || !!row.asset_sha256,
+				note: isNoteLocator(row.locator)
 			} satisfies TextMark;
 		})
 		.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 
 function signature(mark: TextMark): string {
-	return JSON.stringify([mark.page, mark.color, mark.style, mark.hasNote, mark.createdAt, mark.rects]);
+	return JSON.stringify([mark.page, mark.color, mark.style, mark.hasNote, mark.note, mark.createdAt, mark.rects]);
 }
 
 /** Pages whose marks differ between two paints; `previous` maps mark id → `page|signature`. */
@@ -86,18 +89,22 @@ export function textMarkPainter(
 			const painted = document.createDocumentFragment();
 			for (const mark of marks()) {
 				if (mark.page !== page) continue;
-				for (const rect of mark.rects) {
-					const element = document.createElement('span');
-					element.className = 'reader-pdf-highlight';
-					element.dataset.annotationId = mark.id;
-					element.dataset.style = mark.style;
-					const { left, top, width, height } = toCss(rect);
-					element.setAttribute('style', `left:${left};top:${top};width:${width};height:${height}`);
-					paintMarkColor(element, mark.color, mark.style, tone);
-					painted.append(element);
+				// A comment paints only its marker: the text keeps the page's own ink.
+				const comment = mark.hasNote || mark.note;
+				if (!comment) {
+					for (const rect of mark.rects) {
+						const element = document.createElement('span');
+						element.className = 'reader-pdf-highlight';
+						element.dataset.annotationId = mark.id;
+						element.dataset.style = mark.style;
+						const { left, top, width, height } = toCss(rect);
+						element.setAttribute('style', `left:${left};top:${top};width:${width};height:${height}`);
+						paintMarkColor(element, mark.color, mark.style, tone);
+						painted.append(element);
+					}
 				}
 				const last = mark.rects.at(-1);
-				if (mark.hasNote && last) {
+				if (comment && last) {
 					const marker = document.createElement('button');
 					marker.type = 'button';
 					marker.tabIndex = -1;

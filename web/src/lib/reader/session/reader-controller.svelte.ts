@@ -8,7 +8,7 @@ import { getBook } from '#lib/catalog/api.js';
 import type { Book, BookFile } from '#lib/catalog/types.js';
 import { createReader, readerFormat } from '#lib/reader/index.js';
 import { deviceId, getBookState, getSettings, SyncError, validatedBookFileUrl, type Mutation } from '#lib/reader/api.js';
-import { annotationForReader, chapterTitle, deleteAnnotation, highlightColor, isMarkColor, makeHighlight, markGroup, noteColor, sameReflowRange, type MarkColor, type NoteColor } from '#lib/reader/annotations.js';
+import { annotationForReader, chapterTitle, deleteAnnotation, highlightColor, isMarkColor, isNoteRow, makeHighlight, markGroup, noteColor, sameReflowRange, type MarkColor, type NoteColor } from '#lib/reader/annotations.js';
 import { bookmarkForPosition, deleteBookmark, makeBookmark, updateBookmarkLabel } from '#lib/reader/bookmarks.js';
 import { fraction, progressMutation, restorePosition } from '#lib/reader/progress.js';
 import { ReadingSessions, SessionWriter } from '#lib/reader/sessions.js';
@@ -584,13 +584,13 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 			sameReflowRange(row.locator, locator)) ?? null;
 	}
 
-	/** The live rows of the open file that already paint `style`. */
-	function sameStyleRows(style: HighlightStyle): Highlight[] {
+	/** The live rows of the open file that paint text ink: comments never take part in exclusivity. */
+	function markRows(): Highlight[] {
 		const activeFileId = file?.id;
 		const activeFormat = format;
 		if (activeFileId === undefined || !activeFormat) return [];
 		return highlights.filter((row) => !row.deleted_at && row.book_file_id === activeFileId &&
-			isLocatorForFormat(row.locator, activeFormat) && (row.style ?? 'highlight') === style);
+			isLocatorForFormat(row.locator, activeFormat) && !isNoteRow(row) && !hasNote(row));
 	}
 
 	/** A row with a comment body or image. Notes are never split by a newer mark. */
@@ -619,23 +619,17 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		const snapshot = highlights;
 		const created: Highlight[] = [];
 		try {
-			// Split every live row of the same effect around the new range. Different effects never
-			// touch each other; a note is protected because it cannot be split without losing text.
+			// One mark per range: every other live row is split around the new range, so a second effect
+			// on the same text replaces the first instead of stacking on it.
 			const covered: Highlight[] = [];
 			const trimmed: { row: Highlight; rest: AnnotationFragment[] }[] = [];
-			for (const row of sameStyleRows(style)) {
+			for (const row of markRows()) {
 				const rest = await activeReader.subtractAnnotation(row.locator as ReaderLocator, chosen.locator);
 				if (rest === null) continue;
 				if (rest.length === 0) covered.push(row);
 				else trimmed.push({ row, rest });
 			}
-			const notes = [...covered, ...trimmed.map((item) => item.row)].filter(hasNote);
-			let primary: Highlight | null = null;
-			if (notes.length) {
-				// A note cannot be split: ask before replacing its range, and keep its body and image.
-				if (!await confirmAction(m['reader.mark.note_overlap_confirm']())) return null;
-				primary = notes[0];
-			} else primary = covered[0] ?? null;
+			const primary: Highlight | null = covered[0] ?? null;
 			const nextColor = highlightColor(color);
 			let result: Highlight;
 			if (primary) {
@@ -666,17 +660,67 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 				if (annotation) await activeReader.addAnnotation(annotation);
 				result = highlight;
 			}
-			// Rows fully covered by the new range are absorbed; notes stay intact unless primary.
+			// Rows fully covered by the new range are absorbed.
 			for (const row of covered) {
-				if (row.id === primary?.id || hasNote(row)) continue;
+				if (row.id === primary?.id) continue;
 				await removeRow(row);
 			}
 			for (const item of trimmed) {
-				if (item.row.id === primary?.id || hasNote(item.row)) continue;
+				if (item.row.id === primary?.id) continue;
 				await applyRemainder(item.row, item.rest, created);
 			}
-			selection = null;
 			return { ...result, absorbed: primary, before: snapshot };
+		} catch (error) {
+			await rollback(snapshot, created);
+			if (error instanceof Error && error.message === 'Highlight exceeds the server limits.') {
+				actionError = m['reader.error.limit']();
+			} else reportActionError(error);
+			return null;
+		} finally {
+			busy = false;
+		}
+	}
+
+	/**
+	 * Creates one standalone comment row anchored on `chosenSelection`. It never joins the exclusive
+	 * text marks: the range keeps whatever highlight, underline or strikeout already paints it.
+	 */
+	async function addNote(
+		chosenSelection: ReaderSelection | null = selection,
+		color: MarkColor = 'yellow'
+	): Promise<Highlight | null> {
+		if (!book || !file || !format || !reader || busy) return null;
+		if (!chosenSelection) {
+			actionError = m['reader.error.selection']();
+			return null;
+		}
+		const activeBook = book;
+		const activeFile = file;
+		const activeFormat = format;
+		const activeReader = reader;
+		const anchored: ReaderSelection = {
+			...chosenSelection,
+			locator: { ...chosenSelection.locator, note: true } as ReaderLocator
+		};
+		busy = true;
+		actionError = '';
+		const snapshot = highlights;
+		const created: Highlight[] = [];
+		try {
+			const mutation = makeHighlight(activeBook.id, activeFile.id, anchored, color, undefined, 'highlight');
+			if (!('id' in mutation)) throw new Error('Highlight ID is missing.');
+			await saveMutation(mutation);
+			const now = new Date(mutation.updated_at).toISOString();
+			const highlight: Highlight = {
+				id: mutation.id, book_id: activeBook.id, book_file_id: activeFile.id, locator: anchored.locator,
+				position: anchored.fraction, text: anchored.text, body_md: '', asset_sha256: null, color: highlightColor(color),
+				style: 'highlight', chapter: chapterTitle(anchored.chapter), created_at: now, updated_at: now, deleted_at: null, rev: 0
+			};
+			highlights = [...highlights, highlight];
+			created.push(highlight);
+			const annotation = annotationForReader(highlight, activeFile.id, activeFormat);
+			if (annotation) await activeReader.addAnnotation(annotation);
+			return highlight;
 		} catch (error) {
 			await rollback(snapshot, created);
 			if (error instanceof Error && error.message === 'Highlight exceeds the server limits.') {
@@ -732,9 +776,9 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 	}
 
 	/** Converts the changed row into the only mark of its new effect on the text it covers. */
-	async function normalizeStyleChange(changed: Highlight, style: HighlightStyle): Promise<void> {
+	async function normalizeStyleChange(changed: Highlight): Promise<void> {
 		if (!reader || !file || !format) return;
-		const others = sameStyleRows(style).filter((row) => row.id !== changed.id && !hasNote(row));
+		const others = markRows().filter((row) => row.id !== changed.id);
 		for (const row of others) {
 			const rest = await reader.subtractAnnotation(row.locator as ReaderLocator, changed.locator as ReaderLocator);
 			if (rest === null) continue;
@@ -811,35 +855,6 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		}
 	}
 
-	/** Puts a row back to the snapshot it had before a newer range absorbed it. */
-	async function restoreHighlight(previous: Highlight): Promise<boolean> {
-		if (!reader || !file || !format || busy) return false;
-		busy = true;
-		actionError = '';
-		try {
-			return await queueWrite(async () => {
-				const current = highlights.find((row) => row.id === previous.id && !row.deleted_at);
-				if (!current) return false;
-				await saveMutation(highlightWrite(current, {
-					locator: previous.locator as ReaderLocator, text: previous.text, position: previous.position,
-					color: previous.color, style: previous.style, chapter: previous.chapter
-				}));
-				const restored: Highlight = {
-					...current, locator: previous.locator, text: previous.text, position: previous.position,
-					color: previous.color, style: previous.style, chapter: previous.chapter
-				};
-				highlights = highlights.map((row) => row.id === restored.id ? restored : row);
-				await repaintAnnotation(restored, current);
-				return true;
-			});
-		} catch (error) {
-			reportActionError(error);
-			return false;
-		} finally {
-			busy = false;
-		}
-	}
-
 	/** Pushes the new colour/style, then repaints from the old row to the new one. */
 	async function changeHighlightNow(highlight: Highlight, patch: { color?: string; style?: HighlightStyle }) {
 		if (patch.color !== undefined && !isMarkColor(patch.color)) throw new Error('Invalid highlight color.');
@@ -853,7 +868,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		highlights = highlights.map((item) => item.id === updated.id ? updated : item);
 		await repaintAnnotation(updated, current);
 		// Converting an effect must not leave a second mark of the new effect on the same text.
-		if (styleChanged) await normalizeStyleChange(updated, style);
+		if (styleChanged) await normalizeStyleChange(updated);
 		return true;
 	}
 
@@ -1016,6 +1031,23 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		} catch (error) {
 			console.error('Could not navigate to highlight', error);
 			actionError = m['reader.error.render']();
+		}
+	}
+
+	/**
+	 * Jumps to a stored lookup source inside the open book. A source from another file (or a locator
+	 * of the other format) is refused so the caller can open the full context page instead.
+	 */
+	async function goToSource(source: { book_file_id: number | null; locator: JsonValue; fraction: number }): Promise<boolean> {
+		if (!reader || !file || !format) return false;
+		if (source.book_file_id !== file.id || !isLocatorForFormat(source.locator, format)) return false;
+		try {
+			await reader.goTo(source.locator);
+			return true;
+		} catch (error) {
+			console.error('Could not navigate to the lookup source', error);
+			actionError = m['reader.error.render']();
+			return false;
 		}
 	}
 
@@ -1486,7 +1518,7 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		get revealRequest() { return revealRequest; },
 		get orderedHighlights() { return orderedHighlights; },
 		get availableBookmarks() { return availableBookmarks; },
-		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, findMarkAt, updateMarkAppearance, restoreHighlight, restoreHighlights, saveNote,
+		mount, dispose, beforeNavigate, setDraftGuard, registerDraftGuard, setViewSave, attach, turnPage, goToFraction, goToHighlight, goToSource, removeHighlight, removeBookmark, jumpToBookmark, retryWrites, applySettings, saveSettings, addHighlight, addNote, findMarkAt, updateMarkAppearance, restoreHighlights, saveNote,
 		restoreDeletedAnnotation,
 		close: closeReader,
 		retry: () => { const p = params(); return openBook(p.bookId, p.fileId, p.bookmarkId, p.highlightId, p.annotationId, p.contextLocator, p.contextFraction, p.localHash); },

@@ -9,11 +9,12 @@
 	let { ready, hidden = false }: { ready: boolean; hidden?: boolean } = $props();
 	const ctx = getPdfReaderContext();
 	const controller = ctx.controller;
-	const loaders: Record<Exclude<SidebarTab, 'search'>, () => Promise<{ default: Component }>> = {
+	const loaders: Record<Exclude<SidebarTab, 'search'>, () => Promise<{ default: Component<any> }>> = {
 		toc: () => import('./toc/TocTab.svelte'),
 		pages: () => import('./pages/PagesTab.svelte'),
 		annotations: () => import('./annotations/AnnotationsTab.svelte'),
-		bookmarks: () => import('./bookmarks/BookmarksTab.svelte')
+		bookmarks: () => import('./bookmarks/BookmarksTab.svelte'),
+		words: () => import('./words/WordsPanel.svelte')
 	};
 	const count = $derived(
 		controller.highlights.filter((row) => row.book_file_id === controller.file?.id).length
@@ -32,7 +33,7 @@
 				<SearchPanel engine={ctx.engine} />
 			{:else}
 				{#await loaders[tab]() then module}
-					<module.default />
+					<module.default {controller} />
 				{:catch error}
 					<p class="pv-sidebar-placeholder" role="alert">{failed(error)}</p>
 				{/await}

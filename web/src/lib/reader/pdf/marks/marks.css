@@ -40,22 +40,13 @@
 .pv8-floating:focus { outline: none; }
 .pv8-hidden { visibility: hidden; }
 .pv8-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px; }
-.pv8-split { display: inline-flex; }
-.pv8-split .pv8-split-main { width: 40px; position: relative; border-radius: 8px 0 0 8px; }
-.pv8-split .pv8-split-caret { width: 20px; border-radius: 0 8px 8px 0; }
-.pv8-line-caret { position: relative; width: 20px; }
-.pv8-colour-dot {
-	position: absolute;
-	right: 4px;
-	bottom: 5px;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	box-shadow: 0 0 0 1px rgb(0 0 0 / 25%);
-}
+.pv8-styles { display: flex; gap: 2px; }
+.pv8-styles [aria-checked='true'] { background: rgb(16 185 129 / 15%); color: #047857; }
+/* The colour panel is a row of the toolbar: it takes the full width the buttons define. */
 .pv8-palette-popover {
 	position: absolute;
 	top: calc(100% + 4px);
+	right: 0;
 	left: 0;
 	box-sizing: border-box;
 	overflow-y: auto;
@@ -64,13 +55,13 @@
 	background: inherit;
 	box-shadow: inherit;
 }
-.pv8-palette { display: grid; grid-template-columns: repeat(8, 24px); gap: 4px; }
+.pv8-palette { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
 .pv8-swatch {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 24px;
-	height: 24px;
+	width: 100%;
+	aspect-ratio: 1;
 	padding: 0;
 	border: 0;
 	border-radius: 50%;
@@ -84,11 +75,6 @@
 .pv8-custom { padding: 3px; background: conic-gradient(#f87171, #facc15, #4ade80, #22d3ee, #818cf8, #f472b6, #f87171); }
 .pv8-custom-inner { display: inline-flex; width: 100%; height: 100%; align-items: center; justify-content: center; border-radius: 50%; }
 .pv8-native-color { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
-.pv8-mark-toolbar { display: grid; gap: 4px; padding: 8px; }
-.pv8-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
-.pv8-styles, .pv8-actions { display: flex; gap: 2px; }
-.pv8-styles [aria-checked='true'] { background: rgb(16 185 129 / 15%); color: #047857; }
-.pv8-divider { width: 1px; height: 20px; margin: 0 4px; background: rgb(0 0 0 / 15%); }
 /* The note frame action owns left/top/width/height; these values only cover the first paint. */
 .pv8-comment { width: min(22rem, calc(100vw - 16px)); height: min(24rem, calc(100vh - 32px)); overflow: visible; padding: 0; border-radius: 2px 2px 14px 2px; }
 .pv8-text-button {
@@ -146,24 +132,9 @@
 :root[data-theme='dark'] .pv8-floating { --pv-palette-bg: #22262a; color: #f5f6f7; box-shadow: 0 10px 24px rgb(0 0 0 / 35%), 0 0 0 1px rgb(255 255 255 / 12%); }
 /* The sticky note keeps its pastel card and dark ink in the dark theme. */
 :root[data-theme='dark'] .pv8-floating.pv8-comment { color: #493d1b; }
-:root[data-theme='dark'] .pv8-divider { background: rgb(255 255 255 / 15%); }
 :root[data-theme='dark'] .pv8-styles [aria-checked='true'] { color: #a7f3d0; }
 :root[data-theme='dark'] .pv8-text-button { border-color: rgb(255 255 255 / 20%); }
 :root[data-theme='dark'] .pv8-primary { border-color: #059669; background: #059669; }
-
-/* Persistent outline of the annotation the annotations panel points at; the painter owns the layer. */
-.reader-pdf .pv-layer[data-layer='annotation-selection'] {
-	pointer-events: none;
-}
-
-.reader-pdf .pv-annotation-selection {
-	position: absolute;
-	box-sizing: border-box;
-	border-radius: 2px;
-	outline: 2px solid var(--shell-active);
-	outline-offset: 2px;
-	pointer-events: none;
-}
 
 .reader-pdf .pv-flow-selection {
 	position: absolute;

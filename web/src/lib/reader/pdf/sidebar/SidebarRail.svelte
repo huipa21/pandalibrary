@@ -8,7 +8,8 @@
 		pages: { icon: 'copy', label: m['rp4.pages'] },
 		annotations: { icon: 'highlighter', label: m['rp4.annotations'] },
 		bookmarks: { icon: 'bookmark', label: m['rp4.bookmarks'] },
-		search: { icon: 'search', label: m['reader.search.title'] }
+		search: { icon: 'search', label: m['reader.search.title'] },
+		words: { icon: 'notebook', label: m['bv4.tabs.words'] }
 	};
 	export const tabId = (tab: SidebarTab) => `pv-sidebar-tab-${tab}`;
 	export const PANEL_ID = 'pv-sidebar-panel';

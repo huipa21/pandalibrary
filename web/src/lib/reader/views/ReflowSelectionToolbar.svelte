@@ -2,7 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { FoliateReader } from '../foliate.js';
 	import type { ReaderController } from '../session/reader-controller.svelte.js';
-	import type { Highlight, HighlightStyle, ReaderSelection } from '../types.js';
+	import type { HighlightStyle, ReaderSelection } from '../types.js';
 	import { noteColor, type MarkColor } from '../annotations.js';
 	import SelectionToolbar from '../pdf/marks/SelectionToolbar.svelte';
 	import LookupPanel from '#lib/dictionary/LookupPanel.svelte';
@@ -18,7 +18,7 @@
 		controller: ReaderController;
 		surface: HTMLElement;
 		cancomment: () => boolean | Promise<boolean>;
-		oncomment: (highlightId: string, created?: boolean, previous?: Highlight, before?: Highlight[]) => void;
+		oncomment: (highlightId: string) => void;
 		onerror: (message: string) => void;
 	} = $props();
 
@@ -26,6 +26,8 @@
 	let chosen = $state.raw<ReaderSelection | null>(null);
 	let anchor = $state<RectLike | null>(null);
 	let bounds = $state<RectLike>({ left: 0, top: 0, right: 0, bottom: 0 });
+	/** The mark the style button just landed, so a swatch recolours it instead of writing again. */
+	let applied = $state<{ ids: string[]; style: HighlightStyle } | null>(null);
 	let working = $state(false);
 	// Save notifications can resize/reflow the iframe after controls collapsed its native range.
 	let wordbookPinned = false;
@@ -51,6 +53,7 @@
 		dismissedSelection = controller.selection;
 		chosen = null;
 		anchor = null;
+		applied = null;
 		if (clear) engine.clearSelection();
 		if (focus) surface.focus({ preventScroll: true });
 	}
@@ -156,20 +159,30 @@
 		}
 	}
 
-	async function mark(style: HighlightStyle, color?: MarkColor, comment = false) {
+	function mark(style: HighlightStyle, color?: MarkColor) {
 		const selection = chosen;
-		if (!selection || (comment && !await cancomment())) return;
-		// A comment takes the note colour key so its mark and its sticky note share one tint;
-		// plain highlights keep the remembered palette mark.
-		const ink = comment ? noteColor() : color ?? markColors.get(style);
+		if (!selection) return;
+		// Plain highlights keep the remembered palette mark.
+		const ink = color ?? markColors.get(style);
 		void run(async () => {
 			const result = await controller.addHighlight(selection, ink, style);
 			if (!result) return;
-			dismiss(true);
+			// The toolbar and its palette stay on the text so the ink can be changed right away.
+			applied = { ids: [result.id], style };
 			status = m['pv8.marked']();
-			// The controller reports the row it absorbed, so cancelling an empty comment can restore
-			// the earlier range as well as its ink.
-			if (comment) oncomment(result.id, !result.absorbed, result.absorbed ?? undefined, result.before);
+		});
+	}
+
+	/** A comment takes the note colour key so its mark and its sticky note share one tint. */
+	async function commentOnSelection() {
+		const selection = chosen;
+		if (!selection || !await cancomment()) return;
+		void run(async () => {
+			const note = await controller.addNote(selection, noteColor());
+			if (!note) return;
+			// The card owns the comment now, so the toolbar goes away with the selection.
+			oncomment(note.id);
+			dismiss(true);
 		});
 	}
 
@@ -239,10 +252,21 @@
 <div bind:this={host} class="reflow-selection-toolbar">
 	{#if chosen && anchor && !lookup}
 		<SelectionToolbar {anchor} {bounds} highlightColor={markColors.get('highlight')} lineColor={markColors.get('underline')}
-			disabled={busy} oncopy={copy} onlookup={lookupable ? openLookup : undefined} onmark={mark} oncomment={() => mark('highlight', undefined, true)}
+			disabled={busy} oncopy={copy} onlookup={lookupable ? openLookup : undefined} onmark={mark} oncomment={commentOnSelection}
 			onbookmark={bookmark} onpick={(style, color: MarkColor) => {
 				markColors.set(style, color);
-				if (style === 'highlight') mark(style, color);
+				const landed = applied && applied.style === style ? applied : null;
+				if (!landed) {
+					mark(style, color);
+					return;
+				}
+				// The style button already landed this mark, so a swatch only recolours what is on the page.
+				void run(async () => {
+					for (const id of landed.ids) {
+						const row = controller.highlights.find((item) => item.id === id && !item.deleted_at);
+						if (row) await controller.updateHighlight(row, { color });
+					}
+				});
 			}}
 			onescape={() => dismiss(true)}>
 			{#snippet wordbook()}

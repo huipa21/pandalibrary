@@ -10,8 +10,7 @@ const engine = vi.hoisted(() => ({
 	view: null as MockView | null,
 	highlight: vi.fn(),
 	underline: vi.fn(),
-	strikethrough: vi.fn(),
-	outline: vi.fn()
+	strikethrough: vi.fn()
 }));
 
 class MockView extends EventTarget {
@@ -26,7 +25,7 @@ class MockView extends EventTarget {
 	getCFI = vi.fn((_index: number, _range?: Range) => 'epubcfi(/6/2!/4/2)');
 	resolveNavigation = vi.fn((_target?: string): { index: number; anchor?: (doc: unknown) => unknown } => ({ index: 0 }));
 	addAnnotation = vi.fn(async (annotation: unknown) => {
-		this.dispatchEvent(new CustomEvent('draw-annotation', { detail: { annotation, draw: this.draw } }));
+		this.dispatchEvent(new CustomEvent('draw-annotation', { detail: { annotation, draw: this.draw, doc: svgDocument } }));
 	});
 	deleteAnnotation = vi.fn(async () => {});
 	draw = vi.fn((shape, options) => shape([], options));
@@ -44,7 +43,7 @@ vi.mock('foliate-js/view.js', () => ({
 vi.mock('foliate-js/overlayer.js', () => ({
 	Overlayer: {
 		highlight: engine.highlight, underline: engine.underline,
-		strikethrough: engine.strikethrough, outline: engine.outline
+		strikethrough: engine.strikethrough
 	}
 }));
 vi.mock('./safe-content.js', () => ({
@@ -433,16 +432,17 @@ describe('Foliate native selection geometry', () => {
 });
 
 describe('Foliate annotation shapes', () => {
-	async function paintNote(rects: ReturnType<typeof rectangle>[], doc?: unknown, color = 'yellow') {
+	async function paintNote(rects: ReturnType<typeof rectangle>[], doc: Record<string, unknown> = {}, color = 'yellow') {
 		const { view } = await openEngine();
-		const mark = new Svg('g');
-		engine.highlight.mockReturnValue(mark);
+		engine.highlight.mockReturnValue(new Svg('g'));
 		let painted: Svg | undefined;
 		view.draw.mockImplementation((shape, options) => {
 			painted = shape(rects, options);
 		});
+		// The marker is created from the section document, so keep the test document SVG-aware.
+		const section = { ...svgDocument, ...doc };
 		view.dispatchEvent(new CustomEvent('draw-annotation', {
-			detail: { annotation: { id: 'commented', color, hasNote: true }, draw: view.draw, doc }
+			detail: { annotation: { id: 'commented', color, hasNote: true }, draw: view.draw, doc: section }
 		}));
 		return painted;
 	}
@@ -460,31 +460,35 @@ describe('Foliate annotation shapes', () => {
 			locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/2)' }
 		};
 		const openComment = vi.fn();
+		const highlightCalls = engine.highlight.mock.calls.length;
 		reader.subscribeAnnotation(openComment);
 		await reader.addAnnotation(annotation);
 		expect(view.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ hasNote: true }));
-		expect(painted!.children[0]).toBe(mark);
-		expect(painted!.children[1]).toMatchObject({
+		// A legacy comment row paints no text ink: the marker itself is the returned root.
+		expect(engine.highlight.mock.calls.length).toBe(highlightCalls);
+		expect(painted!).toMatchObject({
 			tag: 'svg', attributes: {
 				x: '42', y: '36', width: '20', height: '20', 'data-annotation-note': 'true', role: 'button', tabindex: '0'
 			}
 		});
-		painted!.children[1].listeners.get('click')!(new Event('click'));
+		expect(painted!.children).toHaveLength(1);
+		painted!.listeners.get('click')!(new Event('click'));
 		expect(openComment).toHaveBeenLastCalledWith('commented');
 		const space = Object.assign(new Event('keydown'), { key: ' ' });
-		painted!.children[1].listeners.get('keydown')!(space);
+		painted!.listeners.get('keydown')!(space);
 		expect(openComment).toHaveBeenCalledTimes(2);
 		await reader.addAnnotation({ ...annotation, hasNote: false });
 		expect(painted).toBe(mark);
 	});
 
-	it('tints the note icon with the comment colour while the mark keeps the saturated hue', async () => {
-		const painted = await paintNote([rectangle(10, 20, 50, 12)], undefined, 'green');
-		// The marker body is the pastel note tint; only the highlight underneath uses the mark ink.
-		expect(painted!.children[1].children[0]).toMatchObject({
+	it('tints the note icon with the comment colour', async () => {
+		const painted = await paintNote([rectangle(10, 20, 50, 12)], {}, 'green');
+		// The marker body is the pastel note tint; comments paint no text ink.
+		expect(painted!.tag).toBe('svg');
+		expect(painted!.children[0]).toMatchObject({
 			tag: 'path', attributes: { fill: '#d9f2d0', stroke: '#493d1b' }
 		});
-		expect(engine.highlight).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ color: '#4ade80' }));
+		expect(painted!.attributes['data-annotation-style']).toBeUndefined();
 	});
 
 	it('moves the note icon left of the selection when the text reaches the right page edge', async () => {
@@ -493,7 +497,7 @@ describe('Foliate annotation shapes', () => {
 			defaultView: { getComputedStyle: () => ({ writingMode: 'horizontal-tb' }) }
 		});
 		// 54px would end at 74px, past the 70px viewport, so it flips into the 4px gap on the left.
-		expect(painted!.children[1]).toMatchObject({
+		expect(painted!).toMatchObject({
 			tag: 'svg', attributes: { x: '1', y: '36', width: '20', height: '20' }
 		});
 	});
@@ -504,7 +508,7 @@ describe('Foliate annotation shapes', () => {
 			defaultView: { getComputedStyle: () => ({ writingMode: 'vertical-rl' }) }
 		});
 		// Vertical writing puts the icon after the column at x = 38 + 4 and below the line at y = 52 + 4.
-		expect(painted!.children[1]).toMatchObject({
+		expect(painted!).toMatchObject({
 			tag: 'svg', attributes: { x: '42', y: '56', width: '20', height: '20' }
 		});
 	});
@@ -516,10 +520,10 @@ describe('Foliate annotation shapes', () => {
 			defaultView: { getComputedStyle: () => ({ writingMode: 'vertical-rl' }) }
 		});
 		// 64px would end at 84px, past the 70px viewport, so it flips into the 4px gap on the left.
-		expect(painted!.children[1]).toMatchObject({
+		expect(painted!).toMatchObject({
 			tag: 'svg', attributes: { x: '11', y: '56', width: '20', height: '20' }
 		});
-		const marker = painted!.children[1];
+		const marker = painted!;
 		const x = Number(marker.attributes.x);
 		expect(x + 20).toBeLessThanOrEqual(last.left);
 	});
@@ -530,75 +534,40 @@ describe('Foliate annotation shapes', () => {
 			defaultView: { innerWidth: 400, innerHeight: 300, getComputedStyle: () => ({ writingMode: 'horizontal-tb' }) }
 		});
 		// A 0px root width must fall through to the 400px window instead of pinning the icon at 0,0.
-		expect(painted!.children[1]).toMatchObject({
+		expect(painted!).toMatchObject({
 			tag: 'svg', attributes: { x: '42', y: '36', width: '20', height: '20' }
 		});
 	});
 
-	it('tags the returned root element with the annotation id and draws no outline by default', async () => {
+	it('tags the returned note root with the annotation id', async () => {
 		const painted = await paintNote([rectangle(10, 20, 50, 12)]);
 		expect(painted!.attributes['data-annotation-id']).toBe('commented');
-		// Only the returned root carries the id, so the shape inside a note group stays untagged.
+		// Only the returned root carries the id, so the marker path stays untagged.
 		expect(painted!.children[0].attributes['data-annotation-id']).toBeUndefined();
-		expect(engine.outline).not.toHaveBeenCalled();
 	});
 
-	it('appends the selected outline last, above the mark and its note marker', async () => {
+	it('paints a standalone note anchor as a bare marker with no text shape', async () => {
 		const { reader, view } = await openEngine();
-		const mark = new Svg('g');
-		const outline = new Svg('g');
-		engine.highlight.mockReturnValue(mark);
-		engine.outline.mockReturnValue(outline);
+		const before = engine.highlight.mock.calls.length;
 		let painted: Svg | undefined;
 		view.draw.mockImplementation((shape, options) => {
 			painted = shape([rectangle(10, 20, 50, 12)], options);
 		});
 		await reader.addAnnotation({
-			id: 'commented', color: 'yellow', hasNote: true,
+			id: 'note', color: 'yellow', note: true,
 			locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/2)' }
 		});
-		expect(painted!.children).toEqual([mark, expect.objectContaining({ tag: 'svg' })]);
-		expect(engine.outline).not.toHaveBeenCalled();
-		reader.setSelectedAnnotation('commented');
-		expect(engine.outline).toHaveBeenCalledWith([rectangle(10, 20, 50, 12)], {
-			color: 'var(--shell-active)', width: 2, padding: 2, radius: 2
+		expect(view.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ note: true }));
+		// A point-anchored comment never invokes a text shape; only the note marker paints.
+		expect(engine.highlight.mock.calls.length).toBe(before);
+		expect(painted!.tag).toBe('svg');
+		expect(painted!.attributes['data-annotation-note']).toBe('true');
+		expect(painted!.attributes['data-annotation-style']).toBeUndefined();
+		expect(painted!.attributes['data-annotation-id']).toBe('note');
+		expect(painted!.children).toHaveLength(1);
+		expect(painted!.children[0]).toMatchObject({
+			tag: 'path', attributes: { fill: '#fff3af', stroke: '#493d1b' }
 		});
-		expect(painted!.children.at(-1)).toBe(outline);
-		expect(outline.style.values.stroke).toBe('var(--shell-active)');
-	});
-
-	it('redraws the previous and the new annotation when the selection switches', async () => {
-		const { reader, view } = await openEngine();
-		const rects: Record<string, ReturnType<typeof rectangle>[]> = {
-			first: [rectangle(10, 20, 50, 12)],
-			second: [rectangle(8, 40, 30, 12)]
-		};
-		let current: ReturnType<typeof rectangle>[] = [];
-		engine.highlight.mockImplementation(() => new Svg('g'));
-		engine.outline.mockImplementation(() => new Svg('g'));
-		view.draw.mockImplementation((shape, options) => { shape(current, options); });
-		view.addAnnotation.mockImplementation(async (annotation: unknown) => {
-			current = rects[(annotation as { id?: string }).id ?? ''];
-			view.dispatchEvent(new CustomEvent('draw-annotation', { detail: { annotation, draw: view.draw } }));
-		});
-		await reader.addAnnotation({ id: 'first', color: 'yellow', locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/2)' } });
-		await reader.addAnnotation({ id: 'second', color: 'green', locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/4)' } });
-		expect(engine.outline).not.toHaveBeenCalled();
-		reader.setSelectedAnnotation('first');
-		expect(engine.outline.mock.calls.map(([callRects]) => callRects)).toEqual([rects.first]);
-		reader.setSelectedAnnotation('second');
-		expect(engine.outline.mock.calls.map(([callRects]) => callRects)).toEqual([rects.first, rects.second]);
-	});
-
-	it('keeps fixed-layout pages outline-free when a selection is set', async () => {
-		const { reader, view } = await openEngine('cbz');
-		engine.outline.mockImplementation(() => new Svg('g'));
-		await reader.addAnnotation({
-			id: 'page', color: 'yellow', locator: { type: 'cfi', value: 'epubcfi(/6/2!/4/2)' }
-		});
-		reader.setSelectedAnnotation('page');
-		expect(engine.outline).not.toHaveBeenCalled();
-		expect(view.addAnnotation).not.toHaveBeenCalled();
 	});
 
 	for (const [style, shape] of [

@@ -1191,7 +1191,7 @@ describe('reader controller annotation overlap', () => {
 		await controller.retry();
 		vi.stubGlobal('document', { hidden: true });
 		await controller.attach({} as HTMLElement);
-		return { controller, reader };
+		return { controller, reader, events };
 	}
 
 	it('updates an expanded range in place instead of adding a second row', async () => {
@@ -1236,42 +1236,43 @@ describe('reader controller annotation overlap', () => {
 		expect(controller.highlights[0]).toMatchObject({ id: first.id, locator: cfi(10, 30), text: 'a' });
 	});
 
-	it('keeps different effects on the same range as separate rows', async () => {
+	it('replaces a mark of another effect on the same range', async () => {
 		const { controller } = await controllerWith();
 		await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'yellow', 'highlight');
-		await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'black', 'underline');
+		const second = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'black', 'underline'))!;
+		expect(controller.highlights).toHaveLength(1);
+		expect(controller.highlights[0]).toMatchObject({ id: second.id, style: 'underline', color: 'black' });
+	});
+
+	it('keeps a standalone comment untouched when a mark lands on the same range', async () => {
+		const note = row({ id: 'note', locator: { ...cfi(10, 20), note: true }, text: 'a' });
+		const { controller } = await controllerWith([note]);
+		const mark = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'yellow'))!;
 		expect(controller.highlights).toHaveLength(2);
-		expect(controller.highlights.map((item) => item.style)).toEqual(['highlight', 'underline']);
+		expect(controller.highlights.find((item) => item.id === note.id)).toEqual(note);
+		expect(mark).toMatchObject({ locator: cfi(10, 20), style: 'highlight', absorbed: null });
 	});
 
-	it('asks before a new range absorbs a note and keeps its body', async () => {
-		const note = row({ id: 'note', body_md: 'Remember this' });
-		const { controller } = await controllerWith([note]);
-		await controller.addHighlight({ text: 'new', fraction: 0.3, locator: cfi(5, 25) }, 'blue');
-		expect(confirmAction).toHaveBeenCalledWith(m['reader.mark.note_overlap_confirm']());
+	it('keeps the selection after a mark lands, so the toolbar can stay open', async () => {
+		const { controller, events } = await controllerWith();
+		events.selection({ text: 'a', fraction: 0.1, locator: cfi(10, 20) });
+		await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'yellow');
+		expect(controller.selection).toMatchObject({ text: 'a', locator: cfi(10, 20) });
+	});
+
+	it('creates a comment as one note row that paints no text ink', async () => {
+		const { controller, reader } = await controllerWith();
+		const note = (await controller.addNote({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'yellow'))!;
 		expect(controller.highlights).toHaveLength(1);
-		expect(controller.highlights[0]).toMatchObject({
-			id: 'note', body_md: 'Remember this', locator: cfi(5, 25), color: 'blue'
-		});
+		expect(note).toMatchObject({ locator: { ...cfi(10, 20), note: true }, body_md: '', style: 'highlight', color: 'yellow' });
+		expect(reader.subtractAnnotation).not.toHaveBeenCalled();
+		expect(reader.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: note.id, note: true }));
 	});
 
-	it('writes nothing when the note overlap is declined', async () => {
-		const note = row({ id: 'note', body_md: 'Remember this' });
-		const { controller } = await controllerWith([note]);
-		vi.mocked(confirmAction).mockResolvedValueOnce(false);
-		vi.mocked(saveMutation).mockClear();
-		expect(await controller.addHighlight({ text: 'new', fraction: 0.3, locator: cfi(5, 25) }, 'blue')).toBeNull();
-		expect(saveMutation).not.toHaveBeenCalled();
-		expect(controller.highlights).toEqual([note]);
-	});
-
-	it('restores the pre-absorption range when a cancelled comment rolls back', async () => {
-		const { controller } = await controllerWith();
-		const first = (await controller.addHighlight({ text: 'a', fraction: 0.1, locator: cfi(10, 20) }, 'red'))!;
-		const expanded = (await controller.addHighlight({ text: 'b', fraction: 0.2, locator: cfi(5, 25) }, 'yellow'))!;
-		expect(expanded.absorbed).toMatchObject({ id: first.id, locator: cfi(10, 20), color: 'red' });
-		expect(await controller.restoreHighlight(expanded.absorbed!)).toBe(true);
-		expect(controller.highlights).toHaveLength(1);
-		expect(controller.highlights[0]).toMatchObject({ id: first.id, locator: cfi(10, 20), text: 'a', color: 'red' });
+	it('jumps to a lookup source only when it belongs to the open file', async () => {
+		const { controller, reader } = await controllerWith();
+		expect(await controller.goToSource({ book_file_id: 31, locator: cfi(10, 20), fraction: 0.1 })).toBe(true);
+		expect(reader.goTo).toHaveBeenCalledWith(cfi(10, 20));
+		expect(await controller.goToSource({ book_file_id: 32, locator: cfi(10, 20), fraction: 0.1 })).toBe(false);
 	});
 });

@@ -597,18 +597,18 @@
 					<Icon name={format.icon} class="size-[18px]" />
 				</button>
 			{/each}
+			<button
+				type="button"
+				class="sticky-note-action"
+				aria-label={m['reader.note.insert_image']()}
+				title={m['reader.note.insert_image']()}
+				disabled={disabled || saving || uploading}
+				onmousedown={(event) => event.preventDefault()}
+				onclick={pickImage}
+			>
+				<Icon name="image" class="size-[18px]" />
+			</button>
 		</div>
-		<button
-			type="button"
-			class="sticky-note-action"
-			aria-label={m['reader.note.insert_image']()}
-			title={m['reader.note.insert_image']()}
-			disabled={disabled || saving || uploading}
-			onmousedown={(event) => event.preventDefault()}
-			onclick={pickImage}
-		>
-			<Icon name="image" class="size-[18px]" />
-		</button>
 		<input
 			bind:this={fileInput}
 			type="file"
@@ -667,13 +667,14 @@
 		touch-action: none;
 	}
 	.sticky-note-floating [data-note-drag]:active { cursor: grabbing; }
-	/* The tiles are laid out like the notes themselves: five columns of pastel cards. */
+	/* The tiles are laid out like the notes themselves: five columns of pastel cards spanning the card.
+	   The side padding matches the field and preview so the row lines up with the note text. */
 	.sticky-note-palette {
 		display: grid;
-		grid-template-columns: repeat(5, 28px);
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		gap: 6px;
 		justify-content: start;
-		padding: 4px 8px 8px;
+		padding: 4px 16px 8px;
 	}
 	.sticky-note-content {
 		display: flex;
@@ -768,6 +769,8 @@
 	}
 	.sticky-note-error { margin: 0; padding: 0 16px 8px; color: #b91c1c; font-size: 0.75rem; }
 	.sticky-note-footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
+	/* The left group holds the formatting actions and the image upload; its auto end margin is what
+	   keeps the Save action pinned to the far right of the footer. */
 	.sticky-note-tools { display: flex; align-items: center; gap: 2px; margin-inline-end: auto; }
 	.sticky-note-status { padding: 0 4px; color: color-mix(in oklab, #493d1b 70%, transparent); font-size: 0.75rem; white-space: nowrap; }
 	.sticky-note-action {
@@ -793,7 +796,7 @@
 		display: grid;
 		place-items: center;
 		box-sizing: border-box;
-		width: 28px;
+		width: 100%;
 		height: 24px;
 		padding: 0;
 		border: 0;

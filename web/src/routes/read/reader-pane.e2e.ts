@@ -22,6 +22,13 @@ const timestamp = '2026-11-01T10:00:00Z';
 const fileHash = 'a'.repeat(64);
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
 const panel = (page: Page, name: string) => page.getByRole('tabpanel', { name, exact: true });
+/** A style button lands the mark and opens its colour panel; the panel takes the toolbar's width. */
+async function openPalette(page: Page, style: 'highlight' | 'underline') {
+	const popover = selectionToolbar(page).locator('.pv8-palette-popover');
+	await selectionToolbar(page).locator(`[data-mark-style="${style}"]`).click();
+	await expect(popover).toBeVisible();
+	return popover;
+}
 
 async function setup(page: Page, format: 'pdf' | 'epub', initialHighlights: Row[] = []) {
 	const bytes = format === 'pdf' ? outlinePdfFixture() : epubFixture('Reader Pane Integration');
@@ -186,24 +193,30 @@ test('PDF navigation, sidebar, marks, appearance and bookmarks work together', a
 	await tab(page, 'Annotations').click();
 	await expect(panel(page, 'Annotations')).toContainText('No annotations yet.');
 	await selectPdfText(page, 'Second PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="underline"]').click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	const underline = state.highlights[0];
 	expect(underline).toMatchObject({ style: 'underline', color: '#000000' });
+	// The style button already landed the row; Escapes close its palette and then the toolbar.
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
 
 	await selectPdfText(page, 'Second PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	const palette = page.getByRole('radiogroup', { name: 'Highlight colors' });
+	const palette = await openPalette(page, 'highlight');
 	await expect(palette.locator('[role="radio"][data-color]')).toHaveCount(16);
 	await expect(palette.getByRole('radio')).toHaveCount(17);
-	await palette.getByRole('radio', { name: 'Red', exact: true }).click();
+	await palette.locator('[data-color="red"]').click();
 	await expect.poll(() => state.highlights.length).toBe(2);
 	const red = state.highlights.find((row) => row.color === 'red');
 	if (!red) throw new Error('The red preset highlight was not saved.');
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
 
-	await selectPdfText(page, 'Second PDF page text');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	const customPalette = page.getByRole('radiogroup', { name: 'Highlight colors' });
+	await pdfPageBox(page).fill('3');
+	await pdfPageBox(page).press('Enter');
+	await expect(page.locator('.reader-pdf-text')).toContainText('Page 3 PDF page text');
+	await selectPdfText(page, 'Page 3 PDF page text');
+	const customPalette = await openPalette(page, 'highlight');
 	const picker = customPalette.locator('input[type="color"]');
 	await picker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault()));
 	await customPalette.getByRole('radio', { name: 'Custom…', exact: true }).click();
@@ -224,8 +237,8 @@ test('PDF navigation, sidebar, marks, appearance and bookmarks work together', a
 	await expect(entry(custom.id).locator('.rp7-swatch')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
 	await entry(red.id).locator('[data-panel-jump]').click();
 	await expect(entry(red.id)).toHaveAttribute('data-panel-selected', '');
-	// The selection is persistent: the page keeps an outline after the row jump instead of a flash.
-	await expect(page.locator(`.pv-annotation-selection[data-annotation-selected="${red.id}"]`)).toBeVisible();
+	// The selection is sidebar-owned: the page paints no outline for the jumped row.
+	await expect(page.locator('.pv-annotation-selection, [data-annotation-selected]')).toHaveCount(0);
 
 	await page.getByRole('button', { name: 'Page Display', exact: true }).click();
 	const display = page.getByRole('menu', { name: 'Page Display' });

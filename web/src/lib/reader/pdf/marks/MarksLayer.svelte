@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { v7 as uuidv7 } from 'uuid';
 	import * as m from '#lib/paraglide/messages.js';
-	import { canonicalColor, markGroup, noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
+	import { canonicalColor, isNoteRow, markGroup, noteColor, type MarkColor, type NoteColor } from '../../annotations.js';
 	import { isPdfLocator, type Highlight, type HighlightStyle, type ReaderSelection } from '../../types.js';
 	import type { HighlightWriteResult } from '../../session/reader-controller.svelte.js';
 	import type { NormalizedRect } from '../types.js';
@@ -20,7 +19,6 @@
 	import { markColors } from './mark-colors.svelte.js';
 	import { markSelection } from './mark-selection.js';
 	import SelectionToolbar from './SelectionToolbar.svelte';
-	import MarkToolbar from './MarkToolbar.svelte';
 	import CommentPopover from './CommentPopover.svelte';
 	import LookupPanel from '#lib/dictionary/LookupPanel.svelte';
 	import type { LookupSource, WordKind } from '#lib/words/api.js';
@@ -42,10 +40,10 @@
 		/** Live image hash, including an upload that has not been saved yet. */
 		asset: string | null;
 		editing: boolean;
-		/** Sticky-note tint chosen for this comment; it is the comment's highlight colour. */
+		/** Sticky-note tint chosen for this comment; it is the comment's row colour. */
 		color: NoteColor;
-		/** Every row before the comment was created; restored when the card closes empty. */
-		snapshot: Highlight[] | null;
+		/** This card created its own note row, so closing it empty takes that row back. */
+		created: boolean;
 		anchor: RectLike;
 	}
 
@@ -67,6 +65,8 @@
 	let hoverPoint: { x: number; y: number } | null = null;
 	let pointerInside = false;
 	let flowRects = new Map<number, NormalizedRect[]>();
+	/** The mark the last style button landed, so the palette recolours it instead of landing again. */
+	let applied: { ids: string[]; style: HighlightStyle } | null = null;
 	const lookupable = $derived(selection ? lookupKind(selection.text) : null);
 
 	/** Opens the dictionary for text the toolbar already nailed down; its locator is the source. */
@@ -100,46 +100,12 @@
 	const markChosen = $derived(markSelection(markRow));
 	const markLookupable = $derived(!!markChosen && !!lookupKind(markChosen.text));
 	const busy = $derived(working || controller.busy);
-	const liveComment = (highlightId: string) =>
-		controller.highlights.find((row) => row.id === highlightId && !row.deleted_at && (row.body_md.trim() || row.asset_sha256));
 
 	let signatures = new Map<string, string>();
 	$effect(() => {
 		const { pages, signatures: next } = changedPages(signatures, marks);
 		signatures = next;
 		for (const page of pages) engine.pageLayers.repaint(page);
-	});
-
-	/** A page-only mark has no rectangles, so its selection outlines the page itself. */
-	const PAGE_OUTLINE: NormalizedRect = { x: 0.02, y: 0.02, width: 0.96, height: 0.96 };
-
-	/** The outline drawn around the annotation the annotations panel points at: its page and rectangles. */
-	interface SelectionOutline {
-		id: string;
-		page: number;
-		rects: NormalizedRect[];
-	}
-
-	// A selection the sidebar made still exists while its delete or its filter changes; resolving it from
-	// the live rows is what drops the outline instead of leaving it on a page that no longer has the row.
-	function selectionOutline(): SelectionOutline | null {
-		const active = controller.activeAnnotation;
-		const fileId = controller.file?.id;
-		if (!active || fileId === undefined) return null;
-		const row = controller.highlights.find((item) => item.id === active.id && !item.deleted_at && item.book_file_id === fileId);
-		if (!row || !isPdfLocator(row.locator)) return null;
-		// Legacy and page-only marks carry no rectangles; outline the page so the selection is still visible.
-		return { id: active.id, page: row.locator.page, rects: row.locator.rects?.length ? row.locator.rects : [PAGE_OUTLINE] };
-	}
-
-	/** Pages that carried the outline at the previous selection, so a change repaints both sides of it. */
-	let outlinePages = new Set<number>();
-	$effect(() => {
-		const next = selectionOutline();
-		const previous = outlinePages;
-		outlinePages = new Set(next ? [next.page] : []);
-		for (const page of previous) engine.pageLayers.repaint(page);
-		if (next) engine.pageLayers.repaint(next.page);
 	});
 
 	$effect(() => {
@@ -156,6 +122,18 @@
 
 	$effect(() => {
 		if (markTarget && !markRow) markTarget = null;
+	});
+
+	$effect(() => {
+		// Deleting the comment that owns an open card closes it without saving or reviving anything.
+		if (comment && !commentRow) {
+			comment = null;
+			error = null;
+			saving = false;
+			paintFlow(null);
+			customSelection = false;
+			focusViewport();
+		}
 	});
 
 	$effect(() => {
@@ -196,6 +174,7 @@
 		}
 		for (const page of pages) engine.pageLayers.repaint(page);
 		selection = next;
+		applied = null;
 		customSelection = !!next;
 		wordbookChosen = next ? pdfWordbookSelection(next, engine.state.pageCount, next.text) : null;
 		if (next) markTarget = null;
@@ -221,12 +200,14 @@
 	}
 
 	function markAnchor(id: string): RectLike | null {
-		return unionRect([...engine.viewport.querySelectorAll(`.reader-pdf-highlight[data-annotation-id="${CSS.escape(id)}"]`)].map(clientRect));
+		// A comment paints no text ink, so its marker is the only element a reflow can follow.
+		return unionRect([...engine.viewport.querySelectorAll(`.reader-pdf-highlight[data-annotation-id="${CSS.escape(id)}"], .pv-mark-comment[data-annotation-id="${CSS.escape(id)}"]`)].map(clientRect));
 	}
 
 	function capture() {
 		if (ctx.tool.current !== 'select') {
 			selection = null;
+			applied = null;
 			wordbookChosen = null;
 			return;
 		}
@@ -238,6 +219,7 @@
 		if (nativeText) paintFlow(null);
 		const next = capturePdfSelection(native, engine);
 		selection = next;
+		applied = null;
 		wordbookChosen = pdfWordbookSelection(next, engine.state.pageCount, document.getSelection()?.toString());
 		if (next) markTarget = null;
 	}
@@ -281,6 +263,7 @@
 		}
 		flowSession = null;
 		paintFlow(null);
+		applied = null;
 		document.getSelection()?.removeAllRanges();
 		if (!active || active === document.body || active.closest('.pv8-toolbar')) focusViewport();
 	}
@@ -299,11 +282,11 @@
 	}
 
 	/** One row per page part, sequentially; a failure restores the rows that existed before the action. */
-	async function createMarks(chosen: PdfSelection, color: MarkColor, style: HighlightStyle, snapshot: Highlight[], group?: string): Promise<HighlightWriteResult[] | null> {
+	async function createMarks(chosen: PdfSelection, color: MarkColor, style: HighlightStyle, snapshot: Highlight[]): Promise<HighlightWriteResult[] | null> {
 		const results: HighlightWriteResult[] = [];
 		for (const part of chosen.parts) {
 			await idle();
-			const result = await controller.addHighlight(readerSelection(part, group), color, style);
+			const result = await controller.addHighlight(readerSelection(part), color, style);
 			if (!result) {
 				await controller.restoreHighlights(snapshot);
 				return null;
@@ -356,26 +339,90 @@
 		void run(async () => {
 			const created = await createMarks(chosen, color, style, snapshot);
 			if (!created) return;
-			clearSelection();
+			// The toolbar and its palette stay on the text so the ink can be changed right away.
+			applied = { ids: created.map((row) => row.id), style };
 			ctx.announce(m['pv8.marked']());
 		});
+	}
+
+	/** Loads a comment that already exists into the popover, after saving the one that was open. */
+	function openCommentCard(highlightId: string, anchor: RectLike, created = false) {
+		flushComment(comment, comment?.draft ?? '', comment?.asset ?? null);
+		// A mark without a body inherits its own hue, so saving the first comment cannot recolour it.
+		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
+		const body = row?.body_md ?? '';
+		const asset = row?.asset_sha256 ?? null;
+		markTarget = null;
+		error = null;
+		comment = {
+			highlightId, initial: body, draft: body, initialAsset: asset, asset, editing: body.trim() !== '' || !!asset,
+			color: noteColor(row ? canonicalColor(row.color) : undefined), created, anchor
+		};
+	}
+
+	/** The selection a comment anchors on: the last page part, carrying the whole selected text. */
+	function noteSelection(chosen: PdfSelection): ReaderSelection | null {
+		const part = chosen.parts.at(-1);
+		if (!part) return null;
+		return { ...readerSelection(part), text: chosen.text };
 	}
 
 	function commentOnSelection() {
 		const chosen = selection;
 		if (!chosen) return;
+		const at = noteSelection(chosen);
+		if (!at) return;
 		void run(async () => {
-			// One group per comment: every page part shares it, so a delete or an undo covers the whole comment.
-			const group = uuidv7();
-			// Highlights and notes share one palette, so the mark, the marker and the card use the same name.
+			// Highlights and notes share one palette, so the marker and the card use the same name.
 			const color = noteColor();
-			const snapshot = controller.highlights;
-			const created = await createMarks(chosen, color, 'highlight', snapshot, group);
+			const created = await controller.addNote(at, color);
 			if (!created) return;
 			clearSelection();
 			comment = {
-				highlightId: created[0].id, initial: '', draft: '', initialAsset: null, asset: null,
-				editing: false, color, snapshot, anchor: markAnchor(created[0].id) ?? chosen.anchor
+				highlightId: created.id, initial: '', draft: '', initialAsset: null, asset: null,
+				editing: false, color, created: true, anchor: markAnchor(created.id) ?? chosen.anchor
+			};
+			error = null;
+		});
+	}
+
+	/** The note already anchored on the same range end as `row`, if any. */
+	function noteOnMark(row: Highlight): Highlight | null {
+		const anchor = anchorKey(row.locator);
+		return controller.highlights.find((item) => !item.deleted_at && item.book_file_id === row.book_file_id &&
+			isNoteRow(item) && anchorKey(item.locator) === anchor) ?? null;
+	}
+
+	/** Stable identity of a range: the locator without its note flag, which is what makes it an anchor. */
+	function anchorKey(locator: Highlight['locator']): string {
+		if (typeof locator !== 'object' || locator === null || Array.isArray(locator)) return JSON.stringify(locator);
+		const { note: _note, ...rest } = locator as Record<string, unknown>;
+		return JSON.stringify(rest);
+	}
+
+	/** Opens the comment at the end of a mark, creating a standalone note row when none exists. */
+	function commentOnMark(row: Highlight, anchor: RectLike) {
+		const existing = noteOnMark(row);
+		if (existing) {
+			openCommentCard(existing.id, markAnchor(existing.id) ?? anchor);
+			return;
+		}
+		const chosen = markSelection(row);
+		if (!chosen) return;
+		const locator = chosen.locator;
+		const last = isPdfLocator(locator) ? locator.rects?.at(-1) : undefined;
+		// A comment anchors on the range end, so it never moves when the text length changes.
+		const at: ReaderSelection = last && isPdfLocator(locator)
+			? { ...chosen, locator: { type: 'pdf', page: locator.page, rects: [last] } }
+			: chosen;
+		const color = noteColor();
+		void run(async () => {
+			const created = await controller.addNote(at, color);
+			if (!created) return;
+			markTarget = null;
+			comment = {
+				highlightId: created.id, initial: '', draft: '', initialAsset: null, asset: null,
+				editing: false, color, created: true, anchor: markAnchor(created.id) ?? anchor
 			};
 			error = null;
 		});
@@ -408,8 +455,8 @@
 
 	/**
 	 * Auto-saves the open comment on every close path, so dismissing the card never drops text.
-	 * A blank body writes nothing, so a saved comment keeps its stored note and highlight; only a
-	 * brand-new comment has the highlights the Comment action created taken off the page by the view.
+	 * A blank body writes nothing; a comment this card created is dropped instead, since an empty
+	 * note anchor is invisible outside its own marker.
 	 */
 	function flushComment(target: CommentTarget | null, body: string, asset: string | null): void {
 		if (!target) return;
@@ -423,27 +470,18 @@
 			target.initial = body;
 			target.initialAsset = asset;
 		}
-		if (!body.trim() && !asset && target.snapshot) {
-			// Restores a brand-new comment mark, an absorbed range or a split around it.
+		if (!body.trim() && !asset && target.created) {
+			// Takes back the note row the Comment action created for an empty card.
 			void (async () => {
 				await idle();
-				await controller.restoreHighlights(target.snapshot!);
+				const row = controller.highlights.find((item) => item.id === target.highlightId);
+				if (row) await controller.removeHighlight(row, { confirm: false });
 			})();
 		}
 	}
 
 	function openComment(highlightId: string, anchor: RectLike) {
-		flushComment(comment, comment?.draft ?? '', comment?.asset ?? null);
-		// A mark without a body inherits its own hue, so saving the first comment cannot recolour the group.
-		const row = controller.highlights.find((highlight) => highlight.id === highlightId && !highlight.deleted_at);
-		const body = row?.body_md ?? '';
-		const asset = row?.asset_sha256 ?? null;
-		markTarget = null;
-		error = null;
-		comment = {
-			highlightId, initial: body, draft: body, initialAsset: asset, asset, editing: body.trim() !== '' || !!asset,
-			color: noteColor(row ? canonicalColor(row.color) : undefined), snapshot: null, anchor
-		};
+		openCommentCard(highlightId, anchor, false);
 	}
 
 	function saveComment(body: string, asset: string | null) {
@@ -464,9 +502,8 @@
 				}
 				error = null;
 				// Keep the popover open on the saved comment: `draft`/`initial` both take the committed body
-				// and a later Cancel must not tear down the marks created by the Comment action. Clearing
-				// `created` is what stops that cancel from deleting the now-saved anchor highlight.
-				comment = { ...target, draft: body, asset, initial: body, initialAsset: asset, editing: true, snapshot: null };
+				// and a later Cancel must not take back the now-filled note row.
+				comment = { ...target, draft: body, asset, initial: body, initialAsset: asset, editing: true, created: false };
 				ctx.announce(m['pv8.comment_saved']());
 			} finally {
 				saving = false;
@@ -481,8 +518,7 @@
 		error = null;
 		target.color = color;
 		const row = commentRow;
-		// An unsaved comment has neither body nor image yet; its tint is applied when content is first saved.
-		if ((!row?.body_md.trim() && !row?.asset_sha256) || color === previous) return;
+		if (!row || color === previous) return;
 		void run(async () => {
 			await idle();
 			if (await controller.updateNoteColor(row, color)) return;
@@ -572,22 +608,6 @@
 		const viewport = engine.viewport;
 		bounds = clientRect(viewport);
 		const unregister = engine.pageLayers.register(textMarkPainter(() => marks, () => m['pv8.open_comment'](), () => engine.viewport));
-		// Always mounted, so the outline survives closing the sidebar the selection came from.
-		const unregisterOutline = engine.pageLayers.register({
-			name: 'annotation-selection',
-			z: 40,
-			paint({ page, layer, toCss }) {
-				const outline = selectionOutline();
-				if (!outline || outline.page !== page) return;
-				for (const rect of outline.rects) {
-					const element = document.createElement('div');
-					element.className = 'pv-annotation-selection';
-					element.dataset.annotationSelected = outline.id;
-					Object.assign(element.style, toCss(rect));
-					layer.append(element);
-				}
-			}
-		});
 		const unregisterFlow = engine.pageLayers.register({
 			name: 'flow-selection',
 			z: 2,
@@ -769,7 +789,6 @@
 			engine.setSelectionCapture(null);
 			unsubscribe();
 			unregisterFlow();
-			unregisterOutline();
 			unregister();
 			flowSession = null;
 			flowRects = new Map();
@@ -801,7 +820,18 @@
 		onbookmark={bookmarkSelection}
 		onpick={(style, color) => {
 			markColors.set(style, color);
-			if (style === 'highlight') mark(style, color);
+			const landed = applied && applied.style === style ? applied : null;
+			if (!landed) {
+				mark(style, color);
+				return;
+			}
+			// The style button already landed this mark, so a swatch only recolours what is on the page.
+			void run(async () => {
+				for (const id of landed.ids) {
+					const row = controller.highlights.find((item) => item.id === id && !item.deleted_at);
+					if (row) await controller.updateHighlight(row, { color });
+				}
+			});
 		}}
 		onescape={clearSelection}
 	>
@@ -832,20 +862,21 @@
 {#if markTarget && markRow && !comment && !lookup}
 	{@const row = markRow}
 	{#key row.id}
-		<MarkToolbar
+		<SelectionToolbar
 			mark={row}
 			anchor={markTarget.anchor}
 			{bounds}
-			hasNote={!!liveComment(row.id)}
+			highlightColor={markColors.get('highlight')}
+			lineColor={markColors.get('underline')}
 			disabled={busy}
-			oncolor={(color) => changeMark(row, { color })}
 			onstyle={(style) => changeMark(row, { style })}
-			oncomment={() => { if (markTarget) openComment(row.id, markTarget.anchor); }}
+			oncomment={() => { if (markTarget) commentOnMark(row, markTarget.anchor); }}
 			oncopy={() => void copyText(row.text)}
 			onlookup={markLookupable ? () => { if (markTarget) openLookupFor(markChosen, markTarget.anchor); } : undefined}
 			onbookmark={markChosen ? () => bookmarkMark(row) : undefined}
 			ondelete={() => deleteMark(row)}
-			onclose={() => { markTarget = null; focusViewport(); }}
+			onpick={(_style, color) => changeMark(row, { color })}
+			onescape={() => { markTarget = null; focusViewport(); }}
 		>
 			{#snippet wordbook()}
 				{#if markChosen}
@@ -853,7 +884,7 @@
 						onadded={() => { markTarget = null; focusViewport(); }} />
 				{/if}
 			{/snippet}
-		</MarkToolbar>
+		</SelectionToolbar>
 	{/key}
 {/if}
 

@@ -134,6 +134,15 @@ async function selectPassage(page: Page, text = passage) {
 }
 
 const selectionToolbar = (page: Page) => page.getByRole('toolbar', { name: 'Selection actions', exact: true });
+/** A style button lands the ink immediately; the popover then recolours that same row. */
+async function pickColour(page: Page, style: 'highlight' | 'underline', colour: string) {
+	const toolbar = selectionToolbar(page);
+	const popover = toolbar.locator('.pv8-palette-popover');
+	await toolbar.locator(`[data-mark-style="${style}"]`).click();
+	await expect(popover).toBeVisible();
+	await popover.locator(`[data-color="${colour}"]`).click();
+	await expect(popover).toHaveCount(0);
+}
 const highlights = (state: Awaited<ReturnType<typeof setup>>) =>
 	state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'upsert');
 
@@ -210,7 +219,7 @@ for (const width of [1280, 360]) {
 		await expect(page.getByText('No annotations yet. Select text to highlight, or use Insert.', { exact: true })).toBeVisible();
 		await selectPassage(page);
 		await expectNoAnnotationCreationControls(page);
-		await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+		await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 		await expect.poll(() => state.highlights.length).toBe(1);
 		await openAnnotations(page);
 		await expect(page.locator('.rp7-excerpt')).toHaveText(passage);
@@ -256,7 +265,10 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 360, height: 740 
 		const toolbar = selectionToolbar(page);
 		await expect(toolbar).toBeVisible();
 		await expect(toolbar).toHaveAttribute('data-testid', 'pv8-selection-toolbar');
-		for (const name of ['Copy', 'Highlight', 'Highlight colors', 'Underline', 'Line colors', 'Strikeout', 'Comment', 'Bookmark']) {
+		for (const style of ['highlight', 'underline', 'strikeout']) {
+			await expect(toolbar.locator(`[data-mark-style="${style}"]`)).toBeVisible();
+		}
+		for (const name of ['Copy', 'Comment', 'Bookmark']) {
 			await expect(toolbar.getByRole('button', { name, exact: true })).toBeVisible();
 		}
 		await expect(async () => {
@@ -277,37 +289,40 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 360, height: 740 
 test('EPUB toolbar saves three CFI mark styles and remembers independent palette colors', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Blue', exact: true }).click();
-	await expect.poll(() => highlights(state).length).toBe(1);
-	expect(highlights(state)[0].data).toMatchObject({
+	// The style button lands the highlight, then the swatch recolours that same row.
+	await pickColour(page, 'highlight', 'blue');
+	await expect.poll(() => highlights(state).length).toBe(2);
+	expect(highlights(state).at(-1)?.data).toMatchObject({
 		book_id: 21, book_file_id: 31, text: passage, color: 'blue', style: 'highlight',
 		locator: { type: 'cfi', value: expect.stringMatching(/^epubcfi\(.+,.+,.+\)$/) }
 	});
-	const locator = highlights(state)[0].data.locator;
-	await expect(selectionToolbar(page)).toHaveCount(0);
+	const locator = highlights(state).at(-1)!.data.locator;
+	// The palette stays on the text so the ink can be changed right away.
+	await expect(selectionToolbar(page)).toBeVisible();
+	await page.keyboard.press('Escape');
 
 	await selectPassage(page, 'worth');
-	await selectionToolbar(page).getByRole('button', { name: 'Line colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Cyan', exact: true }).click();
-	await expect(selectionToolbar(page)).toBeVisible();
-	expect(highlights(state)).toHaveLength(1);
-	for (const [label, style, text] of [
-		['Underline', 'underline', 'worth'], ['Strikeout', 'strikeout', 'highlighting.']
-	] as const) {
-		if (style === 'strikeout') await selectPassage(page, text);
-		await selectionToolbar(page).getByRole('button', { name: label, exact: true }).click();
-		await expect.poll(() => highlights(state).at(-1)?.data.style).toBe(style);
-		expect(highlights(state).at(-1)?.data).toMatchObject({
-			// The unified palette stores the preset name; its saturated hex is only the painted ink.
-			// Underline keeps the picked line colour; strikeout is always fixed black.
-			text, color: style === 'underline' ? 'cyan' : '#000000', style,
-			locator: { type: 'cfi', value: expect.stringMatching(/^epubcfi\(.+,.+,.+\)$/) }
-		});
-		expect(highlights(state).at(-1)?.data.locator).not.toEqual(locator);
-		await expect(selectionToolbar(page)).toHaveCount(0);
-	}
-	expect(highlights(state)).toHaveLength(3);
+	await pickColour(page, 'underline', 'cyan');
+	await expect.poll(() => highlights(state).at(-1)?.data).toMatchObject({
+		// The unified palette stores the preset name; its saturated hex is only the painted ink.
+		text: 'worth', color: 'cyan', style: 'underline',
+		locator: { type: 'cfi', value: expect.stringMatching(/^epubcfi\(.+,.+,.+\)$/) }
+	});
+	expect(highlights(state).at(-1)?.data.locator).not.toEqual(locator);
+	await page.keyboard.press('Escape');
+
+	await selectPassage(page, 'highlighting.');
+	await selectionToolbar(page).locator('[data-mark-style="strikeout"]').click();
+	await expect.poll(() => highlights(state).at(-1)?.data.style).toBe('strikeout');
+	expect(highlights(state).at(-1)?.data).toMatchObject({
+		// A strikeout is always fixed black and opens no colour panel.
+		text: 'highlighting.', color: '#000000', style: 'strikeout',
+		locator: { type: 'cfi', value: expect.stringMatching(/^epubcfi\(.+,.+,.+\)$/) }
+	});
+	expect(highlights(state).at(-1)?.data.locator).not.toEqual(locator);
+	await page.keyboard.press('Escape');
+	await expect(selectionToolbar(page)).toHaveCount(0);
+	expect(highlights(state)).toHaveLength(5);
 	await expect.poll(() => state.highlights.length).toBe(3);
 	await page.reload();
 	const restoredFrame = await bookFrame(page);
@@ -352,10 +367,9 @@ test('EPUB toolbar saves three CFI mark styles and remembers independent palette
 			expect(rect.y).toBeCloseTo(y, 1);
 		}
 	}
-	await selectPassage(page);
-	await expect(selectionToolbar(page).locator('.pv8-split .pv8-colour-dot')).toHaveCSS('background-color', 'rgb(96, 165, 250)');
-	await expect(selectionToolbar(page).locator('.pv8-line-caret .pv8-colour-dot')).toHaveCSS('background-color', 'rgb(34, 211, 238)');
-	await page.keyboard.press('Escape');
+	// The toolbar has no colour dots any more: the palettes carry the remembered ink instead.
+	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.highlight'))).toBe('blue');
+	expect(await page.evaluate(() => localStorage.getItem('pandalibrary.mark-color.line'))).toBe('cyan');
 	await openAnnotations(page);
 	await expect(page.locator('.rp7-excerpt')).toHaveText([passage, 'worth', 'highlighting.']);
 });
@@ -363,14 +377,13 @@ test('EPUB toolbar saves three CFI mark styles and remembers independent palette
 test('EPUB expands a re-highlighted range in place instead of adding a row', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page, 'worth');
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Red', exact: true }).click();
+	await pickColour(page, 'highlight', 'red');
 	await expect.poll(() => state.highlights.length).toBe(1);
 	const first = state.highlights[0].id;
+	await page.keyboard.press('Escape');
 	// The larger selection covers the red mark, so the existing row takes the new range and colour.
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Blue', exact: true }).click();
+	await pickColour(page, 'highlight', 'blue');
 	await expect.poll(() => state.highlights[0]?.color).toBe('blue');
 	expect(state.highlights.length).toBe(1);
 	expect(state.highlights[0]).toMatchObject({ id: first, color: 'blue', text: passage });
@@ -379,10 +392,10 @@ test('EPUB expands a re-highlighted range in place instead of adding a row', asy
 test('EPUB keeps a highlight and an underline on the same range', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="underline"]').click();
 	await expect.poll(() => state.highlights.length).toBe(2);
 	const frame = await bookFrame(page);
 	// Foliate keeps the SVG beside its iframe inside a closed shadow root.
@@ -445,6 +458,9 @@ test('EPUB annotation pane reflects toolbar comments, row jumps and deletions', 
 	const iframe = await frame.frameElement();
 	await expect.poll(() => iframe.evaluate((element) =>
 		element.parentElement!.querySelectorAll('[data-annotation-note]').length)).toBe(1);
+	// A comment paints only its marker: no style group and no text ink underneath.
+	expect(await iframe.evaluate((element) =>
+		element.parentElement!.querySelectorAll('[data-annotation-style]').length)).toBe(0);
 	await iframe.evaluate((element) => {
 		element.parentElement!.querySelector('[data-annotation-note]')!
 			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -471,7 +487,7 @@ test('EPUB annotation pane reflects toolbar comments, row jumps and deletions', 
 	await expect.poll(() => state.highlights.length).toBe(0);
 	await expect(row).toHaveCount(0);
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	await openAnnotations(page);
 	await expect(page.locator('.rp7-excerpt')).toHaveText(passage);
@@ -479,51 +495,95 @@ test('EPUB annotation pane reflects toolbar comments, row jumps and deletions', 
 	await expectNoAnnotationCreationControls(page);
 });
 
-test('EPUB cancelling an empty toolbar comment removes its new mark but preserves existing highlights', async ({ page }) => {
+test('EPUB keeps an underline and a comment as independent rows and paints only the comment marker', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="underline"]').click();
+	await expect.poll(() => state.highlights.length).toBe(1);
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
+
+	await selectPassage(page);
+	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: 'Add comment', exact: true });
+	await editor.locator('textarea').fill('Underline plus note');
+	await editor.getByRole('button', { name: 'Save note', exact: true }).click();
+	await expect.poll(() => state.highlights.length).toBe(2);
+	const underline = state.highlights.find((row) => row.body_md === '');
+	const note = state.highlights.find((row) => row.body_md === 'Underline plus note');
+	expect(underline).toMatchObject({ style: 'underline' });
+	expect(note).toMatchObject({ color: 'yellow' });
+	await page.getByRole('dialog', { name: 'Edit comment', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	// One underline group, no highlight fill, and a single trailing note marker.
+	const frame = await bookFrame(page);
+	const iframe = await frame.frameElement();
+	const paint = () => iframe.evaluate((element) => ({
+		underline: element.parentElement!.querySelectorAll('svg [data-annotation-style="underline"]').length,
+		highlight: element.parentElement!.querySelectorAll('svg [data-annotation-style="highlight"]').length,
+		note: element.parentElement!.querySelectorAll('[data-annotation-note]').length
+	}));
+	await expect.poll(paint).toEqual({ underline: 1, highlight: 0, note: 1 });
+
+	await openAnnotations(page);
+	await expect(page.locator('.rp7-entry')).toHaveCount(2);
+	await expect(page.locator('.rp7-excerpt')).toHaveText([passage, passage]);
+	const commentRow = page.locator('.rp7-entry').filter({ hasText: 'Underline plus note' });
+	await expect(commentRow).toHaveCount(1);
+	await commentRow.locator('[data-rp7-delete]').click();
+	await expect.poll(() => state.highlights.length).toBe(1);
+	await expect(page.locator('.rp7-entry')).toHaveCount(1);
+	await expect(page.locator('.rp7-swatch')).toHaveClass(/rp7-line/);
+	// Deleting the comment leaves the underline's ink and removes only its marker.
+	await expect.poll(paint).toEqual({ underline: 1, highlight: 0, note: 0 });
+});
+
+test('EPUB cancelling an empty toolbar comment removes only its note and preserves existing highlights', async ({ page }) => {
+	const state = await setup(page);
+	await selectPassage(page);
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	const original = state.highlights[0].id;
-	// A range inside the highlight splits it into two fragments while the comment owns the middle.
+	await page.keyboard.press('Escape');
+	// A comment is an independent anchor: it never splits the highlight underneath it.
 	await selectPassage(page, 'worth');
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
-	await expect.poll(() => state.highlights.length).toBe(3);
+	await expect.poll(() => state.highlights.length).toBe(2);
+	const note = state.highlights.find((row) => row.id !== original)!;
+	expect(note).toMatchObject({ body_md: '' });
 	await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	// An empty brand-new comment saves nothing, so closing it needs no discard confirmation.
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
-	// The snapshot restore removes the comment row and the right fragment, then merges the range back.
 	await expect.poll(() => state.highlights.length).toBe(1);
 	expect(state.highlights[0].id).toBe(original);
-	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(2);
+	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
 });
 
-test('EPUB cancelling an empty comment on an already marked range keeps the mark and puts its colour back', async ({ page }) => {
+test('EPUB cancelling an empty comment leaves the already marked range untouched', async ({ page }) => {
 	const state = await setup(page);
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight colors', exact: true }).click();
-	await page.getByRole('radio', { name: 'Red', exact: true }).click();
-	await expect.poll(() => highlights(state).length).toBe(1);
+	await pickColour(page, 'highlight', 'red');
+	await expect.poll(() => highlights(state).length).toBe(2);
 	const mark = state.highlights[0];
 	expect(mark).toMatchObject({ color: 'red', style: 'highlight' });
+	await page.keyboard.press('Escape');
 
-	// Commenting the same range recolours that row instead of adding a duplicate, so the comment
-	// owns a mark that the reader already had.
+	// The comment adds its own note row; the red highlight keeps its ink throughout.
 	await selectPassage(page);
 	await selectionToolbar(page).getByRole('button', { name: 'Comment', exact: true }).click();
-	await expect.poll(() => state.highlights.length).toBe(1);
-	await expect.poll(() => state.highlights[0].color).toBe('yellow');
+	await expect.poll(() => state.highlights.length).toBe(2);
+	expect(state.highlights.find((row) => row.id === mark.id)?.color).toBe('red');
 	await page.getByRole('dialog', { name: 'Add comment', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 
-	// Cancelling writes no body and deletes nothing: the reader's own highlight stays, in its own ink.
+	// Cancelling the empty note deletes only that note; the reader's own highlight is unchanged.
 	await expect.poll(() => state.highlights.length).toBe(1);
 	await expect.poll(() => state.highlights[0]?.color).toBe('red');
 	expect(state.highlights[0]).toMatchObject({ id: mark.id, color: 'red', style: 'highlight', body_md: '' });
-	expect(state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete')).toEqual([]);
-	await expect.poll(() => highlights(state).at(-1)?.data.color).toBe('red');
+	expect(state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete')).toHaveLength(1);
 });
 
 test('EPUB closing a comment with typed text auto-saves the note without a discard dialog', async ({ page }) => {
@@ -535,7 +595,7 @@ test('EPUB closing a comment with typed text auto-saves the note without a disca
 	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
-	// The created highlight already carries the comment colour key, so mark and card agree after the auto-save.
+	// The note carries the comment colour key, so its marker and card agree after the auto-save.
 	await expect.poll(() => state.highlights[0]).toMatchObject({ body_md: 'Saved by closing', color: 'yellow', style: 'highlight' });
 	await openAnnotations(page);
 	await expect(page.locator('.rp7-comment')).toHaveText('Saved by closing');
@@ -601,7 +661,7 @@ test('EPUB copy preserves selection, native collapse exposes no sidebar creation
 	await expectNoAnnotationCreationControls(page);
 	expect(highlights(state)).toHaveLength(0);
 	await selectPassage(page);
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	expect(state.highlights[0]).toMatchObject({ text: passage, style: 'highlight' });
 	await page.getByRole('tab', { name: 'Annotations', exact: true }).click();
@@ -633,7 +693,7 @@ test('EPUB element-boundary selections paint their saved highlight before and af
 		selection.addRange(range);
 	});
 	await expect(selectionToolbar(page)).toBeVisible();
-	await selectionToolbar(page).getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar(page).locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => state.highlights.length).toBe(1);
 	expect(state.highlights[0]).toMatchObject({
 		text: passage, style: 'highlight', color: 'yellow', locator: { type: 'cfi', value: expect.stringContaining('epubcfi(') }
@@ -677,13 +737,15 @@ for (const [format, fixture] of [
 	test(`${format.toUpperCase()} uses the same toolbar and persists an underline with a CFI locator`, async ({ page }) => {
 		const state = await setup(page, format, fixture());
 		await selectPassage(page);
-		await selectionToolbar(page).getByRole('button', { name: 'Underline', exact: true }).click();
+		await selectionToolbar(page).locator('[data-mark-style="underline"]').click();
 		await expect.poll(() => state.highlights.length).toBe(1);
 		expect(state.highlights[0]).toMatchObject({
 			text: passage, style: 'underline', color: '#000000',
 			locator: { type: 'cfi', value: expect.stringMatching(/^epubcfi\(.+,.+,.+\)$/) }
 		});
-		await expect(selectionToolbar(page)).toHaveCount(0);
+		// The toolbar and the line palette stay on the text after the style button lands the ink.
+		await expect(selectionToolbar(page)).toBeVisible();
+		await expect(selectionToolbar(page).locator('.pv8-palette-popover')).toBeVisible();
 		const bookmark = page.getByTestId('reflow-bookmark-toggle');
 		await bookmark.click();
 		await expect(bookmark).toHaveAttribute('aria-pressed', 'true');

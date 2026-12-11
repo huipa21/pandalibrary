@@ -5,7 +5,7 @@ import { buildMarks, foldText } from '#lib/bookview/highlights/highlights-model.
 import { noteBackground, resolveMarkColor } from '../../../annotations.js';
 import type { ActiveAnnotation } from '../../../session/reader-controller.svelte.js';
 import {
-	isCfiLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect
+	isCfiLocator, isNoteLocator, isPdfLocator, type Highlight, type HighlightStyle, type NormalizedRect
 } from '../../../types.js';
 
 interface EntryBase {
@@ -43,8 +43,7 @@ export function excerpt(value: string, limit = 160): string {
 	return `${chars.slice(0, Math.max(0, limit - 1)).join('').trimEnd()}…`;
 }
 
-/** The rectangles a page outline draws for one entry, or null when the entry has no page geometry.
- *  The PDF painter resolves rows directly (`MarksLayer.selectionOutline`); keep both rules in sync. */
+/** The rectangles an entry spans, or null when it has no page geometry. */
 export function entryRects(entry: AnnotationEntry): NormalizedRect[] | null {
 	return isPdfLocator(entry.row.locator) && entry.row.locator.rects?.length ? entry.row.locator.rects : null;
 }
@@ -150,8 +149,9 @@ export function buildAnnotationList(input: {
 				? input.locatorType === 'cfi' ? excerpt(body) : markdownExcerpt(body)
 				: row.asset_sha256 ? m['reader.note.image']() : ''
 		};
-		// One annotation is one entry: a body or an image turns the mark into a comment entry, and its tint is the row colour.
-		add(body.trim() || row.asset_sha256
+		// One annotation is one entry: a note anchor, a body or an image turns the mark into a comment
+		// entry, and its tint is the row colour.
+		add(body.trim() || row.asset_sha256 || isNoteLocator(row.locator)
 			? { ...fields, kind: 'comment', swatch: { kind: 'comment', hex: noteBackground(row.color) } }
 			: { ...fields, kind: 'mark', swatch: { kind: 'mark', style: row.style ?? 'highlight', hex: resolveMarkColor(row.color) } });
 	}

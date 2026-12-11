@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import type { LookupWord } from '#lib/words/api.js';
 import { pdfFixture } from '../../fixtures';
 
 test.use({ serviceWorkers: 'block' });
@@ -67,7 +68,9 @@ for (const width of [375, 800, 1280]) {
 		await expect(page.getByRole('button', { name: 'Annotations', exact: true })).toHaveCount(0);
 		const rail = page.getByRole('tablist', { name: 'Reader Sidebar', exact: true });
 		await expect(rail).toBeVisible();
-		for (const name of ['Contents', 'Pages', 'Annotations', 'Bookmarks']) await expect(rail.getByRole('tab', { name, exact: true })).toBeInViewport({ ratio: 1 });
+		for (const name of ['Contents', 'Pages', 'Annotations', 'Bookmarks', 'Search', 'Words']) {
+			await expect(rail.getByRole('tab', { name, exact: true })).toBeInViewport({ ratio: 1 });
+		}
 		await expect(rail.getByRole('tab', { selected: true })).toHaveCount(0);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 	});
@@ -181,8 +184,87 @@ for (const theme of ['light', 'dark']) {
 			selectedBackground
 		)).toBeLessThan(0.001);
 		expect(await scan()).toEqual([]);
+		await tab(page, 'Words').click();
+		await expect(tabpanel(page, 'Words')).toBeVisible();
+		expect(await scan()).toEqual([]);
 		await tab(page, 'Contents').click();
 		await expect(tabpanel(page, 'Contents')).toContainText('This PDF has no table of contents.');
 		expect(await scan()).toEqual([]);
 	});
 }
+
+test('the Words tab opens in the rail with its empty state', async ({ page }) => {
+	await setup(page, 1280);
+	const wordsTab = page.locator('[data-tab="words"]');
+	await expect(wordsTab).toHaveAttribute('aria-label', 'Words');
+	await wordsTab.click();
+	await expect(wordsTab).toHaveAttribute('aria-selected', 'true');
+	const words = tabpanel(page, 'Words');
+	await expect(words).toBeVisible();
+	await expect(words).toContainText('No words or phrases looked up in this book yet.');
+	await expect(words.getByRole('searchbox', { name: 'Search Words', exact: true })).toBeVisible();
+	await expect(words.locator('[data-book-words]')).toHaveCount(0);
+	// The tab is reachable from the last rail button with the keyboard.
+	await wordsTab.focus();
+	await page.keyboard.press('ArrowUp');
+	await expect(tab(page, 'Search')).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(wordsTab).toBeFocused();
+});
+
+const lookedUpWords: LookupWord[] = [
+	{
+		id: 1, book_id: 21, text: 'reading', kind: 'word', lookup_count: 2, status: 'ok',
+		source: {
+			book_file_id: 31, locator: { type: 'pdf', page: 1, rects: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.05 }] },
+			fraction: 0, chapter: 'Chapter 1'
+		},
+		entries: [{
+			from: 'en', to: 'zh', source: 'fixture', sourceName: 'Fixture dictionary',
+			headword: 'reading', partOfSpeech: 'noun', definitions: ['the act of reading'],
+			match: 'exact', last_seen_at: base.updated_at
+		}],
+		wordbooks: [], first_looked_at: base.created_at, last_looked_at: base.updated_at
+	},
+	{
+		id: 2, book_id: 21, text: 'in time', kind: 'phrase', lookup_count: 1, status: 'no_result',
+		source: { book_file_id: 31, locator: { type: 'pdf', page: 2, rects: [] }, fraction: 0.5, chapter: '' },
+		entries: [], wordbooks: [], first_looked_at: base.created_at, last_looked_at: base.updated_at
+	}
+];
+
+test('the Words tab lists this book’s lookups, searches them and jumps in place', async ({ page }) => {
+	await setup(page, 1280);
+	await page.route('**/api/v1/books/21/words*', (route) => {
+		const query = (new URL(route.request().url()).searchParams.get('q') ?? '').trim().toLowerCase();
+		const items = lookedUpWords.filter((word) => !query || word.text.toLowerCase().includes(query));
+		return route.fulfill({ json: { items, next_cursor: null, total: items.length, max_words: 1000 } });
+	});
+	await tab(page, 'Words').click();
+	const words = tabpanel(page, 'Words');
+	await expect(words).toBeVisible();
+	const list = words.locator('[data-book-words]');
+	await expect(list.locator('li')).toHaveCount(2);
+	await expect(list.locator('[data-word-id="1"]')).toContainText('reading');
+
+	const search = words.getByRole('searchbox', { name: 'Search Words', exact: true });
+	await search.fill('time');
+	await search.press('Enter');
+	await expect(list.locator('li')).toHaveCount(1);
+	await expect(list.locator('[data-word-id="2"]')).toContainText('in time');
+	await search.fill('');
+	await search.press('Enter');
+	await expect(list.locator('li')).toHaveCount(2);
+
+	await list.locator('[data-word-id="1"]').click();
+	const details = words.locator('[data-word-details]');
+	await expect(details).toBeVisible();
+	await expect(details.getByRole('heading', { name: 'reading', exact: true })).toBeVisible();
+	await expect(details).toContainText('the act of reading');
+	// In the reader the context action jumps in place instead of following a /read link.
+	await expect(details.getByRole('link', { name: 'Read in context', exact: true })).toHaveCount(0);
+	await details.getByRole('button', { name: 'Read in context', exact: true }).click();
+	await expect(details).toHaveCount(0);
+	expect(new URL(page.url()).pathname).toBe('/read/21/31');
+	await expect(pageBox(page)).toHaveValue('1');
+});

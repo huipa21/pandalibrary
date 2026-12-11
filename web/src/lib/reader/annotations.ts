@@ -2,7 +2,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type { JsonValue } from '#lib/api/client.js';
 import type { Mutation } from './api.js';
 import {
-	isCfiLocator, isLocatorForFormat, isPdfLocator, type Highlight, type HighlightStyle, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
+	isCfiLocator, isLocatorForFormat, isNoteLocator, isPdfLocator, type Highlight, type HighlightStyle, type ReaderAnnotation, type ReaderFormat, type ReaderSelection
 } from './types.js';
 
 export type { HighlightStyle } from './types.js';
@@ -208,8 +208,14 @@ export function annotationForReader(
 	return {
 		id: highlight.id, locator: highlight.locator, color: highlight.color,
 		style: highlight.style ?? 'highlight',
-		hasNote: highlight.body_md.trim() !== '' || !!highlight.asset_sha256
+		hasNote: highlight.body_md.trim() !== '' || !!highlight.asset_sha256,
+		...(isNoteLocator(highlight.locator) ? { note: true } : {})
 	};
+}
+
+/** A comment row: its locator is a note anchor, so the reader paints no text ink for it. */
+export function isNoteRow(row: Pick<Highlight, 'locator'>): boolean {
+	return isNoteLocator(row.locator);
 }
 
 export function makeHighlight(

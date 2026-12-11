@@ -13,6 +13,7 @@
 	import { buildAnnotationList, filterEntries, isMarkEntry, type AnnotationEntry } from '#lib/reader/pdf/sidebar/annotations/annotations-list.js';
 	import { VIRTUAL_THRESHOLD } from '#lib/reader/pdf/sidebar/annotations/virtual-window.js';
 	import '#lib/reader/pdf/sidebar/annotations/annotations.css';
+	import WordsPanel from '#lib/reader/pdf/sidebar/words/WordsPanel.svelte';
 	import SearchPanel from '#lib/reader/SearchPanel.svelte';
 	import ReflowSelectionToolbar from './ReflowSelectionToolbar.svelte';
 	import FormatMenu from '#lib/reader/toolbar/FormatMenu.svelte';
@@ -36,7 +37,7 @@
 	import type { FoliateTocItem } from 'foliate-js/view.js';
 	import { createSidebarState, PANEL_WIDTH, RAIL_WIDTH, type SidebarTab } from '#lib/reader/pdf/sidebar/sidebar-state.svelte.js';
 	import { backgroundFor, withBackground } from '#lib/reader/appearance.js';
-	import { isCfiLocator, type Bookmark, type Highlight, type HighlightStyle } from '#lib/reader/types.js';
+	import { isCfiLocator, type Bookmark } from '#lib/reader/types.js';
 	import type { ReaderController, NoteDraft, BookmarkDraft } from '#lib/reader/session/reader-controller.svelte.js';
 	let { controller }: { controller: ReaderController } = $props();
 	let surface = $state<HTMLDivElement>();
@@ -45,10 +46,6 @@
 	let noteSaving = $state(false);
 	let stickyHost = $state<HTMLDivElement>();
 	let createdCommentMark = $state<string | null>(null);
-	/** Ink a just-opened comment overwrote on a pre-existing mark, put back when that comment is cancelled empty. */
-	let createdCommentPrevious = $state<Highlight | null>(null);
-	/** Every row before the comment was created, restored when the card closes empty (splits included). */
-	let createdCommentSnapshot = $state<Highlight[] | null>(null);
 	let noteTrigger: HTMLElement | null = null;
 	let query = $state('');
 	let scrollRoot = $state<HTMLElement>();
@@ -58,7 +55,7 @@
 	let readingMode = $state(false);
 	const tabs: readonly SidebarTab[] = untrack(() => controller.format === 'cbz'
 		? ['toc', 'annotations', 'bookmarks']
-		: ['toc', 'annotations', 'bookmarks', 'search']);
+		: ['toc', 'annotations', 'bookmarks', 'search', 'words']);
 	const sidebar = createSidebarState({ tabs });
 	const sidebarInset = $derived(readingMode ? 0 : RAIL_WIDTH + (sidebar.open && sidebar.docked ? PANEL_WIDTH : 0));
 	const background = $derived(backgroundFor(controller.settings));
@@ -90,12 +87,6 @@
 	let followToken = $state(0);
 	let followSignature: string | null = null;
 	let handledReveal = 0;
-	// EPUB has no page rectangle, so the page outline redraws the selected annotation inside the book.
-	$effect(() => {
-		if (!engine) return;
-		// The outline persists while the sidebar is open, matching the PDF painter across tab switches.
-		engine.setSelectedAnnotation(sidebar.open ? controller.activeAnnotation?.id ?? null : null);
-	});
 	$effect(() => {
 		const signature = visibleSignature;
 		if (signature === followSignature) return;
@@ -199,35 +190,21 @@
 		while (controller.busy) await sleep(25);
 	}
 
-	/** Drops both comment-rollback targets; a closed card must never repaint a later row. */
+	/** Drops the comment-rollback target; a closed card must never repaint a later row. */
 	function forgetCreatedCommentMark(): void {
 		createdCommentMark = null;
-		createdCommentPrevious = null;
-		createdCommentSnapshot = null;
 	}
 
 	/**
-	 * Leaves the open comment card. An empty card takes back everything it changed: a brand-new
-	 * mark, an absorbed range, or a split around the new comment. `keep` names the mark that stays
-	 * because the card reopens on it.
+	 * Leaves the open comment card. An empty card takes back the mark the Comment action created;
+	 * `keep` names the mark that stays because the card reopens on it.
 	 */
 	function settleCommentCard(body: string, asset: string | null, keep?: string): void {
 		const retained = createdCommentMark === keep;
 		const created = retained ? null : createdCommentMark;
-		const previous = retained ? null : createdCommentPrevious;
-		const snapshot = retained ? null : createdCommentSnapshot;
-		// Cleared first, so every exit path forgets the rollback targets before the writes below land.
+		// Cleared first, so every exit path forgets the rollback target before the write below lands.
 		forgetCreatedCommentMark();
-		// A final close with no text restores the whole pre-comment page, including split fragments.
-		if (!keep && snapshot && !body.trim() && !asset) {
-			void (async () => {
-				await idle();
-				await controller.restoreHighlights(snapshot);
-			})();
-			return;
-		}
 		discardCreatedCommentMark(created, body, asset);
-		restoreCommentAppearance(previous, body, asset);
 	}
 
 	/** A brand-new comment that saved nothing takes back the highlight the Comment action created. */
@@ -255,18 +232,15 @@
 		}
 		return true;
 	}
-	function commentOnSelection(highlightId: string, created = true, previous?: Highlight, before?: Highlight[]) {
+	function commentOnSelection(highlightId: string) {
 		// Replacing the open card saves typed text and its image first, exactly like every other entry point.
 		const replacedBody = openNoteGuardBody();
 		const replacedAsset = draft?.assetSha256 ?? null;
 		canOpenNote();
 		settleCommentCard(replacedBody, replacedAsset, highlightId);
 		noteTrigger = surface ?? null;
-		// Only a mark this comment created leaves the page when the card closes empty. A range that
-		// already held a mark is recoloured in place, so cancelling restores its earlier ink instead.
-		createdCommentMark = created ? highlightId : null;
-		createdCommentPrevious = !created && previous ? previous : null;
-		createdCommentSnapshot = before ?? null;
+		// The comment row this action created is taken back when the card closes empty.
+		createdCommentMark = highlightId;
 		// Same colour key the toolbar used for the created mark, so both agree from the first paint.
 		draft = {
 			id: highlightId, highlightId, body: '', original: '', editing: false, color: noteColor(),
@@ -317,15 +291,6 @@
 		draft = null;
 		settleCommentCard(body, asset);
 		restoreNoteFocus();
-	}
-	/** An empty comment that absorbed a pre-existing mark puts that mark's range and ink back. */
-	function restoreCommentAppearance(previous: Highlight | null, body: string, asset: string | null): void {
-		if (!previous || body.trim() || asset) return;
-		// `restoreHighlight` refuses while another write owns the controller, so wait it out like the mark actions.
-		void (async () => {
-			await idle();
-			await controller.restoreHighlight(previous);
-		})();
 	}
 	function restoreNoteFocus() {
 		void tick().then(() => {
@@ -579,6 +544,8 @@
 				</ul>
 			{/if}
 		</section>
+				{:else if tab === 'words'}
+					<WordsPanel {controller} />
 				{/if}
 				</div>
 				{/if}

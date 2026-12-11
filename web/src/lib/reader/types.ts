@@ -6,9 +6,11 @@ export const FORMATS = ['epub', 'mobi', 'azw3', 'fb2', 'fbz', 'cbz', 'pdf'] as c
 export type ReaderFormat = (typeof FORMATS)[number];
 export type ReflowableFormat = Exclude<ReaderFormat, 'pdf'>;
 
-export type CfiLocator = { type: 'cfi'; value: string };
+/** Marks a locator that anchors a standalone comment instead of text ink. */
+export type NoteFlag = { note?: true };
+export type CfiLocator = { type: 'cfi'; value: string } & NoteFlag;
 export type NormalizedRect = { x: number; y: number; width: number; height: number };
-export type PdfLocator = { type: 'pdf'; page: number; rects?: NormalizedRect[]; group?: string };
+export type PdfLocator = { type: 'pdf'; page: number; rects?: NormalizedRect[]; group?: string } & NoteFlag;
 export type ReaderLocator = CfiLocator | PdfLocator;
 export type HighlightStyle = 'highlight' | 'underline' | 'strikeout';
 
@@ -38,6 +40,8 @@ export interface ReaderAnnotation {
 	color: string;
 	style?: HighlightStyle;
 	hasNote?: boolean;
+	/** A standalone comment anchor: only the note marker paints, never text ink. */
+	note?: boolean;
 }
 
 /** One piece of an annotation left after removing a newer range. */
@@ -204,4 +208,10 @@ export function isPdfLocator(value: JsonValue): value is PdfLocator {
 
 export function isLocatorForFormat(value: JsonValue, format: ReaderFormat): value is ReaderLocator {
 	return format === 'pdf' ? isPdfLocator(value) : isCfiLocator(value);
+}
+
+/** True for a locator that anchors a standalone comment rather than a text mark. */
+export function isNoteLocator(value: JsonValue): boolean {
+	return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+		(value as { note?: unknown }).note === true;
 }

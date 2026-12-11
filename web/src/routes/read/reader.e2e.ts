@@ -349,9 +349,11 @@ test('isolates EPUB scripts and round-trips progress, highlights, comments and s
 	});
 	const selectionToolbar = page.getByRole('toolbar', { name: 'Selection actions', exact: true });
 	await expect(selectionToolbar).toBeVisible();
-	await selectionToolbar.getByRole('button', { name: 'Highlight', exact: true }).click();
+	await selectionToolbar.locator('[data-mark-style="highlight"]').click();
 	await expect.poll(() => state.highlights.length).toBe(1);
-	// The toolbar Comment action creates the body on that one row; the row itself only jumps and deletes.
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
+	// The toolbar Comment action adds an independent note row beside the highlight.
 	await frame.evaluate(() => {
 		const passage = document.querySelector('#passage');
 		if (!passage) throw new Error('Missing passage');
@@ -382,7 +384,8 @@ test('isolates EPUB scripts and round-trips progress, highlights, comments and s
 	await expect(annotations.getByRole('button', { name: 'Highlight selection', exact: true })).toHaveCount(0);
 	await expect(annotations.getByText('Selected Text', { exact: true })).toHaveCount(0);
 	await expect(annotations.getByRole('combobox')).toHaveCount(0);
-	const highlight = page.locator('.rp7-entry').filter({ hasText: 'A passage worth highlighting.' });
+	// The comment owns its own row beside the highlight, so pin the row by its comment body.
+	const highlight = page.locator('.rp7-entry').filter({ has: page.locator('.rp7-comment') });
 	await expect(highlight.locator('.rp7-comment')).toContainText('**Keep this**');
 
 	await page.getByRole('button', { name: 'More View Options' }).click();
@@ -463,9 +466,10 @@ test('isolates EPUB scripts and round-trips progress, highlights, comments and s
 	// The jump collapsed the overlay above, so reopen the annotations tab before the row delete.
 	if (await annotationsTab.getAttribute('aria-selected') !== 'true') await annotationsTab.click();
 	await highlight.locator('[data-rp7-delete]').click();
-	// Deleting the last comment asks for confirmation and takes the whole annotation with it.
+	// Deleting the comment asks for confirmation and takes only its own note row.
 	await expect.poll(() => state.mutations.filter((mutation) => mutation.entity === 'highlights' && mutation.op === 'delete').length).toBe(1);
-	await expect.poll(() => state.highlights.length).toBe(0);
+	await expect.poll(() => state.highlights.length).toBe(1);
+	await expect.poll(() => state.highlights[0]?.body_md).toBe('');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(highlight).toHaveCount(0);
 	expect(await page.evaluate(() => (window as Window & { __noteAttack?: boolean }).__noteAttack)).toBeUndefined();
@@ -1002,15 +1006,17 @@ for (const { format, fixture, locator, target, start } of [
 		await expect(revealed).toHaveCount(1);
 		await expect(revealed).toHaveAttribute('data-panel-entry', 'hl-target');
 		await expect(revealed.locator('[data-panel-jump]')).toBeFocused();
-		// PDF paints the selection as a page outline that outlives the jump; EPUB outlines inside the page.
+		// The row selection lives in the sidebar only: neither format paints a page outline.
 		if (format === 'pdf') {
-			await expect(page.locator('[data-annotation-selected="hl-target"]')).toBeVisible();
+			await expect(page.locator('.pv-annotation-selection, [data-annotation-selected]')).toHaveCount(0);
+			await expect(page.locator('[data-annotation-id="hl-target"]')).toHaveAttribute('data-style', 'highlight');
 		} else {
-			const outlineFrame = await bookFrame(page, target);
-			const iframe = await outlineFrame.frameElement();
-			// The selection outline is a stroke-only group appended after the mark itself.
-			await expect.poll(() => iframe.evaluate((element) =>
-				element.parentElement!.querySelectorAll('[data-annotation-id="hl-target"] g[fill="none"]').length)).toBe(1);
+			const markFrame = await bookFrame(page, target);
+			const iframe = await markFrame.frameElement();
+			await expect.poll(() => iframe.evaluate((element) => ({
+				outline: element.parentElement!.querySelectorAll('[data-annotation-id="hl-target"] g[fill="none"]').length,
+				marks: element.parentElement!.querySelectorAll('svg [data-annotation-style="highlight"]').length
+			}))).toEqual({ outline: 0, marks: 1 });
 		}
 	});
 }
