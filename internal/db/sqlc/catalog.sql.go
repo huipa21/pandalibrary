@@ -189,7 +189,7 @@ func (q *Queries) CatalogBookFieldSources(ctx context.Context, arg CatalogBookFi
 }
 
 const catalogBookFile = `-- name: CatalogBookFile :one
-SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at FROM book_files f JOIN active_books b ON b.id = f.book_id
+SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = ?1 AND f.id = ?2
 AND f.deleted_at IS NULL
 AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
@@ -224,12 +224,13 @@ func (q *Queries) CatalogBookFile(ctx context.Context, arg CatalogBookFileParams
 		&i.CreatedAt,
 		&i.IsDefault,
 		&i.DeletedAt,
+		&i.BlankPageCount,
 	)
 	return i, err
 }
 
 const catalogBookFiles = `-- name: CatalogBookFiles :many
-SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at FROM book_files f JOIN active_books b ON b.id = f.book_id
+SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = ?1 AND f.deleted_at IS NULL
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
@@ -264,6 +265,7 @@ func (q *Queries) CatalogBookFiles(ctx context.Context, arg CatalogBookFilesPara
 			&i.CreatedAt,
 			&i.IsDefault,
 			&i.DeletedAt,
+			&i.BlankPageCount,
 		); err != nil {
 			return nil, err
 		}

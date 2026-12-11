@@ -7,11 +7,10 @@ import (
 	"errors"
 	"image"
 	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"pandalibrary/internal/extract"
+	"pandalibrary/internal/testutil"
 )
 
 func TestEPUB2MetadataAndEPUB2CoverFallback(t *testing.T) {
@@ -158,7 +157,6 @@ func TestRegisteredEPUBExtraction(t *testing.T) {
 
 func fixtureFiles(t *testing.T, name string) map[string][]byte {
 	t.Helper()
-	root := filepath.Join("..", "testdata", name)
 	packageTarget := "OPS/package.opf"
 	if name == "epub3" {
 		packageTarget = "Text/package.opf"
@@ -171,14 +169,14 @@ func fixtureFiles(t *testing.T, name string) map[string][]byte {
 		{source: "container.xml", target: "META-INF/container.xml"},
 		{source: "package.opf", target: packageTarget},
 	} {
-		data, err := os.ReadFile(filepath.Join(root, file.source))
+		data, err := testutil.EPUBFixture("testdata/" + name + "/" + file.source)
 		if err != nil {
 			t.Fatal(err)
 		}
 		files[file.target] = data
 	}
 	if name == "epub2-guide" {
-		page, err := os.ReadFile(filepath.Join(root, "cover.xhtml"))
+		page, err := testutil.EPUBFixture("testdata/epub2-guide/cover.xhtml")
 		if err != nil {
 			t.Fatal(err)
 		}

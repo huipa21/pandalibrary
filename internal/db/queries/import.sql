@@ -90,5 +90,5 @@ INSERT INTO book_identifiers (book_id, scheme, value) VALUES (?, ?, ?) ON CONFLI
 INSERT INTO book_field_sources (book_id, field, source, chosen_by, chosen_at) VALUES (?, ?, 'file', ?, ?);
 
 -- name: ImportFile :exec
-INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, koreader_md5, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, koreader_md5, blank_page_count, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);

@@ -95,6 +95,10 @@ func (s *Service) importBook(ctx context.Context, row sqlc.ImportJob, input mani
 	if err := errors.Join(err, file.Close()); err != nil {
 		return err
 	}
+	if metadata.BlankPageCount > 0 && metadata.PageCount != nil {
+		s.options.Logger.Warn("imported PDF contains blank pages", "job_id", row.ID,
+			"blank_pages", metadata.BlankPageCount, "page_count", *metadata.PageCount)
+	}
 	coverHash := ""
 	if len(metadata.Cover) > 0 {
 		normalized, err := covers.Normalize(metadata.Cover)
@@ -148,7 +152,9 @@ func (s *Service) importBook(ctx context.Context, row sqlc.ImportJob, input mani
 		}
 		if err := queries.ImportFile(ctx, sqlc.ImportFileParams{BookID: bookID, Sha256: input.Staged.SHA256,
 			Format: string(format), SizeBytes: input.Staged.Size, OriginalFilename: row.OriginalName,
-			KoreaderMd5: text(input.Staged.KOReaderMD5), CreatedAt: time.Now().UnixMilli()}); err != nil {
+			KoreaderMd5:    text(input.Staged.KOReaderMD5),
+			BlankPageCount: sql.NullInt64{Int64: int64(metadata.BlankPageCount), Valid: metadata.BlankPageCount > 0},
+			CreatedAt:      time.Now().UnixMilli()}); err != nil {
 			return err
 		}
 		if err := search.IndexBook(ctx, tx, bookID); err != nil {

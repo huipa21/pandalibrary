@@ -113,6 +113,7 @@ type BookFile struct {
 	CreatedAt        int64
 	IsDefault        int64
 	DeletedAt        sql.NullInt64
+	BlankPageCount   sql.NullInt64
 }
 
 type BookHidden struct {

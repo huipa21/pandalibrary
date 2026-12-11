@@ -62,10 +62,16 @@ func Extract(ctx context.Context, input io.ReaderAt, size int64, _ string) (extr
 		return extract.Metadata{}, err
 	}
 
+	blankPages, err := countBlankPages(ctx, pdfContext)
+	if err != nil {
+		return extract.Metadata{}, err
+	}
+
 	metadata := extract.Metadata{
-		Title:       strings.TrimSpace(pdfContext.Title),
-		Description: optionalString(pdfContext.Subject),
-		PageCount:   &pdfContext.PageCount,
+		Title:          strings.TrimSpace(pdfContext.Title),
+		Description:    optionalString(pdfContext.Subject),
+		PageCount:      &pdfContext.PageCount,
+		BlankPageCount: blankPages,
 	}
 	if author := strings.TrimSpace(pdfContext.Author); author != "" {
 		metadata.Authors = []extract.Author{{Name: author, Role: "author"}}
@@ -93,7 +99,148 @@ const (
 	// page background before a render counts as cover artwork.
 	blankCoverRatio  = 0.002
 	coverJPEGQuality = 88
+	// blankPagePathThreshold is the number of path operators above which a page
+	// counts as drawn artwork. A Calibre-style blank page paints one white
+	// rectangle (clip + fill, four operators); a table or illustration draws
+	// many more. Staying above six keeps the scan conservative.
+	blankPagePathThreshold = 6
+	// maxBlankPageScanPages bounds the one-time import scan. Larger documents
+	// skip the warning instead of spending unbounded import time.
+	maxBlankPageScanPages = 5000
+	// maxBlankPageContentBytes bounds one page's decompressed content stream.
+	maxBlankPageContentBytes = 4 << 20
 )
+
+// countBlankPages reports pages whose content stream paints nothing but a
+// background. PDF→PDF conversions occasionally drop a chapter body and leave
+// white pages behind; every viewer then renders them blank, so the importer
+// surfaces the count instead of letting readers mistake it for a render bug.
+//
+// The scan is deliberately conservative: text, image and form operators all
+// count as content, and a page that cannot be inspected aborts the scan with a
+// zero count. A missed warning is preferable to a false accusation.
+func countBlankPages(ctx context.Context, document *model.Context) (int, error) {
+	if document.PageCount <= 0 || document.PageCount > maxBlankPageScanPages {
+		return 0, nil
+	}
+	blank := 0
+	for page := 1; page <= document.PageCount; page++ {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		reader, err := pdfcpu.ExtractPageContent(ctx, document, page)
+		if err != nil {
+			if ctx.Err() != nil {
+				return 0, ctx.Err()
+			}
+			return 0, nil
+		}
+		if reader == nil {
+			blank++
+			continue
+		}
+		content, err := io.ReadAll(io.LimitReader(reader, maxBlankPageContentBytes))
+		if err != nil {
+			if ctx.Err() != nil {
+				return 0, ctx.Err()
+			}
+			return 0, nil
+		}
+		if !pageHasVisibleContent(content) {
+			blank++
+		}
+	}
+	return blank, nil
+}
+
+// pageHasVisibleContent scans a decompressed content stream for operators that
+// paint text, raster images, form XObjects or vector artwork. Strings and
+// comments are skipped so their contents cannot be mistaken for operators.
+func pageHasVisibleContent(content []byte) bool {
+	text, xobjects, shading, paths := 0, 0, 0, 0
+	for i := 0; i < len(content); {
+		switch c := content[i]; {
+		case c == '%':
+			for i < len(content) && content[i] != '\n' && content[i] != '\r' {
+				i++
+			}
+		case c == '(':
+			i = skipLiteralString(content, i)
+		case c == '<':
+			if i+1 < len(content) && content[i+1] == '<' {
+				i += 2
+			} else {
+				i = skipHexString(content, i)
+			}
+		case c == '\'' || c == '"':
+			text++
+			i++
+		case isPDFWhitespace(c) || isPDFDelimiter(c):
+			i++
+		default:
+			start := i
+			for i < len(content) && !isPDFWhitespace(content[i]) && !isPDFDelimiter(content[i]) {
+				i++
+			}
+			switch string(content[start:i]) {
+			case "Tj", "TJ":
+				text++
+			case "Do", "BI":
+				xobjects++
+			case "sh":
+				shading++
+			case "re", "m", "l", "c", "v", "y", "f", "F", "f*", "S", "s", "B", "B*", "b", "b*", "n", "W", "W*":
+				paths++
+			}
+		}
+	}
+	return text > 0 || xobjects > 0 || shading > 0 || paths > blankPagePathThreshold
+}
+
+func skipLiteralString(content []byte, start int) int {
+	depth := 0
+	for i := start; i < len(content); i++ {
+		switch content[i] {
+		case '\\':
+			i++
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return len(content)
+}
+
+func skipHexString(content []byte, start int) int {
+	for i := start + 1; i < len(content); i++ {
+		if content[i] == '>' {
+			return i + 1
+		}
+	}
+	return len(content)
+}
+
+func isPDFWhitespace(c byte) bool {
+	switch c {
+	case ' ', '\t', '\r', '\n', '\f', 0:
+		return true
+	default:
+		return false
+	}
+}
+
+func isPDFDelimiter(c byte) bool {
+	switch c {
+	case '(', ')', '<', '>', '[', ']', '{', '}', '/', '%':
+		return true
+	default:
+		return false
+	}
+}
 
 // firstPageCover rasterizes page 1, so designed covers keep the title, rule
 // lines and logos drawn as vector content instead of only the largest embedded

@@ -105,4 +105,10 @@ describe('files model', () => {
 		expect(splitFileName('.hidden')).toEqual({ stem: '.hidden', extension: '' });
 		expect(splitFileName('book.')).toEqual({ stem: 'book.', extension: '' });
 	});
+
+	it('keeps the blank page count so the file panel can warn about broken PDFs', () => {
+		const broken = { ...file(8, 'pdf', 'Broken.pdf', 5, '2026-01-01T00:00:00Z'), blank_page_count: 142 };
+		const item = buildFilesModel({ ...book, files: [broken] }, null, []).groups[0].files[0];
+		expect(item.blank_page_count).toBe(142);
+	});
 });

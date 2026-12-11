@@ -61,6 +61,8 @@ export interface BookFile {
 	readonly created_at: string;
 	/** Whether an admin chose this file as the book's default. Absent on books saved offline before it existed. */
 	readonly is_default?: boolean;
+	/** PDF pages with no visible content; absent for other formats and older imports. */
+	readonly blank_page_count?: number | null;
 }
 
 export interface FieldSource {

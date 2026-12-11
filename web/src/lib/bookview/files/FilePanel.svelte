@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { formatDate, formatPercent, formatRelative, formatSize } from '../format.js';
 	import Icon from '../Icon.svelte';
 	import FileIcon from './FileIcon.svelte';
@@ -11,13 +12,14 @@
 		primary: boolean;
 		progressUpdatedAt: string | null;
 		online: boolean;
+		pageCount?: number | null;
 		onCopy: (file: FileItem) => void;
 		canSetDefault?: boolean;
 		defaultBusy?: boolean;
 		onToggleDefault?: (file: FileItem) => void;
 	}
 
-	let { file, primary, progressUpdatedAt, online, onCopy, canSetDefault = false, defaultBusy = false, onToggleDefault }: Props = $props();
+	let { file, primary, progressUpdatedAt, online, pageCount = null, onCopy, canSetDefault = false, defaultBusy = false, onToggleDefault }: Props = $props();
 </script>
 
 <section class="min-w-0 card p-4 sm:p-6 lg:self-start" aria-labelledby="file-panel-heading">
@@ -62,6 +64,19 @@
 		<div class="flex justify-between gap-4"><dt class="text-slate-500">{m['bv7.size']()}</dt><dd class="font-medium text-slate-900">{formatSize(file.size_bytes)}</dd></div>
 		<div class="flex justify-between gap-4"><dt class="text-slate-500">{m['bv7.added']()}</dt><dd class="text-right font-medium text-slate-900">{file.created_at ? formatDate(file.created_at) : m['bv7.unknown_date']()}</dd></div>
 	</dl>
+	{#if file.blank_page_count && file.blank_page_count > 0}
+		<div class="mt-4">
+			<AppMessage
+				kind="warning"
+				inline
+				testid="file-blank-pages-warning"
+				message={m['bv7.blank_pages_warning']({
+					blank: String(file.blank_page_count),
+					total: String(pageCount ?? '?')
+				})}
+			/>
+		</div>
+	{/if}
 	{#if file.progress !== null}
 		<div class="mt-5 flex items-center gap-3 rounded-xl bg-emerald-50 p-3">
 			<ProgressRing fraction={file.progress} label={m['bv7.read_percent']({ percent: formatPercent(file.progress) })} />

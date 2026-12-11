@@ -790,6 +790,7 @@
 	"bv7.progress": "此副本已读 {percent}",
 	"bv7.last_read": "上次阅读：{relative}",
 	"bv7.progress_failure": "无法加载阅读进度。",
+	"bv7.blank_pages_warning": "此 PDF 有 {blank} 页为空白（共 {total} 页），可能是转换缺陷；建议重新导入正常文件。",
 	"bv7.empty_title": "没有文件",
 	"bv7.empty_description": "这本书没有可用文件。",
 	"ux9.label": "构建版本",

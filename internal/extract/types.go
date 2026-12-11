@@ -52,7 +52,12 @@ type Metadata struct {
 	Series      *string
 	SeriesIndex *float64
 	PageCount   *int
-	Cover       []byte
+	// BlankPageCount counts pages whose content stream has no visible text,
+	// image or vector artwork. Only PDF extraction populates it; other formats
+	// leave it at zero. Zero also means "not scanned", so importers must treat
+	// it as a warning rather than a hard guarantee.
+	BlankPageCount int
+	Cover          []byte
 }
 
 type Extractor func(context.Context, io.ReaderAt, int64, string) (Metadata, error)

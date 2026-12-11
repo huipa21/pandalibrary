@@ -197,8 +197,8 @@ func (q *Queries) ImportFieldSource(ctx context.Context, arg ImportFieldSourcePa
 }
 
 const importFile = `-- name: ImportFile :exec
-INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, koreader_md5, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, koreader_md5, blank_page_count, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ImportFileParams struct {
@@ -208,6 +208,7 @@ type ImportFileParams struct {
 	SizeBytes        int64
 	OriginalFilename string
 	KoreaderMd5      sql.NullString
+	BlankPageCount   sql.NullInt64
 	CreatedAt        int64
 }
 
@@ -219,6 +220,7 @@ func (q *Queries) ImportFile(ctx context.Context, arg ImportFileParams) error {
 		arg.SizeBytes,
 		arg.OriginalFilename,
 		arg.KoreaderMd5,
+		arg.BlankPageCount,
 		arg.CreatedAt,
 	)
 	return err

@@ -162,15 +162,115 @@ func testCover(t *testing.T) []byte {
 
 func testEPUB(t *testing.T) []byte {
 	t.Helper()
-	files := map[string][]byte{"mimetype": []byte("application/epub+zip"), "OPS/cover.png": testCover(t)}
-	for _, item := range []struct{ source, target string }{{"container.xml", "META-INF/container.xml"}, {"package.opf", "OPS/package.opf"}} {
-		data, err := os.ReadFile(filepath.Join("..", "extract", "testdata", "epub2", item.source))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[item.target] = data
+	return makeArchive(t, map[string][]byte{
+		"mimetype":               []byte("application/epub+zip"),
+		"OPS/cover.png":          testCover(t),
+		"META-INF/container.xml": []byte(testEPUBContainer),
+		"OPS/package.opf":        []byte(testEPUBPackage),
+	})
+}
+
+// The fixture is inline so tests never read a path that could be mistaken for
+// an attacker-controlled traversal target.
+const testEPUBContainer = `<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>`
+
+const testEPUBPackage = `<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf"
+         xmlns:dc="http://purl.org/dc/elements/1.1/"
+         xmlns:opf="http://www.idpf.org/2007/opf" version="2.0">
+  <metadata>
+    <dc:title id="title">The Fixture Book</dc:title>
+    <dc:title>A Subtitle</dc:title>
+    <dc:creator id="author" opf:role="aut" opf:file-as="Example, Ada">Ada Example</dc:creator>
+    <dc:creator id="translator">B. Translator</dc:creator>
+    <meta name="role" content="trl" refines="#translator"/>
+    <dc:language>en</dc:language>
+    <dc:publisher>Example Press</dc:publisher>
+    <dc:date>2024-06-01</dc:date>
+    <dc:description>A fixture description.</dc:description>
+    <dc:identifier id="isbn" opf:scheme="ISBN">978-0-306-40615-7</dc:identifier>
+    <dc:subject>Fiction</dc:subject>
+    <meta name="cover" content="cover-image"/>
+    <meta name="calibre:series" content="Example Series"/>
+    <meta name="calibre:series_index" content="2.5"/>
+  </metadata>
+  <manifest>
+    <item id="cover-image" href="cover.png" media-type="image/png"/>
+  </manifest>
+  <spine/>
+</package>`
+
+// testPDF builds a three-page document whose middle page only paints the white
+// background rectangle of a broken Calibre conversion.
+func testPDF(t *testing.T) []byte {
+	t.Helper()
+	contents := []string{
+		"q 1 1 1 rg 0 0 612 792 re f Q BT /F1 12 Tf 72 720 Td (First) Tj ET",
+		"q 1 1 1 rg 0 0 612 792 re f Q",
+		"BT /F1 12 Tf 72 720 Td (Third) Tj ET",
 	}
-	return makeArchive(t, files)
+	page := func(contentsObject int, withFont bool) string {
+		resources := "<< >>"
+		if withFont {
+			resources = "<< /Font << /F1 9 0 R >> >>"
+		}
+		return fmt.Sprintf(
+			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources %s /Contents %d 0 R >>`,
+			resources, contentsObject,
+		)
+	}
+	objects := []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>`,
+		page(6, true),
+		page(7, false),
+		page(8, true),
+		"", "", "",
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+	}
+	for index, body := range contents {
+		objects[5+index] = fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(body), body)
+	}
+	var output bytes.Buffer
+	output.WriteString("%PDF-1.7\n")
+	offsets := make([]int, len(objects)+1)
+	for index, object := range objects {
+		offsets[index+1] = output.Len()
+		fmt.Fprintf(&output, "%d 0 obj\n%s\nendobj\n", index+1, object)
+	}
+	xrefOffset := output.Len()
+	fmt.Fprintf(&output, "xref\n0 %d\n", len(offsets))
+	output.WriteString("0000000000 65535 f \n")
+	for _, offset := range offsets[1:] {
+		fmt.Fprintf(&output, "%010d 00000 n \n", offset)
+	}
+	fmt.Fprintf(&output, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets), xrefOffset)
+	return output.Bytes()
+}
+
+func TestImportRecordsBlankPageCount(t *testing.T) {
+	f := newFixture(t)
+	job := f.queue(t, testPDF(t), "Broken.pdf")
+	if err := f.service.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	row := f.wait(t, job.ID)
+	if row.Status != "imported" {
+		t.Fatalf("job: %+v", row)
+	}
+	var blank int64
+	if err := f.db.Reader.QueryRow(`SELECT blank_page_count FROM book_files WHERE book_id = ?`, row.BookID.Int64).
+		Scan(&blank); err != nil {
+		t.Fatal(err)
+	}
+	if blank != 1 {
+		t.Fatalf("blank_page_count = %d, want 1", blank)
+	}
 }
 
 func TestMetadataOnlyImportKeepsIdentityAndCoverWithoutBookBytes(t *testing.T) {
@@ -237,21 +337,16 @@ func TestMetadataOnlyImportOffPublishesBookBytes(t *testing.T) {
 
 func TestImportSkipsUnsupportedIdentifierSchemes(t *testing.T) {
 	f := newFixture(t)
-	files := map[string][]byte{"mimetype": []byte("application/epub+zip"), "OPS/cover.png": testCover(t)}
-	container, err := os.ReadFile(filepath.Join("..", "extract", "testdata", "epub2", "container.xml"))
-	if err != nil {
-		t.Fatal(err)
+	files := map[string][]byte{
+		"mimetype":               []byte("application/epub+zip"),
+		"OPS/cover.png":          testCover(t),
+		"META-INF/container.xml": []byte(testEPUBContainer),
+		"OPS/package.opf": bytes.Replace([]byte(testEPUBPackage), []byte("<dc:subject>"), []byte(
+			`<dc:identifier>http://www.gutenberg.org/11</dc:identifier>`+
+				`<dc:identifier opf:scheme="calibre">abc</dc:identifier>`+
+				`<dc:identifier>urn:uuid:0b3e8f4c-1111-4222-8333-944455556666</dc:identifier>`+
+				`<dc:subject>`), 1),
 	}
-	opf, err := os.ReadFile(filepath.Join("..", "extract", "testdata", "epub2", "package.opf"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	files["META-INF/container.xml"] = container
-	files["OPS/package.opf"] = bytes.Replace(opf, []byte("<dc:subject>"), []byte(
-		`<dc:identifier>http://www.gutenberg.org/11</dc:identifier>`+
-			`<dc:identifier opf:scheme="calibre">abc</dc:identifier>`+
-			`<dc:identifier>urn:uuid:0b3e8f4c-1111-4222-8333-944455556666</dc:identifier>`+
-			`<dc:subject>`), 1)
 	job := f.queue(t, makeArchive(t, files), "pg11-images-3.epub")
 	if err := f.service.Start(context.Background()); err != nil {
 		t.Fatal(err)

@@ -305,7 +305,7 @@
 					<FilePanel
 						file={selected} primary={selected.id === model.primaryFileId}
 						progressUpdatedAt={selected.progress !== null ? progress?.updated_at ?? null : null}
-						{online} onCopy={copyName}
+						{online} pageCount={book.page_count} onCopy={copyName}
 						canSetDefault={context.canEditMetadata && !context.offline} {defaultBusy} onToggleDefault={toggleDefault}
 					/>
 				{/if}

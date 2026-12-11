@@ -73,8 +73,23 @@ func TestBookFileNameAndAddedDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(string(encoded), `{"id":201,"format":"epub","size_bytes":8,"download_url":"/api/v1/books/101/files/201?v=`) ||
-		!strings.HasSuffix(string(encoded), `","original_filename":"Tie A.epub","created_at":"2023-11-14T22:13:20.123Z","is_default":false}`) {
+		!strings.HasSuffix(string(encoded), `","original_filename":"Tie A.epub","created_at":"2023-11-14T22:13:20.123Z","is_default":false,"blank_page_count":null}`) {
 		t.Fatalf("file JSON = %s", encoded)
+	}
+}
+
+func TestBookFileBlankPageCount(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE book_files SET blank_page_count = 142 WHERE book_id = 101;`); err != nil {
+		t.Fatal(err)
+	}
+	book, err := fixture.service.GetBook(ctx, Viewer{UserID: 2}, 101)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(book.Files) != 1 || book.Files[0].BlankPageCount == nil || *book.Files[0].BlankPageCount != 142 {
+		t.Fatalf("files = %+v", book.Files)
 	}
 }
 

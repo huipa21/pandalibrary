@@ -76,6 +76,8 @@ type Identifier struct {
 
 // BookFile is the public representation of a stored book format. OriginalFilename
 // is always a base name without directories; CreatedAt is the UTC added time.
+// BlankPageCount is null for formats that are not scanned (everything but PDF)
+// and for PDFs imported before the blank-page check existed.
 type BookFile struct {
 	ID               int64     `json:"id"`
 	Format           string    `json:"format"`
@@ -84,6 +86,7 @@ type BookFile struct {
 	OriginalFilename string    `json:"original_filename"`
 	CreatedAt        time.Time `json:"created_at"`
 	IsDefault        bool      `json:"is_default"`
+	BlankPageCount   *int64    `json:"blank_page_count"`
 }
 
 // FieldSource describes provenance. SourceRef and ChosenBy may be null.

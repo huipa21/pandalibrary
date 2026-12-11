@@ -790,6 +790,7 @@
 	"bv7.progress": "You are {percent} through this copy",
 	"bv7.last_read": "Last read {relative}",
 	"bv7.progress_failure": "Could not load reading progress.",
+	"bv7.blank_pages_warning": "This PDF has {blank} blank pages out of {total}; the file may be a broken conversion. Re-import a clean copy.",
 	"bv7.empty_title": "No Files",
 	"bv7.empty_description": "There are no files available for this book.",
 	"ux9.label": "Build Version",

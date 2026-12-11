@@ -117,7 +117,7 @@ func testEPUB(t *testing.T, extra string) []byte {
 	}
 	files := map[string][]byte{"mimetype": []byte("application/epub+zip"), "OPS/cover.png": cover.Bytes(), "OPS/extra.txt": []byte(extra)}
 	for _, item := range []struct{ source, target string }{{"container.xml", "META-INF/container.xml"}, {"package.opf", "OPS/package.opf"}} {
-		data, err := os.ReadFile(filepath.Join("..", "extract", "testdata", "epub2", item.source))
+		data, err := testutil.EPUBFixture("testdata/epub2/" + item.source)
 		if err != nil {
 			t.Fatal(err)
 		}
