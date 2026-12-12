@@ -32,7 +32,7 @@
 	<div class="cover-gallery" role="group" aria-label={m['stats.recent.gallery']()}>
 		<button type="button" class="cover-tile all-books {focusRing}" aria-pressed={selectedBookID === null}
 			aria-label={m['stats.recent.all_books']()} onclick={() => onselect(null)}>
-			<span class="all-books-label text-xs font-semibold text-slate-700">{m['stats.recent.all_books']()}</span>
+			<span class="all-books-label">{m['stats.recent.all']()}</span>
 		</button>
 		{#each books as book (book.book_id)}
 			<button type="button" class="cover-tile recent-cover {focusRing}"
@@ -52,7 +52,7 @@
 		display: flex;
 		gap: 0.75rem;
 		align-items: flex-end;
-		padding: 0.75rem 0.5rem;
+		padding: 0.5rem 0 0.75rem;
 	}
 	.cover-tile {
 		position: relative;
@@ -60,8 +60,8 @@
 		flex: 0 0 auto;
 		align-items: flex-end;
 		justify-content: center;
-		width: 2.5rem;
-		height: 3.75rem;
+		width: 3rem;
+		height: 4.5rem;
 		transition: transform 160ms ease, box-shadow 160ms ease;
 		transform-origin: center bottom;
 		border-radius: 0.375rem;
@@ -77,12 +77,20 @@
 		outline-offset: 2px;
 	}
 	.all-books {
-		width: 4rem;
+		align-items: center;
+		justify-content: center;
 		border: 1px solid var(--shell-border);
-		background: var(--shell-surface);
+		background: var(--shell-hover);
 	}
 	.all-books-label {
+		width: 100%;
 		text-align: center;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		line-height: 1;
+		color: var(--shell-muted);
+		text-transform: uppercase;
 	}
 	:global(.recent-cover .generated-cover) {
 		background: #fff;

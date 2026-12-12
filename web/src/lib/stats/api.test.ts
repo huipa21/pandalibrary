@@ -7,15 +7,13 @@ import {
 	barHeights,
 	browserTimeZone,
 	dayNumber,
-	durationParts,
 	formatCalendar,
 	formatDayMonth,
+	formatHours,
 	formatMonthShort,
-	formatWeekday,
 	hasPositive,
 	inclusiveDayCount,
 	localDateString,
-	rangeEndingToday,
 	statsErrorKey,
 	totals
 } from './api.js';
@@ -31,21 +29,17 @@ describe('stats date ranges', () => {
 		expect(browserTimeZone()).toBe('Pacific/Apia');
 	});
 
-	it('takes today from local calendar fields and counts back whole calendar days', () => {
+	it('takes today from local calendar fields', () => {
 		// 23:30 local time stays on the local date even when UTC has already moved on.
 		const lateEvening = new Date(2026, 2, 8, 23, 30);
 		expect(localDateString(lateEvening)).toBe('2026-03-08');
-		expect(rangeEndingToday(30, lateEvening)).toEqual({ from: '2026-02-07', to: '2026-03-08' });
-		expect(rangeEndingToday(1, lateEvening)).toEqual({ from: '2026-03-08', to: '2026-03-08' });
 		expect(inclusiveDayCount('2026-02-07', '2026-03-08')).toBe(30);
 	});
 
-	it('uses the effective timezone for today and range boundaries', () => {
+	it('uses the effective timezone for today', () => {
 		const instant = new Date('2026-11-21T00:30:00Z');
 		expect(localDateString(instant, 'America/New_York')).toBe('2026-11-20');
 		expect(localDateString(instant, 'Asia/Tokyo')).toBe('2026-11-21');
-		expect(rangeEndingToday(2, instant, 'America/New_York')).toEqual({ from: '2026-11-19', to: '2026-11-20' });
-		expect(rangeEndingToday(2, instant, 'Asia/Tokyo')).toEqual({ from: '2026-11-20', to: '2026-11-21' });
 	});
 
 	it('does calendar arithmetic across DST changes, month ends, and leap days', () => {
@@ -69,11 +63,13 @@ describe('stats date ranges', () => {
 });
 
 describe('stats display helpers', () => {
-	it('formats seconds for display without changing the underlying value', () => {
-		expect(durationParts(0)).toEqual({ hours: 0, minutes: 0, seconds: 0 });
-		expect(durationParts(59)).toEqual({ hours: 0, minutes: 0, seconds: 59 });
-		expect(durationParts(3725)).toEqual({ hours: 1, minutes: 2, seconds: 5 });
-		expect(durationParts(-5)).toEqual({ hours: 0, minutes: 0, seconds: 0 });
+	it('formats durations as decimal hours with two fixed decimals', () => {
+		expect(formatHours(0)).toBe('0.00 h');
+		expect(formatHours(59)).toBe('0.02 h');
+		expect(formatHours(2700)).toBe('0.75 h');
+		expect(formatHours(3600)).toBe('1.00 h');
+		expect(formatHours(-5)).toBe('0.00 h');
+		expect(formatHours(Number.NaN)).toBe('0.00 h');
 	});
 
 	it('keeps zero-filled days in totals and treats an all-zero series as empty', () => {
@@ -113,12 +109,6 @@ describe('stats display helpers', () => {
 		expect(formatMonthShort('2025-12', 'en')).toBe('Dec');
 		expect(formatMonthShort('2025-12', 'zh')).toBe('12月');
 		expect(formatMonthShort('not-a-date', 'en')).toBe('not-a-date');
-	});
-
-	it('formats calendar days as a short localized weekday name', () => {
-		expect(formatWeekday('2025-12-08', 'en')).toBe('Mon');
-		expect(formatWeekday('2025-12-08', 'zh')).toBe('周一');
-		expect(formatWeekday('not-a-date', 'en')).toBe('not-a-date');
 	});
 
 	it('defines the same stats and notes translations in English and Chinese', () => {

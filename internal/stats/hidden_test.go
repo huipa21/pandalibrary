@@ -30,24 +30,22 @@ func TestStatsIncludeHiddenPersonalBooksOnlyWhenUnlocked(t *testing.T) {
 	locked := Viewer{UserID: 2}
 	unlocked := Viewer{UserID: 2, PrivateShelfUnlocked: true}
 
-	lockedReading, err := f.service.Reading(ctx, locked, 2026, "UTC")
-	if err != nil || lockedReading.Books.Read != 0 || len(lockedReading.Completions) != 0 {
+	lockedReading, err := f.service.ReadingHeatmap(ctx, locked, 2026, "UTC")
+	if err != nil || lockedReading.Books.Read != 0 {
 		t.Fatalf("locked reading = %+v, %v", lockedReading, err)
 	}
-	unlockedReading, err := f.service.Reading(ctx, unlocked, 2026, "UTC")
-	if err != nil || unlockedReading.Books.Read != 1 || len(unlockedReading.Completions) != 1 ||
-		unlockedReading.Completions[0].BookID != 105 {
+	unlockedReading, err := f.service.ReadingHeatmap(ctx, unlocked, 2026, "UTC")
+	if err != nil || unlockedReading.Books.Read != 1 {
 		t.Fatalf("unlocked reading = %+v, %v", unlockedReading, err)
 	}
 
-	period := ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}
-	lockedRecent, err := f.service.ReadingRecent(ctx, locked, period, "UTC")
-	if err != nil || len(lockedRecent.Books) != 0 {
-		t.Fatalf("locked recent = %+v, %v", lockedRecent, err)
+	lockedSection, err := f.service.ReadingSection(ctx, locked, 2026, 2, "UTC")
+	if err != nil || len(lockedSection.Books) != 0 {
+		t.Fatalf("locked section = %+v, %v", lockedSection, err)
 	}
-	unlockedRecent, err := f.service.ReadingRecent(ctx, unlocked, period, "UTC")
-	if err != nil || len(unlockedRecent.Books) != 1 || unlockedRecent.Books[0].BookID != 105 {
-		t.Fatalf("unlocked recent = %+v, %v", unlockedRecent, err)
+	unlockedSection, err := f.service.ReadingSection(ctx, unlocked, 2026, 2, "UTC")
+	if err != nil || len(unlockedSection.Books) != 1 || unlockedSection.Books[0].BookID != 105 {
+		t.Fatalf("unlocked section = %+v, %v", unlockedSection, err)
 	}
 	lockedBooks, err := f.service.Books(ctx, locked, "UTC")
 	if err != nil {

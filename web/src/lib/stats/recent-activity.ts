@@ -1,4 +1,4 @@
-import { addDays, dayNumber, durationParts } from './api.js';
+import { dayNumber, formatHours } from './api.js';
 import type { RecentDaily, RecentDailyBook } from './recent-activity-types.js';
 
 export type RelativeRead =
@@ -7,7 +7,7 @@ export type RelativeRead =
 	| { kind: 'days'; days: number }
 	| { kind: 'date'; date: string };
 
-/** Percent change versus the previous calendar period (week, month, or year); null without a baseline. */
+/** Percent change versus the previous calendar span (month or year); null without a baseline. */
 export function deltaPercent(current: number, previous: number): number | null {
 	if (!Number.isFinite(current) || !Number.isFinite(previous) || previous === 0) return null;
 	return Math.round((100 * (current - previous) / previous) * 10) / 10;
@@ -21,12 +21,11 @@ export function formatDeltaPercent(delta: number | null): string {
 	return `${rounded > 0 ? '↑' : '↓'} ${Math.abs(rounded)}%`;
 }
 
-/** Signed hour/minute change; no baseline returns null rather than a fabricated zero. */
+/** Signed decimal-hour change; no baseline returns null rather than a fabricated zero. */
 export function formatTimeDelta(current: number, previous: number | null): string | null {
 	if (previous === null || !Number.isFinite(current) || !Number.isFinite(previous)) return null;
-	const { hours, minutes } = durationParts(Math.abs(current - previous));
 	const sign = current > previous ? '+' : current < previous ? '−' : '±';
-	return `${sign}${hours}h ${minutes}m`;
+	return `${sign}${formatHours(Math.abs(current - previous))}`;
 }
 
 /** Calendar-date arithmetic only, so DST transitions cannot shift relative labels. */
@@ -49,24 +48,17 @@ export interface TimelineBucket {
 	books: RecentDailyBook[];
 }
 
-function isoWeekStart(date: string): string {
-	const days = dayNumber(date);
-	if (days === null) throw new RangeError(`Invalid calendar date: ${date}`);
-	const weekday = ((days + 4) % 7 + 7) % 7; // 1970-01-01 was Thursday; Monday = 0.
-	return addDays(date, -((weekday + 6) % 7));
-}
-
-export type TimelineMode = 'day' | 'week' | 'month';
+export type TimelineMode = 'day' | 'month';
 
 /**
  * Buckets the daily series for the timeline chart: `day` keeps one bucket per calendar day,
- * `week` rolls the series into Monday-started ISO weeks, `month` into calendar months keyed `YYYY-MM`.
+ * `month` rolls the series into calendar months keyed `YYYY-MM`.
  * Buckets are clipped to the supplied daily series; every bucket is non-null.
  */
 export function timelineBuckets(daily: readonly RecentDaily[], mode: TimelineMode): TimelineBucket[] {
 	const buckets = new Map<string, TimelineBucket>();
 	for (const day of daily) {
-		const key = mode === 'week' ? isoWeekStart(day.date) : mode === 'month' ? day.date.slice(0, 7) : day.date;
+		const key = mode === 'month' ? day.date.slice(0, 7) : day.date;
 		let bucket = buckets.get(key);
 		if (!bucket) {
 			bucket = { key, label: key, start: day.date, end: day.date, active_seconds: 0, books: [] };

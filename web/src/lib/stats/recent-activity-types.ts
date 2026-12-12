@@ -1,6 +1,4 @@
-import type { PeriodUnit } from './periods.js';
-
-/** Mirrors internal/stats/recent_types.go. Keep field names and nullability in sync. */
+/** Mirrors internal/stats/section_types.go. Keep field names and nullability in sync. */
 export interface RecentTotals {
 	active_seconds: number;
 	session_count: number;
@@ -36,13 +34,18 @@ export interface RecentDaily {
 	books: RecentDailyBook[];
 }
 
-export interface RecentResponse {
-	unit: PeriodUnit;
-	anchor: string;
+export interface SectionResponse {
+	year: number;
+	/** 0 = the whole year (All). */
+	month: number;
 	from: string;
 	to: string;
 	timezone: string;
 	summary: RecentSummary;
 	books: RecentBook[];
 	daily: RecentDaily[];
+	/** Active seconds per weekday, Monday first. */
+	weekdays: number[];
+	/** Active seconds per hour of day, 0-23. */
+	hours: number[];
 }

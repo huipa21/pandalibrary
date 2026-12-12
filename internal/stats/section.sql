@@ -40,6 +40,20 @@ WITH visible_books AS (
 ), daily_groups AS (
     SELECT date, book_id, SUM(active_seconds) AS active_seconds
     FROM current_sessions GROUP BY date, book_id
+), hour_sessions AS (
+    -- Only the current span feeds the hours chart, bucketed by local start hour.
+    SELECT CAST(json_extract(d.value, '$.date') AS TEXT) AS date,
+           CAST(strftime('%H', (rs.started_at + json_extract(z.value, '$.offset')) / 1000.0, 'unixepoch') AS INTEGER) AS hour,
+           rs.active_seconds
+    FROM json_each(@days) d
+    CROSS JOIN reading_sessions rs ON rs.user_id = @user_id
+        AND rs.started_at >= json_extract(d.value, '$.start')
+        AND rs.started_at < json_extract(d.value, '$.end')
+    JOIN visible_books b ON b.id = rs.book_id
+    JOIN json_each(@zones) z ON rs.started_at >= json_extract(z.value, '$.start')
+        AND rs.started_at < json_extract(z.value, '$.end')
+), hour_buckets AS (
+    SELECT hour, SUM(active_seconds) AS active_seconds FROM hour_sessions GROUP BY hour
 ), book_rows AS (
     SELECT t.book_id, b.title, t.active_seconds, t.last_session_at,
            t.session_count, t.active_days,
@@ -76,4 +90,9 @@ SELECT
         'date', d.date, 'book_id', d.book_id, 'active_seconds', d.active_seconds
     )) FROM (
         SELECT * FROM daily_groups ORDER BY date, active_seconds DESC, book_id
-    ) d), json('[]')) AS daily;
+    ) d), json('[]')) AS daily,
+    COALESCE((SELECT json_group_array(json_object(
+        'hour', hour, 'active_seconds', active_seconds
+    )) FROM (
+        SELECT * FROM hour_buckets ORDER BY hour
+    )), json('[]')) AS hours;

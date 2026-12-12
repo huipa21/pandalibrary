@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { formatDuration } from './api.js';
+	import { formatHours } from './api.js';
 	import { deltaPercent, formatDeltaPercent, formatTimeDelta } from './recent-activity.js';
 
 	export interface RecentSelection {
@@ -22,11 +22,11 @@
 </script>
 
 <dl class="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6" aria-label={m['stats.recent.summary']()}>
-	<div><dd class="text-lg font-semibold text-slate-900">{formatDuration(selection.active_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.total_time']()}</dt></div>
+	<div><dd class="text-lg font-semibold text-slate-900">{formatHours(selection.active_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.total_time']()}</dt></div>
 	<div><dd class="text-lg font-semibold text-slate-900">{selection.books}</dd><dt class="text-xs text-slate-500">{m['stats.recent.books']()}</dt></div>
 	<div><dd class="text-lg font-semibold text-slate-900">{selection.session_count}</dd><dt class="text-xs text-slate-500">{m['stats.recent.sessions']()}</dt></div>
 	<div><dd class="text-lg font-semibold text-slate-900">{selection.active_days}</dd><dt class="text-xs text-slate-500">{m['stats.recent.active_days']()}</dt></div>
-	<div><dd class="text-lg font-semibold text-slate-900">{formatDuration(selection.avg_active_day_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.average_day']()}</dt></div>
+	<div><dd class="text-lg font-semibold text-slate-900">{formatHours(selection.avg_active_day_seconds)}</dd><dt class="text-xs text-slate-500">{m['stats.recent.average_day']()}</dt></div>
 	<div data-testid="recent-time-delta">
 		<dd class="text-lg font-semibold text-slate-900">
 			{#if previous === null || time === null}

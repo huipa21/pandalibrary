@@ -1,30 +1,28 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import type { ReadingStats } from './reading-types.js';
-	import { aggregateReadingHabits } from './reading-habits.js';
+	import { formatHours } from './api.js';
 
 	interface Props {
-		data: ReadingStats;
 		mode: 'weekdays' | 'hours';
-		month: number;
+		/** Active seconds per bucket: 7 weekdays (Monday first) or 24 hours. */
+		values: number[];
 	}
 
-	let { data, mode, month }: Props = $props();
-	const totals = $derived(aggregateReadingHabits(data, month));
-	const weekdayPeak = $derived(Math.max(1 / 3600, ...totals.weekdays));
-	const hourPeak = $derived(Math.max(1 / 3600, ...totals.hours));
+	let { mode, values }: Props = $props();
+	const hoursValues = $derived(values.map((seconds) => seconds / 3600));
+	const peak = $derived(Math.max(1 / 3600, ...hoursValues));
 	const locale = $derived(getLocale());
 	const dateLocale = $derived(getLocale());
 	const weekdayNames = $derived(Array.from({ length: 7 }, (_, index) =>
 		new Intl.DateTimeFormat(dateLocale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + index)))));
 	const weekdayLabels = $derived(Array.from({ length: 7 }, (_, index) =>
 		new Intl.DateTimeFormat(dateLocale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + index)))));
-	const numberFormatter = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }));
-	const empty = $derived(!totals[mode].some((hours) => hours > 0));
+	const numberFormatter = $derived(new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+	const empty = $derived(!hoursValues.some((hours) => hours > 0));
 
 	function hoursLabel(hours: number): string {
-		return m['stats.reading.hours']({ hours: numberFormatter.format(hours) });
+		return formatHours(hours * 3600);
 	}
 
 	function hourLabel(hour: number): string {
@@ -49,47 +47,50 @@
 	}
 </script>
 
-<div class="habits">
-	{#if empty}
-		<p class="empty" role="status">{m['stats.reading.habits_empty']()}</p>
-	{:else}
-		{#if mode === 'weekdays'}
-			<figure>
-				<svg class="weekday-chart" viewBox="0 0 350 350" role="img" aria-label={m['stats.reading.weekdays']()}>
-					<line x1="0" y1="294" x2="350" y2="294" class="axis" />
-					{#each totals.weekdays as hours, index}
-						<g>
-							<rect x={index * 50 + 9} y={294 - hours / weekdayPeak * 240} width="32" height={hours / weekdayPeak * 240} rx="3" class="bar">
-								<title>{weekdayNames[index]}: {hoursLabel(hours)}</title>
-							</rect>
-							<text x={index * 50 + 25} y={284 - hours / weekdayPeak * 240} class="value">{numberFormatter.format(hours)}</text>
-							<text x={index * 50 + 25} y="318" class="weekday-label">{weekdayLabels[index]}</text>
-						</g>
-					{/each}
-				</svg>
-			</figure>
+<div>
+	<h3 class="mb-3 text-sm font-semibold text-slate-900">{mode === 'weekdays' ? m['stats.reading.weekdays']() : m['stats.reading.time_range']()}</h3>
+	<div class="habits">
+		{#if empty}
+			<p class="empty" role="status">{m['stats.reading.habits_empty']()}</p>
 		{:else}
-			<figure>
-				<svg class="hour-chart" viewBox="0 0 320 320" role="img" aria-label={m['stats.reading.time_range']()}>
-					{#each [16, 41, 66, 91, 116] as radius}
-						<circle cx="160" cy="160" r={radius} class="hour-guide" aria-hidden="true" />
-					{/each}
-					{#each totals.hours as hours, hour}
-						<g>
-							{#if hours > 0}
-								<path d={radialBar(hour, 16 + hours / hourPeak * 100)} class="bar">
+			{#if mode === 'weekdays'}
+				<figure>
+					<svg class="weekday-chart" viewBox="0 0 350 350" role="img" aria-label={m['stats.reading.weekdays']()}>
+						<line x1="0" y1="294" x2="350" y2="294" class="axis" />
+						{#each hoursValues as hours, index}
+							<g>
+								<rect x={index * 50 + 9} y={294 - hours / peak * 240} width="32" height={hours / peak * 240} rx="3" class="bar">
+									<title>{weekdayNames[index]}: {hoursLabel(hours)}</title>
+								</rect>
+								<text x={index * 50 + 25} y={284 - hours / peak * 240} class="value">{numberFormatter.format(hours)}</text>
+								<text x={index * 50 + 25} y="318" class="weekday-label">{weekdayLabels[index]}</text>
+							</g>
+						{/each}
+					</svg>
+				</figure>
+			{:else}
+				<figure>
+					<svg class="hour-chart" viewBox="0 0 320 320" role="img" aria-label={m['stats.reading.time_range']()}>
+						{#each [16, 41, 66, 91, 116] as radius}
+							<circle cx="160" cy="160" r={radius} class="hour-guide" aria-hidden="true" />
+						{/each}
+						{#each hoursValues as hours, hour}
+							<g>
+								{#if hours > 0}
+									<path d={radialBar(hour, 16 + hours / peak * 100)} class="bar">
+										<title>{hourRange(hour)}: {hoursLabel(hours)}</title>
+									</path>
+								{:else}
 									<title>{hourRange(hour)}: {hoursLabel(hours)}</title>
-								</path>
-							{:else}
-								<title>{hourRange(hour)}: {hoursLabel(hours)}</title>
-							{/if}
-							<text x={160 + 141 * Math.sin(hour * Math.PI / 12)} y={160 - 141 * Math.cos(hour * Math.PI / 12)} class="hour-label">{hourLabel(hour)}</text>
-						</g>
-					{/each}
-				</svg>
-			</figure>
+								{/if}
+								<text x={160 + 141 * Math.sin(hour * Math.PI / 12)} y={160 - 141 * Math.cos(hour * Math.PI / 12)} class="hour-label">{hourLabel(hour)}</text>
+							</g>
+						{/each}
+					</svg>
+				</figure>
+			{/if}
 		{/if}
-	{/if}
+	</div>
 </div>
 
 <style>

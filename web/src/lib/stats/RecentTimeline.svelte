@@ -1,19 +1,19 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { durationParts, formatDayMonth, formatDuration, formatMonthShort, formatWeekday } from './api.js';
-	import type { PeriodUnit } from './periods.js';
+	import { formatDayMonth, formatHours, formatMonthShort } from './api.js';
 	import { timelineBuckets, type TimelineBucket } from './recent-activity.js';
 	import type { RecentDaily } from './recent-activity-types.js';
 
 	interface Props {
 		daily: readonly RecentDaily[];
-		unit: PeriodUnit;
+		/** True for a whole-year span, which buckets the timeline by calendar month. */
+		byMonth: boolean;
 		selectedBookID: number | null;
 	}
-	let { daily, unit, selectedBookID }: Props = $props();
+	let { daily, byMonth, selectedBookID }: Props = $props();
 	const locale = $derived(getLocale());
-	const buckets = $derived(timelineBuckets(daily, unit === 'year' ? 'month' : 'day'));
+	const buckets = $derived(timelineBuckets(daily, byMonth ? 'month' : 'day'));
 	const positive = $derived(buckets.some((bucket) => bucket.active_seconds > 0));
 	const maximum = $derived(Math.max(0, ...buckets.map((bucket) => bucket.active_seconds)));
 	const step = $derived(niceStep(maximum));
@@ -36,8 +36,7 @@
 	}
 
 	function scaleLabel(bucket: TimelineBucket): string {
-		if (unit === 'month') return formatDayMonth(bucket.label, locale);
-		return unit === 'year' ? formatMonthShort(bucket.label, locale) : formatWeekday(bucket.label, locale);
+		return byMonth ? formatMonthShort(bucket.label, locale) : formatDayMonth(bucket.label, locale);
 	}
 
 	function tooltipShift(index: number): string {
@@ -45,12 +44,6 @@
 		if (index === 0) return '-16%';
 		if (index === buckets.length - 1) return '-84%';
 		return '-50%';
-	}
-
-	function axisValue(seconds: number): string {
-		const { hours, minutes } = durationParts(seconds);
-		if (hours > 0) return m['stats.recent.timeline.hours']({ hours });
-		return m['stats.recent.timeline.minutes']({ minutes });
 	}
 
 	function focusedSeconds(bucket: TimelineBucket): number {
@@ -66,7 +59,7 @@
 	{:else}
 		<div class="flex min-w-0 gap-2">
 			<div class="flex h-40 flex-col justify-between pb-5 text-right text-[0.65rem] text-slate-500" aria-hidden="true">
-				{#each [...ticks].reverse() as tick}<span>{axisValue(tick)}</span>{/each}
+				{#each [...ticks].reverse() as tick}<span>{formatHours(tick)}</span>{/each}
 			</div>
 			<div class="min-w-0 flex-1">
 				<div class="relative">
@@ -97,10 +90,10 @@
 							style:left={`${((hovered + 0.5) / buckets.length) * 100}%`}
 							style:transform={`translateX(${tooltipShift(hovered)})`}>
 							<p class="font-medium">{scaleLabel(hoveredBucket)}</p>
-							<p class="tabular-nums">{formatDuration(hoveredBucket.active_seconds)}</p>
+							<p class="tabular-nums">{formatHours(hoveredBucket.active_seconds)}</p>
 							{#if selectedBookID !== null}
-								<p class="tabular-nums">{m['stats.recent.timeline.focus']()}: {formatDuration(focus)}</p>
-								<p class="tabular-nums">{m['stats.recent.timeline.others']()}: {formatDuration(hoveredBucket.active_seconds - focus)}</p>
+								<p class="tabular-nums">{m['stats.recent.timeline.focus']()}: {formatHours(focus)}</p>
+								<p class="tabular-nums">{m['stats.recent.timeline.others']()}: {formatHours(hoveredBucket.active_seconds - focus)}</p>
 							{/if}
 						</div>
 					{/if}

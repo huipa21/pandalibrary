@@ -1,11 +1,11 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { addDays, dayNumber, durationParts, formatCalendar, totals } from './api.js';
+	import { addDays, dayNumber, formatCalendar, formatHours, totals } from './api.js';
 	import { yearCalendar } from './heatmap-geometry.js';
-	import type { ReadingStats } from './reading-types.js';
+	import type { HeatmapStats } from './reading-types.js';
 
-	let { data }: { data: ReadingStats } = $props();
+	let { data }: { data: HeatmapStats } = $props();
 
 	const locale = $derived(getLocale());
 	const dateLocale = $derived(getLocale());
@@ -19,7 +19,6 @@
 	const summary = $derived(totals(daily));
 	const daysInYear = $derived(calendar.days.length);
 	const peak = $derived(Math.max(0, ...daily.map((day) => day.active_seconds)));
-	const numbers = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }));
 	const counts = $derived(new Intl.NumberFormat(locale));
 	const monthFormat = $derived(new Intl.DateTimeFormat(dateLocale, { month: 'short', timeZone: 'UTC' }));
 	const weekdayFormat = $derived(new Intl.DateTimeFormat(dateLocale, { weekday: 'short', timeZone: 'UTC' }));
@@ -39,15 +38,6 @@
 
 	function level(seconds: number): number {
 		return seconds > 0 && peak > 0 ? Math.max(1, Math.ceil(seconds / peak * 4)) : 0;
-	}
-
-	function exactDuration(seconds: number): string {
-		const parts = durationParts(seconds);
-		return `${m['stats.duration.hours_minutes']({ hours: parts.hours, minutes: parts.minutes })} ${m['stats.duration.seconds']({ seconds: parts.seconds })}`;
-	}
-
-	function hours(seconds: number): string {
-		return m['stats.reading.hours']({ hours: numbers.format(seconds / 3600) });
 	}
 </script>
 
@@ -80,7 +70,7 @@
 						data-date={day.date}
 						data-seconds={day.active_seconds}
 					>
-						<title>{formatCalendar(day.date, dateLocale)} ({day.date}): {exactDuration(day.active_seconds)}</title>
+						<title>{formatCalendar(day.date, dateLocale)} ({day.date}): {formatHours(day.active_seconds)}</title>
 					</rect>
 				{/each}
 			</svg>
@@ -98,9 +88,9 @@
 
 	<dl class="summary">
 		<div><dt>{m['stats.reading.days']()}</dt><dd>{counts.format(summary.activeDays)}</dd></div>
-		<div><dt>{m['stats.reading.total_hours']()}</dt><dd>{hours(summary.activeSeconds)}</dd></div>
-		<div><dt>{m['stats.reading.average_hours']()}</dt><dd>{hours(summary.activeDays ? summary.activeSeconds / summary.activeDays : 0)}</dd></div>
-		<div><dt>{m['stats.reading.average_per_day']()}</dt><dd>{hours(daysInYear ? summary.activeSeconds / daysInYear : 0)}</dd></div>
+		<div><dt>{m['stats.reading.total_hours']()}</dt><dd>{formatHours(summary.activeSeconds)}</dd></div>
+		<div><dt>{m['stats.reading.average_hours']()}</dt><dd>{formatHours(summary.activeDays ? summary.activeSeconds / summary.activeDays : 0)}</dd></div>
+		<div><dt>{m['stats.reading.average_per_day']()}</dt><dd>{formatHours(daysInYear ? summary.activeSeconds / daysInYear : 0)}</dd></div>
 		<div><dt>{m['stats.reading.read_books']()}</dt><dd>{counts.format(data.books.read)}</dd></div>
 		<div><dt>{m['stats.reading.read_and_reading_books']()}</dt><dd>{counts.format(data.books.read_and_reading)}</dd></div>
 	</dl>

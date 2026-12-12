@@ -734,26 +734,31 @@ Publication counts are grouped into regular, adaptive calendar intervals
 (such as 10, 20 or 50 years), labeled by their starting year and including empty
 intervals, so even sparse publication dates retain their chronological gaps.
 
-**Reading** has independent scrollable **Year** selectors for its chart cards:
+**Reading** starts with an independent **Reading Heatmap** that has its own
+**Year** selector: it shows the full calendar year, including leap days, with
+Monday-first weeks. Its bottom summary shows active reading days, total hours,
+average hours per active reading day, distinct Read books, and distinct Read
+or Reading books. Read counts use completions in the selected year; the combined
+count also includes books with reading activity in that year whose status is
+Read or Reading. Skimmed and Abandoned books do not count as Read. Same-day
+book completions remain valid data.
 
-- **Reading Heatmap** shows the full calendar year, including leap days, with
-  Monday-first weeks. Its bottom summary shows active reading days, total hours,
-  average hours per active reading day, distinct Read books, and distinct Read
-  or Reading books. Read counts use completions in the selected year; the combined
-  count also includes books with reading activity in that year whose status is
-  Read or Reading. Skimmed and Abandoned books do not count as Read.
-- **Weekdays** and **Hours** are separate cards, side by side on wider screens,
-  each with year and month selectors together in the top row; month options use
-  abbreviated names, with **All** selecting the full year. Vertical bars
-  show Monday through Sunday, and circular bars show the 24 hourly time ranges
-  around a small hollow center, with labels 1 through 24 on the outside (midnight is 24,
-  and single-digit hours have no leading zero).
-  Reading time is assigned to the session's local start day and hour, matching
-  the heatmap.
+Below the heatmap sits a single **Reading Section** card whose **Year** and
+**Month** selectors drive everything inside it. Month defaults to the current
+month and also offers **All** for the whole year. The card combines a summary
+of total time, books, sessions, active days, average time per active day and
+the change against the previous month (or previous year when **All** is
+selected); a cover gallery of the books read in that span; a **Reading
+Timeline**; and the **Weekdays** and **Hours** charts. Weekdays shows vertical
+bars for Monday through Sunday, and Hours shows circular bars for the 24 hourly
+time ranges around a small hollow center, with labels 1 through 24 on the
+outside (midnight is 24, and single-digit hours have no leading zero).
+Weekdays and Hours are part of the same card and share its selectors; they no
+longer have cards and selectors of their own.
 
-Dates and hours follow your browser's time zone. Charts include expandable data
-tables that omit empty, zero-value entries; same-day book completions remain
-valid data. The heatmap itself still shows the full calendar.
+Dates and hours follow your browser's time zone, and reading time is assigned
+to the session's local start day and hour, matching the heatmap. The heatmap
+itself still shows the full calendar.
 
 **Annotations** shows reviews, comments, highlights and comment images
 in date order; the tab label carries the active annotation count. See

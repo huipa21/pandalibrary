@@ -16,14 +16,14 @@ describe('recent comparisons', () => {
 		expect(formatDeltaPercent(null)).toBe('');
 	});
 
-	it('formats signed hour/minute deltas and honours the missing baseline', () => {
-		expect(formatTimeDelta(5400, 1800)).toBe('+1h 0m');
-		expect(formatTimeDelta(1800, 5400)).toBe('−1h 0m');
-		expect(formatTimeDelta(3660, 60)).toBe('+1h 0m');
-		expect(formatTimeDelta(3661, 60)).toBe('+1h 0m');
-		expect(formatTimeDelta(3600, 3600)).toBe('±0h 0m');
+	it('formats signed decimal-hour deltas and honours the missing baseline', () => {
+		expect(formatTimeDelta(5400, 1800)).toBe('+1.00 h');
+		expect(formatTimeDelta(1800, 5400)).toBe('−1.00 h');
+		expect(formatTimeDelta(3660, 60)).toBe('+1.00 h');
+		expect(formatTimeDelta(3661, 60)).toBe('+1.00 h');
+		expect(formatTimeDelta(3600, 3600)).toBe('±0.00 h');
 		expect(formatTimeDelta(3600, null)).toBeNull();
-		expect(formatTimeDelta(3600, 0)).toBe('+1h 0m');
+		expect(formatTimeDelta(3600, 0)).toBe('+1.00 h');
 	});
 
 	it('uses calendar-day differences across DST and falls back to ISO for invalid dates', () => {
@@ -51,14 +51,6 @@ describe('recent timeline buckets', () => {
 		expect(timelineBuckets(daily, 'day')).toHaveLength(2);
 	});
 
-	it('collapses the same days into one ISO week in week mode', () => {
-		const daily = [dailyDay('2026-03-02', [{ book_id: 2, active_seconds: 30 }]), dailyDay('2026-03-03', [])];
-		expect(timelineBuckets(daily, 'day')).toHaveLength(2);
-		expect(timelineBuckets(daily, 'week')).toEqual([
-			{ key: '2026-03-02', label: '2026-03-02', start: '2026-03-02', end: '2026-03-03', active_seconds: 30, books: [{ book_id: 2, active_seconds: 30 }] }
-		]);
-	});
-
 	it('collapses calendar months across a boundary in month mode with clipped start and end', () => {
 		const daily = [
 			dailyDay('2025-11-29', [{ book_id: 1, active_seconds: 60 }, { book_id: 2, active_seconds: 30 }]),
@@ -76,21 +68,6 @@ describe('recent timeline buckets', () => {
 				books: [{ book_id: 1, active_seconds: 120 }]
 			}
 		]);
-	});
-
-	it('rolls a weekly series into at most 14 Monday-started ISO weeks with correct sums', () => {
-		const daily: RecentDaily[] = [];
-		for (let offset = 0; offset < 90; offset++) {
-			const date = new Date(Date.UTC(2026, 2, 1 + offset)).toISOString().slice(0, 10);
-			const books = offset % 7 === 0 ? [{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }] : [];
-			daily.push(dailyDay(date, books));
-		}
-		const buckets = timelineBuckets(daily, 'week');
-		expect(buckets).toHaveLength(14);
-		expect(buckets[0]).toMatchObject({ key: '2026-02-23', start: '2026-03-01', end: '2026-03-01', active_seconds: 90 });
-		expect(buckets[0].books).toEqual([{ book_id: 3, active_seconds: 60 }, { book_id: 1, active_seconds: 30 }]);
-		expect(buckets.every((bucket) => bucket.key.length === 10)).toBe(true);
-		expect(buckets.reduce((sum, bucket) => sum + bucket.active_seconds, 0)).toBe(90 * Math.ceil(90 / 7));
 	});
 
 	it('normalizes stacked segments deterministically and ignores zero values', () => {

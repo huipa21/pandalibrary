@@ -1,9 +1,6 @@
 import { requestErrorKind } from '#lib/paging/errors.js';
 import * as m from '#lib/paraglide/messages.js';
-import type { DateRange, StatsDay } from './types.js';
-
-/** Upper bound for a single inclusive calendar range. */
-const maxRangeDays = 366;
+import type { StatsDay } from './types.js';
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
@@ -76,12 +73,6 @@ export function inclusiveDayCount(from: string, to: string): number | null {
 	return start === null || end === null ? null : end - start + 1;
 }
 
-/** An inclusive range of `days` local dates ending today in the requested zone. */
-export function rangeEndingToday(days: number, now: Date = new Date(), timeZone?: string): DateRange {
-	const to = localDateString(now, timeZone);
-	return { from: addDays(to, -(Math.max(1, Math.min(days, maxRangeDays)) - 1)), to };
-}
-
 export function statsErrorKey(error: unknown): string {
 	switch (requestErrorKind(error)) {
 		case 'invalid':
@@ -95,23 +86,10 @@ export function statsErrorKey(error: unknown): string {
 	}
 }
 
-export interface DurationParts {
-	hours: number;
-	minutes: number;
-	seconds: number;
-}
-
-/** Splits a non-negative second count for display; the source value is never altered. */
-export function durationParts(totalSeconds: number): DurationParts {
-	const value = Number.isFinite(totalSeconds) && totalSeconds > 0 ? Math.floor(totalSeconds) : 0;
-	return { hours: Math.floor(value / 3600), minutes: Math.floor((value % 3600) / 60), seconds: value % 60 };
-}
-
-export function formatDuration(totalSeconds: number): string {
-	const { hours, minutes, seconds } = durationParts(totalSeconds);
-	if (hours > 0) return m['stats.duration.hours_minutes']({ hours, minutes });
-	if (minutes > 0 || seconds === 0) return m['stats.duration.minutes']({ minutes });
-	return m['stats.duration.seconds']({ seconds });
+/** One duration format for the whole reading section: decimal hours, always two decimals. */
+export function formatHours(totalSeconds: number): string {
+	const hours = Number.isFinite(totalSeconds) && totalSeconds > 0 ? totalSeconds / 3600 : 0;
+	return m['stats.reading.hours']({ hours: hours.toFixed(2) });
 }
 
 export interface StatsTotals {
@@ -174,11 +152,4 @@ export function formatMonthShort(value: string, locale: string): string {
 	const days = dayNumber(`${value}-01`);
 	if (days === null) return value;
 	return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(days * MS_PER_DAY));
-}
-
-/** Formats a calendar day as a short localized weekday name: "Mon" / "周一". */
-export function formatWeekday(value: string, locale: string): string {
-	const days = dayNumber(value);
-	if (days === null) return value;
-	return new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(days * MS_PER_DAY));
 }

@@ -5,11 +5,6 @@ export interface StatsDay {
 	session_count: number;
 }
 
-export interface DateRange {
-	from: string;
-	to: string;
-}
-
 /** One chart bar; `display` is the formatted value shown in tooltips. */
 export interface Bar {
 	key: string;

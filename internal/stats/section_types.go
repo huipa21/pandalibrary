@@ -1,15 +1,18 @@
 package stats
 
-// RecentResponse is one local-calendar snapshot of a viewer's recent reading.
-type RecentResponse struct {
-	Unit     string        `json:"unit"`
-	Anchor   string        `json:"anchor"`
+// SectionResponse is one local-calendar snapshot of a viewer's reading within
+// one year and optional month. Month 0 means the whole year.
+type SectionResponse struct {
+	Year     int           `json:"year"`
+	Month    int           `json:"month"`
 	From     string        `json:"from"`
 	To       string        `json:"to"`
 	Timezone string        `json:"timezone"`
 	Summary  RecentSummary `json:"summary"`
 	Books    []RecentBook  `json:"books"`
 	Daily    []RecentDaily `json:"daily"`
+	Weekdays [7]int64      `json:"weekdays"`
+	Hours    [24]int64     `json:"hours"`
 }
 
 type RecentTotals struct {

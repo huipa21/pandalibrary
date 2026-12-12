@@ -43,12 +43,23 @@ async function authenticate(page: Page, role = 'user', locale = 'en') {
 		timezone: 'UTC', total_books: 0, added_over_time: [], publication_years: [], genres: [],
 		languages: [], formats: [], page_counts: [], top_authors: [], largest_books: [], most_pages: []
 	} }));
-	await page.route('**/api/v1/stats/reading/recent?*', (route) => route.fulfill({ json: {
-		unit: 'month', anchor: '2026-11-01', from: '2026-11-01', to: '2026-11-30', timezone: 'UTC',
-		summary: { active_seconds: 0, session_count: 0, books: 0, active_days: 0, avg_active_day_seconds: 0,
-			previous: { active_seconds: 0, session_count: 0, books: 0, active_days: 0 } },
-		books: [], daily: [], current: []
-	} }));
+	await page.route('**/api/v1/stats/reading/heatmap?*', (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		return route.fulfill({ json: {
+			year: Number(params.get('year')),
+			timezone: params.get('timezone'), daily: [], books: { read: 0, read_and_reading: 0 }
+		} });
+	});
+	await page.route('**/api/v1/stats/reading/section?*', (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		return route.fulfill({ json: {
+			year: Number(params.get('year')), month: Number(params.get('month') ?? 0),
+			from: '2026-11-01', to: '2026-11-30', timezone: params.get('timezone'),
+			summary: { active_seconds: 0, session_count: 0, books: 0, active_days: 0, avg_active_day_seconds: 0,
+				previous: { active_seconds: 0, session_count: 0, books: 0, active_days: 0 } },
+			books: [], daily: [], weekdays: Array(7).fill(0), hours: Array(24).fill(0)
+		} });
+	});
 }
 
 const book = {

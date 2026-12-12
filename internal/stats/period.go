@@ -5,23 +5,7 @@ import (
 	"time"
 )
 
-// ReadingPeriodUnit names the calendar unit of a reading period.
-type ReadingPeriodUnit string
-
-const (
-	PeriodWeek  ReadingPeriodUnit = "week"
-	PeriodMonth ReadingPeriodUnit = "month"
-	PeriodYear  ReadingPeriodUnit = "year"
-)
-
-// ReadingPeriod is a calendar-aligned span identified by its unit and the
-// inclusive start date of that span.
-type ReadingPeriod struct {
-	Unit   ReadingPeriodUnit
-	Anchor string
-}
-
-// periodSpan is a ReadingPeriod resolved to inclusive date bounds for the
+// periodSpan is a reading span resolved to inclusive date bounds for the
 // current and the previous calendar period.
 type periodSpan struct {
 	from         string
@@ -31,79 +15,45 @@ type periodSpan struct {
 	location     *time.Location
 }
 
-// resolveReadingPeriod validates the unit and anchor boundary and derives the
-// current and previous calendar spans in the viewer timezone. Errors wrap
-// ErrInvalid.
-func resolveReadingPeriod(period ReadingPeriod, timezone string) (periodSpan, error) {
+// resolveReadingSpan validates the year and month boundary and derives the
+// current and previous calendar spans in the viewer timezone. Month 0 selects
+// the whole year; months 1..12 select that calendar month. The previous span is
+// always the preceding calendar period, so January compares to December.
+// Errors wrap ErrInvalid.
+func resolveReadingSpan(year int, month int, timezone string) (periodSpan, error) {
+	if year < 1 || year > 9998 {
+		return periodSpan{}, fmt.Errorf("%w: year must be 1..9998", ErrInvalid)
+	}
+	if month < 0 || month > 12 {
+		return periodSpan{}, fmt.Errorf("%w: month must be 0..12", ErrInvalid)
+	}
 	location, err := LoadTimezone(timezone)
 	if err != nil {
 		return periodSpan{}, err
 	}
-	anchor, err := parsePeriodAnchor(period)
-	if err != nil {
-		return periodSpan{}, err
+	// UTC is used only for counting calendar labels.
+	var from, to, previousFrom, previousTo time.Time
+	if month == 0 {
+		from = time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+		to = time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC)
+		previousFrom = from.AddDate(-1, 0, 0)
+		previousTo = to.AddDate(-1, 0, 0)
+	} else {
+		from = time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
+		to = from.AddDate(0, 1, -1)
+		previousFrom = from.AddDate(0, -1, 0)
+		previousTo = from.AddDate(0, 0, -1)
 	}
-	previous := previousPeriodAnchor(anchor, period.Unit)
-	return periodSpan{
-		from:         anchor.Format(time.DateOnly),
-		to:           periodEnd(anchor, period.Unit).Format(time.DateOnly),
-		previousFrom: previous.Format(time.DateOnly),
-		previousTo:   periodEnd(previous, period.Unit).Format(time.DateOnly),
-		location:     location,
-	}, nil
-}
-
-// parsePeriodAnchor validates the unit and requires anchor to be an inclusive
-// period start date for that unit.
-func parsePeriodAnchor(period ReadingPeriod) (time.Time, error) {
-	invalid := func(detail string) (time.Time, error) {
-		return time.Time{}, fmt.Errorf("%w: %s", ErrInvalid, detail)
+	span := periodSpan{
+		from:     from.Format(time.DateOnly),
+		to:       to.Format(time.DateOnly),
+		location: location,
 	}
-	switch period.Unit {
-	case PeriodWeek, PeriodMonth, PeriodYear:
-	default:
-		return invalid("unit must be week, month, or year")
+	// Year 1 has no earlier calendar period, so the previous bounds stay empty
+	// to signal that there is no baseline to compare against.
+	if previousFrom.Year() >= 1 {
+		span.previousFrom = previousFrom.Format(time.DateOnly)
+		span.previousTo = previousTo.Format(time.DateOnly)
 	}
-	anchor, err := time.Parse(time.DateOnly, period.Anchor)
-	if err != nil || anchor.Year() < 1 || anchor.Format(time.DateOnly) != period.Anchor {
-		return invalid("anchor must be a YYYY-MM-DD period start date")
-	}
-	switch period.Unit {
-	case PeriodWeek:
-		if anchor.Weekday() != time.Monday {
-			return invalid("anchor must be a Monday for unit=week")
-		}
-	case PeriodMonth:
-		if anchor.Day() != 1 {
-			return invalid("anchor must be the first day of a month for unit=month")
-		}
-	case PeriodYear:
-		if anchor.Month() != time.January || anchor.Day() != 1 {
-			return invalid("anchor must be January 1 for unit=year")
-		}
-	}
-	return anchor, nil
-}
-
-// periodEnd returns the inclusive last calendar day of unit's span from anchor.
-func periodEnd(anchor time.Time, unit ReadingPeriodUnit) time.Time {
-	switch unit {
-	case PeriodWeek:
-		return anchor.AddDate(0, 0, 6)
-	case PeriodMonth:
-		return anchor.AddDate(0, 1, -1)
-	}
-	return anchor.AddDate(1, 0, -1)
-}
-
-// previousPeriodAnchor aligns the baseline to the calendar period before anchor
-// rather than to an equal-length window, so February compares to January.
-func previousPeriodAnchor(anchor time.Time, unit ReadingPeriodUnit) time.Time {
-	switch unit {
-	case PeriodWeek:
-		return anchor.AddDate(0, 0, -7)
-	case PeriodMonth:
-		return anchor.AddDate(0, -1, 0)
-	}
-	return anchor.AddDate(-1, 0, 0)
+	return span, nil
 }

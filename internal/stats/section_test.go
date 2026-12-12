@@ -7,15 +7,6 @@ import (
 	"time"
 )
 
-func addRecentDays(t *testing.T, date string, days int) string {
-	t.Helper()
-	parsed, err := time.Parse(time.DateOnly, date)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return parsed.AddDate(0, 0, days).Format(time.DateOnly)
-}
-
 func recentInstant(t *testing.T, date string, hour int, zone string) int64 {
 	t.Helper()
 	location, err := time.LoadLocation(zone)
@@ -29,59 +20,63 @@ func recentInstant(t *testing.T, date string, hour int, zone string) int64 {
 	return localMidnight(day, location).Add(time.Duration(hour) * time.Hour).UnixMilli()
 }
 
-func TestReadingRecentValidation(t *testing.T) {
+func TestReadingSectionValidation(t *testing.T) {
 	f := newStatsFixture(t)
 	for _, test := range []struct {
-		viewer Viewer
-		period ReadingPeriod
-		zone   string
+		name        string
+		viewer      Viewer
+		year, month int
+		zone        string
 	}{
-		{Viewer{}, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"},
-		{Viewer{UserID: 2}, ReadingPeriod{Anchor: "2026-02-01"}, "UTC"},
-		{Viewer{UserID: 2}, ReadingPeriod{Unit: "day", Anchor: "2026-02-01"}, "UTC"},
-		{Viewer{UserID: 2}, ReadingPeriod{Unit: PeriodWeek, Anchor: "2026-02-03"}, "UTC"},
-		{Viewer{UserID: 2}, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-02"}, "UTC"},
-		{Viewer{UserID: 2}, ReadingPeriod{Unit: PeriodYear, Anchor: "2026-02-01"}, "UTC"},
-		{Viewer{UserID: 2}, ReadingPeriod{Unit: PeriodYear, Anchor: "2026"}, "UTC"},
-		{Viewer{UserID: 2}, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "Unknown/Zone"},
-		{Viewer{UserID: 2}, ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, " UTC"},
+		{name: "invalid viewer", year: 2026, month: 2, zone: "UTC"},
+		{name: "zero year", viewer: Viewer{UserID: 2}, zone: "UTC"},
+		{name: "year too large", viewer: Viewer{UserID: 2}, year: 9999, month: 2, zone: "UTC"},
+		{name: "negative month", viewer: Viewer{UserID: 2}, year: 2026, month: -1, zone: "UTC"},
+		{name: "month too large", viewer: Viewer{UserID: 2}, year: 2026, month: 13, zone: "UTC"},
+		{name: "unknown zone", viewer: Viewer{UserID: 2}, year: 2026, month: 2, zone: "Unknown/Zone"},
+		{name: "padded zone", viewer: Viewer{UserID: 2}, year: 2026, month: 2, zone: " UTC"},
 	} {
-		if _, err := f.service.ReadingRecent(context.Background(), test.viewer, test.period, test.zone); !errors.Is(err, ErrInvalid) {
-			t.Fatalf("ReadingRecent(%+v, %+v, %q) error = %v, want invalid", test.viewer, test.period, test.zone, err)
-		}
+		t.Run(test.name, func(t *testing.T) {
+			_, err := f.service.ReadingSection(context.Background(), test.viewer, test.year, test.month, test.zone)
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("ReadingSection(%+v, %d, %d, %q) error = %v, want invalid",
+					test.viewer, test.year, test.month, test.zone, err)
+			}
+		})
 	}
 }
 
-func TestReadingRecentCalendarPeriodBounds(t *testing.T) {
+func TestReadingSectionCalendarSpanBounds(t *testing.T) {
 	f := newStatsFixture(t)
 	for _, test := range []struct {
-		period ReadingPeriod
-		from   string
-		to     string
-		days   int
+		year, month int
+		from        string
+		to          string
+		days        int
 	}{
-		{ReadingPeriod{Unit: PeriodWeek, Anchor: "2026-02-02"}, "2026-02-02", "2026-02-08", 7},
-		{ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "2026-02-01", "2026-02-28", 28},
-		{ReadingPeriod{Unit: PeriodMonth, Anchor: "2024-02-01"}, "2024-02-01", "2024-02-29", 29},
-		{ReadingPeriod{Unit: PeriodYear, Anchor: "2024-01-01"}, "2024-01-01", "2024-12-31", 366},
+		{2026, 2, "2026-02-01", "2026-02-28", 28},
+		{2024, 2, "2024-02-01", "2024-02-29", 29},
+		{2026, 1, "2026-01-01", "2026-01-31", 31},
+		{2026, 0, "2026-01-01", "2026-12-31", 365},
+		{2024, 0, "2024-01-01", "2024-12-31", 366},
 	} {
-		got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 1}, test.period, "Asia/Shanghai")
+		got, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 1}, test.year, test.month, "Asia/Shanghai")
 		if err != nil {
-			t.Fatalf("%+v: %v", test.period, err)
+			t.Fatalf("%d-%d: %v", test.year, test.month, err)
 		}
-		if got.Unit != string(test.period.Unit) || got.Anchor != test.from ||
+		if got.Year != test.year || got.Month != test.month ||
 			got.From != test.from || got.To != test.to || got.Timezone != "Asia/Shanghai" {
-			t.Fatalf("%+v bounds = %+v", test.period, got)
+			t.Fatalf("%d-%d bounds = %+v", test.year, test.month, got)
 		}
 		if len(got.Daily) != test.days || got.Daily[0].Date != test.from ||
 			got.Daily[len(got.Daily)-1].Date != test.to {
-			t.Fatalf("%+v daily = %d entries from %s to %s",
-				test.period, len(got.Daily), got.Daily[0].Date, got.Daily[len(got.Daily)-1].Date)
+			t.Fatalf("%d-%d daily = %d entries from %s to %s", test.year, test.month,
+				len(got.Daily), got.Daily[0].Date, got.Daily[len(got.Daily)-1].Date)
 		}
 	}
 }
 
-func TestReadingRecentSummaryPeriodAndPreviousTotals(t *testing.T) {
+func TestReadingSectionSummaryPeriodAndPreviousTotals(t *testing.T) {
 	f := newStatsFixture(t)
 	f.session(t, 2, 101, recentInstant(t, "2026-02-05", 10, "Asia/Shanghai"), 3600)
 	f.session(t, 2, 101, recentInstant(t, "2026-02-05", 11, "Asia/Shanghai"), 0)
@@ -97,12 +92,11 @@ func TestReadingRecentSummaryPeriodAndPreviousTotals(t *testing.T) {
 	f.session(t, 2, 102, recentInstant(t, "2026-02-05", 10, "Asia/Shanghai"), 999)
 	f.session(t, 2, 103, recentInstant(t, "2026-02-05", 10, "Asia/Shanghai"), 999)
 
-	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "Asia/Shanghai")
+	got, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 2}, 2026, 2, "Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Unit != "month" || got.Anchor != "2026-02-01" || got.From != "2026-02-01" ||
+	if got.Year != 2026 || got.Month != 2 || got.From != "2026-02-01" ||
 		got.To != "2026-02-28" || got.Timezone != "Asia/Shanghai" {
 		t.Fatalf("bounds = %+v", got)
 	}
@@ -122,18 +116,36 @@ func TestReadingRecentSummaryPeriodAndPreviousTotals(t *testing.T) {
 		t.Fatalf("books = %+v", got.Books)
 	}
 
-	empty, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 1},
-		ReadingPeriod{Unit: PeriodWeek, Anchor: "2026-02-02"}, "UTC")
+	empty, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 1}, 2026, 2, "UTC")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(empty.Books) != 0 || empty.Books == nil ||
-		len(empty.Daily) != 7 || empty.Daily[0].Date != "2026-02-02" || empty.Daily[0].Books == nil {
+		len(empty.Daily) != 28 || empty.Daily[0].Date != "2026-02-01" || empty.Daily[0].Books == nil {
 		t.Fatalf("empty = %+v", empty)
 	}
 }
 
-func TestReadingRecentBookFieldsOrderAndVisibility(t *testing.T) {
+func TestReadingSectionYearOneWithoutPreviousPeriod(t *testing.T) {
+	f := newStatsFixture(t)
+	for _, month := range []int{0, 1} {
+		got, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 1}, 1, month, "UTC")
+		if err != nil {
+			t.Fatalf("1-%d: %v", month, err)
+		}
+		if got.Year != 1 || got.Month != month {
+			t.Fatalf("1-%d period = %+v", month, got)
+		}
+		if got.Summary.Previous != (RecentTotals{}) {
+			t.Fatalf("1-%d previous = %+v, want zero", month, got.Summary.Previous)
+		}
+		if len(got.Weekdays) != 7 || len(got.Hours) != 24 {
+			t.Fatalf("1-%d weekdays %d hours %d", month, len(got.Weekdays), len(got.Hours))
+		}
+	}
+}
+
+func TestReadingSectionBookFieldsOrderAndVisibility(t *testing.T) {
 	f := newStatsFixture(t)
 	early := recentInstant(t, "2026-02-04", 8, "UTC")
 	late := recentInstant(t, "2026-02-05", 9, "UTC")
@@ -147,8 +159,7 @@ func TestReadingRecentBookFieldsOrderAndVisibility(t *testing.T) {
 	f.session(t, 2, 104, book104, 30)
 	f.session(t, 3, 101, late, 999)
 
-	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC")
+	got, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 2}, 2026, 2, "UTC")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,9 +178,9 @@ func TestReadingRecentBookFieldsOrderAndVisibility(t *testing.T) {
 	}
 }
 
-func TestReadingRecentLocalMidnightAttribution(t *testing.T) {
+func TestReadingSectionLocalMidnightAttribution(t *testing.T) {
 	f := newStatsFixture(t)
-	span, err := resolveReadingPeriod(ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-03-01"}, "America/New_York")
+	span, err := resolveReadingSpan(2026, 3, "America/New_York")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,8 +190,7 @@ func TestReadingRecentLocalMidnightAttribution(t *testing.T) {
 	}
 	f.session(t, 2, 101, cal.days[0].Start, 30)
 	f.session(t, 2, 101, cal.days[0].Start-8*86400000, 999)
-	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-03-01"}, "America/New_York")
+	got, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 2}, 2026, 3, "America/New_York")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +201,7 @@ func TestReadingRecentLocalMidnightAttribution(t *testing.T) {
 	}
 }
 
-func TestReadingRecentBookCap(t *testing.T) {
+func TestReadingSectionBookCap(t *testing.T) {
 	f := newStatsFixture(t)
 	at := recentInstant(t, "2026-02-10", 12, "UTC")
 	f.exec(t, `WITH RECURSIVE n(value) AS (SELECT 1000 UNION ALL SELECT value + 1 FROM n WHERE value < 2001)
@@ -200,19 +210,17 @@ func TestReadingRecentBookCap(t *testing.T) {
 	f.exec(t, `WITH RECURSIVE n(value) AS (SELECT 1000 UNION ALL SELECT value + 1 FROM n WHERE value < 2001)
 		INSERT INTO reading_sessions (id, user_id, book_id, source, started_at, ended_at, active_seconds, created_at)
 		SELECT printf('00000000-0000-7000-8000-%012d', value), 2, value, 'web', ?, ?, 1, ? FROM n`, at, at+1000, at)
-	if _, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC"); !errors.Is(err, ErrInvalid) {
+	if _, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 2}, 2026, 2, "UTC"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cap error = %v, want invalid", err)
 	}
 }
 
-func TestReadingRecentDailyCompletenessOrderAndInvariant(t *testing.T) {
+func TestReadingSectionDailyCompletenessOrderAndInvariant(t *testing.T) {
 	f := newStatsFixture(t)
 	f.session(t, 2, 104, recentInstant(t, "2026-02-28", 10, "UTC"), 30)
 	f.session(t, 2, 101, recentInstant(t, "2026-02-28", 11, "UTC"), 60)
 	f.session(t, 2, 101, recentInstant(t, "2026-02-27", 9, "UTC"), 0)
-	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC")
+	got, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 2}, 2026, 2, "UTC")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,5 +260,33 @@ func TestReadingRecentDailyCompletenessOrderAndInvariant(t *testing.T) {
 	if got.Daily[26].Date != "2026-02-27" || got.Daily[26].ActiveSeconds != 0 ||
 		len(got.Daily[26].Books) != 1 {
 		t.Fatalf("previous day = %+v", got.Daily[26])
+	}
+}
+
+func TestReadingSectionWeekdaysAndHours(t *testing.T) {
+	f := newStatsFixture(t)
+	// 2026-02-02 is a Monday and 2026-02-08 is a Sunday.
+	f.session(t, 2, 101, recentInstant(t, "2026-02-02", 9, "UTC"), 100)
+	f.session(t, 2, 101, recentInstant(t, "2026-02-02", 9, "UTC")+1800000, 50)
+	f.session(t, 2, 104, recentInstant(t, "2026-02-03", 23, "UTC"), 200)
+	f.session(t, 2, 101, recentInstant(t, "2026-02-08", 0, "UTC"), 300)
+	// The previous month feeds the comparison totals but not the habit charts.
+	f.session(t, 2, 101, recentInstant(t, "2026-01-05", 5, "UTC"), 999)
+
+	got, err := f.service.ReadingSection(context.Background(), Viewer{UserID: 2}, 2026, 2, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantWeekdays := [7]int64{150, 200, 0, 0, 0, 0, 300}
+	if got.Weekdays != wantWeekdays {
+		t.Fatalf("weekdays = %v, want %v", got.Weekdays, wantWeekdays)
+	}
+	wantHours := [24]int64{}
+	wantHours[9], wantHours[23], wantHours[0] = 150, 200, 300
+	if got.Hours != wantHours {
+		t.Fatalf("hours = %v, want %v", got.Hours, wantHours)
+	}
+	if got.Summary.Previous.ActiveSeconds != 999 || got.Summary.ActiveSeconds != 650 {
+		t.Fatalf("summary = %+v", got.Summary)
 	}
 }

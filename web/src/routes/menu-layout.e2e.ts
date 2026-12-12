@@ -85,12 +85,17 @@ async function mockApi(page: Page, state: MockState) {
 			added_over_time: [], publication_years: [], genres: [], languages: [], formats: [],
 			page_counts: [], top_authors: [], largest_books: [], most_pages: []
 		} });
-		if (path === '/stats/reading/recent') return route.fulfill({ json: {
-			unit: 'month', anchor: url.searchParams.get('anchor'), from: '', to: '',
+		if (path === '/stats/reading/heatmap') return route.fulfill({ json: {
+			year: Number(url.searchParams.get('year')),
 			timezone: url.searchParams.get('timezone'),
+			daily: [], books: { read: 0, read_and_reading: 0 }
+		} });
+		if (path === '/stats/reading/section') return route.fulfill({ json: {
+			year: Number(url.searchParams.get('year')), month: Number(url.searchParams.get('month') ?? 0),
+			from: '', to: '', timezone: url.searchParams.get('timezone'),
 			summary: { active_seconds: 0, session_count: 0, books: 0, active_days: 0, avg_active_day_seconds: 0,
 				previous: { active_seconds: 0, session_count: 0, books: 0, active_days: 0 } },
-			books: [], daily: [], current: []
+			books: [], daily: [], weekdays: Array(7).fill(0), hours: Array(24).fill(0)
 		} });
 		unexpected.push(`${request.method()} ${path}`);
 		return route.fulfill({ status: 404, json: { title: 'Unexpected request', status: 404 } });
