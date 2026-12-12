@@ -4,7 +4,7 @@ export interface Message {
 	readonly id: number;
 	readonly title: string;
 	readonly body: string;
-	readonly entity_kind: 'submission' | 'book' | null;
+	readonly entity_kind: 'submission' | 'book' | 'import' | null;
 	readonly entity_id: number | null;
 	readonly created_at: string;
 	readonly read_at: string | null;

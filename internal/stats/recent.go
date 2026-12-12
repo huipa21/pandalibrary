@@ -6,41 +6,30 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 //go:embed recent.sql
 var recentQuery string
 
-// recentBookRow decodes the SQL books projection, where started_at arrives as a
-// reader-local day formatted in Go.
 type recentBookRow struct {
-	BookID           int64    `json:"book_id"`
-	Title            string   `json:"title"`
-	Authors          []string `json:"authors"`
-	CoverURL         *string  `json:"cover_url"`
-	LastRead         string   `json:"last_read"`
-	LastSessionAt    int64    `json:"last_session_at"`
-	ActiveSeconds    int64    `json:"active_seconds"`
-	PagesTurned      *int64   `json:"pages_turned"`
-	ProgressStart    *float64 `json:"progress_start"`
-	ProgressEnd      *float64 `json:"progress_end"`
-	LatestPercentage *float64 `json:"latest_percentage"`
-	StartedAt        *int64   `json:"started_at"`
+	BookID                int64   `json:"book_id"`
+	Title                 string  `json:"title"`
+	CoverURL              *string `json:"cover_url"`
+	LastRead              string  `json:"last_read"`
+	LastSessionAt         int64   `json:"last_session_at"`
+	ActiveSeconds         int64   `json:"active_seconds"`
+	SessionCount          int64   `json:"session_count"`
+	ActiveDays            int64   `json:"active_days"`
+	PreviousActiveSeconds int64   `json:"previous_active_seconds"`
 }
 
-func (row recentBookRow) book(location *time.Location) RecentBook {
-	book := RecentBook{
-		BookID: row.BookID, Title: row.Title, Authors: row.Authors, CoverURL: row.CoverURL,
+func (row recentBookRow) book() RecentBook {
+	return RecentBook{
+		BookID: row.BookID, Title: row.Title, CoverURL: row.CoverURL,
 		LastRead: row.LastRead, LastSessionAt: row.LastSessionAt, ActiveSeconds: row.ActiveSeconds,
-		PagesTurned: row.PagesTurned, ProgressStart: row.ProgressStart, ProgressEnd: row.ProgressEnd,
-		LatestPercentage: row.LatestPercentage,
+		SessionCount: row.SessionCount, ActiveDays: row.ActiveDays,
+		PreviousActiveSeconds: row.PreviousActiveSeconds,
 	}
-	if row.StartedAt != nil {
-		date := time.UnixMilli(*row.StartedAt).In(location).Format(time.DateOnly)
-		book.StartedAt = &date
-	}
-	return book
 }
 
 // ReadingRecent returns a local-calendar recent-reading snapshot for one
@@ -76,19 +65,18 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 	result := RecentResponse{
 		Unit: string(period.Unit), Anchor: span.from, From: span.from, To: span.to,
 		Timezone: timezone, Books: []RecentBook{}, Daily: make([]RecentDaily, len(cal.days)),
-		Current: []RecentCurrent{},
 	}
 	dailyIndex := make(map[string]int, len(cal.days))
 	for i, day := range cal.days {
 		result.Daily[i] = RecentDaily{Date: day.Date, Books: []RecentDailyBook{}}
 		dailyIndex[day.Date] = i
 	}
-	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON, currentJSON string
+	var booksJSON, summaryJSON, previousSummaryJSON, dailyJSON string
 	err = s.reader.QueryRowContext(ctx, recentQuery,
 		sql.Named("user_id", viewer.UserID),
 		sql.Named("include_hidden", hidden),
 		sql.Named("days", string(daysJSON)), sql.Named("previous_days", string(previousJSON)),
-	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON, &currentJSON)
+	).Scan(&booksJSON, &summaryJSON, &previousSummaryJSON, &dailyJSON)
 	if err != nil {
 		return RecentResponse{}, fmt.Errorf("aggregate recent reading stats: %w", err)
 	}
@@ -100,7 +88,7 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 		return RecentResponse{}, fmt.Errorf("%w: period exceeds 1000 active books; choose a smaller range", ErrInvalid)
 	}
 	for _, row := range books {
-		result.Books = append(result.Books, row.book(span.location))
+		result.Books = append(result.Books, row.book())
 	}
 	var daily []struct {
 		Date          string `json:"date"`
@@ -119,25 +107,6 @@ func (s *Service) ReadingRecent(ctx context.Context, viewer Viewer, period Readi
 		result.Daily[index].Books = append(result.Daily[index].Books, RecentDailyBook{
 			BookID: item.BookID, ActiveSeconds: item.ActiveSeconds,
 		})
-	}
-	var current []struct {
-		BookID   int64   `json:"book_id"`
-		Title    string  `json:"title"`
-		CoverURL *string `json:"cover_url"`
-		// LastSessionAt is the only input for the viewer-local LastRead below, so the
-		// payload carries it while RecentCurrent (the API shape) does not.
-		LastSessionAt *int64 `json:"last_session_at"`
-	}
-	if err := json.Unmarshal([]byte(currentJSON), &current); err != nil {
-		return RecentResponse{}, fmt.Errorf("decode recent current books: %w", err)
-	}
-	for _, item := range current {
-		book := RecentCurrent{BookID: item.BookID, Title: item.Title, CoverURL: item.CoverURL}
-		if item.LastSessionAt != nil {
-			date := time.UnixMilli(*item.LastSessionAt).In(span.location).Format(time.DateOnly)
-			book.LastRead = &date
-		}
-		result.Current = append(result.Current, book)
 	}
 	var summary RecentSummary
 	if err := json.Unmarshal([]byte(summaryJSON), &summary.RecentTotals); err != nil {

@@ -23,7 +23,6 @@ func StatsMount(service *stats.Service, authentication *auth.Service, logger *sl
 		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/books", handler.books)
 		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/reading", handler.reading)
 		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/reading/recent", handler.recent)
-		router.With(SessionMiddleware(authentication, logger)).Get("/api/v1/stats/reading/recent/book", handler.recentBook)
 	}
 }
 
@@ -92,43 +91,6 @@ func (h *statsHTTP) recent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
 		h.logger.Error("write recent reading stats response", "error", err)
-	}
-}
-
-func (h *statsHTTP) recentBook(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	user, ok := ViewerFromRequest(r)
-	if !ok {
-		WriteProblem(w, h.logger, http.StatusUnauthorized, "")
-		return
-	}
-	values, err := url.ParseQuery(r.URL.RawQuery)
-	bookID, bookErr := strconv.ParseInt(values.Get("book_id"), 10, 64)
-	if err != nil || len(values) != 4 || len(values["book_id"]) != 1 || len(values["unit"]) != 1 ||
-		len(values["anchor"]) != 1 || len(values["timezone"]) != 1 ||
-		values.Get("unit") == "" || values.Get("anchor") == "" || values.Get("timezone") == "" ||
-		bookErr != nil || bookID < 1 || strconv.FormatInt(bookID, 10) != values.Get("book_id") {
-		WriteProblem(w, h.logger, http.StatusBadRequest,
-			"Exactly one book_id, unit (week, month, or year), anchor, and timezone parameter are required.")
-		return
-	}
-	result, err := h.service.ReadingRecentBook(r.Context(), stats.Viewer{
-		UserID: user.ID, IsAdmin: user.Role == "admin", PrivateShelfUnlocked: user.PrivateShelfUnlocked,
-	}, bookID, stats.ReadingPeriod{
-		Unit: stats.ReadingPeriodUnit(values.Get("unit")), Anchor: values.Get("anchor"),
-	}, values.Get("timezone"))
-	if err != nil {
-		if errors.Is(err, stats.ErrInvalid) {
-			WriteProblem(w, h.logger, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid stats request: "))
-		} else {
-			h.logger.Error("recent book stats request failed", "request_id", RequestID(r), "error", err)
-			WriteProblem(w, h.logger, http.StatusInternalServerError, "")
-		}
-		return
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if err := json.NewEncoder(w).Encode(result); err != nil {
-		h.logger.Error("write recent book stats response", "error", err)
 	}
 }
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ReadingStats } from '#lib/stats/reading-types.js';
-import type { RecentBookResponse, RecentResponse } from '#lib/stats/recent-activity-types.js';
+import type { RecentResponse } from '#lib/stats/recent-activity-types.js';
 import type { PeriodUnit } from '#lib/stats/periods.js';
 
 const VIEWER_ZONE = 'America/New_York';
@@ -109,48 +109,23 @@ function recentStats(query: RecentQuery, empty = false): RecentResponse {
 				] : []
 			};
 		}),
-		current: empty ? [] : [
-			{ book_id: 11, title: 'Recent book', cover_url: null, last_read: today },
-			{ book_id: 12, title: 'Older book', cover_url: null, last_read: addDays(today, -10) },
-			{ book_id: 13, title: 'Never book', cover_url: null, last_read: null }
-		],
 		books: empty ? [] : [
 			{
-				book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null, started_at: addDays(today, -30),
+				book_id: 11, title: 'Recent book', cover_url: null,
 				last_read: today, last_session_at: FIXED_AT.getTime() - 2 * 3_600_000, active_seconds: 3600,
-				pages_turned: 24, progress_start: 0.34, progress_end: 0.51, latest_percentage: 0.55
+				session_count: 2, active_days: 1, previous_active_seconds: 1800
 			},
 			{
-				book_id: 12, title: 'Older book', authors: [], cover_url: null, started_at: null,
+				book_id: 12, title: 'Older book', cover_url: null,
 				last_read: addDays(today, -10), last_session_at: FIXED_AT.getTime() - 10 * DAY_MS, active_seconds: 1800,
-				pages_turned: null, progress_start: null, progress_end: 0.2, latest_percentage: null
+				session_count: 1, active_days: 1, previous_active_seconds: 1800
 			},
 			{
-				book_id: 14, title: 'Plain book', authors: [], cover_url: null, started_at: addDays(today, -45),
-				last_read: addDays(today, -3), last_session_at: FIXED_AT.getTime(), active_seconds: 60,
-				pages_turned: null, progress_start: null, progress_end: null, latest_percentage: null
+				book_id: 14, title: 'Plain book', cover_url: null,
+				last_read: addDays(today, -3), last_session_at: FIXED_AT.getTime(), active_seconds: 0,
+				session_count: 1, active_days: 1, previous_active_seconds: 0
 			}
 		]
-	};
-}
-
-function bookComparison(query: RecentQuery, estimate: string | null = '2026-03-12'): RecentBookResponse {
-	const seconds = [600, 1200, 0, 900, 1500, 0, 1800, 3600];
-	const lastWeek = weekAnchor(query.anchor);
-	return {
-		book_id: 11, title: 'Recent book', authors: ['Ada Reader'], cover_url: null,
-		unit: query.unit, anchor: query.anchor, from: query.anchor, to: periodEnd(query.unit, query.anchor),
-		timezone: query.timezone,
-		active_seconds: 5400, session_count: 3, last_read: viewerToday(),
-		last_session_at: FIXED_AT.getTime(), latest_percentage: 0.55,
-		weekly: seconds.map((active_seconds, index) => ({
-			week_start: addDays(lastWeek, -7 * (seconds.length - 1 - index)),
-			active_seconds, session_count: active_seconds > 0 ? 1 : 0
-		})),
-		progress: [0.1, 0.2, 0.3, 0.4, 0.5].map((percentage, index) => ({
-			recorded_on: addDays(query.anchor, index), percentage
-		})),
-		progress_per_hour: 8.4, estimated_completion_on: estimate
 	};
 }
 
@@ -290,7 +265,7 @@ test('reading cards recover from failures and show empty and localized results',
 	expect(calls).toBe(2);
 });
 
-test('recent reading panel renders a summary and table, switches period and sorts locally', async ({ page }) => {
+test('recent reading panel renders a cover gallery, time delta and focus-linked timeline', async ({ page }) => {
 	await page.clock.setFixedTime(FIXED_AT);
 	await authenticate(page);
 	const requests: URL[] = [];
@@ -303,89 +278,69 @@ test('recent reading panel renders a summary and table, switches period and sort
 	const today = viewerToday();
 	const panel = page.getByRole('region', { name: 'Recent Reading', exact: true });
 	await expect(panel.getByRole('heading', { name: 'Recent Reading' })).toBeVisible();
-	// The selected range sits beside the panel title, not in the Current Reading section.
 	await expect(panel.getByRole('heading', { name: 'Recent Reading' }).locator('..')).toContainText('Mar 1 - Mar 31, 2026');
-	await expect(panel.getByRole('heading', { name: 'Slowing down' })).toHaveCount(0);
 	await expect.poll(() => requests.length).toBe(1);
 	expect(parameters(requests[0])).toEqual([
 		['unit', 'month'], ['anchor', periodAnchor('month', today)], ['timezone', VIEWER_ZONE]
 	]);
-	expect(requests[0].searchParams.get('anchor')).toBe(`${today.slice(0, 7)}-01`);
 	const unitToggle = panel.getByRole('button', { name: 'Period: Month', exact: true });
 	const periodSelect = panel.getByLabel('Select Period', { exact: true });
 	await expect(unitToggle).toHaveAttribute('data-recent-unit', 'month');
 	await expect(periodSelect.locator('option')).toHaveCount(24);
 	const summary = panel.getByLabel('Recent reading summary', { exact: true });
 	await expect(summary.getByText('Sessions', { exact: true }).locator('..')).toContainText('3');
-	await expect(panel.getByTestId('recent-comparison')).toContainText('↑ 50%');
-	const table = panel.getByRole('table');
-	await expect(table.getByRole('columnheader')).toHaveText(['Book', 'Started', 'Last Read', 'Time', 'Progress', 'Compare']);
-	await expect(table.getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
-	await expect(table.getByRole('link', { name: 'Recent book', exact: true })).toBeVisible();
-	await expect(panel.getByRole('cell', { name: 'Today' })).toBeVisible();
-	await expect(panel.getByText('34% → 51%', { exact: true })).toBeVisible();
-	const recentRow = panel.getByRole('row').filter({ hasText: 'Recent book' });
-	await expect(recentRow).toContainText('34% → 51%');
-	await expect(recentRow).toContainText('+17%');
-	const olderRow = panel.getByRole('row').filter({ hasText: 'Older book' });
-	await expect(olderRow).toContainText('20%');
-	await expect(olderRow).not.toContainText('→');
-	const plainRow = panel.getByRole('row').filter({ hasText: 'Plain book' });
-	await expect(plainRow).toContainText('—');
-	await expect(panel.getByRole('heading', { name: 'Active now', exact: true })).toHaveCount(0);
-	await expect(panel.getByRole('heading', { name: 'Reading Rhythm', exact: true })).toHaveCount(0);
-	const timeline = panel.getByRole('group', { name: 'Daily reading time stacked by book' });
-	await expect(timeline).toBeVisible();
-	await expect(panel.getByRole('tooltip')).toHaveCount(0);
+	await expect(panel.getByTestId('recent-time-delta')).toContainText('+0h 30m');
+	await expect(panel.getByTestId('recent-time-delta')).toContainText('↑ 50%');
+	await expect(panel.getByRole('table')).toHaveCount(0);
+	await expect(panel.getByRole('heading', { name: 'Current Reading', exact: true })).toHaveCount(0);
+	await expect(panel.getByRole('heading', { name: 'Reading Timeline', exact: true })).toBeVisible();
+	const gallery = panel.getByRole('group', { name: 'Reading books', exact: true });
+	await expect(gallery.getByRole('button', { name: 'All Books', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	const recentButton = gallery.getByRole('button', { name: 'Show Recent book', exact: true });
+	await expect(recentButton).toHaveAttribute('aria-pressed', 'false');
+	const allRects = panel.locator('rect[data-book-id="all"]');
+	await expect(allRects.first()).toHaveAttribute('fill', 'var(--chart-accent)');
+	await expect(panel.getByRole('group', { name: 'Daily reading time, focused versus other books' })).toBeVisible();
 	const timelineSection = panel.locator('section[aria-labelledby="recent-timeline-heading"]');
 	await timelineSection.scrollIntoViewIfNeeded();
 	const sectionBox = await timelineSection.boundingBox();
 	expect(sectionBox).not.toBeNull();
-	await panel.locator('rect[data-book-id="11"]').first().hover();
+	await panel.locator('svg rect[fill="transparent"]').last().hover();
 	const tooltip = panel.getByRole('tooltip');
 	await expect(tooltip).toBeVisible();
-	await expect(tooltip).toContainText('Recent book');
-	await expect(tooltip).toContainText('1 h 0 min');
+	await expect(tooltip).toContainText('1 h 30 min');
 	expect(await timelineSection.boundingBox()).toEqual(sectionBox);
-	await panel.getByRole('button', { name: 'Recent book', exact: true }).click();
-	await expect(panel.locator('rect[data-book-id="12"]')).toHaveClass(/dimmed/);
-	await panel.getByRole('button', { name: 'All Books', exact: true }).click();
-	await expect(panel.locator('rect[data-book-id="12"]')).not.toHaveClass(/dimmed/);
 
-	const bodyRows = table.locator('tbody tr');
-	await expect(bodyRows).toHaveCount(3);
-	await expect(bodyRows.nth(0)).toContainText('Plain book');
-	await expect(bodyRows.nth(1)).toContainText('Recent book');
-	await expect(bodyRows.nth(2)).toContainText('Older book');
-	const sortSelect = panel.getByLabel('Sort Books', { exact: true });
-	await expect(sortSelect).toHaveValue('recent');
-	await sortSelect.selectOption('time');
-	await expect(bodyRows.nth(0)).toContainText('Recent book');
-	await expect(bodyRows.nth(1)).toContainText('Older book');
-	await expect(bodyRows.nth(2)).toContainText('Plain book');
+	await recentButton.click();
+	await expect(recentButton).toHaveAttribute('aria-pressed', 'true');
+	await expect(gallery.getByRole('button', { name: 'All Books', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect(summary.getByText('Reading Time', { exact: true }).locator('..')).toContainText('1 h 0 min');
+	await expect(summary.getByText('Sessions', { exact: true }).locator('..')).toContainText('2');
+	await expect(panel.getByTestId('recent-time-delta')).toContainText('+0h 30m');
+	await expect(panel.getByTestId('recent-time-delta')).toContainText('↑ 100%');
+	await expect(panel.locator('rect[data-book-id="11"]').first()).toHaveAttribute('fill', 'var(--chart-accent)');
+	await expect(panel.locator('rect[data-book-id="others"]').first()).toHaveAttribute('fill', 'var(--chart-level-1)');
+
+	await recentButton.click();
+	await expect(gallery.getByRole('button', { name: 'All Books', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(summary.getByText('Reading Time', { exact: true }).locator('..')).toContainText('1 h 30 min');
+	await expect(panel.locator('rect[data-book-id="others"]')).toHaveCount(0);
 
 	await unitToggle.click();
 	await expect.poll(() => requests.length).toBe(2);
 	expect(parameters(requests[1])).toEqual([
 		['unit', 'year'], ['anchor', periodAnchor('year', today)], ['timezone', VIEWER_ZONE]
 	]);
-	expect(requests[1].searchParams.get('anchor')).toBe(`${today.slice(0, 4)}-01-01`);
-	await expect(periodSelect).toHaveValue(today.slice(0, 4));
-
 	await panel.getByRole('button', { name: 'Period: Year', exact: true }).click();
 	await expect.poll(() => requests.length).toBe(3);
 	expect(parameters(requests[2])).toEqual([
 		['unit', 'week'], ['anchor', periodAnchor('week', today)], ['timezone', VIEWER_ZONE]
 	]);
-	expect(new Date(`${requests[2].searchParams.get('anchor')}T00:00:00Z`).getUTCDay()).toBe(1);
-	await expect(periodSelect.locator('option')).toHaveCount(52);
-
 	await panel.getByRole('button', { name: 'Period: Week', exact: true }).click();
 	await expect.poll(() => requests.length).toBe(4);
 	expect(parameters(requests[3])).toEqual([
 		['unit', 'month'], ['anchor', periodAnchor('month', today)], ['timezone', VIEWER_ZONE]
 	]);
-	expect(requests[3].searchParams.get('anchor')).toBe(`${today.slice(0, 7)}-01`);
 	expect(requests).toHaveLength(4);
 	const accessibility = await new AxeBuilder({ page }).include('main').analyze();
 	expect(accessibility.violations).toEqual([]);
@@ -409,53 +364,4 @@ test('recent reading panel recovers from a failed request and shows its empty st
 	await expect(panel.getByText('No reading in the previous period', { exact: true })).toBeVisible();
 	await expect(panel.getByText('No reading activity in this period.', { exact: true })).toBeVisible();
 	expect(calls).toBe(2);
-});
-
-
-test('book comparison opens from a row, closes with focus return and Back, and handles missing estimates', async ({ page }) => {
-	await page.clock.setFixedTime(FIXED_AT);
-	await authenticate(page);
-	let estimate: string | null = '2026-03-12';
-	const requests: URL[] = [];
-	await page.route('**/api/v1/stats/reading/recent/book?*', (route) => {
-		const url = new URL(route.request().url());
-		requests.push(url);
-		return route.fulfill({ json: bookComparison(recentQuery(url), estimate) });
-	});
-	await page.goto('/stats/reading');
-	const today = viewerToday();
-	const panel = page.getByRole('region', { name: 'Recent Reading', exact: true });
-	const compare = panel.getByRole('table').getByRole('button', { name: 'Compare Recent book', exact: true });
-	await compare.click();
-	const dialog = page.getByRole('dialog', { name: 'Recent book', exact: true });
-	await expect(dialog).toBeVisible();
-	await expect(dialog.getByRole('link', { name: 'Recent book', exact: true })).toHaveAttribute('href', '/books/11');
-	await expect(dialog.getByText('+8.4% / hour', { exact: true })).toBeVisible();
-	await expect(dialog.getByText('↑ 100%', { exact: true })).toBeVisible();
-	await expect(dialog.getByRole('group', { name: 'Daily reading time stacked by book' })).toBeVisible();
-	await expect(dialog.getByRole('img', { name: 'Book progress over the selected period' })).toBeVisible();
-	const estimateLine = dialog.locator('p').filter({ hasText: 'Estimated Finish:' });
-	await expect(estimateLine).toContainText('Mar 12, 2026');
-	expect(parameters(requests[0])).toEqual([
-		['book_id', '11'], ['unit', 'month'], ['anchor', periodAnchor('month', today)], ['timezone', VIEWER_ZONE]
-	]);
-	const close = dialog.getByRole('button', { name: 'Close book comparison', exact: true }).last();
-	await expect(close).toBeFocused();
-	await close.click();
-	await expect(dialog).toHaveCount(0);
-	await expect(compare).toBeFocused();
-
-	await compare.click();
-	await expect(dialog).toBeVisible();
-	await page.goBack();
-	await expect(dialog).toHaveCount(0);
-	await expect(compare).toBeFocused();
-
-	estimate = null;
-	await compare.click();
-	await expect(dialog).toBeVisible();
-	await expect(dialog.getByText('Estimated Finish:', { exact: true })).toHaveCount(0);
-	await expect(dialog.getByText('Estimated completion from a linear trend over your progress samples.')).toHaveCount(0);
-	await dialog.getByRole('button', { name: 'Close book comparison', exact: true }).last().click();
-	await expect(dialog).toHaveCount(0);
 });

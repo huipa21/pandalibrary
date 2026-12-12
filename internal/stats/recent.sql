@@ -7,8 +7,7 @@ WITH visible_books AS (
           SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = @user_id
       ))
 ), period_sessions AS (
-    SELECT rs.seq, rs.book_id, rs.started_at, rs.active_seconds, rs.pages_turned,
-           rs.start_percentage, rs.end_percentage,
+    SELECT rs.book_id, rs.started_at, rs.active_seconds,
            CAST(json_extract(d.value, '$.date') AS TEXT) AS date, 1 AS current
     FROM json_each(@days) d
     CROSS JOIN reading_sessions rs ON rs.user_id = @user_id
@@ -16,8 +15,7 @@ WITH visible_books AS (
         AND rs.started_at < json_extract(d.value, '$.end')
     JOIN visible_books b ON b.id = rs.book_id
     UNION ALL
-    SELECT rs.seq, rs.book_id, rs.started_at, rs.active_seconds, rs.pages_turned,
-           rs.start_percentage, rs.end_percentage,
+    SELECT rs.book_id, rs.started_at, rs.active_seconds,
            CAST(json_extract(d.value, '$.date') AS TEXT) AS date, 0 AS current
     FROM json_each(@previous_days) d
     CROSS JOIN reading_sessions rs ON rs.user_id = @user_id
@@ -28,46 +26,37 @@ WITH visible_books AS (
     SELECT * FROM period_sessions WHERE current = 1
 ), ranked AS (
     SELECT s.*,
-           ROW_NUMBER() OVER (PARTITION BY book_id ORDER BY started_at, seq) AS first_position,
-           ROW_NUMBER() OVER (PARTITION BY book_id ORDER BY started_at DESC, seq DESC) AS last_position
+           ROW_NUMBER() OVER (PARTITION BY book_id ORDER BY started_at DESC, book_id) AS last_position
     FROM current_sessions s
 ), book_totals AS (
     SELECT book_id, SUM(active_seconds) AS active_seconds,
-           MAX(started_at) AS last_session_at, SUM(pages_turned) AS pages_turned
+           MAX(started_at) AS last_session_at,
+           COUNT(*) AS session_count,
+           COUNT(DISTINCT date) AS active_days
     FROM current_sessions GROUP BY book_id
+), book_previous AS (
+    SELECT book_id, COALESCE(SUM(active_seconds), 0) AS previous_active_seconds
+    FROM period_sessions WHERE current = 0 GROUP BY book_id
 ), daily_groups AS (
     SELECT date, book_id, SUM(active_seconds) AS active_seconds
     FROM current_sessions GROUP BY date, book_id
-), current_books AS (
-    SELECT ub.book_id, b.title, b.cover_sha256
-    FROM user_books ub JOIN visible_books b ON b.id = ub.book_id
-    WHERE ub.user_id = @user_id AND ub.status IN ('reading', 'rereading')
 ), book_rows AS (
-    SELECT t.book_id, b.title, t.active_seconds, t.pages_turned,
-           t.last_session_at,
+    SELECT t.book_id, b.title, t.active_seconds, t.last_session_at,
+           t.session_count, t.active_days,
+           COALESCE(p.previous_active_seconds, 0) AS previous_active_seconds,
            (SELECT r.date FROM ranked r WHERE r.book_id = t.book_id AND r.last_position = 1) AS last_read,
-           (SELECT r.start_percentage FROM ranked r WHERE r.book_id = t.book_id AND r.first_position = 1) AS progress_start,
-           (SELECT r.end_percentage FROM ranked r WHERE r.book_id = t.book_id AND r.last_position = 1) AS progress_end,
-           (SELECT ub.started_at FROM user_books ub
-            WHERE ub.user_id = @user_id AND ub.book_id = t.book_id) AS started_at,
-           COALESCE((SELECT rp.percentage FROM reading_progress rp
-                     WHERE rp.user_id = @user_id AND rp.book_id = t.book_id),
-                    (SELECT r.end_percentage FROM ranked r WHERE r.book_id = t.book_id AND r.last_position = 1)) AS latest_percentage,
-           COALESCE((SELECT json_group_array(name) FROM (
-               SELECT a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
-               WHERE ba.book_id = t.book_id AND ba.role = 'author' ORDER BY ba.position, a.id
-           )), json('[]')) AS authors,
            CASE WHEN b.cover_sha256 IS NOT NULL THEN '/api/v1/books/' || t.book_id || '/cover' END AS cover_url
-    FROM book_totals t JOIN visible_books b ON b.id = t.book_id
+    FROM book_totals t
+    JOIN visible_books b ON b.id = t.book_id
+    LEFT JOIN book_previous p ON p.book_id = t.book_id
 )
 SELECT
     COALESCE((SELECT json_group_array(json_object(
-        'book_id', r.book_id, 'title', r.title, 'authors', json(r.authors),
-        'cover_url', r.cover_url, 'last_read', r.last_read,
-        'last_session_at', r.last_session_at, 'active_seconds', r.active_seconds,
-        'pages_turned', r.pages_turned,
-        'progress_start', r.progress_start, 'progress_end', r.progress_end,
-        'latest_percentage', r.latest_percentage, 'started_at', r.started_at
+        'book_id', r.book_id, 'title', r.title, 'cover_url', r.cover_url,
+        'last_read', r.last_read, 'last_session_at', r.last_session_at,
+        'active_seconds', r.active_seconds, 'session_count', r.session_count,
+        'active_days', r.active_days,
+        'previous_active_seconds', r.previous_active_seconds
     )) FROM (
         SELECT * FROM book_rows ORDER BY last_session_at DESC, book_id
     ) r), json('[]')) AS books,
@@ -87,17 +76,4 @@ SELECT
         'date', d.date, 'book_id', d.book_id, 'active_seconds', d.active_seconds
     )) FROM (
         SELECT * FROM daily_groups ORDER BY date, active_seconds DESC, book_id
-    ) d), json('[]')) AS daily,
-    COALESCE((SELECT json_group_array(json_object(
-        'book_id', c.book_id, 'title', c.title,
-        'cover_url', CASE WHEN c.cover_sha256 IS NOT NULL THEN '/api/v1/books/' || c.book_id || '/cover' END,
-        'last_session_at', (SELECT MAX(rs.started_at) FROM reading_sessions rs
-                            WHERE rs.user_id = @user_id AND rs.book_id = c.book_id)
-    )) FROM (
-        SELECT * FROM current_books
-        ORDER BY (SELECT MAX(rs.started_at) FROM reading_sessions rs
-                  WHERE rs.user_id = @user_id AND rs.book_id = current_books.book_id) IS NULL,
-                 (SELECT MAX(rs.started_at) FROM reading_sessions rs
-                  WHERE rs.user_id = @user_id AND rs.book_id = current_books.book_id) DESC,
-                 book_id
-    ) c), json('[]')) AS current;
+    ) d), json('[]')) AS daily;

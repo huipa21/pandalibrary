@@ -2,15 +2,14 @@ package stats
 
 // RecentResponse is one local-calendar snapshot of a viewer's recent reading.
 type RecentResponse struct {
-	Unit     string          `json:"unit"`
-	Anchor   string          `json:"anchor"`
-	From     string          `json:"from"`
-	To       string          `json:"to"`
-	Timezone string          `json:"timezone"`
-	Summary  RecentSummary   `json:"summary"`
-	Books    []RecentBook    `json:"books"`
-	Daily    []RecentDaily   `json:"daily"`
-	Current  []RecentCurrent `json:"current"`
+	Unit     string        `json:"unit"`
+	Anchor   string        `json:"anchor"`
+	From     string        `json:"from"`
+	To       string        `json:"to"`
+	Timezone string        `json:"timezone"`
+	Summary  RecentSummary `json:"summary"`
+	Books    []RecentBook  `json:"books"`
+	Daily    []RecentDaily `json:"daily"`
 }
 
 type RecentTotals struct {
@@ -27,18 +26,15 @@ type RecentSummary struct {
 }
 
 type RecentBook struct {
-	BookID           int64    `json:"book_id"`
-	Title            string   `json:"title"`
-	Authors          []string `json:"authors"`
-	CoverURL         *string  `json:"cover_url"`
-	LastRead         string   `json:"last_read"`
-	LastSessionAt    int64    `json:"last_session_at"`
-	ActiveSeconds    int64    `json:"active_seconds"`
-	PagesTurned      *int64   `json:"pages_turned"`
-	ProgressStart    *float64 `json:"progress_start"`
-	ProgressEnd      *float64 `json:"progress_end"`
-	LatestPercentage *float64 `json:"latest_percentage"`
-	StartedAt        *string  `json:"started_at"`
+	BookID                int64   `json:"book_id"`
+	Title                 string  `json:"title"`
+	CoverURL              *string `json:"cover_url"`
+	LastRead              string  `json:"last_read"`
+	LastSessionAt         int64   `json:"last_session_at"`
+	ActiveSeconds         int64   `json:"active_seconds"`
+	SessionCount          int64   `json:"session_count"`
+	ActiveDays            int64   `json:"active_days"`
+	PreviousActiveSeconds int64   `json:"previous_active_seconds"`
 }
 
 type RecentDaily struct {
@@ -50,43 +46,4 @@ type RecentDaily struct {
 type RecentDailyBook struct {
 	BookID        int64 `json:"book_id"`
 	ActiveSeconds int64 `json:"active_seconds"`
-}
-
-type RecentCurrent struct {
-	BookID   int64   `json:"book_id"`
-	Title    string  `json:"title"`
-	CoverURL *string `json:"cover_url"`
-	LastRead *string `json:"last_read"`
-}
-
-type RecentBookResponse struct {
-	BookID                int64                `json:"book_id"`
-	Title                 string               `json:"title"`
-	Authors               []string             `json:"authors"`
-	CoverURL              *string              `json:"cover_url"`
-	Unit                  string               `json:"unit"`
-	Anchor                string               `json:"anchor"`
-	From                  string               `json:"from"`
-	To                    string               `json:"to"`
-	Timezone              string               `json:"timezone"`
-	ActiveSeconds         int64                `json:"active_seconds"`
-	SessionCount          int64                `json:"session_count"`
-	LastRead              *string              `json:"last_read"`
-	LastSessionAt         *int64               `json:"last_session_at"`
-	LatestPercentage      *float64             `json:"latest_percentage"`
-	Weekly                []RecentBookWeek     `json:"weekly"`
-	Progress              []RecentBookProgress `json:"progress"`
-	ProgressPerHour       *float64             `json:"progress_per_hour"`
-	EstimatedCompletionOn *string              `json:"estimated_completion_on"`
-}
-
-type RecentBookWeek struct {
-	WeekStart     string `json:"week_start"`
-	ActiveSeconds int64  `json:"active_seconds"`
-	SessionCount  int64  `json:"session_count"`
-}
-
-type RecentBookProgress struct {
-	RecordedOn string  `json:"recorded_on"`
-	Percentage float64 `json:"percentage"`
 }

@@ -2,7 +2,6 @@ package stats
 
 import (
 	"context"
-	"errors"
 	"testing"
 )
 
@@ -50,14 +49,6 @@ func TestStatsIncludeHiddenPersonalBooksOnlyWhenUnlocked(t *testing.T) {
 	if err != nil || len(unlockedRecent.Books) != 1 || unlockedRecent.Books[0].BookID != 105 {
 		t.Fatalf("unlocked recent = %+v, %v", unlockedRecent, err)
 	}
-	if _, err := f.service.ReadingRecentBook(ctx, locked, 105, period, "UTC"); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("locked recent book error = %v, want invalid", err)
-	}
-	unlockedBook, err := f.service.ReadingRecentBook(ctx, unlocked, 105, period, "UTC")
-	if err != nil || unlockedBook.BookID != 105 || unlockedBook.ActiveSeconds != 120 {
-		t.Fatalf("unlocked recent book = %+v, %v", unlockedBook, err)
-	}
-
 	lockedBooks, err := f.service.Books(ctx, locked, "UTC")
 	if err != nil {
 		t.Fatal(err)

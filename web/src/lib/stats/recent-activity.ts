@@ -1,10 +1,5 @@
-import { addDays, dayNumber } from './api.js';
-import * as m from '#lib/paraglide/messages.js';
-import type {
-	RecentBook, RecentBookProgress, RecentBookWeek, RecentDaily, RecentDailyBook
-} from './recent-activity-types.js';
-
-export type RecentSort = 'recent' | 'time' | 'progress';
+import { addDays, dayNumber, durationParts } from './api.js';
+import type { RecentDaily, RecentDailyBook } from './recent-activity-types.js';
 
 export type RelativeRead =
 	| { kind: 'today' }
@@ -26,13 +21,12 @@ export function formatDeltaPercent(delta: number | null): string {
 	return `${rounded > 0 ? '↑' : '↓'} ${Math.abs(rounded)}%`;
 }
 
-/** Comparison phrasing follows the calendar unit of the selected period. */
-export function previousPeriodLabel(value: string): string {
-	switch (value) {
-		case 'week': return m['stats.recent.previous.week']();
-		case 'year': return m['stats.recent.previous.year']();
-		default: return m['stats.recent.previous.month']();
-	}
+/** Signed hour/minute change; no baseline returns null rather than a fabricated zero. */
+export function formatTimeDelta(current: number, previous: number | null): string | null {
+	if (previous === null || !Number.isFinite(current) || !Number.isFinite(previous)) return null;
+	const { hours, minutes } = durationParts(Math.abs(current - previous));
+	const sign = current > previous ? '+' : current < previous ? '−' : '±';
+	return `${sign}${hours}h ${minutes}m`;
 }
 
 /** Calendar-date arithmetic only, so DST transitions cannot shift relative labels. */
@@ -46,57 +40,6 @@ export function relativeLastRead(lastRead: string, today: string): RelativeRead 
 	return { kind: 'days', days: difference };
 }
 
-export function progressGain(book: Pick<RecentBook, 'progress_start' | 'progress_end'>): number | null {
-	if (book.progress_start === null || book.progress_end === null) return null;
-	return book.progress_end - book.progress_start;
-}
-
-export function formatPercent(value: number): string {
-	return `${Math.round(value * 100)}%`;
-}
-
-/** Raw progress cell: both endpoints, only the latest, or an explicit missing marker. */
-export function formatProgress(book: Pick<RecentBook, 'progress_start' | 'progress_end'>): string {
-	if (book.progress_start !== null && book.progress_end !== null) {
-		return `${formatPercent(book.progress_start)} → ${formatPercent(book.progress_end)}`;
-	}
-	if (book.progress_end !== null) return formatPercent(book.progress_end);
-	return '—';
-}
-
-/** Muted gain chip; regressions stay negative rather than being hidden. */
-export function formatProgressGain(book: Pick<RecentBook, 'progress_start' | 'progress_end'>): string {
-	const gain = progressGain(book);
-	if (gain === null) return '';
-	const points = Math.round(gain * 100);
-	if (points === 0) return '';
-	return `${points > 0 ? '+' : '−'}${Math.abs(points)}%`;
-}
-
-/** Stable client-side ordering; ties always fall back to the book id. */
-export function sortRecentBooks(books: readonly RecentBook[], mode: RecentSort): RecentBook[] {
-	return books.toSorted((a, b) => {
-		if (mode === 'time' && a.active_seconds !== b.active_seconds) return b.active_seconds - a.active_seconds;
-		if (mode === 'progress') {
-			const gainA = progressGain(a);
-			const gainB = progressGain(b);
-			if (gainA !== gainB) {
-				if (gainA === null) return 1;
-				if (gainB === null) return -1;
-				return gainB - gainA;
-			}
-		}
-		if (mode === 'recent' && a.last_session_at !== b.last_session_at) return b.last_session_at - a.last_session_at;
-		return a.book_id - b.book_id;
-	});
-}
-
-/** Share of the largest book in the current table; avoids dividing by zero. */
-export function sharePercent(seconds: number, maximum: number): number {
-	if (!Number.isFinite(seconds) || !Number.isFinite(maximum) || seconds <= 0 || maximum <= 0) return 0;
-	return Math.max(0, Math.min(100, (seconds / maximum) * 100));
-}
-
 export interface TimelineBucket {
 	key: string;
 	label: string;
@@ -104,11 +47,6 @@ export interface TimelineBucket {
 	end: string;
 	active_seconds: number;
 	books: RecentDailyBook[];
-}
-
-interface StackSegment extends RecentDailyBook {
-	start: number;
-	percent: number;
 }
 
 function isoWeekStart(date: string): string {
@@ -154,7 +92,7 @@ export function timelineBuckets(daily: readonly RecentDaily[], mode: TimelineMod
 }
 
 /** Converts ordered entries to percentage segments with a cumulative start offset. */
-export function stackSegments(entries: readonly RecentDailyBook[]): StackSegment[] {
+export function stackSegments(entries: readonly RecentDailyBook[]): Array<RecentDailyBook & { start: number; percent: number }> {
 	const positive = entries.filter((entry) => Number.isFinite(entry.active_seconds) && entry.active_seconds > 0);
 	const total = positive.reduce((sum, entry) => sum + entry.active_seconds, 0);
 	if (total <= 0) return [];
@@ -165,48 +103,4 @@ export function stackSegments(entries: readonly RecentDailyBook[]): StackSegment
 		start += percent;
 		return segment;
 	});
-}
-
-interface ProgressPoint {
-	recorded_on: string;
-	percentage: number;
-	x: number;
-	y: number;
-}
-
-/** Week-over-week active-time change with an explicit no-baseline null. */
-export function weekDeltaPercent(weekly: readonly RecentBookWeek[]): number | null {
-	if (weekly.length < 2) return null;
-	return deltaPercent(
-		weekly[weekly.length - 1].active_seconds,
-		weekly[weekly.length - 2].active_seconds
-	);
-}
-
-/** Maps progress samples onto the selected from→to x axis and a 0–100% inverted y axis. */
-export function progressPoints(
-	progress: readonly RecentBookProgress[], from: string, to: string, width: number, height: number
-): ProgressPoint[] {
-	const start = dayNumber(from);
-	const end = dayNumber(to);
-	if (start === null || end === null || end <= start) return [];
-	return [...progress]
-		.map((sample) => ({ sample, day: dayNumber(sample.recorded_on) }))
-		.filter(({ sample, day }) =>
-			day !== null && day >= start && day <= end &&
-			Number.isFinite(sample.percentage) && sample.percentage >= 0 && sample.percentage <= 1)
-		.sort((a, b) => (a.day ?? 0) - (b.day ?? 0))
-		.map(({ sample, day }) => ({
-			recorded_on: sample.recorded_on,
-			percentage: sample.percentage,
-			x: ((day! - start) / (end - start)) * width,
-			y: (1 - sample.percentage) * height
-		}));
-}
-
-/** Signed one-decimal percentage-points-per-hour value; null has no invented number. */
-export function formatProgressPerHour(value: number | null): string {
-	if (value === null || !Number.isFinite(value)) return '';
-	const sign = value > 0 ? '+' : value < 0 ? '−' : '±';
-	return `${sign}${Math.abs(value).toFixed(1)}`;
 }

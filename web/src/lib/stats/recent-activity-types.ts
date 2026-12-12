@@ -16,16 +16,13 @@ export interface RecentSummary extends RecentTotals {
 export interface RecentBook {
 	book_id: number;
 	title: string;
-	authors: string[];
 	cover_url: string | null;
 	last_read: string;
 	last_session_at: number;
 	active_seconds: number;
-	pages_turned: number | null;
-	progress_start: number | null;
-	progress_end: number | null;
-	latest_percentage: number | null;
-	started_at: string | null;
+	session_count: number;
+	active_days: number;
+	previous_active_seconds: number;
 }
 
 export interface RecentDailyBook {
@@ -39,45 +36,6 @@ export interface RecentDaily {
 	books: RecentDailyBook[];
 }
 
-export interface RecentCurrent {
-	book_id: number;
-	title: string;
-	cover_url: string | null;
-	last_read: string | null;
-}
-
-export interface RecentBookWeek {
-	week_start: string;
-	active_seconds: number;
-	session_count: number;
-}
-
-export interface RecentBookProgress {
-	recorded_on: string;
-	percentage: number;
-}
-
-export interface RecentBookResponse {
-	book_id: number;
-	title: string;
-	authors: string[];
-	cover_url: string | null;
-	from: string;
-	to: string;
-	timezone: string;
-	unit: PeriodUnit;
-	anchor: string;
-	active_seconds: number;
-	session_count: number;
-	last_read: string | null;
-	last_session_at: number | null;
-	latest_percentage: number | null;
-	weekly: RecentBookWeek[];
-	progress: RecentBookProgress[];
-	progress_per_hour: number | null;
-	estimated_completion_on: string | null;
-}
-
 export interface RecentResponse {
 	unit: PeriodUnit;
 	anchor: string;
@@ -87,5 +45,4 @@ export interface RecentResponse {
 	summary: RecentSummary;
 	books: RecentBook[];
 	daily: RecentDaily[];
-	current: RecentCurrent[];
 }

@@ -3,7 +3,6 @@ package stats
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 )
@@ -29,20 +28,6 @@ func recentInstant(t *testing.T, date string, hour int, zone string) int64 {
 	}
 	return localMidnight(day, location).Add(time.Duration(hour) * time.Hour).UnixMilli()
 }
-
-func recentSession(f *statsFixture, t *testing.T, user, book int64, start int64, active int64, startPct, endPct *float64, pages *int64) {
-	t.Helper()
-	f.nextID++
-	f.exec(t, `INSERT INTO reading_sessions
-		(id, user_id, book_id, source, started_at, ended_at, active_seconds,
-		 start_percentage, end_percentage, pages_turned, created_at)
-		VALUES (?, ?, ?, 'web', ?, ?, ?, ?, ?, ?, ?)`,
-		fmt.Sprintf("00000000-0000-7000-8000-%012d", f.nextID),
-		user, book, start, start+active*1000, active, startPct, endPct, pages, start)
-}
-
-func pct(value float64) *float64 { return &value }
-func pages(value int64) *int64   { return &value }
 
 func TestReadingRecentValidation(t *testing.T) {
 	f := newStatsFixture(t)
@@ -132,7 +117,8 @@ func TestReadingRecentSummaryPeriodAndPreviousTotals(t *testing.T) {
 	if len(got.Books) != 3 || got.Books[0].BookID != 101 || got.Books[1].BookID != 103 || got.Books[2].BookID != 104 ||
 		got.Books[0].LastRead != "2026-02-05" || got.Books[0].ActiveSeconds != 3600 ||
 		got.Books[1].ActiveSeconds != 999 || got.Books[2].ActiveSeconds != 1800 ||
-		got.Books[0].StartedAt != nil {
+		got.Books[0].SessionCount != 2 || got.Books[0].ActiveDays != 1 ||
+		got.Books[0].PreviousActiveSeconds != 0 || got.Books[2].PreviousActiveSeconds != 1800 {
 		t.Fatalf("books = %+v", got.Books)
 	}
 
@@ -151,14 +137,14 @@ func TestReadingRecentBookFieldsOrderAndVisibility(t *testing.T) {
 	f := newStatsFixture(t)
 	early := recentInstant(t, "2026-02-04", 8, "UTC")
 	late := recentInstant(t, "2026-02-05", 9, "UTC")
+	book104 := recentInstant(t, "2026-02-05", 10, "UTC")
 	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, started_at, updated_at, rev)
 		VALUES (2, 101, 'reading', ?, 1, 1)`, early)
 	f.exec(t, `INSERT INTO reading_progress (user_id, book_id, source, percentage, updated_at, rev)
 		VALUES (2, 101, 'web', 0.61, ?, 1)`, late)
-	recentSession(f, t, 2, 101, early, 60, pct(0.2), pct(0.35), pages(12))
-	recentSession(f, t, 2, 101, late, 120, pct(0.35), pct(0.4), nil)
-	recentSession(f, t, 2, 104, late, 30, nil, nil, nil)
-	f.session(t, 2, 104, late+1, 0)
+	f.session(t, 2, 101, early, 60)
+	f.session(t, 2, 101, late, 120)
+	f.session(t, 2, 104, book104, 30)
 	f.session(t, 3, 101, late, 999)
 
 	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
@@ -170,56 +156,14 @@ func TestReadingRecentBookFieldsOrderAndVisibility(t *testing.T) {
 		t.Fatalf("order = %+v", got.Books)
 	}
 	book := got.Books[1]
-	if book.Title != "Visible" || len(book.Authors) != 2 || book.Authors[0] != "First" || book.Authors[1] != "Later" ||
-		book.LastRead != "2026-02-05" || book.LastSessionAt != late || book.ActiveSeconds != 180 ||
-		book.PagesTurned == nil || *book.PagesTurned != 12 ||
-		book.ProgressStart == nil || *book.ProgressStart != 0.2 ||
-		book.ProgressEnd == nil || *book.ProgressEnd != 0.4 ||
-		book.LatestPercentage == nil || *book.LatestPercentage != 0.61 || book.CoverURL != nil ||
-		book.StartedAt == nil || *book.StartedAt != "2026-02-04" {
+	if book.Title != "Visible" || book.LastRead != "2026-02-05" || book.LastSessionAt != late ||
+		book.ActiveSeconds != 180 || book.SessionCount != 2 || book.ActiveDays != 2 ||
+		book.CoverURL != nil {
 		t.Fatalf("book = %+v", book)
 	}
 	second := got.Books[0]
-	if second.PagesTurned != nil || second.ProgressStart != nil || second.ProgressEnd != nil ||
-		second.LatestPercentage != nil || second.ActiveSeconds != 30 ||
-		second.StartedAt != nil {
+	if second.ActiveSeconds != 30 || second.SessionCount != 1 || second.ActiveDays != 1 {
 		t.Fatalf("second = %+v", second)
-	}
-}
-
-func TestReadingRecentStartedAtUsesViewerCalendar(t *testing.T) {
-	f := newStatsFixture(t)
-	at := recentInstant(t, "2026-02-10", 9, "Asia/Shanghai")
-	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, started_at, updated_at, rev)
-		VALUES (2, 101, 'reading', ?, 1, 1)`, at)
-	recentSession(f, t, 2, 101, at, 60, nil, nil, nil)
-
-	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "Asia/Shanghai")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Books) != 1 || got.Books[0].StartedAt == nil || *got.Books[0].StartedAt != "2026-02-10" {
-		t.Fatalf("started_at = %+v", got.Books)
-	}
-	// An instant shortly after UTC midnight is still the previous day for this viewer.
-	boundary := recentInstant(t, "2026-02-11", 1, "Asia/Shanghai")
-	f.exec(t, `UPDATE user_books SET started_at = ? WHERE user_id = 2 AND book_id = 101`, boundary)
-	got, err = f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "Asia/Shanghai")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Books[0].StartedAt == nil || *got.Books[0].StartedAt != "2026-02-11" {
-		t.Fatalf("started_at boundary = %+v", got.Books[0].StartedAt)
-	}
-	newYork, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "America/New_York")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if newYork.Books[0].StartedAt == nil || *newYork.Books[0].StartedAt != "2026-02-10" {
-		t.Fatalf("started_at viewer calendar = %+v", newYork.Books[0].StartedAt)
 	}
 }
 
@@ -308,59 +252,5 @@ func TestReadingRecentDailyCompletenessOrderAndInvariant(t *testing.T) {
 	if got.Daily[26].Date != "2026-02-27" || got.Daily[26].ActiveSeconds != 0 ||
 		len(got.Daily[26].Books) != 1 {
 		t.Fatalf("previous day = %+v", got.Daily[26])
-	}
-}
-
-func TestReadingRecentCurrentUsesAllHistoryAndStatus(t *testing.T) {
-	f := newStatsFixture(t)
-	old := recentInstant(t, "2025-12-20", 9, "UTC")
-	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES
-		(2, 101, 'rereading', 1, 1), (2, 104, 'reading', 1, 1), (2, 102, 'reading', 1, 1),
-		(2, 103, 'reading', 1, 1), (3, 104, 'reading', 1, 1)`)
-	f.session(t, 2, 101, old, 60)
-	f.session(t, 2, 102, old, 60)
-	f.session(t, 2, 103, old, 60)
-	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Current) != 3 {
-		t.Fatalf("current = %+v", got.Current)
-	}
-	first, second, third := got.Current[0], got.Current[1], got.Current[2]
-	if first.BookID != 101 || first.Title != "Visible" ||
-		first.LastRead == nil || *first.LastRead != "2025-12-20" {
-		t.Fatalf("read book = %+v", first)
-	}
-	if second.BookID != 103 || second.LastRead == nil || *second.LastRead != "2025-12-20" {
-		t.Fatalf("cross-library read book = %+v", second)
-	}
-	if third.BookID != 104 || third.LastRead != nil || third.CoverURL != nil {
-		t.Fatalf("never read book = %+v", third)
-	}
-}
-
-func TestReadingRecentCurrentOrdersByLatestSession(t *testing.T) {
-	f := newStatsFixture(t)
-	early := recentInstant(t, "2025-12-20", 9, "UTC")
-	late := recentInstant(t, "2026-01-05", 9, "UTC")
-	f.exec(t, `INSERT INTO user_books (user_id, book_id, status, updated_at, rev) VALUES
-		(2, 101, 'reading', 1, 1), (2, 104, 'reading', 1, 1)`)
-	f.session(t, 2, 101, early, 60)
-	f.session(t, 2, 104, late, 60)
-	got, err := f.service.ReadingRecent(context.Background(), Viewer{UserID: 2},
-		ReadingPeriod{Unit: PeriodMonth, Anchor: "2026-02-01"}, "UTC")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Current) != 2 || got.Current[0].BookID != 104 || got.Current[1].BookID != 101 {
-		t.Fatalf("current order = %+v", got.Current)
-	}
-	if got.Current[0].LastRead == nil || *got.Current[0].LastRead != "2026-01-05" {
-		t.Fatalf("newest read = %+v", got.Current[0])
-	}
-	if got.Current[1].LastRead == nil || *got.Current[1].LastRead != "2025-12-20" {
-		t.Fatalf("older read = %+v", got.Current[1])
 	}
 }
