@@ -339,6 +339,14 @@
 									</button>
 								{/if}
 							</div>
+							{#if row.contentNotice}
+								<p class="mt-1 text-xs text-slate-600" data-testid="upload-notice">
+									{m['upload.dialog.notice_cross_library']({
+										title: row.contentNotice.book_title,
+										library: row.contentNotice.library_name
+									})}
+								</p>
+							{/if}
 							{#if decision && row.outcome === 'decision'}
 								<div class="mt-2 space-y-2 rounded-md border border-amber-200 bg-white px-3 py-2" data-testid="upload-decision-panel">
 									<div>
@@ -348,8 +356,6 @@
 										<p class="mt-1 text-xs text-slate-600">
 											{#if decision.kind === 'restore'}
 												{m['upload.decision.restore_hint']()}
-											{:else if decision.cross_library}
-												{m['upload.decision.cross_library']({ title: decision.book_title ?? '', library: decision.library_name ?? '' })}
 											{:else}
 												{m['upload.decision.hint']()}
 											{/if}
@@ -362,7 +368,7 @@
 													<span class="min-w-0 flex-1 truncate text-xs font-medium" title={candidate.title}>{candidate.title}</span>
 													<span class="min-w-0 max-w-[40%] truncate text-xs text-slate-600">{candidate.library_name}</span>
 													<span class="shrink-0 text-[0.6875rem] tabular-nums text-slate-500">#{candidate.score}</span>
-													{#if decision.can_attach !== false && !decision.cross_library && candidate.library_id === libraryId}
+													{#if decision.can_attach !== false && candidate.library_id === libraryId}
 														<button
 															type="button"
 															class="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
@@ -384,7 +390,7 @@
 													onclick={() => void queue.restore(row.id)}
 												>{m['upload.decision.restore']()}</button>
 											{/if}
-										{:else if decision.book_id !== undefined && decision.can_attach !== false && !decision.cross_library}
+										{:else if decision.book_id !== undefined && decision.can_attach !== false}
 											<button
 												type="button"
 												class="rounded-md bg-emerald-700 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"

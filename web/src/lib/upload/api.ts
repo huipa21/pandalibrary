@@ -73,10 +73,17 @@ export interface UploadDecision {
 	readonly book_id?: number;
 	readonly book_title?: string;
 	readonly library_name?: string;
-	readonly cross_library?: boolean;
 	/** False when the reader may not attach the upload to an existing book (e.g. a public-library submission). */
 	readonly can_attach?: boolean;
 	readonly candidates?: readonly UploadCandidate[];
+}
+
+/** A non-blocking remark about an accepted upload; the file still imported. */
+export interface UploadContentNotice {
+	readonly kind: 'cross_library';
+	readonly book_id: number;
+	readonly book_title: string;
+	readonly library_name: string;
 }
 
 /** What the server did with an accepted upload. */
@@ -87,6 +94,8 @@ export interface UploadOutcome {
 	readonly import_job_id: number | null;
 	/** Set when the upload waits for the reader to restore, attach or discard it. */
 	readonly decision: UploadDecision | null;
+	/** Set when the file imported but the same content already exists elsewhere. */
+	readonly notice: UploadContentNotice | null;
 }
 
 export interface UploadFileOptions {
@@ -143,10 +152,21 @@ export function uploadDecision(value: unknown): UploadDecision | null {
 		...(bookID === null ? {} : { book_id: bookID }),
 		...(bookTitle === undefined ? {} : { book_title: bookTitle }),
 		...(libraryName === undefined ? {} : { library_name: libraryName }),
-		...(record.cross_library === true ? { cross_library: true } : {}),
 		...(typeof record.can_attach === 'boolean' ? { can_attach: record.can_attach } : {}),
 		...(candidates === undefined ? {} : { candidates })
 	};
+}
+
+/** Reads the non-blocking notice of an accepted upload; malformed notices are ignored. */
+export function uploadContentNotice(value: unknown): UploadContentNotice | null {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+	const record = value as Record<string, unknown>;
+	if (record.kind !== 'cross_library') return null;
+	const bookID = positiveID(record.book_id);
+	const bookTitle = text(record.book_title);
+	const libraryName = text(record.library_name);
+	if (bookID === null || bookTitle === undefined || libraryName === undefined) return null;
+	return { kind: 'cross_library', book_id: bookID, book_title: bookTitle, library_name: libraryName };
 }
 
 /** Reads the structured 429 details the upload dialog shows. */
@@ -199,10 +219,11 @@ export function uploadToLibrary(libraryID: number, file: File, options: UploadFi
 						item?: { id?: unknown };
 						import_job_id?: unknown;
 						decision?: unknown;
+						notice?: unknown;
 					};
 					const submission = positiveID(body.submission?.id);
 					if (submission !== null) {
-						resolve({ pending_review: true, submission_id: submission, import_job_id: null, decision: null });
+						resolve({ pending_review: true, submission_id: submission, import_job_id: null, decision: null, notice: null });
 						return;
 					}
 					if (!body.item) throw new Error('missing item');
@@ -210,7 +231,8 @@ export function uploadToLibrary(libraryID: number, file: File, options: UploadFi
 						pending_review: false,
 						submission_id: null,
 						import_job_id: positiveID(body.import_job_id),
-						decision: uploadDecision(body.decision)
+						decision: uploadDecision(body.decision),
+						notice: uploadContentNotice(body.notice)
 					});
 				} catch {
 					reject(new ApiError(request.status, request.statusText, request.responseText, undefined, `HTTP ${request.status}: invalid upload response`));

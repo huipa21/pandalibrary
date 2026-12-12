@@ -115,8 +115,9 @@ func (h *uploadsHTTP) submit(w http.ResponseWriter, r *http.Request, viewer cata
 		approval = bookheap.ApprovalPending
 	}
 	var decision bookheap.Decision
+	var notice bookheap.Notice
 	item, err := h.bookheap.CommitWith(r.Context(), viewer, scope, pending, bookheap.CommitOptions{
-		ApprovalState: approval, TargetLibraryID: libraryID, Decision: &decision,
+		ApprovalState: approval, TargetLibraryID: libraryID, Decision: &decision, Notice: &notice,
 	})
 	if err != nil {
 		h.catalog.writeError(w, r, err)
@@ -149,9 +150,12 @@ func (h *uploadsHTTP) submit(w http.ResponseWriter, r *http.Request, viewer cata
 		h.writeAssignFailure(w, r, results)
 		return
 	}
-	h.catalog.writeJSON(w, http.StatusAccepted, map[string]any{
-		"item": item, "import_job_id": results[0].ImportJobID,
-	})
+	payload := map[string]any{"item": item, "import_job_id": results[0].ImportJobID}
+	// A cross-library match never pauses the upload; it only annotates it.
+	if notice.Kind != "" {
+		payload["notice"] = notice
+	}
+	h.catalog.writeJSON(w, http.StatusAccepted, payload)
 }
 
 func (h *uploadsHTTP) writeAssignFailure(w http.ResponseWriter, r *http.Request, results []bookheap.AssignResult) {

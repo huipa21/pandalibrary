@@ -1,7 +1,7 @@
 import { ApiError } from '#lib/api/client.js';
 import * as m from '#lib/paraglide/messages.js';
 import { pushToast } from '#lib/ui/toast.svelte.js';
-import { decideUpload, restoreUpload, uploadLimitFromError, uploadToLibrary, type UploadDecision, type UploadLimitDetails } from '#lib/upload/api.js';
+import { decideUpload, restoreUpload, uploadLimitFromError, uploadToLibrary, type UploadContentNotice, type UploadDecision, type UploadLimitDetails } from '#lib/upload/api.js';
 import { notifyUploadChanged } from '#lib/upload/events.js';
 import { MAX_UPLOAD_BYTES, SUPPORTED_EXTENSIONS, UPLOAD_ACCEPT, hasSupportedExtension } from './checks.js';
 
@@ -45,6 +45,8 @@ export interface UploadRow {
 	jobID: number | null;
 	/** Restore or candidate choice the server offered for a paused upload. */
 	decision: UploadDecision | null;
+	/** Non-blocking remark for an accepted upload, e.g. the same content in another library. */
+	contentNotice: UploadContentNotice | null;
 	/** True while a decision request for this row is in flight. */
 	busy: boolean;
 	/** Structured 429 details for `limit` failures. */
@@ -70,6 +72,7 @@ export interface UploadResult {
 	readonly submission_id?: number | null;
 	readonly import_job_id?: number | null;
 	readonly decision?: UploadDecision | null;
+	readonly notice?: UploadContentNotice | null;
 	readonly assignment_error?: string | null;
 }
 
@@ -278,6 +281,7 @@ export class UploadQueue {
 				outcome: null,
 				jobID: null,
 				decision: null,
+				contentNotice: null,
 				busy: false,
 				limit: null
 			});
@@ -420,6 +424,7 @@ export class UploadQueue {
 		row.outcome = null;
 		row.jobID = null;
 		row.decision = null;
+		row.contentNotice = null;
 		row.busy = false;
 		row.limit = null;
 	}
@@ -462,6 +467,7 @@ export class UploadQueue {
 			row.status = 'done';
 			row.loaded = row.total;
 			row.importError = uploaded.assignment_error ?? null;
+			row.contentNotice = uploaded.notice ?? null;
 			if (uploaded.decision) {
 				row.outcome = 'decision';
 				row.decision = uploaded.decision;

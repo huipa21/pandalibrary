@@ -130,7 +130,12 @@ into a public library. A book can enter only its owner's private library, and
 administrators cannot move books into or out of another reader's private shelf.
 
 Collections are logical groups and can include books from different libraries.
-Duplicate detection applies within the destination library. A hidden state is
+Duplicate detection applies within the destination library. Uploading a file
+whose content already exists in another library still imports it into the
+destination library and reuses the same blob; the upload dialog only adds a
+notice naming that other book, and the notice is skipped when that copy is in
+the trash. A duplicate inside the destination library is rejected, and a book
+already in the destination library cannot be imported twice. A hidden state is
 cleared on a move.
 
 On disk, immutable content-addressed files and covers are shared between

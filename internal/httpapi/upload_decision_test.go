@@ -29,23 +29,31 @@ type uploadDecisionItem struct {
 	Status  string `json:"status"`
 }
 
+type uploadContentNotice struct {
+	Kind        string `json:"kind"`
+	BookID      int64  `json:"book_id"`
+	BookTitle   string `json:"book_title"`
+	LibraryName string `json:"library_name"`
+}
+
 type uploadDecision struct {
-	Kind         string  `json:"kind"`
-	ItemID       int64   `json:"item_id"`
-	BookID       *int64  `json:"book_id"`
-	BookTitle    *string `json:"book_title"`
-	LibraryName  *string `json:"library_name"`
-	CrossLibrary bool    `json:"cross_library"`
-	Candidates   []struct {
+	Kind        string  `json:"kind"`
+	ItemID      int64   `json:"item_id"`
+	BookID      *int64  `json:"book_id"`
+	BookTitle   *string `json:"book_title"`
+	LibraryName *string `json:"library_name"`
+	CanAttach   *bool   `json:"can_attach"`
+	Candidates  []struct {
 		BookID int64 `json:"book_id"`
 		Score  int64 `json:"score"`
 	} `json:"candidates"`
 }
 
 type uploadDecisionResponse struct {
-	Item        uploadDecisionItem `json:"item"`
-	Decision    uploadDecision     `json:"decision"`
-	ImportJobID *int64             `json:"import_job_id"`
+	Item        uploadDecisionItem   `json:"item"`
+	Decision    uploadDecision       `json:"decision"`
+	ImportJobID *int64               `json:"import_job_id"`
+	Notice      *uploadContentNotice `json:"notice"`
 }
 
 func submitDecisionUpload(t *testing.T, f catalogHTTPFixture, cookie *http.Cookie, libraryID int64,
@@ -199,7 +207,7 @@ func TestUploadRestoreSoftDeletedBookHTTP(t *testing.T) {
 	}
 }
 
-func TestUploadCrossLibraryCandidatesHTTP(t *testing.T) {
+func TestUploadCrossLibraryImportsWithNotice(t *testing.T) {
 	f, service, _ := importFixture(t, 1<<20)
 	if err := service.Start(context.Background()); err != nil {
 		t.Fatal(err)
@@ -215,20 +223,34 @@ func TestUploadCrossLibraryCandidatesHTTP(t *testing.T) {
 		t.Fatalf("cross-library upload = %d %s", second.Code, second.Body.String())
 	}
 	decoded := decodeUploadDecision(t, second)
-	if decoded.Decision.Kind != "candidates" || !decoded.Decision.CrossLibrary ||
-		decoded.Decision.BookID == nil || *decoded.Decision.BookID != bookID ||
-		decoded.Decision.LibraryName == nil || *decoded.Decision.LibraryName != "Main" {
-		t.Fatalf("cross-library decision = %+v", decoded.Decision)
+	if decoded.Decision.Kind != "" {
+		t.Fatalf("cross-library upload paused with decision = %+v", decoded.Decision)
 	}
-
-	decision := f.request(http.MethodPost, fmt.Sprintf("/api/v1/uploads/%d/decision", decoded.Item.ID),
-		strings.NewReader(`{"action":"new"}`), f.admin, map[string]string{"Content-Type": "application/json"})
-	if decision.Code != http.StatusAccepted {
-		t.Fatalf("new decision = %d %s", decision.Code, decision.Body.String())
+	if decoded.ImportJobID == nil {
+		t.Fatalf("cross-library upload was not queued: %s", second.Body.String())
 	}
-	var accepted uploadDecisionResponse
-	if err := json.Unmarshal(decision.Body.Bytes(), &accepted); err != nil || accepted.ImportJobID == nil {
-		t.Fatalf("new decision body = %s (%v)", decision.Body.String(), err)
+	if decoded.Notice == nil || decoded.Notice.Kind != "cross_library" ||
+		decoded.Notice.BookID != bookID || decoded.Notice.BookTitle != "Cross Library" ||
+		decoded.Notice.LibraryName != "Main" {
+		t.Fatalf("cross-library notice = %+v", decoded.Notice)
+	}
+	waitForUploadState(t, "the cross-library copy to import", func() bool {
+		var heap, books int
+		if err := f.db.Reader.QueryRow(`SELECT count(*) FROM bookheap_items`).Scan(&heap); err != nil || heap != 0 {
+			return false
+		}
+		return f.db.Reader.QueryRow(`SELECT count(*) FROM books WHERE title = ?`, "Cross Library").Scan(&books) == nil && books == 2
+	})
+	var sha string
+	if err := f.db.Reader.QueryRow(`SELECT sha256 FROM book_files WHERE book_id = ?`, bookID).Scan(&sha); err != nil {
+		t.Fatal(err)
+	}
+	var files, hashes int
+	if err := f.db.Reader.QueryRow(`SELECT count(*), count(DISTINCT sha256) FROM book_files WHERE sha256 = ?`, sha).Scan(&files, &hashes); err != nil {
+		t.Fatal(err)
+	}
+	if files != 2 || hashes != 1 {
+		t.Fatalf("shared content rows = %d, distinct hashes = %d", files, hashes)
 	}
 }
 

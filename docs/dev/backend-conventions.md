@@ -53,3 +53,14 @@ Rationale: these routes are command-style operations on a shelf, not resource cr
 ## Private Shelf Visibility
 
 `viewer.PrivateShelfUnlocked` is the single server-side source of truth: search, dashboard, collections, and export Must derive `IncludeHidden` from the session flag and Never gain a client-controlled `include_hidden` parameter. Per-book reads and write guards Must use `viewerBook` (`internal/catalog/viewer_book.go`), which resolves the viewer's own hidden personal books only while the shelf is unlocked and otherwise falls back to `visibleBook`; Never add an ad-hoc hidden filter. Any query that may return a hidden row Must pass `include_hidden` to both the list query and `hydrateBook` (`internal/catalog/read.go`); association queries, especially series, otherwise fail. Media, count, and notes paths follow the same flag. OPDS uses app-password Basic Auth with no browser session, so it Must keep `IncludeHidden: false` (`internal/opds/handler.go`) and Never expose hidden books.
+
+## Upload Decisions
+
+`bookheap.Service.resolveDecision` (`internal/bookheap/decision.go`) runs inside the commit transaction and Must yield at most one of: a `DuplicateError`, a `Decision` (`restore` / `candidates`), or a `Notice` (`cross_library`). `Decision.Kind == "none"` means the item imports normally.
+
+- A live match inside the target library Must be a `DuplicateError`; the HTTP layer answers 409 and no `books` or `book_files` row is created.
+- A tombstoned match inside the target library that the uploader may restore (owner for a personal shelf, administrator for public content) Must be `DecisionRestore`. A reader whose public submission awaits review only gets a hint candidate and stays in the review queue.
+- A hash match in any other library Must Never pause the upload. The item imports into the target library and reuses the content-addressed blob; `Notice` names the other book only while that book is live or archived. Deleted and purged copies Must not be reported.
+- Metadata candidates Must stay scoped to the target library; `CatalogBookCandidates` filters by `library_id`.
+- `Decision.CanAttach` Must always be serialized (no `omitempty`), so `false` hides the attach action instead of offering one the server rejects.
+- Tests Must cover each branch, including archived and deleted cross-library copies and the pending-review case where attach is refused.

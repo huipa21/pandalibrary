@@ -33,14 +33,30 @@ const decisionPending = "pending"
 // carries the single tombstoned book to restore; Candidates carries the books
 // the upload may be attached to (or imported as a new book instead).
 type Decision struct {
-	Kind         DecisionKind            `json:"kind"`
-	ItemID       int64                   `json:"item_id"`
-	BookID       *int64                  `json:"book_id,omitempty"`
-	BookTitle    *string                 `json:"book_title,omitempty"`
-	LibraryName  *string                 `json:"library_name,omitempty"`
-	CrossLibrary bool                    `json:"cross_library,omitempty"`
-	CanAttach    bool                    `json:"can_attach,omitempty"`
-	Candidates   []catalog.BookCandidate `json:"candidates,omitempty"`
+	Kind        DecisionKind            `json:"kind"`
+	ItemID      int64                   `json:"item_id"`
+	BookID      *int64                  `json:"book_id,omitempty"`
+	BookTitle   *string                 `json:"book_title,omitempty"`
+	LibraryName *string                 `json:"library_name,omitempty"`
+	CanAttach   bool                    `json:"can_attach"`
+	Candidates  []catalog.BookCandidate `json:"candidates,omitempty"`
+}
+
+// NoticeKind classifies a non-blocking observation about an accepted upload.
+type NoticeKind string
+
+// NoticeCrossLibrary reports that the same content already exists in another
+// library; the upload itself is imported into the target library.
+const NoticeCrossLibrary NoticeKind = "cross_library"
+
+// Notice describes an accepted upload that needs no decision. The file imports
+// normally and reuses the existing content-addressed blob; the notice only tells
+// the client which other book matched.
+type Notice struct {
+	Kind        NoticeKind `json:"kind"`
+	BookID      int64      `json:"book_id"`
+	BookTitle   string     `json:"book_title"`
+	LibraryName string     `json:"library_name"`
 }
 
 // proposedIDs lists the books the pending decision may restore or attach to.
@@ -62,16 +78,18 @@ func (d *Decision) proposedIDs() []int64 {
 }
 
 // resolveDecision inspects a freshly inserted item against existing catalog
-// content. A live book in the target library is a plain duplicate error, a
-// tombstoned book the uploader manages is a restore, any other library's hash
-// match is a cross-library candidate, and a miss falls back to metadata
-// candidates inside the target library. Readers whose public submission awaits
-// review never get a restore or attach action. Without a target library nothing
-// is resolved.
-func (s *Service) resolveDecision(ctx context.Context, queries *sqlc.Queries, viewer catalog.Viewer, scope Scope, row sqlc.BookheapItem, targetLibraryID int64) (*Decision, error) {
+// content. A live book in the target library is a plain duplicate error, a book
+// the uploader may restore becomes a restore decision, and a metadata match
+// inside the target library offers attach candidates. Hash matches in other
+// libraries never pause the upload: the item imports into the target library,
+// reuses the existing blob, and reports a cross-library notice while that other
+// book is still live or archived. Readers whose public submission awaits review
+// never get a restore or attach action. Without a target library nothing is
+// resolved.
+func (s *Service) resolveDecision(ctx context.Context, queries *sqlc.Queries, viewer catalog.Viewer, scope Scope, row sqlc.BookheapItem, targetLibraryID int64) (*Decision, *Notice, error) {
 	decision := &Decision{Kind: DecisionNone, ItemID: row.ID}
 	if targetLibraryID <= 0 || !row.Sha256.Valid {
-		return decision, nil
+		return decision, nil, nil
 	}
 	reviewPending := row.ApprovalState == ApprovalPending
 	canAttach := !reviewPending && s.canManageLibrary(ctx, viewer, targetLibraryID)
@@ -79,20 +97,29 @@ func (s *Service) resolveDecision(ctx context.Context, queries *sqlc.Queries, vi
 		Sha256: row.Sha256.String, UserID: viewer.UserID,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load book file hashes: %w", err)
+		return nil, nil, fmt.Errorf("load book file hashes: %w", err)
 	}
-	var target, elsewhere []sqlc.BookFilesBySHAIncludingDeletedRow
+	var target []sqlc.BookFilesBySHAIncludingDeletedRow
+	var notice *Notice
 	for _, match := range matches {
 		if match.LibraryID == targetLibraryID && !match.LibraryDeletedAt.Valid {
 			target = append(target, match)
 			continue
 		}
-		elsewhere = append(elsewhere, match)
+		// A deleted or purged book elsewhere is no longer "already in the
+		// library", so only live and archived copies are worth reporting.
+		if notice == nil && !match.LibraryDeletedAt.Valid &&
+			!match.BookDeletedAt.Valid && !match.PurgedAt.Valid {
+			notice = &Notice{
+				Kind: NoticeCrossLibrary, BookID: match.BookID,
+				BookTitle: match.Title, LibraryName: match.LibraryName,
+			}
+		}
 	}
 	if len(target) > 0 {
 		for _, match := range target {
 			if !match.BookDeletedAt.Valid && !match.ArchivedAt.Valid && !match.PurgedAt.Valid {
-				return nil, &DuplicateError{BookID: match.BookID, BookTitle: match.Title, LibraryName: match.LibraryName}
+				return nil, nil, &DuplicateError{BookID: match.BookID, BookTitle: match.Title, LibraryName: match.LibraryName}
 			}
 		}
 		for _, match := range target {
@@ -103,7 +130,7 @@ func (s *Service) resolveDecision(ctx context.Context, queries *sqlc.Queries, vi
 			return &Decision{
 				Kind: DecisionRestore, ItemID: row.ID, BookID: &bookID,
 				BookTitle: &title, LibraryName: &library, CanAttach: true,
-			}, nil
+			}, nil, nil
 		}
 		if reviewPending {
 			// A reader cannot restore public content; show the tombstoned book as
@@ -113,35 +140,28 @@ func (s *Service) resolveDecision(ctx context.Context, queries *sqlc.Queries, vi
 			return &Decision{
 				Kind: DecisionCandidates, ItemID: row.ID, BookID: &bookID,
 				BookTitle: &title, LibraryName: &library,
-			}, nil
+			}, nil, nil
 		}
 	}
-	if len(elsewhere) > 0 {
-		match := elsewhere[0]
-		bookID, title, library := match.BookID, match.Title, match.LibraryName
-		return &Decision{
-			Kind: DecisionCandidates, ItemID: row.ID, BookID: &bookID,
-			BookTitle: &title, LibraryName: &library, CrossLibrary: true,
-		}, nil
-	}
 	if len(matches) > 0 {
-		// Every hash match belongs to a library whose content cannot be restored
-		// from this upload; leave the item to the normal import path.
-		return decision, nil
+		// Every hash match belongs to another library (or to a book this upload
+		// cannot restore); leave the item to the normal import path, which
+		// reuses the content-addressed blob.
+		return decision, notice, nil
 	}
 	if s.catalog == nil {
-		return decision, nil
+		return decision, notice, nil
 	}
 	candidates, err := s.catalog.BookCandidatesInLibrary(ctx, viewer, row.Title, firstAuthor(row.Authors), "",
 		targetLibraryID, scope == ScopePersonal && viewer.PrivateShelfUnlocked)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(candidates) == 0 {
-		return decision, nil
+		return decision, notice, nil
 	}
 	decision = &Decision{Kind: DecisionCandidates, ItemID: row.ID, Candidates: candidates, CanAttach: canAttach}
-	return decision, nil
+	return decision, notice, nil
 }
 
 // canManageLibrary reports whether the viewer may manage libraryID, which is
