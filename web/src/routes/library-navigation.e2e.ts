@@ -371,7 +371,7 @@ test('library and collection controls are left-aligned without repeated headings
 			const filtersButton = main.getByRole('button', { name: /^Filters/ });
 			const controls = [
 				filtersButton,
-				main.getByRole('combobox', { name: 'Sort', exact: true }),
+				main.locator('#sort-books'),
 				viewSwitch,
 				...(destination.type === 'library' ? [settings] : [])
 			];
@@ -473,28 +473,33 @@ test('collections and system collections apply catalog filters, sorting, paging,
 		await expect(main.getByTitle('Second book', { exact: true })).toBeVisible();
 		expect(latest()?.searchParams.get('cursor')).toBe('next/+page');
 		await openFilters();
-		await main.getByRole('combobox', { name: 'Author', exact: true }).selectOption('4');
+		await main.locator('#filter-author').click();
+		await main.getByRole('option', { name: 'Writer', exact: true }).click();
 		await expect.poll(() => latest()?.searchParams.get('author_id')).toBe('4');
-		await main.getByRole('combobox', { name: 'Series', exact: true }).selectOption('8');
+		await main.locator('#filter-series').click();
+		await main.getByRole('option', { name: 'Saga', exact: true }).click();
 		await expect.poll(() => latest()?.searchParams.get('series_id')).toBe('8');
-		await main.getByRole('combobox', { name: 'Tag', exact: true }).selectOption('9');
+		await main.locator('#filter-tag').click();
+		await main.getByRole('option', { name: 'Adventure', exact: true }).click();
 		await expect.poll(() => latest()?.searchParams.get('tag_id')).toBe('9');
 		await expect(main.getByTitle('First book', { exact: true })).toBeVisible();
 		await expect(main.getByTitle('Second book', { exact: true })).toHaveCount(0);
-		await main.getByRole('combobox', { name: 'Sort', exact: true }).selectOption('series');
+		await main.locator('#sort-books').click();
+		await main.getByRole('menuitem', { name: 'Series Order', exact: true }).click();
 		await expect.poll(() => latest()?.searchParams.get('sort')).toBe('series');
-		await main.getByRole('combobox', { name: 'Sort', exact: true }).selectOption('added');
+		await main.locator('#sort-books').click();
+		await main.getByRole('menuitem', { name: 'Recently Added', exact: true }).click();
 		await expect.poll(() => latest()?.searchParams.get('sort')).toBe('added');
 		expect(latest()?.searchParams.get('library_id')).toBe(destination.library);
 		expect(latest()?.searchParams.has('cursor')).toBe(false);
 		expect(requests.filter((url) => url.pathname === destination.api)).toHaveLength(metadataCount);
 
-		await main.getByRole('button', { name: 'Clear filters', exact: true }).click();
+		await main.getByRole('button', { name: 'Clear all filters', exact: true }).click();
 		await openFilters();
 		await expect(main.getByRole('combobox', { name: 'Author', exact: true })).toHaveValue('');
 		await expect(main.getByRole('combobox', { name: 'Series', exact: true })).toHaveValue('');
 		await expect(main.getByRole('combobox', { name: 'Tag', exact: true })).toHaveValue('');
-		await expect(main.getByRole('combobox', { name: 'Sort', exact: true })).toHaveValue('title');
+		await expect(main.locator('#sort-books')).toHaveAttribute('title', 'Sort · A–Z');
 		await expect.poll(() => latest()?.searchParams.get('sort')).toBe('title');
 		expect(new URL(page.url()).searchParams.get('library_id')).toBe(destination.library);
 		expect(latest()?.searchParams.get('library_id')).toBe(destination.library);

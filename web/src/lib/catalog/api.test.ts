@@ -225,6 +225,15 @@ describe('catalog API helpers', () => {
 		expect(selectedSort(new URLSearchParams('sort=series'))).toBe('title');
 	});
 
+	it('resolves every catalog sort, including descending title and recently read', () => {
+		expect(selectedSort(new URLSearchParams('sort=title'))).toBe('title');
+		expect(selectedSort(new URLSearchParams('sort=title_desc'))).toBe('title_desc');
+		expect(selectedSort(new URLSearchParams('sort=added'))).toBe('added');
+		expect(selectedSort(new URLSearchParams('sort=read'))).toBe('read');
+		expect(selectedSort(new URLSearchParams('sort=series'), 3)).toBe('series');
+		expect(selectedSort(new URLSearchParams('sort=other'))).toBe('title');
+	});
+
 	it('keeps entity filters in URL state while applying the current library scope', () => {
 		const filters = bookFiltersFromSearch(
 			{ library_id: 5 },

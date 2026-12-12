@@ -14,6 +14,7 @@ VALUES ('private', sqlc.arg(owner_id), sqlc.arg(name), NULL, sqlc.arg(owner_id),
 -- name: ShelfBrowseBooks :many
 SELECT b.* FROM active_books b
 CROSS JOIN (SELECT CAST(sqlc.arg(sort_mode) AS TEXT) AS sort_mode) browse
+LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = sqlc.arg(user_id)
 WHERE (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
@@ -38,9 +39,15 @@ AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR (browse.sort_mode = 'title' AND (
         b.sort_title > CAST(sqlc.arg(after_title) AS TEXT)
         OR (b.sort_title = CAST(sqlc.arg(after_title) AS TEXT) AND b.id > sqlc.arg(after_id))))
+    OR (browse.sort_mode = 'title_desc' AND (
+        b.sort_title < CAST(sqlc.arg(after_title) AS TEXT)
+        OR (b.sort_title = CAST(sqlc.arg(after_title) AS TEXT) AND b.id < sqlc.arg(after_id))))
     OR (browse.sort_mode = 'added' AND (
         b.created_at < CAST(sqlc.arg(after_created_at) AS INTEGER)
         OR (b.created_at = CAST(sqlc.arg(after_created_at) AS INTEGER) AND b.id < sqlc.arg(after_id))))
+    OR (browse.sort_mode = 'read' AND (
+        COALESCE(rp.updated_at, 0) < CAST(sqlc.arg(after_read_at) AS INTEGER)
+        OR (COALESCE(rp.updated_at, 0) = CAST(sqlc.arg(after_read_at) AS INTEGER) AND b.id < sqlc.arg(after_id))))
     OR (browse.sort_mode = 'series' AND (
         (CAST(sqlc.arg(after_null) AS INTEGER) = 0 AND (
             b.series_index IS NULL
@@ -50,10 +57,13 @@ AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
             AND b.series_index IS NULL AND b.id > sqlc.arg(after_id)))))
 ORDER BY
     CASE WHEN browse.sort_mode = 'title' THEN b.sort_title END,
+    CASE WHEN browse.sort_mode = 'title_desc' THEN b.sort_title END DESC,
     CASE WHEN browse.sort_mode = 'added' THEN b.created_at END DESC,
+    CASE WHEN browse.sort_mode = 'read' THEN COALESCE(rp.updated_at, 0) END DESC,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index IS NULL END,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index END,
     CASE WHEN browse.sort_mode = 'added' THEN b.id END DESC,
+    CASE WHEN browse.sort_mode IN ('title_desc', 'read') THEN b.id END DESC,
     b.id
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
@@ -73,6 +83,7 @@ AND NOT EXISTS (
 -- name: ShelfUnshelvedBooks :many
 SELECT b.* FROM active_books b
 CROSS JOIN (SELECT CAST(sqlc.arg(sort_mode) AS TEXT) AS sort_mode) browse
+LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = sqlc.arg(user_id)
 WHERE (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
@@ -100,9 +111,15 @@ AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR (browse.sort_mode = 'title' AND (
         b.sort_title > CAST(sqlc.arg(after_title) AS TEXT)
         OR (b.sort_title = CAST(sqlc.arg(after_title) AS TEXT) AND b.id > sqlc.arg(after_id))))
+    OR (browse.sort_mode = 'title_desc' AND (
+        b.sort_title < CAST(sqlc.arg(after_title) AS TEXT)
+        OR (b.sort_title = CAST(sqlc.arg(after_title) AS TEXT) AND b.id < sqlc.arg(after_id))))
     OR (browse.sort_mode = 'added' AND (
         b.created_at < CAST(sqlc.arg(after_created_at) AS INTEGER)
         OR (b.created_at = CAST(sqlc.arg(after_created_at) AS INTEGER) AND b.id < sqlc.arg(after_id))))
+    OR (browse.sort_mode = 'read' AND (
+        COALESCE(rp.updated_at, 0) < CAST(sqlc.arg(after_read_at) AS INTEGER)
+        OR (COALESCE(rp.updated_at, 0) = CAST(sqlc.arg(after_read_at) AS INTEGER) AND b.id < sqlc.arg(after_id))))
     OR (browse.sort_mode = 'series' AND (
         (CAST(sqlc.arg(after_null) AS INTEGER) = 0 AND (
             b.series_index IS NULL
@@ -112,9 +129,12 @@ AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
             AND b.series_index IS NULL AND b.id > sqlc.arg(after_id)))))
 ORDER BY
     CASE WHEN browse.sort_mode = 'title' THEN b.sort_title END,
+    CASE WHEN browse.sort_mode = 'title_desc' THEN b.sort_title END DESC,
     CASE WHEN browse.sort_mode = 'added' THEN b.created_at END DESC,
+    CASE WHEN browse.sort_mode = 'read' THEN COALESCE(rp.updated_at, 0) END DESC,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index IS NULL END,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index END,
     CASE WHEN browse.sort_mode = 'added' THEN b.id END DESC,
+    CASE WHEN browse.sort_mode IN ('title_desc', 'read') THEN b.id END DESC,
     b.id
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);

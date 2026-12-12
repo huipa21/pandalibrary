@@ -1264,6 +1264,104 @@ func (q *Queries) CatalogListBooksByAdded(ctx context.Context, arg CatalogListBo
 	return items, nil
 }
 
+const catalogListBooksByRead = `-- name: CatalogListBooksByRead :many
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?1
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
+))
+AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
+AND (CAST(?4 AS INTEGER) = 0 OR b.series_id = ?4)
+AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
+))
+AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
+))
+AND (CAST(?7 AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(?7 AS TEXT) = ''
+        THEN '[]' ELSE CAST(?7 AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = ?1 AND ub.book_id = b.id), 'unread')
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR COALESCE(rp.updated_at, 0) < CAST(?9 AS INTEGER)
+    OR (COALESCE(rp.updated_at, 0) = CAST(?9 AS INTEGER) AND b.id < ?8))
+ORDER BY COALESCE(rp.updated_at, 0) DESC, b.id DESC
+LIMIT CAST(?10 AS INTEGER)
+`
+
+type CatalogListBooksByReadParams struct {
+	UserID        int64
+	IncludeHidden int64
+	LibraryID     int64
+	SeriesID      int64
+	AuthorID      int64
+	TagID         int64
+	ReadingStatus string
+	AfterID       int64
+	AfterReadAt   int64
+	PageSize      int64
+}
+
+func (q *Queries) CatalogListBooksByRead(ctx context.Context, arg CatalogListBooksByReadParams) ([]ActiveBook, error) {
+	rows, err := q.db.QueryContext(ctx, catalogListBooksByRead,
+		arg.UserID,
+		arg.IncludeHidden,
+		arg.LibraryID,
+		arg.SeriesID,
+		arg.AuthorID,
+		arg.TagID,
+		arg.ReadingStatus,
+		arg.AfterID,
+		arg.AfterReadAt,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActiveBook{}
+	for rows.Next() {
+		var i ActiveBook
+		if err := rows.Scan(
+			&i.ID,
+			&i.LibraryID,
+			&i.Title,
+			&i.SortTitle,
+			&i.Subtitle,
+			&i.Description,
+			&i.Language,
+			&i.Publisher,
+			&i.PublishedDate,
+			&i.PageCount,
+			&i.SeriesID,
+			&i.SeriesIndex,
+			&i.CoverSha256,
+			&i.CoverSource,
+			&i.AddedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OwnerID,
+			&i.Visibility,
+			&i.AgeRating,
+			&i.ContentRating,
+			&i.SeriesTotal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const catalogListBooksBySeries = `-- name: CatalogListBooksBySeries :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
@@ -1410,6 +1508,103 @@ type CatalogListBooksByTitleParams struct {
 
 func (q *Queries) CatalogListBooksByTitle(ctx context.Context, arg CatalogListBooksByTitleParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, catalogListBooksByTitle,
+		arg.UserID,
+		arg.IncludeHidden,
+		arg.LibraryID,
+		arg.SeriesID,
+		arg.AuthorID,
+		arg.TagID,
+		arg.ReadingStatus,
+		arg.AfterID,
+		arg.AfterTitle,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActiveBook{}
+	for rows.Next() {
+		var i ActiveBook
+		if err := rows.Scan(
+			&i.ID,
+			&i.LibraryID,
+			&i.Title,
+			&i.SortTitle,
+			&i.Subtitle,
+			&i.Description,
+			&i.Language,
+			&i.Publisher,
+			&i.PublishedDate,
+			&i.PageCount,
+			&i.SeriesID,
+			&i.SeriesIndex,
+			&i.CoverSha256,
+			&i.CoverSource,
+			&i.AddedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OwnerID,
+			&i.Visibility,
+			&i.AgeRating,
+			&i.ContentRating,
+			&i.SeriesTotal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const catalogListBooksByTitleDesc = `-- name: CatalogListBooksByTitleDesc :many
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
+AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
+))
+AND (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
+AND (CAST(?4 AS INTEGER) = 0 OR b.series_id = ?4)
+AND (CAST(?5 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ?5
+))
+AND (CAST(?6 AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ?6
+))
+AND (CAST(?7 AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(?7 AS TEXT) = ''
+        THEN '[]' ELSE CAST(?7 AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = ?1 AND ub.book_id = b.id), 'unread')
+))
+AND (CAST(?8 AS INTEGER) = 0
+    OR b.sort_title < CAST(?9 AS TEXT)
+    OR (b.sort_title = CAST(?9 AS TEXT) AND b.id < ?8))
+ORDER BY b.sort_title DESC, b.id DESC
+LIMIT CAST(?10 AS INTEGER)
+`
+
+type CatalogListBooksByTitleDescParams struct {
+	UserID        int64
+	IncludeHidden int64
+	LibraryID     int64
+	SeriesID      int64
+	AuthorID      int64
+	TagID         int64
+	ReadingStatus string
+	AfterID       int64
+	AfterTitle    string
+	PageSize      int64
+}
+
+func (q *Queries) CatalogListBooksByTitleDesc(ctx context.Context, arg CatalogListBooksByTitleDescParams) ([]ActiveBook, error) {
+	rows, err := q.db.QueryContext(ctx, catalogListBooksByTitleDesc,
 		arg.UserID,
 		arg.IncludeHidden,
 		arg.LibraryID,
@@ -1856,6 +2051,45 @@ func (q *Queries) CatalogPurgeLibrary(ctx context.Context, id int64) (int64, err
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const catalogReadingProgressTimes = `-- name: CatalogReadingProgressTimes :many
+SELECT book_id, updated_at FROM reading_progress
+WHERE user_id = ?1
+AND book_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+`
+
+type CatalogReadingProgressTimesParams struct {
+	UserID  int64
+	BookIds string
+}
+
+type CatalogReadingProgressTimesRow struct {
+	BookID    int64
+	UpdatedAt int64
+}
+
+func (q *Queries) CatalogReadingProgressTimes(ctx context.Context, arg CatalogReadingProgressTimesParams) ([]CatalogReadingProgressTimesRow, error) {
+	rows, err := q.db.QueryContext(ctx, catalogReadingProgressTimes, arg.UserID, arg.BookIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CatalogReadingProgressTimesRow{}
+	for rows.Next() {
+		var i CatalogReadingProgressTimesRow
+		if err := rows.Scan(&i.BookID, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const catalogReplaceDefaultLibrary = `-- name: CatalogReplaceDefaultLibrary :exec

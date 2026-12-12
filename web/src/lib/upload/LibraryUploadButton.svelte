@@ -1,6 +1,8 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import UploadDialog from '#lib/upload/UploadDialog.svelte';
+	import Icon from '#lib/bookview/Icon.svelte';
+	import { controlIconClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
 
 	interface Props {
 		libraryId: number;
@@ -12,6 +14,8 @@
 	let { libraryId, submitForReview = false, onuploaded }: Props = $props();
 	let open = $state(false);
 
+	const label = $derived(submitForReview ? m['upload.open_submit']() : m['upload.open']());
+
 	function close() {
 		open = false;
 		onuploaded?.();
@@ -20,12 +24,13 @@
 
 <button
 	type="button"
-	class="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+	class={primaryIconControlClass}
+	aria-label={label}
+	title={label}
 	onclick={() => (open = true)}
 	data-testid="library-upload-button"
 >
-	<svg aria-hidden="true" viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3m0 0L6 7m4-4l4 4M3 13v2a2 2 0 002 2h10a2 2 0 002-2v-2" /></svg>
-	{submitForReview ? m['upload.open_submit']() : m['upload.open']()}
+	<Icon name="upload" class={controlIconClass} />
 </button>
 
 <UploadDialog

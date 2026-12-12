@@ -120,7 +120,7 @@ export interface CatalogEntity {
 }
 
 export type EntityKind = 'authors' | 'series' | 'tags';
-export type BookSort = 'title' | 'added' | 'series';
+export type BookSort = 'title' | 'title_desc' | 'added' | 'read' | 'series';
 export type BulkAction = 'move-library' | 'delete-library' | 'move-collection' | 'remove-collection' | 'hide';
 
 /** Viewer capabilities the library page derives from the library DTO for book browsing. */

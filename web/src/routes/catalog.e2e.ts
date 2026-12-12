@@ -7,6 +7,18 @@ async function openFilters(page: Page) {
 	}
 }
 
+/** Type-to-narrow facet picker: focus the field, then pick the matching option. */
+async function chooseFacet(page: Page, field: string, option: string) {
+	await openFilters(page);
+	await page.locator(`#filter-${field}`).click();
+	await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+async function chooseSort(page: Page, label: string) {
+	await page.locator('#sort-books').click();
+	await page.getByRole('menuitem', { name: label, exact: true }).click();
+}
+
 async function authenticate(page: Page, locale = 'en') {
 	await page.route('**/api/v1/wordbooks', (route) => route.fulfill({ json: { wordbooks: [] } }));
 	await page.route('**/api/v1/shelves?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
@@ -145,12 +157,12 @@ test('filters and sorts with server cursors, then opens a hash-versioned downloa
 	expect(bookQueries[1].get('cursor')).toBe('opaque/+cursor=');
 
 	await openFilters(page);
-	await page.locator('#filter-series').selectOption('');
+	await chooseFacet(page, 'series', 'All Series');
 	await expect.poll(() => bookQueries.at(-1)?.get('sort')).toBe('title');
 	expect(bookQueries.at(-1)?.has('cursor')).toBe(false);
 	expect(bookQueries.at(-1)?.has('series_id')).toBe(false);
 
-	await page.getByLabel('Tag').selectOption('9');
+	await chooseFacet(page, 'tag', 'Fantasy');
 	await expect(page.getByText('No books match these filters.')).toBeVisible();
 	expect(bookQueries.at(-1)?.get('tag_id')).toBe('9');
 	expect(bookQueries.at(-1)?.has('cursor')).toBe(false);
@@ -215,11 +227,10 @@ test('All Books remembers filters, sort, and view until manually changed', async
 	});
 
 	await page.goto('/books');
-	await openFilters(page);
-	await page.locator('#filter-author').selectOption('4');
-	await page.locator('#filter-series').selectOption('4');
-	await page.locator('#filter-tag').selectOption('4');
-	await page.locator('#sort-books').selectOption('series');
+	await chooseFacet(page, 'author', 'Saved authors');
+	await chooseFacet(page, 'series', 'Saved series');
+	await chooseFacet(page, 'tag', 'Saved tags');
+	await chooseSort(page, 'Series Order');
 	await page.locator('button[data-view="grid"]').click();
 	await expect(page.locator('button[data-view="list"]')).toBeVisible();
 
@@ -227,38 +238,38 @@ test('All Books remembers filters, sort, and view until manually changed', async
 	await expect(page).toHaveURL(/\/libraries$/);
 	await page.goto('/books');
 	await openFilters(page);
-	await expect(page.locator('#filter-author')).toHaveValue('4');
-	await expect(page.locator('#filter-series')).toHaveValue('4');
-	await expect(page.locator('#filter-tag')).toHaveValue('4');
-	await expect(page.locator('#sort-books')).toHaveValue('series');
+	await expect(page.locator('#filter-author')).toHaveValue('Saved authors');
+	await expect(page.locator('#filter-series')).toHaveValue('Saved series');
+	await expect(page.locator('#filter-tag')).toHaveValue('Saved tags');
+	await expect(page.locator('#sort-books')).toHaveAttribute('title', 'Sort · Series Order');
 	await expect(page.locator('button[data-view="list"]')).toBeVisible();
 	await expect.poll(() => queries.at(-1)?.get('tag_id')).toBe('4');
 
 	await page.reload();
 	await expect(page.locator('button[data-view="list"]')).toBeVisible();
-	await page.getByRole('button', { name: 'Clear filters' }).click();
+	await page.getByRole('button', { name: 'Clear all filters' }).click();
 	await openFilters(page);
 	await expect(page.locator('#filter-author')).toHaveValue('');
 	await expect(page.locator('#filter-series')).toHaveValue('');
 	await expect(page.locator('#filter-tag')).toHaveValue('');
-	await expect(page.locator('#sort-books')).toHaveValue('title');
+	await expect(page.locator('#sort-books')).toHaveAttribute('title', 'Sort · A–Z');
 	await page.goto('/libraries');
 	await page.goto('/books');
 	await openFilters(page);
 	await expect(page.locator('#filter-tag')).toHaveValue('');
-	await expect(page.locator('#sort-books')).toHaveValue('title');
+	await expect(page.locator('#sort-books')).toHaveAttribute('title', 'Sort · A–Z');
 	await expect(page.locator('button[data-view="list"]')).toBeVisible();
 
 	await page.goto('/books?author_id=4&sort=added');
 	await openFilters(page);
-	await expect(page.locator('#filter-author')).toHaveValue('4');
-	await expect(page.locator('#sort-books')).toHaveValue('added');
+	await expect(page.locator('#filter-author')).toHaveValue('Saved authors');
+	await expect(page.locator('#sort-books')).toHaveAttribute('title', 'Sort · Recently Added');
 	await expect(page.locator('#filter-tag')).toHaveValue('');
 	await page.locator('button[data-view="list"]').click();
 	await page.goto('/books');
 	await openFilters(page);
-	await expect(page.locator('#filter-author')).toHaveValue('4');
-	await expect(page.locator('#sort-books')).toHaveValue('added');
+	await expect(page.locator('#filter-author')).toHaveValue('Saved authors');
+	await expect(page.locator('#sort-books')).toHaveAttribute('title', 'Sort · Recently Added');
 	await expect(page.locator('button[data-view="grid"]')).toBeVisible();
 });
 

@@ -2,7 +2,8 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import type { ReadStatus } from '#lib/bookview/user-book.js';
-	import { controlButtonClass, controlIconClass, filterControlClass } from './filter-styles.js';
+	import { controlIconClass, iconControlClass } from './filter-styles.js';
+	import FacetCombobox from './FacetCombobox.svelte';
 	import ReadingStatusFilter from './ReadingStatusFilter.svelte';
 	import type { CatalogFilterKey } from './filters.js';
 	import type { CatalogEntity } from './types.js';
@@ -71,24 +72,21 @@
 	<button
 		bind:this={trigger}
 		type="button"
-		class={controlButtonClass}
+		class="{iconControlClass} relative"
 		data-active={activeCount > 0 ? '' : undefined}
 		aria-expanded={open}
 		aria-controls={panelId}
 		aria-label={activeCount > 0 ? m['catalog.books.filters_active']({ count: activeCount }) : m['catalog.books.filters']()}
+		title={m['catalog.books.filters']()}
 		onclick={() => (open = !open)}
 	>
 		<Icon name="sliders" class={controlIconClass} />
-		<span>{m['catalog.books.filters']()}</span>
 		{#if activeCount > 0}
 			<span
 				aria-hidden="true"
-				class="min-w-5 rounded-full bg-[var(--shell-active)] px-1.5 text-center text-xs font-semibold text-white tabular-nums"
+				class="absolute -top-1.5 -end-1.5 min-w-4 rounded-full bg-[var(--shell-active)] px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums"
 			>{activeCount}</span>
 		{/if}
-		<span aria-hidden="true" class="transition-transform" class:rotate-180={open}>
-			<Icon name="chevron-down" class="size-3.5 shrink-0" />
-		</span>
 	</button>
 	{#if open}
 		<div
@@ -98,51 +96,33 @@
 			role="group"
 			aria-label={m['catalog.books.filters']()}
 		>
-			<label class="grid gap-1 text-sm font-medium" for="filter-author">
-				<span>{m['catalog.books.author_filter']()}</span>
-				<select
-					id="filter-author"
-					class="{filterControlClass} w-full"
-					{disabled}
-					value={author}
-					onchange={(event) => onchange('author_id', event.currentTarget.value)}
-				>
-					<option value="">{m['catalog.books.all_authors']()}</option>
-					{#each authors as item (item.id)}
-						<option value={String(item.id)}>{item.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="grid gap-1 text-sm font-medium" for="filter-series">
-				<span>{m['catalog.books.series_filter']()}</span>
-				<select
-					id="filter-series"
-					class="{filterControlClass} w-full"
-					{disabled}
-					value={seriesFilter}
-					onchange={(event) => onchange('series_id', event.currentTarget.value)}
-				>
-					<option value="">{m['catalog.books.all_series']()}</option>
-					{#each seriesOptions as item (item.id)}
-						<option value={String(item.id)}>{item.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="grid gap-1 text-sm font-medium" for="filter-tag">
-				<span>{m['catalog.books.tag_filter']()}</span>
-				<select
-					id="filter-tag"
-					class="{filterControlClass} w-full"
-					{disabled}
-					value={tag}
-					onchange={(event) => onchange('tag_id', event.currentTarget.value)}
-				>
-					<option value="">{m['catalog.books.all_tags']()}</option>
-					{#each tags as item (item.id)}
-						<option value={String(item.id)}>{item.name}</option>
-					{/each}
-				</select>
-			</label>
+			<FacetCombobox
+				id="filter-author"
+				label={m['catalog.books.author_filter']()}
+				allLabel={m['catalog.books.all_authors']()}
+				value={author}
+				options={authors}
+				{disabled}
+				onselect={(value) => onchange('author_id', value)}
+			/>
+			<FacetCombobox
+				id="filter-series"
+				label={m['catalog.books.series_filter']()}
+				allLabel={m['catalog.books.all_series']()}
+				value={seriesFilter}
+				options={seriesOptions}
+				{disabled}
+				onselect={(value) => onchange('series_id', value)}
+			/>
+			<FacetCombobox
+				id="filter-tag"
+				label={m['catalog.books.tag_filter']()}
+				allLabel={m['catalog.books.all_tags']()}
+				value={tag}
+				options={tags}
+				{disabled}
+				onselect={(value) => onchange('tag_id', value)}
+			/>
 			{#if showStatus}
 				<ReadingStatusFilter selected={statuses} onchange={(value) => onchange('reading_status', value)} />
 			{/if}

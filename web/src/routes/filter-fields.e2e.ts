@@ -140,8 +140,8 @@ for (const theme of ['light', 'dark']) {
 		await checkNarrowLayout(page, notes);
 
 		await page.goto('/shelves/7');
-		const collectionSort = page.getByRole('combobox', { name: 'Sort', exact: true });
-		expect.soft(await fieldStyle(collectionSort), 'Collection sort').toEqual(standard);
+		const collectionSort = page.getByRole('button', { name: 'Sort', exact: true });
+		expect.soft((await fieldStyle(collectionSort)).height, 'Collection sort').toBe(36);
 		await checkNarrowLayout(page, collectionSort);
 
 		await page.goto('/books/21/files');
@@ -181,9 +181,9 @@ test('library reading status is a multi-select URL filter while collections and 
 	await expect.poll(() => new URL(page.url()).searchParams.get('reading_status')).toBe('reading');
 	await expect(main.getByRole('button', { name: 'Remove Status: Unread' })).toHaveCount(0);
 
-	await main.getByRole('button', { name: 'Clear filters' }).click();
+	await main.getByRole('button', { name: 'Clear all filters' }).click();
 	await expect.poll(() => new URL(page.url()).searchParams.has('reading_status')).toBe(false);
-	await expect(main.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
+	await expect(main.getByRole('button', { name: 'Clear all filters' })).toHaveCount(0);
 
 	await page.goto('/shelves/7');
 	await expect(page.getByRole('main').getByText('Reading Status (Personal)')).toHaveCount(0);

@@ -143,17 +143,31 @@ func (s *Service) ListBooks(ctx context.Context, viewer Viewer, filters BookFilt
 		var rows []sqlc.ActiveBook
 		var err error
 		switch filters.Sort {
-		case "title":
-			rows, err = queries.CatalogListBooksByTitle(ctx, sqlc.CatalogListBooksByTitleParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
-				AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
-				ReadingStatus: readingStatusParam(filters.ReadingStatuses),
-				AfterID:       after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
-			})
+		case "title", "title_desc":
+			if filters.Sort == "title" {
+				rows, err = queries.CatalogListBooksByTitle(ctx, sqlc.CatalogListBooksByTitleParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
+					AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
+					ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+					AfterID:       after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
+				})
+			} else {
+				rows, err = queries.CatalogListBooksByTitleDesc(ctx, sqlc.CatalogListBooksByTitleDescParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
+					AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
+					ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+					AfterID:       after.ID, AfterTitle: after.Text, PageSize: int64(limit + 1),
+				})
+			}
 		case "added":
 			rows, err = queries.CatalogListBooksByAdded(ctx, sqlc.CatalogListBooksByAddedParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
 				AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 				ReadingStatus: readingStatusParam(filters.ReadingStatuses),
 				AfterID:       after.ID, AfterCreatedAt: after.Time, PageSize: int64(limit + 1),
+			})
+		case "read":
+			rows, err = queries.CatalogListBooksByRead(ctx, sqlc.CatalogListBooksByReadParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(filters.IncludeHidden), LibraryID: filters.LibraryID,
+				AuthorID: filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
+				ReadingStatus: readingStatusParam(filters.ReadingStatuses),
+				AfterID:       after.ID, AfterReadAt: after.Time, PageSize: int64(limit + 1),
 			})
 		case "series":
 			afterNull := int64(0)
@@ -181,7 +195,8 @@ func normalizeBookFilters(filters BookFilters) (BookFilters, error) {
 	if filters.Sort == "" {
 		filters.Sort = "title"
 	}
-	if filters.Sort != "title" && filters.Sort != "added" && filters.Sort != "series" {
+	if filters.Sort != "title" && filters.Sort != "title_desc" && filters.Sort != "added" &&
+		filters.Sort != "read" && filters.Sort != "series" {
 		return BookFilters{}, invalid("book sort is invalid")
 	}
 	if filters.Sort == "series" && filters.SeriesID == 0 {
@@ -234,12 +249,20 @@ func apiVisibility(visibility string) string {
 }
 
 func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, rows []sqlc.ActiveBook, limit int, kind, scope, sort string, includeHidden bool) (Page[Book], error) {
+	readAt, err := readTimes(ctx, queries, viewer.UserID, rows, limit, sort)
+	if err != nil {
+		return Page[Book]{}, err
+	}
 	rows, next, err := paginate(rows, limit, func(row sqlc.ActiveBook) cursor {
-		return cursor{
+		result := cursor{
 			Version: 1, Kind: kind, Scope: scope, Sort: sort, ID: row.ID,
 			Text: row.SortTitle, Time: row.CreatedAt, Index: row.SeriesIndex.Float64,
 			Null: !row.SeriesIndex.Valid,
 		}
+		if sort == "read" {
+			result.Time = readAt[row.ID]
+		}
+		return result
 	})
 	if err != nil {
 		return Page[Book]{}, err
@@ -258,6 +281,34 @@ func browseBookPage(ctx context.Context, queries *sqlc.Queries, viewer Viewer, r
 		items = append(items, book)
 	}
 	return Page[Book]{Items: items, NextCursor: next}, nil
+}
+
+// readTimes loads the viewer's last-read timestamp for every book on a
+// read-sorted page. Only the read sort needs them, and only the last row
+// feeds the next cursor.
+func readTimes(ctx context.Context, queries *sqlc.Queries, userID int64, rows []sqlc.ActiveBook, limit int, sort string) (map[int64]int64, error) {
+	if sort != "read" || len(rows) <= limit {
+		return nil, nil
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return nil, fmt.Errorf("encode reading progress IDs: %w", err)
+	}
+	items, err := queries.CatalogReadingProgressTimes(ctx, sqlc.CatalogReadingProgressTimesParams{
+		UserID: userID, BookIds: string(encoded),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read book progress times: %w", err)
+	}
+	times := make(map[int64]int64, len(items))
+	for _, item := range items {
+		times[item.BookID] = item.UpdatedAt
+	}
+	return times, nil
 }
 
 // applyHiddenFlag records whether the viewer has hidden the book on their

@@ -13,10 +13,11 @@ import (
 const shelfBrowseBooks = `-- name: ShelfBrowseBooks :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 CROSS JOIN (SELECT CAST(?1 AS TEXT) AS sort_mode) browse
-WHERE (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
-AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?2
+WHERE (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
-    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 AND EXISTS (SELECT 1 FROM shelf_books sb
     WHERE sb.shelf_id = ?5 AND sb.book_id = b.id)
@@ -24,7 +25,7 @@ AND (CAST(?6 AS TEXT) = '' OR EXISTS (
     SELECT 1 FROM json_each(CASE WHEN CAST(?6 AS TEXT) = ''
         THEN '[]' ELSE CAST(?6 AS TEXT) END) rs
     WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
-        WHERE ub.user_id = ?3 AND ub.book_id = b.id), 'unread')
+        WHERE ub.user_id = ?2 AND ub.book_id = b.id), 'unread')
 ))
 AND (CAST(?7 AS INTEGER) = 0 OR b.series_id = ?7)
 AND (CAST(?8 AS INTEGER) = 0 OR EXISTS (
@@ -37,30 +38,39 @@ AND (CAST(?10 AS INTEGER) = 0
     OR (browse.sort_mode = 'title' AND (
         b.sort_title > CAST(?11 AS TEXT)
         OR (b.sort_title = CAST(?11 AS TEXT) AND b.id > ?10)))
+    OR (browse.sort_mode = 'title_desc' AND (
+        b.sort_title < CAST(?11 AS TEXT)
+        OR (b.sort_title = CAST(?11 AS TEXT) AND b.id < ?10)))
     OR (browse.sort_mode = 'added' AND (
         b.created_at < CAST(?12 AS INTEGER)
         OR (b.created_at = CAST(?12 AS INTEGER) AND b.id < ?10)))
+    OR (browse.sort_mode = 'read' AND (
+        COALESCE(rp.updated_at, 0) < CAST(?13 AS INTEGER)
+        OR (COALESCE(rp.updated_at, 0) = CAST(?13 AS INTEGER) AND b.id < ?10)))
     OR (browse.sort_mode = 'series' AND (
-        (CAST(?13 AS INTEGER) = 0 AND (
+        (CAST(?14 AS INTEGER) = 0 AND (
             b.series_index IS NULL
-            OR b.series_index > CAST(?14 AS REAL)
-            OR (b.series_index = CAST(?14 AS REAL) AND b.id > ?10)))
-        OR (CAST(?13 AS INTEGER) = 1
+            OR b.series_index > CAST(?15 AS REAL)
+            OR (b.series_index = CAST(?15 AS REAL) AND b.id > ?10)))
+        OR (CAST(?14 AS INTEGER) = 1
             AND b.series_index IS NULL AND b.id > ?10))))
 ORDER BY
     CASE WHEN browse.sort_mode = 'title' THEN b.sort_title END,
+    CASE WHEN browse.sort_mode = 'title_desc' THEN b.sort_title END DESC,
     CASE WHEN browse.sort_mode = 'added' THEN b.created_at END DESC,
+    CASE WHEN browse.sort_mode = 'read' THEN COALESCE(rp.updated_at, 0) END DESC,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index IS NULL END,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index END,
     CASE WHEN browse.sort_mode = 'added' THEN b.id END DESC,
+    CASE WHEN browse.sort_mode IN ('title_desc', 'read') THEN b.id END DESC,
     b.id
-LIMIT CAST(?15 AS INTEGER)
+LIMIT CAST(?16 AS INTEGER)
 `
 
 type ShelfBrowseBooksParams struct {
 	SortMode       string
-	LibraryID      int64
 	UserID         int64
+	LibraryID      int64
 	IncludeHidden  int64
 	ShelfID        int64
 	ReadingStatus  string
@@ -70,6 +80,7 @@ type ShelfBrowseBooksParams struct {
 	AfterID        int64
 	AfterTitle     string
 	AfterCreatedAt int64
+	AfterReadAt    int64
 	AfterNull      int64
 	AfterIndex     float64
 	PageSize       int64
@@ -78,8 +89,8 @@ type ShelfBrowseBooksParams struct {
 func (q *Queries) ShelfBrowseBooks(ctx context.Context, arg ShelfBrowseBooksParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, shelfBrowseBooks,
 		arg.SortMode,
-		arg.LibraryID,
 		arg.UserID,
+		arg.LibraryID,
 		arg.IncludeHidden,
 		arg.ShelfID,
 		arg.ReadingStatus,
@@ -89,6 +100,7 @@ func (q *Queries) ShelfBrowseBooks(ctx context.Context, arg ShelfBrowseBooksPara
 		arg.AfterID,
 		arg.AfterTitle,
 		arg.AfterCreatedAt,
+		arg.AfterReadAt,
 		arg.AfterNull,
 		arg.AfterIndex,
 		arg.PageSize,
@@ -221,21 +233,22 @@ func (q *Queries) ShelfUnshelvedBookCount(ctx context.Context, arg ShelfUnshelve
 const shelfUnshelvedBooks = `-- name: ShelfUnshelvedBooks :many
 SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 CROSS JOIN (SELECT CAST(?1 AS TEXT) AS sort_mode) browse
-WHERE (CAST(?2 AS INTEGER) = 0 OR b.library_id = ?2)
-AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
+LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?2
+WHERE (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
-    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
 ))
 AND NOT EXISTS (
     SELECT 1 FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
-    WHERE sb.book_id = b.id AND s.kind = 'private' AND s.owner_id = ?3
+    WHERE sb.book_id = b.id AND s.kind = 'private' AND s.owner_id = ?2
     AND s.system_key IS NULL
 )
 AND (CAST(?5 AS TEXT) = '' OR EXISTS (
     SELECT 1 FROM json_each(CASE WHEN CAST(?5 AS TEXT) = ''
         THEN '[]' ELSE CAST(?5 AS TEXT) END) rs
     WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
-        WHERE ub.user_id = ?3 AND ub.book_id = b.id), 'unread')
+        WHERE ub.user_id = ?2 AND ub.book_id = b.id), 'unread')
 ))
 AND (CAST(?6 AS INTEGER) = 0 OR b.series_id = ?6)
 AND (CAST(?7 AS INTEGER) = 0 OR EXISTS (
@@ -248,30 +261,39 @@ AND (CAST(?9 AS INTEGER) = 0
     OR (browse.sort_mode = 'title' AND (
         b.sort_title > CAST(?10 AS TEXT)
         OR (b.sort_title = CAST(?10 AS TEXT) AND b.id > ?9)))
+    OR (browse.sort_mode = 'title_desc' AND (
+        b.sort_title < CAST(?10 AS TEXT)
+        OR (b.sort_title = CAST(?10 AS TEXT) AND b.id < ?9)))
     OR (browse.sort_mode = 'added' AND (
         b.created_at < CAST(?11 AS INTEGER)
         OR (b.created_at = CAST(?11 AS INTEGER) AND b.id < ?9)))
+    OR (browse.sort_mode = 'read' AND (
+        COALESCE(rp.updated_at, 0) < CAST(?12 AS INTEGER)
+        OR (COALESCE(rp.updated_at, 0) = CAST(?12 AS INTEGER) AND b.id < ?9)))
     OR (browse.sort_mode = 'series' AND (
-        (CAST(?12 AS INTEGER) = 0 AND (
+        (CAST(?13 AS INTEGER) = 0 AND (
             b.series_index IS NULL
-            OR b.series_index > CAST(?13 AS REAL)
-            OR (b.series_index = CAST(?13 AS REAL) AND b.id > ?9)))
-        OR (CAST(?12 AS INTEGER) = 1
+            OR b.series_index > CAST(?14 AS REAL)
+            OR (b.series_index = CAST(?14 AS REAL) AND b.id > ?9)))
+        OR (CAST(?13 AS INTEGER) = 1
             AND b.series_index IS NULL AND b.id > ?9))))
 ORDER BY
     CASE WHEN browse.sort_mode = 'title' THEN b.sort_title END,
+    CASE WHEN browse.sort_mode = 'title_desc' THEN b.sort_title END DESC,
     CASE WHEN browse.sort_mode = 'added' THEN b.created_at END DESC,
+    CASE WHEN browse.sort_mode = 'read' THEN COALESCE(rp.updated_at, 0) END DESC,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index IS NULL END,
     CASE WHEN browse.sort_mode = 'series' THEN b.series_index END,
     CASE WHEN browse.sort_mode = 'added' THEN b.id END DESC,
+    CASE WHEN browse.sort_mode IN ('title_desc', 'read') THEN b.id END DESC,
     b.id
-LIMIT CAST(?14 AS INTEGER)
+LIMIT CAST(?15 AS INTEGER)
 `
 
 type ShelfUnshelvedBooksParams struct {
 	SortMode       string
-	LibraryID      int64
 	UserID         int64
+	LibraryID      int64
 	IncludeHidden  int64
 	ReadingStatus  string
 	SeriesID       int64
@@ -280,6 +302,7 @@ type ShelfUnshelvedBooksParams struct {
 	AfterID        int64
 	AfterTitle     string
 	AfterCreatedAt int64
+	AfterReadAt    int64
 	AfterNull      int64
 	AfterIndex     float64
 	PageSize       int64
@@ -288,8 +311,8 @@ type ShelfUnshelvedBooksParams struct {
 func (q *Queries) ShelfUnshelvedBooks(ctx context.Context, arg ShelfUnshelvedBooksParams) ([]ActiveBook, error) {
 	rows, err := q.db.QueryContext(ctx, shelfUnshelvedBooks,
 		arg.SortMode,
-		arg.LibraryID,
 		arg.UserID,
+		arg.LibraryID,
 		arg.IncludeHidden,
 		arg.ReadingStatus,
 		arg.SeriesID,
@@ -298,6 +321,7 @@ func (q *Queries) ShelfUnshelvedBooks(ctx context.Context, arg ShelfUnshelvedBoo
 		arg.AfterID,
 		arg.AfterTitle,
 		arg.AfterCreatedAt,
+		arg.AfterReadAt,
 		arg.AfterNull,
 		arg.AfterIndex,
 		arg.PageSize,

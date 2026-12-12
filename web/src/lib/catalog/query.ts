@@ -17,7 +17,7 @@ function positiveID(value: string | null): number | undefined {
 
 export function selectedSort(params: SearchParamsReader, seriesID?: number): BookSort {
 	const value = params.get('sort');
-	if (value === 'added') return value;
+	if (value === 'title_desc' || value === 'added' || value === 'read') return value;
 	if (value === 'series' && seriesID !== undefined) return value;
 	return 'title';
 }

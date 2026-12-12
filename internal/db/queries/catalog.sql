@@ -119,6 +119,11 @@ SELECT EXISTS (
     WHERE book_id = sqlc.arg(book_id) AND user_id = sqlc.arg(user_id)
 );
 
+-- name: CatalogReadingProgressTimes :many
+SELECT book_id, updated_at FROM reading_progress
+WHERE user_id = sqlc.arg(user_id)
+AND book_id IN (SELECT value FROM json_each(CAST(sqlc.arg(book_ids) AS TEXT)));
+
 -- name: CatalogGetBook :one
 SELECT b.* FROM active_books b
 WHERE b.id = sqlc.arg(book_id)
@@ -156,6 +161,32 @@ AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR b.sort_title > CAST(sqlc.arg(after_title) AS TEXT)
     OR (b.sort_title = CAST(sqlc.arg(after_title) AS TEXT) AND b.id > sqlc.arg(after_id)))
 ORDER BY b.sort_title, b.id
+LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
+
+-- name: CatalogListBooksByTitleDesc :many
+SELECT b.* FROM active_books b
+WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
+))
+AND (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
+AND (CAST(sqlc.arg(series_id) AS INTEGER) = 0 OR b.series_id = sqlc.arg(series_id))
+AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = sqlc.arg(author_id)
+))
+AND (CAST(sqlc.arg(tag_id) AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = sqlc.arg(tag_id)
+))
+AND (CAST(sqlc.arg(reading_status) AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(sqlc.arg(reading_status) AS TEXT) = ''
+        THEN '[]' ELSE CAST(sqlc.arg(reading_status) AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = sqlc.arg(user_id) AND ub.book_id = b.id), 'unread')
+))
+AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
+    OR b.sort_title < CAST(sqlc.arg(after_title) AS TEXT)
+    OR (b.sort_title = CAST(sqlc.arg(after_title) AS TEXT) AND b.id < sqlc.arg(after_id)))
+ORDER BY b.sort_title DESC, b.id DESC
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
 -- name: CatalogListBooksByAdded :many
@@ -213,6 +244,33 @@ AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
     OR (CAST(sqlc.arg(after_null) AS INTEGER) = 1
         AND b.series_index IS NULL AND b.id > sqlc.arg(after_id)))
 ORDER BY (b.series_index IS NULL), b.series_index, b.id
+LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
+
+-- name: CatalogListBooksByRead :many
+SELECT b.* FROM active_books b
+LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = sqlc.arg(user_id)
+WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
+))
+AND (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = sqlc.arg(library_id))
+AND (CAST(sqlc.arg(series_id) AS INTEGER) = 0 OR b.series_id = sqlc.arg(series_id))
+AND (CAST(sqlc.arg(author_id) AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = sqlc.arg(author_id)
+))
+AND (CAST(sqlc.arg(tag_id) AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = sqlc.arg(tag_id)
+))
+AND (CAST(sqlc.arg(reading_status) AS TEXT) = '' OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN CAST(sqlc.arg(reading_status) AS TEXT) = ''
+        THEN '[]' ELSE CAST(sqlc.arg(reading_status) AS TEXT) END) rs
+    WHERE rs.value = COALESCE((SELECT ub.status FROM user_books ub
+        WHERE ub.user_id = sqlc.arg(user_id) AND ub.book_id = b.id), 'unread')
+))
+AND (CAST(sqlc.arg(after_id) AS INTEGER) = 0
+    OR COALESCE(rp.updated_at, 0) < CAST(sqlc.arg(after_read_at) AS INTEGER)
+    OR (COALESCE(rp.updated_at, 0) = CAST(sqlc.arg(after_read_at) AS INTEGER) AND b.id < sqlc.arg(after_id)))
+ORDER BY COALESCE(rp.updated_at, 0) DESC, b.id DESC
 LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 
 -- name: CatalogBookAuthors :many

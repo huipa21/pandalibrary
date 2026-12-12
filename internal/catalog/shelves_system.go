@@ -203,7 +203,7 @@ func (s *Service) ListSystemShelfBooksFiltered(ctx context.Context, viewer Viewe
 			AuthorID:      filters.AuthorID, SeriesID: filters.SeriesID, TagID: filters.TagID,
 			ReadingStatus: readingStatusParam(filters.ReadingStatuses),
 			SortMode:      filters.Sort, AfterID: after.ID, AfterTitle: after.Text, AfterCreatedAt: after.Time,
-			AfterNull: afterNull, AfterIndex: after.Index, PageSize: int64(limit + 1),
+			AfterReadAt: after.Time, AfterNull: afterNull, AfterIndex: after.Index, PageSize: int64(limit + 1),
 		})
 		if err != nil {
 			return Page[Book]{}, fmt.Errorf("browse unshelved books: %w", err)

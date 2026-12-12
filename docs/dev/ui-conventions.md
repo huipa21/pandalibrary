@@ -108,21 +108,34 @@ Reference styling: the `.search-field*` component classes in `web/src/routes/lay
 ## Catalog Filters
 
 - **Filters popover:** Catalog facets (author, series, tag, reading status) live in one `Filters` popover
-  trigger (`web/src/lib/catalog/CatalogFilters.svelte`), never as permanent toolbar controls. The trigger is a
-  `controlButtonClass` button with the `sliders` icon, `aria-expanded`, `aria-controls`, and an `aria-label` of
-  `catalog.books.filters` / `catalog.books.filters_active`; it carries `data-active` and a visible count badge
-  whenever at least one filter is set. The panel owns the `#filter-author`, `#filter-series`, `#filter-tag` ids,
-  closes on Escape (focus returns to the trigger) and on outside pointerdown.
-- **Active filters:** Every active filter renders as one removable chip in the toolbar row, ordered author,
-  series, tag, reading status. Clicking a chip removes exactly that filter; a reading-status chip keeps the other
-  selected statuses in the parameter. Chips use `catalog.books.remove_filter` as their accessible name and
-  `catalog.books.active_filters` as the group label.
-- **Clear control:** `catalog.books.clear_filters` renders as a `controlButtonClass` text button beside the chips
-  and only while at least one filter is active. It is never a permanently disabled icon.
-- **Empty state:** With no filters set the filter group renders only the `Filters` trigger — no empty selects, no
-  disabled clear control, no placeholder chips.
-- **Sort and view stay in the row:** Sort, view toggle, cover size, selection entry and page actions belong to the
-  row's right-hand group (`ml-auto`); sort is a view setting and never becomes a chip.
+  trigger (`web/src/lib/catalog/CatalogFilters.svelte`), never as permanent toolbar controls. The trigger is an
+  icon-only `iconControlClass` button with the `sliders` icon, `aria-expanded`, `aria-controls`, and an
+  `aria-label` of `catalog.books.filters` / `catalog.books.filters_active`; it carries `data-active` and a small
+  count badge whenever at least one filter is set. It renders no label text and no chevron. The panel owns the
+  `#filter-author`, `#filter-series`, `#filter-tag` ids, closes on Escape (focus returns to the trigger) and on
+  outside pointerdown.
+- **Type-to-narrow facets:** Each entity facet is a `FacetCombobox` (`web/src/lib/catalog/FacetCombobox.svelte`):
+  a `role="combobox"` text field that filters its `role="listbox"` options as the reader types, with the
+  "All Authors"/"All Series"/"All Tags" entry first as the clear action. Reading status keeps its checkbox grid and
+  adds the same narrowing search field. Never render a plain `<select>` for a catalog facet.
+- **Active filters on their own row:** Every active filter renders as one removable chip on a second row directly
+  below the toolbar row, ordered author, series, tag, reading status. Clicking a chip removes exactly that filter;
+  a reading-status chip keeps the other selected statuses in the parameter. Chips use
+  `catalog.books.remove_filter` as their accessible name and `catalog.books.active_filters` as the group label.
+- **Clear control:** The chip row leads with an icon-only clear control (`iconControlClass`, `Icon name="x"`,
+  `catalog.books.clear_all_filters`). It appears and disappears with the chips and is never a permanently disabled
+  icon; there is no text "Clear filters" button in the toolbar.
+- **Sort is an icon menu:** Sort is the icon-only control immediately right of the Filters trigger
+  (`web/src/lib/catalog/CatalogSort.svelte`, id `#sort-books`, `arrow-down-up` icon, `catalog.books.sort` label).
+  Its menu offers `A–Z` (`sort=title`), `Z–A` (`sort=title_desc`), `Recently Added` (`sort=added`), `Recently Read`
+  (`sort=read`), plus `Series Order` (`sort=series`) only while a series filter is set. Sort is a view setting and
+  never becomes a chip; it must never render as a `<select>`.
+- **Icon-only action group:** View toggle, cover size ("resize"), the selection checkbox, the private-shelf
+  visibility eye and the upload action all sit in the row's right-hand group (`ml-auto`) as icon-only
+  `iconControlClass` controls. The upload action opens the same dialog as before but renders only the `upload` icon
+  (accessible name from `upload.open` / `upload.open_submit`).
+- **Empty state:** With no filters set the filter group renders only the filters trigger, the sort menu and view
+  controls — no empty selects, no clear control, no placeholder chips.
 
 ## Selection Mode & Bulk Actions
 

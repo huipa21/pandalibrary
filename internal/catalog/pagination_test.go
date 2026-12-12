@@ -17,6 +17,11 @@ func TestBookPaginationWithTiesAndNullSeriesIndexes(t *testing.T) {
 		       (106, 10, 'Tie D', 'tie', 1, NULL, 100, 100)`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO reading_progress (user_id, book_id, source, percentage, updated_at, rev)
+		VALUES (1, 101, 'web', 0.5, 300, 1), (1, 105, 'web', 0.2, 200, 1)`); err != nil {
+		t.Fatal(err)
+	}
 	admin := Viewer{UserID: 1, IsAdmin: true}
 	for _, test := range []struct {
 		name    string
@@ -26,7 +31,9 @@ func TestBookPaginationWithTiesAndNullSeriesIndexes(t *testing.T) {
 		// Book 102 is reader's private hidden personal-shelf book and invisible to
 		// the administrator; book 103 is the visible public library-20 book.
 		{"title", BookFilters{Sort: "title"}, []int64{103, 101, 104, 105, 106}},
+		{"title descending", BookFilters{Sort: "title_desc"}, []int64{106, 105, 104, 101, 103}},
 		{"added", BookFilters{Sort: "added"}, []int64{106, 105, 104, 103, 101}},
+		{"read", BookFilters{Sort: "read"}, []int64{101, 105, 106, 104, 103}},
 		{"series", BookFilters{Sort: "series", SeriesID: 1}, []int64{101, 105, 104, 106}},
 	} {
 		for _, limit := range []int{1, 2, 100} {

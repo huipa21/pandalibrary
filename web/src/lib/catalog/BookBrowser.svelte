@@ -8,7 +8,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { catalogErrorMessage } from './errors.js';
 	import { listAllEntities, listBooks, type BulkBookOutcome } from './api.js';
-	import { controlIconClass, filterControlClass, iconControlClass, controlButtonClass } from './filter-styles.js';
+	import { controlIconClass, iconControlClass } from './filter-styles.js';
 	import { allowsCatalogFilters, bookFiltersFromSearch, bookPageOptions, hasNextPage, readingStatuses, selectedSort, setCatalogFilter } from './query.js';
 	import { catalogFilterChips, type CatalogFilterChip } from './filters.js';
 	import { readStatusLabel } from '#lib/bookview/user-book.js';
@@ -16,6 +16,7 @@
 	import BookCard from './BookCard.svelte';
 	import BulkBookActions from './BulkBookActions.svelte';
 	import CatalogFilters from './CatalogFilters.svelte';
+	import CatalogSort from './CatalogSort.svelte';
 	import ViewToggle from './ViewToggle.svelte';
 	import BookDisplayPresets from './BookDisplayPresets.svelte';
 	import { bookGridStyle } from './book-display.svelte.js';
@@ -415,78 +416,75 @@
 	<div class="flex flex-wrap items-end gap-4" class:justify-between={showHeading}>
 		<h2 id="book-results-heading" class={showHeading ? 'text-xl font-semibold' : 'sr-only'}>{m['catalog.books.title']()}</h2>
 		<div class="relative min-w-0">
-			<div class="flex flex-wrap items-center gap-3" inert={showBulkBar} class:invisible={showBulkBar}>
-			{#if filterable}
-				<div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={m['catalog.books.filter_group']()}>
-					<CatalogFilters
-						{authors}
-						seriesOptions={series}
-						{tags}
-						author={selectedAuthor}
-						seriesFilter={selectedSeries}
-						tag={selectedTag}
-						statuses={selectedReadingStatuses}
-						showStatus={showReadingStatus}
-						activeCount={activeFilterChips.length}
-						{optionsLoading}
-						{optionsError}
-						onchange={(key, value) => changeQuery(key, value)}
-					/>
-					{#if activeFilterChips.length}
-						<ul class="flex min-w-0 flex-wrap items-center gap-1.5" aria-label={m['catalog.books.active_filters']()}>
-							{#each activeFilterChips as chip (`${chip.key}:${chip.key === 'reading_status' ? chip.status : chip.name}`)}
-								<li>
-									<button
-										type="button"
-										class="inline-flex max-w-64 items-center gap-1 rounded-full border border-slate-300 bg-slate-50 py-1 ps-2.5 pe-2 text-xs font-medium text-slate-700 hover:border-slate-400 hover:text-slate-900"
-										aria-label={m['catalog.books.remove_filter']({ label: chipLabel(chip) })}
-										onclick={() => removeFilterChip(chip)}
-									>
-										<span class="truncate">{chipLabel(chip)}</span>
-										<Icon name="x" class="size-3.5 shrink-0" />
-									</button>
-								</li>
-							{/each}
-						</ul>
-						<button type="button" class={controlButtonClass} onclick={clearFilters}>
-							{m['catalog.books.clear_filters']()}
-						</button>
+			<div class="min-w-0" inert={showBulkBar} class:invisible={showBulkBar}>
+				<div class="flex flex-wrap items-center gap-3">
+					{#if filterable}
+						<div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={m['catalog.books.filter_group']()}>
+							<CatalogFilters
+								{authors}
+								seriesOptions={series}
+								{tags}
+								author={selectedAuthor}
+								seriesFilter={selectedSeries}
+								tag={selectedTag}
+								statuses={selectedReadingStatuses}
+								showStatus={showReadingStatus}
+								activeCount={activeFilterChips.length}
+								{optionsLoading}
+								{optionsError}
+								onchange={(key, value) => changeQuery(key, value)}
+							/>
+						</div>
 					{/if}
-				</div>
-			{/if}
-			<div class="ml-auto flex min-w-0 flex-wrap items-center gap-3">
-				<label class="grid gap-1 text-sm font-medium" for="sort-books">
-					<span class="sr-only">{m['catalog.books.sort']()}</span>
-					<select
-						id="sort-books"
-						class={filterControlClass}
-						value={sort}
-						onchange={(event) => changeQuery('sort', event.currentTarget.value)}
-					>
-						<option value="title">{m['catalog.books.sort_title']()}</option>
-						<option value="added">{m['catalog.books.sort_added']()}</option>
-						{#if hasSeriesFilter}
-							<option value="series">{m['catalog.books.sort_series']()}</option>
+					<CatalogSort {sort} {hasSeriesFilter} onchange={(value) => changeQuery('sort', value)} />
+					<div class="ml-auto flex min-w-0 flex-wrap items-center gap-3">
+						<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
+						{#if showCoverSize && viewMode.mode === 'grid'}<BookDisplayPresets />{/if}
+						{#if selectionEnabled && canSelect}
+							<button
+								bind:this={selectionToggle}
+								type="button"
+								class={iconControlClass}
+								aria-label={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
+								title={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
+								aria-pressed={selecting}
+								onclick={toggleSelectionMode}
+							>
+								<Icon name="check" class={controlIconClass} />
+							</button>
 						{/if}
-					</select>
-				</label>
-				<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
-				{#if showCoverSize && viewMode.mode === 'grid'}<BookDisplayPresets />{/if}
-				{#if selectionEnabled && canSelect}
-					<button
-						bind:this={selectionToggle}
-						type="button"
-						class={iconControlClass}
-						aria-label={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
-						title={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
-						aria-pressed={selecting}
-						onclick={toggleSelectionMode}
-					>
-						<Icon name="check" class={controlIconClass} />
-					</button>
+						{@render toolbarActions?.()}
+					</div>
+				</div>
+				{#if activeFilterChips.length}
+					<ul class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5" aria-label={m['catalog.books.active_filters']()}>
+						<li>
+							<button
+								type="button"
+								class={iconControlClass}
+								aria-label={m['catalog.books.clear_all_filters']()}
+								title={m['catalog.books.clear_all_filters']()}
+								data-testid="clear-all-filters"
+								onclick={clearFilters}
+							>
+								<Icon name="x" class={controlIconClass} />
+							</button>
+						</li>
+						{#each activeFilterChips as chip (`${chip.key}:${chip.key === 'reading_status' ? chip.status : chip.name}`)}
+							<li>
+								<button
+									type="button"
+									class="inline-flex max-w-64 items-center gap-1 rounded-full border border-slate-300 bg-slate-50 py-1 ps-2.5 pe-2 text-xs font-medium text-slate-700 hover:border-slate-400 hover:text-slate-900"
+									aria-label={m['catalog.books.remove_filter']({ label: chipLabel(chip) })}
+									onclick={() => removeFilterChip(chip)}
+								>
+									<span class="truncate">{chipLabel(chip)}</span>
+									<Icon name="x" class="size-3.5 shrink-0" />
+								</button>
+							</li>
+						{/each}
+					</ul>
 				{/if}
-				{@render toolbarActions?.()}
-			</div>
 			</div>
 			{#if showBulkBar}
 				<div class="absolute inset-0 z-10 flex items-center bg-[var(--shell-surface)]" data-testid="selection-toolbar-overlay">
