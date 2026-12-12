@@ -450,10 +450,11 @@ func (s *Service) DeleteBookFile(ctx context.Context, viewer Viewer, bookID, fil
 	return err
 }
 
-// MoveBook publishes a personal book for review or moves a public book into
-// the viewer's own personal shelf. A personal source is read-only here: the
-// injected PublicationRequester owns the approval copy. A public source keeps
-// the book ID, files, annotations, and reading data.
+// MoveBook publishes a personal book or moves a public book into the viewer's
+// own personal shelf. A personal source is read-only here: the injected
+// PublicationRequester owns the published copy, which waits for review unless
+// the viewer is an administrator. A public source keeps the book ID, files,
+// annotations, and reading data.
 func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID int64) (MoveOutcome, error) {
 	if err := checkViewer(viewer); err != nil {
 		return MoveOutcome{}, err
@@ -484,8 +485,13 @@ func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID int64) (Mo
 		if err != nil {
 			return MoveOutcome{}, err
 		}
+		status := "pending_review"
+		if viewer.IsAdmin {
+			// Administrators publish without review, so the copy goes live now.
+			status = "published"
+		}
 		return MoveOutcome{
-			Status:     "pending_review",
+			Status:     status,
 			Book:       &book,
 			Submission: &request,
 		}, nil

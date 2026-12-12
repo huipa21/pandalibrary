@@ -100,6 +100,23 @@ describe('bulk book actions', () => {
 		await expect(moveBooks([6, 7])).resolves.toEqual({ succeeded: [6, 7], failed: [] });
 	});
 
+	it('accepts an immediate administrator publication', async () => {
+		const submission = { id: 9, book_id: 8, status: 'importing', title: 'Book 8' };
+		const request = vi.spyOn(api, 'request')
+			.mockResolvedValueOnce({ status: 'published', book: movedBook(8, 1), submission })
+			.mockResolvedValueOnce({ status: 'published' });
+		await expect(moveBook(8)).resolves.toEqual({ status: 'published', book: movedBook(8, 1), submission });
+		await expect(moveBook(8)).rejects.toThrow('invalid move submission');
+		expect(request).toHaveBeenCalledTimes(2);
+	});
+
+	it('counts immediate publications as successful bulk moves', async () => {
+		vi.spyOn(api, 'request')
+			.mockResolvedValueOnce({ status: 'published', submission: { id: 9, book_id: 8, status: 'importing', title: 'Book 8' } })
+			.mockResolvedValueOnce({ status: 'moved', book: movedBook(7, 4) });
+		await expect(moveBooks([8, 7])).resolves.toEqual({ succeeded: [8, 7], failed: [] });
+	});
+
 	it('summarizes successful and failed deletions', async () => {
 		vi.spyOn(api, 'request')
 			.mockResolvedValueOnce({ deleted: true })

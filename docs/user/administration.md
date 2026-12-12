@@ -70,13 +70,15 @@ They wait in a sandbox, so they do not appear in the catalog, search,
 statistics, reading history, OPDS or sync.
 
 Open **Admin → Uploads → Pending Review** to see the queue. Each row shows the
-title, submitter, file size and submission time. **Preview** opens the cover and
-a PDF preview without touching reading data (other formats show metadata only);
-**Approve** imports the submission into the public library and records the
-submitter as the book's uploader; **Reject** requires a reason and notifies the
-submitter. **Delete** removes a rejected submission and its sandbox file. Several pending
-submissions can be approved together. A failed or duplicate import returns to
-the queue so it can be retried or rejected.
+title, file name, submitter, file size and submission time. A row whose file is
+byte-identical to another pending submission says so, so two copies of one
+document are told apart from two different documents. **Preview** opens the
+cover and a PDF preview without touching reading data (other formats show
+metadata only); **Approve** imports the submission into the public library and
+records the submitter as the book's uploader; **Reject** requires a reason and
+notifies the submitter. **Delete** removes a rejected submission and its sandbox
+file. Several pending submissions can be approved together. A failed or
+duplicate import returns to the queue so it can be retried or rejected.
 
 Submitters and administrators receive a message for each outcome.
 
@@ -126,8 +128,11 @@ link is still shown when the message is opened after the book was removed.
 
 Each book belongs to exactly one library. Moving your own private book back to
 the public library publishes it; administrators can move any book they can see
-into a public library. A book can enter only its owner's private library, and
-administrators cannot move books into or out of another reader's private shelf.
+into a public library. A reader's publication copy waits for review in
+**Pending Review**, while an administrator's copy is imported immediately and
+never enters the review queue. A book can enter only its owner's private
+library, and administrators cannot move books into or out of another reader's
+private shelf.
 
 Collections are logical groups and can include books from different libraries.
 Duplicate detection applies within the destination library. Uploading a file

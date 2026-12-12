@@ -18,7 +18,8 @@ type PublicationRequester interface {
 }
 
 // MoveOutcome is the result of the move endpoint. Status is "moved" for a
-// public-to-personal move and "pending_review" for a publication submission.
+// public-to-personal move, "published" for an administrator's immediate
+// publication, and "pending_review" for a review submission.
 type MoveOutcome struct {
 	Status     string              `json:"status"`
 	Book       *Book               `json:"book,omitempty"`

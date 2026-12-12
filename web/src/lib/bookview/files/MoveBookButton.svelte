@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import { moveBook } from '#lib/catalog/api.js';
 	import { ApiError } from '#lib/api/client.js';
@@ -7,6 +7,8 @@
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
+	import { getSessionViewer } from '#lib/shelves/api.js';
+	import { isAdministrator } from '#lib/shelves/form.js';
 	import type { Book } from '#lib/catalog/types.js';
 	import Icon from '../Icon.svelte';
 
@@ -21,6 +23,17 @@
 	let error = $state('');
 	let controller: AbortController | null = null;
 	onDestroy(() => controller?.abort());
+
+	// Administrators publish without review, so the dialog explains the outcome.
+	let isAdmin = $state(false);
+	onMount(() => {
+		let active = true;
+		void getSessionViewer().then(
+			(viewer) => { if (active) isAdmin = isAdministrator(viewer); },
+			() => { if (active) isAdmin = false; }
+		);
+		return () => { active = false; };
+	});
 
 	const personal = $derived(book.visibility === 'private');
 	const actionLabel = $derived(personal ? m['bv6.move_to_library']() : m['bv6.move_to_personal']());
@@ -48,6 +61,11 @@
 			if (result.status === 'pending_review') {
 				// Only a copy awaits review; the private source book is unchanged, so no refresh.
 				pushToast({ kind: 'info', message: m['bv6.move_choose']() });
+			} else if (result.status === 'published') {
+				// An administrator's copy went live; the private source book is unchanged.
+				pushToast({ kind: 'success', message: m['bv7.move_published']({ title: book.title }) });
+				notifyBooksChanged();
+				window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
 			} else if (result.book) {
 				onMoved(result.book);
 				pushToast({ kind: 'success', message: m['bv6.move_success']({ title: book.title }) });
@@ -78,7 +96,9 @@
 </button>
 <DialogShell {open} id={dialogId} title={actionLabel} {busy} initialFocus={`#${dialogId}-submit`} onclose={close}>
 	{#if personal}
-		<p class="mt-3 text-sm text-slate-600">{m['bv7.move_empty']()}</p>
+		<p class="mt-3 text-sm text-slate-600">
+			{isAdmin ? m['bv7.move_empty_admin']() : m['bv7.move_empty']()}
+		</p>
 	{:else}
 		<p class="mt-3 text-sm text-slate-600">{m['bv7.move_description']({ title: book.title })}</p>
 	{/if}

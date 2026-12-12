@@ -57,6 +57,10 @@ export interface Submission {
 	readonly has_cover: boolean;
 	readonly cover_url: string | null;
 	readonly added_by: number | null;
+	/** Username of the uploader, when the server could resolve it. */
+	readonly submitter: string | null;
+	/** Another pending submission whose file is byte-identical, when known. */
+	readonly duplicate_of_item_id: number | null;
 	readonly review_state: ReviewState;
 	readonly status: string;
 	readonly error: string | null;

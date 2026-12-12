@@ -267,7 +267,7 @@ func (h *catalogHTTP) moveBook(w http.ResponseWriter, r *http.Request, viewer ca
 		return
 	}
 	status := http.StatusOK
-	if outcome.Status == "pending_review" {
+	if outcome.Status != "moved" {
 		status = http.StatusAccepted
 	}
 	h.writeJSON(w, status, outcome)

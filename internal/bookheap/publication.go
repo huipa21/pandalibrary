@@ -86,9 +86,14 @@ type publicationFile struct {
 
 var _ catalog.PublicationRequester = (*Service)(nil)
 
+// PublicationImporting is the review status reported when an administrator's
+// copy skipped review and was queued for import instead.
+const PublicationImporting = "importing"
+
 // RequestPublication copies one of the viewer's personal books into the public
-// review queue. The source book is never modified; the staged file and a
-// public-only metadata snapshot are applied to the new book after approval.
+// library. Administrator copies are published immediately; every other viewer's
+// copy waits for review. The source book is never modified; the staged file and
+// a public-only metadata snapshot are applied to the new book after import.
 func (s *Service) RequestPublication(ctx context.Context, viewer catalog.Viewer, bookID int64) (catalog.PublicationRequest, error) {
 	result := catalog.PublicationRequest{}
 	if err := s.checkScope(ctx, viewer, ScopePublic); err != nil {
@@ -114,6 +119,12 @@ func (s *Service) RequestPublication(ctx context.Context, viewer catalog.Viewer,
 	if err := s.checkPublicationDuplicate(ctx, staged.SHA256); err != nil {
 		return result, err
 	}
+	// Administrators are trusted, so their copy goes straight into the public
+	// library; every other copy waits for review.
+	approval := ApprovalPending
+	if viewer.IsAdmin {
+		approval = ApprovalLegacy
+	}
 	// Only the reviewed file is published: extra source files stay private
 	// until an administrator has seen them.
 	snapshot.Files = []publicationFile{staged}
@@ -134,7 +145,7 @@ func (s *Service) RequestPublication(ctx context.Context, viewer catalog.Viewer,
 		return result, errors.Join(receiveErr, closeErr)
 	}
 	item, err := s.CommitWith(ctx, viewer, ScopePublic, pending, CommitOptions{
-		ApprovalState: ApprovalPending,
+		ApprovalState: approval,
 		AfterInsert: func(ctx context.Context, tx *sql.Tx, itemID int64) error {
 			now := s.now().UnixMilli()
 			if _, err := tx.ExecContext(ctx, `
@@ -171,8 +182,46 @@ UPDATE bookheap_items SET title = ?, authors = ?, language = ?, series = ?, seri
 	if err != nil {
 		return result, err
 	}
+	if viewer.IsAdmin {
+		if err := s.publishImmediately(ctx, viewer, item.ID); err != nil {
+			return result, err
+		}
+		return catalog.PublicationRequest{ID: item.ID, BookID: bookID, Status: PublicationImporting, Title: snapshot.Title}, nil
+	}
 	s.notifyPending(ctx, viewer, item.ID, snapshot.Title)
 	return catalog.PublicationRequest{ID: item.ID, BookID: bookID, Status: ApprovalPending, Title: snapshot.Title}, nil
+}
+
+// publishImmediately queues an administrator's publication copy for import and
+// removes the heap row again when that fails, so no unreviewed leftover stays
+// in the heap.
+func (s *Service) publishImmediately(ctx context.Context, viewer catalog.Viewer, itemID int64) error {
+	if s.catalog == nil || s.importer == nil {
+		_ = s.deletePublishedCopy(ctx, viewer, itemID)
+		return errors.New("publication import is not configured")
+	}
+	libraryID, err := s.catalog.PublicLibraryID(ctx)
+	if err == nil {
+		var results []AssignResult
+		results, err = s.Assign(ctx, viewer, ScopePublic, []int64{itemID}, libraryID, nil, "")
+		if err == nil && (len(results) != 1 || !results[0].OK) {
+			err = fmt.Errorf("%w: the copy could not be queued for import", catalog.ErrConflict)
+		}
+	}
+	if err != nil {
+		_ = s.deletePublishedCopy(ctx, viewer, itemID)
+		return err
+	}
+	return nil
+}
+
+// deletePublishedCopy drops a heap item whose immediate publication failed.
+func (s *Service) deletePublishedCopy(ctx context.Context, viewer catalog.Viewer, itemID int64) error {
+	if err := s.DeleteSubmission(ctx, viewer, itemID); err != nil {
+		s.logger.Error("remove failed publication copy", "item_id", itemID, "error", s.safeError(err))
+		return err
+	}
+	return nil
 }
 
 // publicationSnapshot loads the source book only when it belongs to the

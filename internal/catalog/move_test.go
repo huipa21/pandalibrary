@@ -223,6 +223,46 @@ func TestMoveBookPrivateRequiresUploaderAndRequester(t *testing.T) {
 	}
 }
 
+func TestMoveBookPrivateAdminPublishesWithoutReview(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	admin := Viewer{UserID: 1, IsAdmin: true, PrivateShelfUnlocked: true}
+	personal, err := fixture.service.EnsurePersonalLibrary(ctx, admin.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requester := &fakePublicationRequester{request: PublicationRequest{
+		ID: 9, Status: "importing", Title: "Mine",
+	}}
+	fixture.service.SetPublicationRequester(requester)
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO books (id,library_id,title,sort_title,owner_id,visibility,added_by,created_at,updated_at)
+		VALUES (152,?,'Mine','mine',?,'private',?,1,1)`, personal, admin.UserID, admin.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Writer.ExecContext(ctx, `
+		INSERT INTO book_files (id,book_id,sha256,format,size_bytes,original_filename,created_at)
+		VALUES (252,152,?,'epub',10,'mine.epub',1)`, strings.Repeat("c", 64)); err != nil {
+		t.Fatal(err)
+	}
+
+	outcome, err := fixture.service.MoveBook(ctx, admin, 152)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.Status != "published" || outcome.Submission == nil || outcome.Book == nil ||
+		outcome.Submission.Status != "importing" {
+		t.Fatalf("admin publication = %+v", outcome)
+	}
+	if outcome.Book.ID != 152 || outcome.Book.LibraryID != personal {
+		t.Fatalf("source book = %+v", outcome.Book)
+	}
+	calls := requester.recorded()
+	if len(calls) != 1 || calls[0].viewer != admin || calls[0].bookID != 152 {
+		t.Fatalf("requester calls = %+v", calls)
+	}
+}
+
 func TestMoveBookRejectsTrashedAndInvalidIDs(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()

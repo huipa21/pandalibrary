@@ -308,6 +308,7 @@ type Item struct {
 	DecisionState     string    `json:"decision_state"`
 	ProposedBookIDs   []int64   `json:"proposed_book_ids"`
 	AddedBy           *int64    `json:"added_by"`
+	Submitter         *string   `json:"submitter"`
 	ApprovalState     string    `json:"approval_state"`
 	ApprovedBy        *int64    `json:"approved_by"`
 	ApprovedAt        *int64    `json:"approved_at"`

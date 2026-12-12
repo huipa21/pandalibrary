@@ -27,6 +27,8 @@ describe('listSubmissions', () => {
 			has_cover: false,
 			cover_url: null,
 			added_by: 1,
+			submitter: 'admin',
+			duplicate_of_item_id: null,
 			review_state: reviewState(approvalState),
 			status: 'ready',
 			error: null,

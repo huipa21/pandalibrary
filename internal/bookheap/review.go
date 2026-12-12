@@ -55,6 +55,8 @@ func (s *Service) ListSubmissions(ctx context.Context, viewer catalog.Viewer, qu
 		value := strconv.FormatInt(items[len(items)-1].ID, 10)
 		next = &value
 	}
+	s.attachSubmitters(ctx, items)
+	s.attachIdenticalSubmissions(ctx, items)
 	return items, next, nil
 }
 
@@ -73,7 +75,9 @@ func (s *Service) GetSubmission(ctx context.Context, viewer catalog.Viewer, id i
 	if err != nil {
 		return Item{}, fmt.Errorf("get submission: %w", err)
 	}
-	return s.submissionFor(viewer, row), nil
+	item := s.submissionFor(viewer, row)
+	s.attachSubmitters(ctx, []Item{item})
+	return item, nil
 }
 
 // SubmissionFile opens a submission's file for an administrator preview.
@@ -346,4 +350,98 @@ func (s *Service) resetApproval(id int64) {
 
 func (s *Service) submissionFor(_ catalog.Viewer, row sqlc.BookheapItem) Item {
 	return itemDTO(row)
+}
+
+// attachSubmitters fills in each uploader's username for the reviewers. A
+// failed lookup leaves the field empty so the client can fall back to the ID;
+// identifying the submitter must never break the review queue.
+func (s *Service) attachSubmitters(ctx context.Context, items []Item) {
+	seen := make(map[int64]bool, len(items))
+	ids := make([]int64, 0, len(items))
+	for _, item := range items {
+		if item.AddedBy == nil || seen[*item.AddedBy] {
+			continue
+		}
+		seen[*item.AddedBy] = true
+		ids = append(ids, *item.AddedBy)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for index, id := range ids {
+		args[index] = id
+	}
+	rows, err := s.reader.QueryContext(ctx, `SELECT id, username FROM users WHERE id IN (`+placeholders+`)`, args...)
+	if err != nil {
+		s.logger.Warn("load submission submitters", "error", s.safeError(err))
+		return
+	}
+	defer rows.Close()
+	names := make(map[int64]string, len(ids))
+	for rows.Next() {
+		var id int64
+		var username string
+		if err := rows.Scan(&id, &username); err != nil {
+			s.logger.Warn("scan submission submitter", "error", s.safeError(err))
+			return
+		}
+		names[id] = username
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Warn("load submission submitters", "error", s.safeError(err))
+		return
+	}
+	for index := range items {
+		if items[index].AddedBy == nil {
+			continue
+		}
+		if username, ok := names[*items[index].AddedBy]; ok && username != "" {
+			value := username
+			items[index].Submitter = &value
+		}
+	}
+}
+
+// attachIdenticalSubmissions marks each row whose file is byte-identical to
+// another pending submission. Reviewers see when two rows are one document
+// uploaded twice instead of two different documents.
+func (s *Service) attachIdenticalSubmissions(ctx context.Context, items []Item) {
+	rows, err := s.reader.QueryContext(ctx, `
+SELECT id, sha256 FROM bookheap_items
+WHERE approval_state = ? AND sha256 IS NOT NULL
+ORDER BY id`, ApprovalPending)
+	if err != nil {
+		s.logger.Warn("load identical submissions", "error", s.safeError(err))
+		return
+	}
+	defer rows.Close()
+	grouped := make(map[string][]int64)
+	for rows.Next() {
+		var id int64
+		var sha string
+		if err := rows.Scan(&id, &sha); err != nil {
+			s.logger.Warn("scan identical submissions", "error", s.safeError(err))
+			return
+		}
+		grouped[sha] = append(grouped[sha], id)
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Warn("load identical submissions", "error", s.safeError(err))
+		return
+	}
+	for index := range items {
+		if items[index].SHA256 == nil {
+			continue
+		}
+		for _, other := range grouped[*items[index].SHA256] {
+			if other == items[index].ID {
+				continue
+			}
+			value := other
+			items[index].DuplicateOfItemID = &value
+			break
+		}
+	}
 }

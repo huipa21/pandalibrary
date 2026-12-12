@@ -115,6 +115,11 @@ func TestRequestPublicationCreatesPendingSubmission(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	seedPublicationUser(t, f)
+	catalogService, err := catalog.NewService(f.db.Writer, f.db.Reader, f.blobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service.catalog = catalogService
 	data := testEPUB(t, "publish-source")
 	sha := sum(data)
 	writePublicationBlob(t, f, sha, "epub", data)
@@ -147,7 +152,7 @@ SELECT title, visibility, library_id, COALESCE(owner_id, 0), created_at FROM boo
 	beforeCounts := sourceCounts()
 	notifier := &pendingNotifierStub{}
 	f.service.pendingNotifier = notifier
-	viewer := catalog.Viewer{UserID: 2, IsAdmin: true}
+	viewer := catalog.Viewer{UserID: 2}
 
 	request, err := f.service.RequestPublication(ctx, viewer, 100)
 	if err != nil {
@@ -220,6 +225,116 @@ SELECT title, visibility, library_id, COALESCE(owner_id, 0), created_at FROM boo
 	}
 	if counts := sourceCounts(); counts != beforeCounts {
 		t.Fatalf("source associations changed: before=%v after=%v", beforeCounts, counts)
+	}
+}
+
+func TestRequestPublicationAdminSkipsReview(t *testing.T) {
+	f := newAssignFixture(t)
+	ctx := context.Background()
+	personal, err := f.catalog.EnsurePersonalLibrary(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testEPUB(t, "admin-publish")
+	sha := sum(data)
+	writePublicationBlob(t, f.fixture, sha, "epub", data)
+	if _, err := f.db.Writer.ExecContext(ctx, `
+INSERT INTO books (id, library_id, title, sort_title, owner_id, visibility, added_by, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		500, personal, "Admin Book", "admin book", 1, "private", 1, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `
+INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, is_default, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		500, sha, "epub", len(data), "admin-book.epub", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	notifier := &pendingNotifierStub{}
+	f.service.pendingNotifier = notifier
+
+	request, err := f.service.RequestPublication(ctx, admin, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if request.BookID != 500 || request.Status != PublicationImporting || request.Title != "Admin Book" {
+		t.Fatalf("request: %+v", request)
+	}
+	if notifier.calls != 0 {
+		t.Fatalf("an administrator publication notified %d pending reviews", notifier.calls)
+	}
+	var approval, status string
+	var importJob int64
+	if err := f.db.Reader.QueryRowContext(ctx, `
+SELECT approval_state, status, COALESCE(import_job_id, 0) FROM bookheap_items WHERE id = ?`,
+		request.ID).Scan(&approval, &status, &importJob); err != nil {
+		t.Fatal(err)
+	}
+	if approval != ApprovalLegacy || status != StatusQueued || importJob < 1 {
+		t.Fatalf("published item: approval=%q status=%q job=%d", approval, status, importJob)
+	}
+	var libraryID int64
+	if err := f.db.Reader.QueryRowContext(ctx, `SELECT library_id FROM import_jobs WHERE id = ?`, importJob).Scan(&libraryID); err != nil {
+		t.Fatal(err)
+	}
+	if libraryID != 1 {
+		t.Fatalf("import job library = %d, want the public library", libraryID)
+	}
+	items, _, err := f.service.ListSubmissions(ctx, admin, "", 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("administrator publication stayed in review: %+v", items)
+	}
+	// The private source book is untouched.
+	assertCount(t, f.db.Reader, `SELECT count(*) FROM books WHERE id = 500 AND library_id = ? AND visibility = 'private'`, personal)
+}
+
+func TestListSubmissionsNamesSubmittersAndPairsIdenticalFiles(t *testing.T) {
+	f := newAssignFixture(t)
+	ctx := context.Background()
+	insert := func(id int64, name, sha string, addedBy int64) {
+		t.Helper()
+		if _, err := f.db.Writer.ExecContext(ctx, `
+INSERT INTO bookheap_items (id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title,
+    authors, source, status, visibility, approval_state, added_by, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, name, name, 10, 1, sha, "epub", "Same Title", "[]", "upload", StatusReady,
+			"library", ApprovalPending, addedBy, id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	identical := strings.Repeat("a", 64)
+	insert(10, "first.epub", identical, 1)
+	insert(11, "second.epub", identical, 2)
+	insert(12, "other.epub", strings.Repeat("b", 64), 2)
+
+	items, _, err := f.service.ListSubmissions(ctx, admin, "", 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 3 {
+		t.Fatalf("submissions = %d, want 3", len(items))
+	}
+	byID := make(map[int64]Item, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	if got := byID[10].Submitter; got == nil || *got != "admin" {
+		t.Fatalf("submitter of item 10 = %v, want admin", got)
+	}
+	if got := byID[12].Submitter; got == nil || *got != "reader" {
+		t.Fatalf("submitter of item 12 = %v, want reader", got)
+	}
+	if got := byID[10].DuplicateOfItemID; got == nil || *got != 11 {
+		t.Fatalf("identical partner of item 10 = %v, want 11", got)
+	}
+	if got := byID[11].DuplicateOfItemID; got == nil || *got != 10 {
+		t.Fatalf("identical partner of item 11 = %v, want 10", got)
+	}
+	if got := byID[12].DuplicateOfItemID; got != nil {
+		t.Fatalf("item 12 reported an identical partner: %d", *got)
 	}
 }
 

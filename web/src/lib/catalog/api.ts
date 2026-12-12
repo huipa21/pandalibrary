@@ -106,12 +106,12 @@ export interface MoveBookSubmission {
 }
 
 export interface MoveBookResult {
-	readonly status: 'moved' | 'pending_review';
+	readonly status: 'moved' | 'pending_review' | 'published';
 	readonly book?: Book;
 	readonly submission?: MoveBookSubmission;
 }
 
-/** Moves a public book to the personal shelf, or submits a private-book copy for review. */
+/** Moves a public book to the personal shelf, or publishes a private-book copy. */
 export async function moveBook(bookId: number, signal?: AbortSignal): Promise<MoveBookResult> {
 	const response = await api.request<MoveBookResult>(`/books/${bookId}/move`, {
 		method: 'POST',
@@ -124,7 +124,7 @@ export async function moveBook(bookId: number, signal?: AbortSignal): Promise<Mo
 		}
 		return response;
 	}
-	if (response?.status === 'pending_review') {
+	if (response?.status === 'pending_review' || response?.status === 'published') {
 		if (!response.submission || !Number.isSafeInteger(response.submission.id) || response.submission.id <= 0) {
 			throw new Error('The server returned an invalid move submission.');
 		}
@@ -180,7 +180,7 @@ export async function moveBooks(
 		}
 		try {
 			const result = await moveBook(id, signal);
-			if (result.status === 'moved' || result.status === 'pending_review') {
+			if (result.status === 'moved' || result.status === 'pending_review' || result.status === 'published') {
 				succeeded.push(id);
 			} else {
 				failed.push(id);

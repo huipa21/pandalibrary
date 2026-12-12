@@ -166,15 +166,20 @@
 								<input
 									type="checkbox"
 									checked={selected.has(item.id)}
-									aria-label={item.title}
+									aria-label={item.title || item.file_name}
 									onchange={() => toggle(item.id)}
 								/>
 							</td>
 							<td class="py-2 pr-4">
-								<p class="font-medium break-words">{item.title}</p>
+								<p class="font-medium break-words">{item.title || item.file_name}</p>
 								<p class="break-words text-xs text-slate-500">{item.file_name}</p>
+								{#if item.duplicate_of_item_id !== null}
+									<p class="text-xs text-amber-800">
+										{m['uploads.review.identical']({ id: item.duplicate_of_item_id })}
+									</p>
+								{/if}
 							</td>
-							<td class="py-2 pr-4 font-mono">{item.added_by ?? '—'}</td>
+							<td class="py-2 pr-4 font-mono">{item.submitter || item.added_by || '—'}</td>
 							<td class="py-2 pr-4 whitespace-nowrap">{formatBytes(item.size_bytes, getLocale())}</td>
 							<td class="py-2 pr-4 whitespace-nowrap text-slate-600">
 								<time datetime={item.created_at}>{date(item.created_at)}</time>
@@ -224,7 +229,7 @@
 <DialogShell
 	open={preview !== null}
 	id="submission-preview"
-	title={preview?.title ?? m['uploads.preview.title']()}
+	title={preview ? preview.title || preview.file_name : m['uploads.preview.title']()}
 	size="wide"
 	onclose={() => (preview = null)}
 >
@@ -237,7 +242,7 @@
 			{#if preview.format === 'pdf'}
 				<iframe
 					src={submissionFileURL(preview.id)}
-					title={preview.title}
+					title={preview.title || preview.file_name}
 					class="h-[60dvh] w-full rounded-md border border-slate-200"
 				></iframe>
 			{:else}
