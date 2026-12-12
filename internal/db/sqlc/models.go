@@ -190,6 +190,8 @@ type BookheapItem struct {
 	ApprovedBy        sql.NullInt64
 	ApprovedAt        sql.NullInt64
 	RejectedReason    sql.NullString
+	DecisionState     string
+	ProposedBookIds   string
 }
 
 type BookheapPublication struct {

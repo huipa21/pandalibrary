@@ -180,6 +180,122 @@ func (q *Queries) BookBySHA256(ctx context.Context, arg BookBySHA256Params) (Boo
 	return i, err
 }
 
+const bookFileRestoreTombstone = `-- name: BookFileRestoreTombstone :execrows
+UPDATE book_files SET deleted_at = NULL, blob_purged_at = NULL,
+    is_default = CASE WHEN EXISTS (
+        SELECT 1 FROM book_files d
+        WHERE d.book_id = book_files.book_id AND d.id <> book_files.id
+          AND d.deleted_at IS NULL AND d.blob_purged_at IS NULL AND d.is_default = 1
+    ) THEN 0 ELSE 1 END
+WHERE book_files.id = ?1
+  AND (book_files.deleted_at IS NOT NULL OR book_files.blob_purged_at IS NOT NULL)
+`
+
+func (q *Queries) BookFileRestoreTombstone(ctx context.Context, bookFileID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookFileRestoreTombstone, bookFileID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const bookFilesBySHAIncludingDeleted = `-- name: BookFilesBySHAIncludingDeleted :many
+SELECT f.id AS book_file_id, f.book_id, f.sha256, f.format,
+    f.deleted_at AS file_deleted_at, f.blob_purged_at,
+    b.title, b.library_id, b.owner_id, b.visibility,
+    b.deleted_at AS book_deleted_at, b.archived_at, b.purged_at,
+    l.name AS library_name, l.kind AS library_kind, l.deleted_at AS library_deleted_at
+FROM book_files f
+JOIN books b ON b.id = f.book_id
+JOIN libraries l ON l.id = b.library_id
+WHERE f.sha256 = ?1
+  AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+ORDER BY f.id
+`
+
+type BookFilesBySHAIncludingDeletedParams struct {
+	Sha256 string
+	UserID int64
+}
+
+type BookFilesBySHAIncludingDeletedRow struct {
+	BookFileID       int64
+	BookID           int64
+	Sha256           string
+	Format           string
+	FileDeletedAt    sql.NullInt64
+	BlobPurgedAt     sql.NullInt64
+	Title            string
+	LibraryID        int64
+	OwnerID          sql.NullInt64
+	Visibility       string
+	BookDeletedAt    sql.NullInt64
+	ArchivedAt       sql.NullInt64
+	PurgedAt         sql.NullInt64
+	LibraryName      string
+	LibraryKind      string
+	LibraryDeletedAt sql.NullInt64
+}
+
+func (q *Queries) BookFilesBySHAIncludingDeleted(ctx context.Context, arg BookFilesBySHAIncludingDeletedParams) ([]BookFilesBySHAIncludingDeletedRow, error) {
+	rows, err := q.db.QueryContext(ctx, bookFilesBySHAIncludingDeleted, arg.Sha256, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BookFilesBySHAIncludingDeletedRow{}
+	for rows.Next() {
+		var i BookFilesBySHAIncludingDeletedRow
+		if err := rows.Scan(
+			&i.BookFileID,
+			&i.BookID,
+			&i.Sha256,
+			&i.Format,
+			&i.FileDeletedAt,
+			&i.BlobPurgedAt,
+			&i.Title,
+			&i.LibraryID,
+			&i.OwnerID,
+			&i.Visibility,
+			&i.BookDeletedAt,
+			&i.ArchivedAt,
+			&i.PurgedAt,
+			&i.LibraryName,
+			&i.LibraryKind,
+			&i.LibraryDeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const bookRestoreTombstone = `-- name: BookRestoreTombstone :execrows
+UPDATE books SET deleted_at = NULL, archived_at = NULL, purged_at = NULL, updated_at = ?1
+WHERE id = ?2
+  AND (deleted_at IS NOT NULL OR archived_at IS NOT NULL OR purged_at IS NOT NULL)
+`
+
+type BookRestoreTombstoneParams struct {
+	UpdatedAt int64
+	BookID    int64
+}
+
+func (q *Queries) BookRestoreTombstone(ctx context.Context, arg BookRestoreTombstoneParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookRestoreTombstone, arg.UpdatedAt, arg.BookID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const catalogAuthorByName = `-- name: CatalogAuthorByName :one
 SELECT id FROM authors WHERE name = ? COLLATE NOCASE
 `
@@ -288,6 +404,90 @@ func (q *Queries) CatalogBookAuthorsAny(ctx context.Context, bookID int64) ([]Ca
 	return items, nil
 }
 
+const catalogBookCandidates = `-- name: CatalogBookCandidates :many
+SELECT c.book_id, c.title, c.library_id, c.library_name, c.score FROM (
+  SELECT b.id AS book_id, b.title, b.library_id, l.name AS library_name,
+    CAST(
+      CASE WHEN CAST(?1 AS TEXT) <> '' AND pandalibrary_normalize(b.title) = pandalibrary_normalize(CAST(?1 AS TEXT)) THEN 100
+           WHEN CAST(?1 AS TEXT) <> '' AND pandalibrary_normalize(b.title) LIKE '%' || pandalibrary_normalize(CAST(?1 AS TEXT)) || '%' THEN 60
+           ELSE 0 END
+    + CASE WHEN CAST(?2 AS TEXT) <> '' AND EXISTS (SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+             WHERE ba.book_id = b.id AND pandalibrary_normalize(a.name) = pandalibrary_normalize(CAST(?2 AS TEXT))) THEN 40
+           WHEN CAST(?2 AS TEXT) <> '' AND EXISTS (SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+             WHERE ba.book_id = b.id AND pandalibrary_normalize(a.name) LIKE '%' || pandalibrary_normalize(CAST(?2 AS TEXT)) || '%') THEN 20
+           ELSE 0 END
+    + CASE WHEN CAST(?3 AS TEXT) <> '' AND EXISTS (SELECT 1 FROM book_identifiers bi
+             WHERE bi.book_id = b.id AND bi.scheme IN ('isbn13', 'isbn10')
+               AND replace(replace(pandalibrary_normalize(bi.value), '-', ''), ' ', '') = replace(replace(pandalibrary_normalize(CAST(?3 AS TEXT)), '-', ''), ' ', '')) THEN 80
+           ELSE 0 END
+    AS INTEGER) AS score
+  FROM active_books b
+  JOIN libraries l ON l.id = b.library_id AND l.deleted_at IS NULL
+  WHERE (b.visibility IN ('public', 'library') OR b.owner_id = ?4)
+    AND (CAST(?5 AS INTEGER) = 0 OR b.library_id = CAST(?5 AS INTEGER))
+    AND (CAST(?6 AS INTEGER) = 1 OR NOT EXISTS (
+        SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?4))
+) c
+WHERE c.score >= 20
+ORDER BY c.score DESC, c.book_id
+LIMIT CAST(?7 AS INTEGER)
+`
+
+type CatalogBookCandidatesParams struct {
+	Title         string
+	Author        string
+	Isbn          string
+	UserID        sql.NullInt64
+	LibraryID     int64
+	IncludeHidden int64
+	PageLimit     int64
+}
+
+type CatalogBookCandidatesRow struct {
+	BookID      int64
+	Title       string
+	LibraryID   int64
+	LibraryName string
+	Score       int64
+}
+
+func (q *Queries) CatalogBookCandidates(ctx context.Context, arg CatalogBookCandidatesParams) ([]CatalogBookCandidatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, catalogBookCandidates,
+		arg.Title,
+		arg.Author,
+		arg.Isbn,
+		arg.UserID,
+		arg.LibraryID,
+		arg.IncludeHidden,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CatalogBookCandidatesRow{}
+	for rows.Next() {
+		var i CatalogBookCandidatesRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.Title,
+			&i.LibraryID,
+			&i.LibraryName,
+			&i.Score,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const catalogBookExists = `-- name: CatalogBookExists :one
 SELECT count(*) FROM active_books WHERE id = ?
 `
@@ -348,7 +548,7 @@ func (q *Queries) CatalogBookFieldSources(ctx context.Context, arg CatalogBookFi
 const catalogBookFile = `-- name: CatalogBookFile :one
 SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count, f.blob_purged_at FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = ?1 AND f.id = ?2
-AND f.deleted_at IS NULL
+AND f.deleted_at IS NULL AND f.blob_purged_at IS NULL
 AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
 AND (CAST(?4 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?3
@@ -389,7 +589,7 @@ func (q *Queries) CatalogBookFile(ctx context.Context, arg CatalogBookFileParams
 
 const catalogBookFiles = `-- name: CatalogBookFiles :many
 SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count, f.blob_purged_at FROM book_files f JOIN active_books b ON b.id = f.book_id
-WHERE b.id = ?1 AND f.deleted_at IS NULL
+WHERE b.id = ?1 AND f.deleted_at IS NULL AND f.blob_purged_at IS NULL
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2

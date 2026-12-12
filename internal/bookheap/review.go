@@ -146,6 +146,9 @@ func (s *Service) ApproveSubmission(ctx context.Context, viewer catalog.Viewer, 
 	if id < 1 {
 		return nil, fmt.Errorf("%w: submission ID is invalid", catalog.ErrInvalid)
 	}
+	if err := s.rejectPendingDecision(ctx, id); err != nil {
+		return nil, err
+	}
 	libraryID, err := s.catalog.PublicLibraryID(ctx)
 	if err != nil {
 		return nil, err
@@ -179,6 +182,9 @@ func (s *Service) ApproveSubmissions(ctx context.Context, viewer catalog.Viewer,
 }
 
 func (s *Service) approveOne(ctx context.Context, viewer catalog.Viewer, id, libraryID int64) ([]AssignResult, error) {
+	if err := s.rejectPendingDecision(ctx, id); err != nil {
+		return nil, err
+	}
 	now := s.now().UnixMilli()
 	updated, err := sqlc.New(s.writer).BookheapSubmissionMarkApproving(ctx, sqlc.BookheapSubmissionMarkApprovingParams{
 		ApprovedBy: nullID(viewer.UserID), ApprovedAt: nullID(now), UpdatedAt: now, ID: id,
@@ -310,6 +316,22 @@ func (s *Service) RejectSubmission(ctx context.Context, viewer catalog.Viewer, i
 	}
 	if updated == 0 {
 		return catalog.ErrConflict
+	}
+	return nil
+}
+
+// rejectPendingDecision refuses review while an upload still awaits the
+// uploader's duplicate or candidate choice.
+func (s *Service) rejectPendingDecision(ctx context.Context, id int64) error {
+	row, err := sqlc.New(s.reader).BookheapSubmissionGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read submission: %w", err)
+	}
+	if row.DecisionState == decisionPending {
+		return fmt.Errorf("%w: the submission awaits the uploader's decision", catalog.ErrInvalid)
 	}
 	return nil
 }

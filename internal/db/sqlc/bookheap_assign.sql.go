@@ -59,7 +59,7 @@ func (q *Queries) BookheapAssignBusy(ctx context.Context) ([]BookheapAssignBusyR
 }
 
 const bookheapAssignByJob = `-- name: BookheapAssignByJob :one
-SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason FROM bookheap_items
+SELECT id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title, authors, language, series, series_index, cover_sha256, source, status, error, duplicate_of_book_id, duplicate_of_item_id, target_library_id, target_shelf_ids, import_job_id, added_by, created_at, updated_at, visibility, approval_state, approved_by, approved_at, rejected_reason, decision_state, proposed_book_ids FROM bookheap_items
 WHERE import_job_id = ?1 AND status IN ('queued', 'importing')
 `
 
@@ -96,6 +96,8 @@ func (q *Queries) BookheapAssignByJob(ctx context.Context, importJobID sql.NullI
 		&i.ApprovedBy,
 		&i.ApprovedAt,
 		&i.RejectedReason,
+		&i.DecisionState,
+		&i.ProposedBookIds,
 	)
 	return i, err
 }
@@ -199,6 +201,7 @@ WHERE id = ?6
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL
         AND (target_library_id IS NULL OR target_library_id != ?1)))
   AND size_bytes = ?9 AND mtime_ns = ?10
+  AND decision_state = 'none'
 `
 
 type BookheapAssignQueueParams struct {
@@ -294,5 +297,42 @@ func (q *Queries) BookheapAssignUser(ctx context.Context, id int64) (BookheapAss
 	row := q.db.QueryRowContext(ctx, bookheapAssignUser, id)
 	var i BookheapAssignUserRow
 	err := row.Scan(&i.Role, &i.Disabled)
+	return i, err
+}
+
+const bookheapDeleteByImportJob = `-- name: BookheapDeleteByImportJob :execrows
+DELETE FROM bookheap_items
+WHERE import_job_id = ?1 AND status = 'queued'
+`
+
+func (q *Queries) BookheapDeleteByImportJob(ctx context.Context, importJobID sql.NullInt64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bookheapDeleteByImportJob, importJobID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const bookheapQueuedByImportJob = `-- name: BookheapQueuedByImportJob :one
+SELECT id, rel_path, size_bytes, mtime_ns FROM bookheap_items
+WHERE import_job_id = ?1 AND status = 'queued'
+`
+
+type BookheapQueuedByImportJobRow struct {
+	ID        int64
+	RelPath   string
+	SizeBytes int64
+	MtimeNs   int64
+}
+
+func (q *Queries) BookheapQueuedByImportJob(ctx context.Context, importJobID sql.NullInt64) (BookheapQueuedByImportJobRow, error) {
+	row := q.db.QueryRowContext(ctx, bookheapQueuedByImportJob, importJobID)
+	var i BookheapQueuedByImportJobRow
+	err := row.Scan(
+		&i.ID,
+		&i.RelPath,
+		&i.SizeBytes,
+		&i.MtimeNs,
+	)
 	return i, err
 }

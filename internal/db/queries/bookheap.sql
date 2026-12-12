@@ -22,9 +22,17 @@ WHERE id > sqlc.arg(after_id) AND visibility = 'library' AND rel_path NOT GLOB '
 ORDER BY id LIMIT sqlc.arg(page_limit);
 
 -- name: BookheapUpdateScanned :execrows
-UPDATE bookheap_items SET file_name = ?, size_bytes = ?, mtime_ns = ?, sha256 = ?, format = ?, title = ?,
-    authors = ?, language = ?, series = ?, series_index = ?, cover_sha256 = ?, status = ?, error = ?,
-    duplicate_of_book_id = ?, duplicate_of_item_id = ?, updated_at = ?
+UPDATE bookheap_items SET file_name = sqlc.arg(file_name), size_bytes = sqlc.arg(size_bytes),
+    mtime_ns = sqlc.arg(mtime_ns), sha256 = sqlc.arg(sha256), format = sqlc.arg(format), title = sqlc.arg(title),
+    authors = sqlc.arg(authors), language = sqlc.arg(language), series = sqlc.arg(series),
+    series_index = sqlc.arg(series_index), cover_sha256 = sqlc.arg(cover_sha256), status = sqlc.arg(status),
+    error = sqlc.arg(error), duplicate_of_book_id = sqlc.arg(duplicate_of_book_id),
+    duplicate_of_item_id = sqlc.arg(duplicate_of_item_id),
+    decision_state = CASE WHEN bookheap_items.sha256 IS NOT sqlc.arg(sha256) THEN 'none'
+        ELSE bookheap_items.decision_state END,
+    proposed_book_ids = CASE WHEN bookheap_items.sha256 IS NOT sqlc.arg(sha256) THEN '[]'
+        ELSE bookheap_items.proposed_book_ids END,
+    updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND status NOT IN ('queued', 'importing');
 
 -- name: BookheapDeleteIdle :execrows
@@ -89,10 +97,16 @@ UPDATE bookheap_items
 SET approval_state = 'approving', approved_by = ?, approved_at = ?, updated_at = ?
 WHERE id = ? AND approval_state = 'pending_review';
 
+-- name: BookheapSetDecision :exec
+UPDATE bookheap_items SET decision_state = 'pending', proposed_book_ids = sqlc.arg(proposed_book_ids),
+    target_library_id = sqlc.arg(target_library_id), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);
+
 -- name: BookheapSubmissionQueue :execrows
 UPDATE bookheap_items
 SET status = 'queued', target_library_id = ?, target_shelf_ids = '[]', import_job_id = ?, error = NULL, updated_at = ?
-WHERE id = ? AND approval_state = 'approving' AND status IN ('ready', 'failed', 'duplicate');
+WHERE id = ? AND approval_state = 'approving' AND status IN ('ready', 'failed', 'duplicate')
+  AND decision_state = 'none';
 
 -- name: BookheapSubmissionReject :execrows
 UPDATE bookheap_items

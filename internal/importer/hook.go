@@ -15,8 +15,9 @@ import (
 )
 
 // Hook lets one import source react to the lifecycle of its jobs. Payload is the opaque
-// JSON stored in the job manifest by QueueHooked. Upload and drop-folder jobs never call
-// hooks.
+// JSON stored in the job manifest by QueueHooked, and is empty for upload jobs. Hooks
+// run for the bookheap source and, when one is registered, for the upload source;
+// drop-folder jobs never call hooks.
 type Hook interface {
 	// Started runs when a worker claims the job, before any import work.
 	Started(ctx context.Context, job Job, payload json.RawMessage) error
@@ -33,12 +34,12 @@ type Hook interface {
 
 const hookTimeout = 30 * time.Second
 
-var hookSources = map[string]bool{"bookheap": true}
+var hookSources = map[string]bool{"bookheap": true, "upload": true}
 
 // SetHook registers the lifecycle hook for source. It must be called before Start.
 func (s *Service) SetHook(source string, hook Hook) error {
 	if !hookSources[source] || hook == nil {
-		return errors.New("importer hooks are only supported for the bookheap source")
+		return errors.New("importer hooks are only supported for the bookheap and upload sources")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

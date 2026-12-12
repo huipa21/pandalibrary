@@ -28,11 +28,12 @@ const (
 
 // Per-item assignment errors.
 const (
-	AssignNotFound      = "not_found"
-	AssignNotAssignable = "not_assignable"
-	AssignChanged       = "changed"
-	AssignQuota         = "quota"
-	AssignFailed        = "failed"
+	AssignNotFound        = "not_found"
+	AssignNotAssignable   = "not_assignable"
+	AssignPendingDecision = "pending_decision"
+	AssignChanged         = "changed"
+	AssignQuota           = "quota"
+	AssignFailed          = "failed"
 )
 
 const changedMessage = "The file changed on disk; run a scan to refresh it."
@@ -204,7 +205,11 @@ func (s *Service) assignItem(ctx context.Context, viewer catalog.Viewer, scope S
 	if err != nil {
 		return 0, "", fmt.Errorf("get bookheap item: %w", err)
 	}
-	if !assignable(row, libraryID) || !row.Sha256.Valid {
+	ok, code := assignable(row, libraryID)
+	if !ok {
+		return 0, code, nil
+	}
+	if !row.Sha256.Valid {
 		return 0, AssignNotAssignable, nil
 	}
 	staged, info, code, err := s.stageItem(ctx, row)
@@ -279,17 +284,27 @@ func (s *Service) queueSkipped(ctx context.Context, tx *sql.Tx, viewer catalog.V
 		return errAssignSkipped{AssignNotFound}
 	case err != nil:
 		return err
-	case !assignable(current, libraryID):
-		return errAssignSkipped{AssignNotAssignable}
-	default:
-		return errAssignSkipped{AssignChanged}
 	}
+	if ok, code := assignable(current, libraryID); !ok {
+		return errAssignSkipped{code}
+	}
+	return errAssignSkipped{AssignChanged}
 }
 
-func assignable(row sqlc.BookheapItem, libraryID int64) bool {
-	return row.Status == StatusReady || row.Status == StatusFailed ||
+// assignable reports whether an item may be queued for import into libraryID
+// and, when it may not, the per-item code explaining why. Items that await an
+// upload decision stay blocked until the uploader resolves them.
+func assignable(row sqlc.BookheapItem, libraryID int64) (bool, string) {
+	if row.DecisionState == decisionPending {
+		return false, AssignPendingDecision
+	}
+	ok := row.Status == StatusReady || row.Status == StatusFailed ||
 		row.Status == StatusDuplicate && row.DuplicateOfBookID.Valid &&
 			(!row.TargetLibraryID.Valid || row.TargetLibraryID.Int64 != libraryID)
+	if !ok {
+		return false, AssignNotAssignable
+	}
+	return true, ""
 }
 
 // stageItem copies the heap file into import staging after checking it is still the

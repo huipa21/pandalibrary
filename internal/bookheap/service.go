@@ -33,14 +33,20 @@ var (
 )
 
 // DuplicateError reports an upload whose SHA-256 matches a library file or a heap item.
-// Exactly one of BookID and ItemID is non-zero.
+// Exactly one of BookID and ItemID is non-zero. BookTitle and LibraryName are
+// display hints for the library case and may be empty.
 type DuplicateError struct {
-	BookID int64
-	ItemID int64
+	BookID      int64
+	ItemID      int64
+	BookTitle   string
+	LibraryName string
 }
 
 func (e *DuplicateError) Error() string {
 	if e.BookID != 0 {
+		if e.BookTitle != "" {
+			return fmt.Sprintf("duplicate of library book %q", e.BookTitle)
+		}
 		return fmt.Sprintf("duplicate of library book %d", e.BookID)
 	}
 	return fmt.Sprintf("duplicate of bookheap item %d", e.ItemID)
@@ -192,6 +198,12 @@ func New(options Options) (*Service, error) {
 			cancel()
 			return nil, fmt.Errorf("register bookheap import hook: %w", err)
 		}
+		// Attach decisions queue on the plain upload source; their occasional
+		// heap rows are only ever cleaned up, never assigned.
+		if err := options.Importer.SetHook(uploadSource, cleanupHook{service: service}); err != nil {
+			cancel()
+			return nil, fmt.Errorf("register upload cleanup hook: %w", err)
+		}
 	}
 	return service, nil
 }
@@ -293,6 +305,8 @@ type Item struct {
 	TargetLibraryID   *int64    `json:"target_library_id"`
 	TargetShelfIDs    []int64   `json:"target_shelf_ids"`
 	ImportJobID       *int64    `json:"import_job_id"`
+	DecisionState     string    `json:"decision_state"`
+	ProposedBookIDs   []int64   `json:"proposed_book_ids"`
 	AddedBy           *int64    `json:"added_by"`
 	ApprovalState     string    `json:"approval_state"`
 	ApprovedBy        *int64    `json:"approved_by"`
@@ -310,6 +324,7 @@ func itemDTO(row sqlc.BookheapItem) Item {
 		Source: row.Source, Status: row.Status, Error: nullString(row.Error),
 		DuplicateOfBookID: nullInt(row.DuplicateOfBookID), DuplicateOfItemID: nullInt(row.DuplicateOfItemID),
 		TargetLibraryID: nullInt(row.TargetLibraryID), TargetShelfIDs: []int64{}, ImportJobID: nullInt(row.ImportJobID),
+		DecisionState: row.DecisionState, ProposedBookIDs: []int64{},
 		AddedBy: nullInt(row.AddedBy), ApprovalState: row.ApprovalState, ApprovedBy: nullInt(row.ApprovedBy),
 		ApprovedAt: nullInt(row.ApprovedAt), RejectedReason: nullString(row.RejectedReason),
 		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), UpdatedAt: time.UnixMilli(row.UpdatedAt).UTC(),
@@ -329,6 +344,10 @@ func itemDTO(row sqlc.BookheapItem) Item {
 	var shelves []int64
 	if json.Unmarshal([]byte(row.TargetShelfIds), &shelves) == nil && shelves != nil {
 		item.TargetShelfIDs = shelves
+	}
+	var proposed []int64
+	if json.Unmarshal([]byte(row.ProposedBookIds), &proposed) == nil && proposed != nil {
+		item.ProposedBookIDs = proposed
 	}
 	return item
 }

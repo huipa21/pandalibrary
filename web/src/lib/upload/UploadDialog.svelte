@@ -40,8 +40,10 @@
 	let confirming = $state(false);
 
 	const counts = $derived(queue.counts);
-	const finished = $derived(counts.uploaded + counts.duplicates + counts.failed);
-	const hasResults = $derived(!queue.running && finished > 0);
+	const settled = $derived(counts.uploaded + counts.duplicates + counts.failed);
+	/** Paused uploads count as processed so the upload action does not reappear for them. */
+	const finished = $derived(settled + counts.decisions);
+	const hasResults = $derived(!queue.running && settled > 0);
 	const canUpload = $derived(!queue.running && counts.pending > 0);
 	/** Keep the action visible while a run is active, and before the first upload. */
 	const showUpload = $derived(counts.pending > 0 || counts.uploading > 0 || (!queue.running && finished === 0));
@@ -54,6 +56,8 @@
 				? m['upload.dialog.result']({ uploaded: counts.uploaded, duplicates: counts.duplicates, failed: counts.failed })
 				: ''
 	);
+	/** `upload.dialog.result` has no slot for paused uploads, so they announce separately. */
+	const decisionAnnouncement = $derived(counts.decisions > 0 ? `${m['upload.decision.pending']()} (${counts.decisions})` : '');
 
 	$effect(() => {
 		if (!open || !dialogElement) return;
@@ -163,6 +167,8 @@
 	}
 
 	function statusText(row: UploadRow): string {
+		if (row.error === 'decision_failed') return m['upload.decision.decision_failed']();
+		if (row.outcome === 'decision') return m['upload.decision.pending']();
 		switch (row.status) {
 			case 'pending':
 				return m['upload.dialog.status_pending']();
@@ -294,9 +300,13 @@
 				<ul class="max-h-80 shrink-0 divide-y divide-slate-200 overflow-y-auto rounded-md border border-slate-200" aria-label={m['upload.dialog.list_label']()}>
 					{#each queue.rows as row (row.id)}
 						{@const percent = uploadPercent(row)}
-						<li class={['px-3 py-1.5', row.status === 'done' ? 'bg-emerald-50' : '']} data-status={row.status}>
+						{@const decision = row.decision}
+						<li
+							class={['px-3 py-1.5', row.outcome === 'decision' ? 'bg-amber-50' : row.status === 'done' ? 'bg-emerald-50' : '']}
+							data-status={row.status}
+						>
 							<div class="flex min-w-0 items-center gap-2">
-								{#if row.status === 'done'}
+								{#if row.status === 'done' && row.outcome !== 'decision'}
 									<svg data-testid="upload-dialog-success-mark" aria-hidden="true" viewBox="0 0 24 24" class="size-4 shrink-0 rounded-full bg-emerald-700 p-0.5 text-white" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6" /></svg>
 								{/if}
 								<p class="min-w-0 flex-1 truncate text-sm font-medium leading-5" title={row.file.name}>{row.file.name}</p>
@@ -306,7 +316,7 @@
 										{statusText(row)}
 									</span>
 								{:else if row.status === 'done' && row.outcome}
-									<span class="shrink-0 text-xs text-emerald-800" data-testid="upload-dialog-row-status">{statusText(row)}</span>
+									<span class={['shrink-0 text-xs', row.outcome === 'decision' ? 'text-amber-800' : 'text-emerald-800']} data-testid="upload-dialog-row-status">{statusText(row)}</span>
 								{:else if row.status === 'error'}
 									{#if row.error === 'duplicate_book' && row.duplicateOf !== null && !queue.running}
 										<a class="min-w-0 max-w-[55%] break-words text-right text-xs text-red-700 underline underline-offset-2" href={`/books/${row.duplicateOf}`} onclick={finishClose} data-testid="upload-dialog-row-status">
@@ -329,6 +339,74 @@
 									</button>
 								{/if}
 							</div>
+							{#if decision && row.outcome === 'decision'}
+								<div class="mt-2 space-y-2 rounded-md border border-amber-200 bg-white px-3 py-2" data-testid="upload-decision-panel">
+									<div>
+										<p class="text-sm font-medium leading-5">
+											{decision.kind === 'restore' ? m['upload.decision.restore_title']() : m['upload.decision.title']()}
+										</p>
+										<p class="mt-1 text-xs text-slate-600">
+											{#if decision.kind === 'restore'}
+												{m['upload.decision.restore_hint']()}
+											{:else if decision.cross_library}
+												{m['upload.decision.cross_library']({ title: decision.book_title ?? '', library: decision.library_name ?? '' })}
+											{:else}
+												{m['upload.decision.hint']()}
+											{/if}
+										</p>
+									</div>
+									{#if decision.candidates && decision.candidates.length > 0}
+										<ul class="space-y-1" aria-label={m['upload.decision.title']()}>
+											{#each decision.candidates as candidate (candidate.book_id)}
+												<li class="flex flex-wrap items-center gap-2">
+													<span class="min-w-0 flex-1 truncate text-xs font-medium" title={candidate.title}>{candidate.title}</span>
+													<span class="min-w-0 max-w-[40%] truncate text-xs text-slate-600">{candidate.library_name}</span>
+													<span class="shrink-0 text-[0.6875rem] tabular-nums text-slate-500">#{candidate.score}</span>
+													{#if decision.can_attach !== false && !decision.cross_library && candidate.library_id === libraryId}
+														<button
+															type="button"
+															class="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+															disabled={row.busy}
+															onclick={() => void queue.decide(row.id, 'attach', candidate.book_id)}
+														>{m['upload.decision.attach']()}</button>
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									{/if}
+									<div class="flex flex-wrap gap-2">
+										{#if decision.kind === 'restore'}
+											{#if decision.can_attach !== false}
+												<button
+													type="button"
+													class="rounded-md bg-emerald-700 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+													disabled={row.busy}
+													onclick={() => void queue.restore(row.id)}
+												>{m['upload.decision.restore']()}</button>
+											{/if}
+										{:else if decision.book_id !== undefined && decision.can_attach !== false && !decision.cross_library}
+											<button
+												type="button"
+												class="rounded-md bg-emerald-700 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+												disabled={row.busy}
+												onclick={() => void queue.decide(row.id, 'attach', decision.book_id)}
+											>{m['upload.decision.attach']()}</button>
+										{/if}
+										<button
+											type="button"
+											class="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+											disabled={row.busy}
+											onclick={() => void queue.decide(row.id, 'new')}
+										>{m['upload.decision.import_new']()}</button>
+										<button
+											type="button"
+											class="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+											disabled={row.busy}
+											onclick={() => void queue.decide(row.id, 'discard')}
+										>{m['upload.decision.discard']()}</button>
+									</div>
+								</div>
+							{/if}
 							{#if row.status === 'uploading'}
 								<ProgressBar
 									class="mt-1"
@@ -346,6 +424,7 @@
 		</div>
 
 		<p class="sr-only" aria-live="polite">{announcement}</p>
+		<span class="sr-only" role="status">{decisionAnnouncement}</span>
 
 		{#if confirming || showUpload || (!queue.running && counts.retryable > 0)}
 			<div class="border-t border-slate-200 px-5 py-4">

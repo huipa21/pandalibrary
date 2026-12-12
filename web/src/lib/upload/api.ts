@@ -1,4 +1,4 @@
-import { ApiError, type ProblemDetails } from '#lib/api/client.js';
+import { ApiError, api, type ProblemDetails } from '#lib/api/client.js';
 
 /** Minimal XMLHttpRequest surface, so tests can supply a fake. */
 export interface UploadRequest {
@@ -57,12 +57,36 @@ export interface UploadLimitDetails {
 	readonly retry_after: number;
 }
 
+/** One existing book the paused upload may be attached to. */
+export interface UploadCandidate {
+	readonly book_id: number;
+	readonly title: string;
+	readonly library_id: number;
+	readonly library_name: string;
+	readonly score: number;
+}
+
+/** Why an accepted upload is paused until the reader chooses what happens to it. */
+export interface UploadDecision {
+	readonly kind: 'restore' | 'candidates';
+	readonly item_id: number;
+	readonly book_id?: number;
+	readonly book_title?: string;
+	readonly library_name?: string;
+	readonly cross_library?: boolean;
+	/** False when the reader may not attach the upload to an existing book (e.g. a public-library submission). */
+	readonly can_attach?: boolean;
+	readonly candidates?: readonly UploadCandidate[];
+}
+
 /** What the server did with an accepted upload. */
 export interface UploadOutcome {
 	/** A reader submission waiting for administrator review. */
 	readonly pending_review: boolean;
 	readonly submission_id: number | null;
 	readonly import_job_id: number | null;
+	/** Set when the upload waits for the reader to restore, attach or discard it. */
+	readonly decision: UploadDecision | null;
 }
 
 export interface UploadFileOptions {
@@ -77,6 +101,52 @@ function abortError(): DOMException {
 
 function positiveID(value: unknown): number | null {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function text(value: unknown): string | undefined {
+	return typeof value === 'string' ? value : undefined;
+}
+
+function uploadCandidate(value: unknown): UploadCandidate | null {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+	const record = value as Record<string, unknown>;
+	const bookID = positiveID(record.book_id);
+	const libraryID = positiveID(record.library_id);
+	const title = text(record.title);
+	const libraryName = text(record.library_name);
+	if (bookID === null || libraryID === null || title === undefined || libraryName === undefined) return null;
+	return {
+		book_id: bookID,
+		title,
+		library_id: libraryID,
+		library_name: libraryName,
+		score: typeof record.score === 'number' && Number.isFinite(record.score) ? record.score : 0
+	};
+}
+
+/** Reads the 202 decision body; anything malformed is ignored so the upload still counts as accepted. */
+export function uploadDecision(value: unknown): UploadDecision | null {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+	const record = value as Record<string, unknown>;
+	if (record.kind !== 'restore' && record.kind !== 'candidates') return null;
+	const itemID = positiveID(record.item_id);
+	if (itemID === null) return null;
+	const bookID = positiveID(record.book_id);
+	const bookTitle = text(record.book_title);
+	const libraryName = text(record.library_name);
+	const candidates = Array.isArray(record.candidates)
+		? record.candidates.map(uploadCandidate).filter((entry): entry is UploadCandidate => entry !== null)
+		: undefined;
+	return {
+		kind: record.kind,
+		item_id: itemID,
+		...(bookID === null ? {} : { book_id: bookID }),
+		...(bookTitle === undefined ? {} : { book_title: bookTitle }),
+		...(libraryName === undefined ? {} : { library_name: libraryName }),
+		...(record.cross_library === true ? { cross_library: true } : {}),
+		...(typeof record.can_attach === 'boolean' ? { can_attach: record.can_attach } : {}),
+		...(candidates === undefined ? {} : { candidates })
+	};
 }
 
 /** Reads the structured 429 details the upload dialog shows. */
@@ -128,14 +198,20 @@ export function uploadToLibrary(libraryID: number, file: File, options: UploadFi
 						submission?: { id?: unknown };
 						item?: { id?: unknown };
 						import_job_id?: unknown;
+						decision?: unknown;
 					};
 					const submission = positiveID(body.submission?.id);
 					if (submission !== null) {
-						resolve({ pending_review: true, submission_id: submission, import_job_id: null });
+						resolve({ pending_review: true, submission_id: submission, import_job_id: null, decision: null });
 						return;
 					}
 					if (!body.item) throw new Error('missing item');
-					resolve({ pending_review: false, submission_id: null, import_job_id: positiveID(body.import_job_id) });
+					resolve({
+						pending_review: false,
+						submission_id: null,
+						import_job_id: positiveID(body.import_job_id),
+						decision: uploadDecision(body.decision)
+					});
 				} catch {
 					reject(new ApiError(request.status, request.statusText, request.responseText, undefined, `HTTP ${request.status}: invalid upload response`));
 				}
@@ -150,4 +226,30 @@ export function uploadToLibrary(libraryID: number, file: File, options: UploadFi
 		form.append('file', file, file.name);
 		request.send(form);
 	});
+}
+
+/** Resolves a paused upload by attaching it to a book, importing it, or discarding it. */
+export async function decideUpload(
+	itemID: number,
+	action: 'attach' | 'new' | 'discard',
+	attachBookID?: number
+): Promise<{ import_job_id: number | null }> {
+	const body: Record<string, string | number> = { action };
+	if (attachBookID !== undefined) body.attach_book_id = attachBookID;
+	const response = await api.request<{ import_job_id?: unknown } | undefined>(`${UPLOAD_PATH}/${itemID}/decision`, {
+		method: 'POST',
+		body
+	});
+	return { import_job_id: positiveID(response?.import_job_id) };
+}
+
+/** Restores the removed book a paused upload matches. */
+export async function restoreUpload(itemID: number): Promise<{ book_id: number; book_file_id: number }> {
+	const response = await api.request<{ book_id?: unknown; book_file_id?: unknown }>(`${UPLOAD_PATH}/${itemID}/restore`, {
+		method: 'POST'
+	});
+	const bookID = positiveID(response?.book_id);
+	const fileID = positiveID(response?.book_file_id);
+	if (bookID === null || fileID === null) throw new Error('The server returned an invalid restore response.');
+	return { book_id: bookID, book_file_id: fileID };
 }

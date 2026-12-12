@@ -114,13 +114,18 @@ func (s *Service) Upload(ctx context.Context, viewer catalog.Viewer, scope Scope
 	return s.Commit(ctx, viewer, scope, pending)
 }
 
-// CommitOptions controls one upload's approval state. The empty state means a
-// regular upload that needs no review. AfterInsert, when set, runs inside the
-// commit transaction after the item row exists; returning an error rolls the
-// whole upload back and removes the placed file.
+// CommitOptions controls one upload's approval state and duplicate handling. The
+// empty approval state means a regular upload that needs no review. When
+// TargetLibraryID is set the commit also resolves the upload against existing
+// catalog content: a duplicate file or a candidate match pauses the item with a
+// 'pending' decision, which is reported through Decision. AfterInsert, when set,
+// runs inside the commit transaction after the item row exists; returning an
+// error rolls the whole upload back and removes the placed file.
 type CommitOptions struct {
-	ApprovalState string
-	AfterInsert   func(ctx context.Context, tx *sql.Tx, itemID int64) error
+	ApprovalState   string
+	TargetLibraryID int64
+	Decision        *Decision
+	AfterInsert     func(ctx context.Context, tx *sql.Tx, itemID int64) error
 }
 
 // Commit stores an upload without review.
@@ -134,6 +139,11 @@ func (s *Service) Commit(ctx context.Context, viewer catalog.Viewer, scope Scope
 // is left behind.
 func (s *Service) CommitWith(ctx context.Context, viewer catalog.Viewer, scope Scope, pending *Pending, options CommitOptions) (_ Item, returnErr error) {
 	defer func() { returnErr = errors.Join(returnErr, pending.Discard()) }()
+	// The decision is only reported once the transaction commits; any earlier
+	// failure leaves it at none.
+	if options.Decision != nil {
+		*options.Decision = Decision{Kind: DecisionNone}
+	}
 	approval := options.ApprovalState
 	if approval == "" {
 		approval = ApprovalLegacy
@@ -197,6 +207,7 @@ func (s *Service) CommitWith(ctx context.Context, viewer catalog.Viewer, scope S
 	s.commitMu.Lock()
 	defer s.commitMu.Unlock()
 	var row sqlc.BookheapItem
+	var decision Decision
 	final := ""
 	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
@@ -235,6 +246,27 @@ func (s *Service) CommitWith(ctx context.Context, viewer catalog.Viewer, scope S
 				return err
 			}
 		}
+		resolved, err := s.resolveDecision(ctx, queries, viewer, scope, row, options.TargetLibraryID)
+		if err != nil {
+			return err
+		}
+		decision = *resolved
+		if decision.Kind != DecisionNone {
+			encoded, err := json.Marshal(decision.proposedIDs())
+			if err != nil {
+				return fmt.Errorf("encode upload decision: %w", err)
+			}
+			target := sql.NullInt64{Int64: options.TargetLibraryID, Valid: options.TargetLibraryID > 0}
+			if err := queries.BookheapSetDecision(ctx, sqlc.BookheapSetDecisionParams{
+				ProposedBookIds: string(encoded), TargetLibraryID: target,
+				UpdatedAt: s.now().UnixMilli(), ID: row.ID,
+			}); err != nil {
+				return fmt.Errorf("record upload decision: %w", err)
+			}
+			row.DecisionState = decisionPending
+			row.ProposedBookIds = string(encoded)
+			row.TargetLibraryID = target
+		}
 		if options.AfterInsert != nil {
 			if err := options.AfterInsert(ctx, tx, row.ID); err != nil {
 				return err
@@ -249,6 +281,9 @@ func (s *Service) CommitWith(ctx context.Context, viewer catalog.Viewer, scope S
 			}
 		}
 		return Item{}, err
+	}
+	if options.Decision != nil {
+		*options.Decision = decision
 	}
 	s.logger.Info("bookheap upload stored", "item_id", row.ID, "format", result.format, "size_bytes", row.SizeBytes)
 	return itemDTO(row), nil

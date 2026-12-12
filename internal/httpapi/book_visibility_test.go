@@ -448,8 +448,16 @@ func TestBookMoveDuplicatePublicationHTTP(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
 		t.Fatal(err)
 	}
-	if problem["detail"] != "A file with the same content already exists in the review queue." {
+	if problem["detail"] != "A file with the same content already exists." {
 		t.Fatalf("problem = %v", problem)
+	}
+	// A repeat of a queued publication is a heap-item duplicate, so the
+	// library-book extensions stay absent and the item ID is reported.
+	if problem["duplicate_of_item_id"] != float64(9) {
+		t.Fatalf("duplicate extensions = %v", problem)
+	}
+	if _, ok := problem["duplicate_of_book_id"]; ok {
+		t.Fatalf("unexpected book duplicate extension = %v", problem)
 	}
 	if requester.calls != 2 {
 		t.Fatalf("requester calls = %d, want 2", requester.calls)

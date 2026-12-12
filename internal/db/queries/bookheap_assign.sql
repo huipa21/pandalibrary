@@ -14,7 +14,8 @@ WHERE id = sqlc.arg(id)
   AND (status IN ('ready', 'failed')
     OR (status = 'duplicate' AND duplicate_of_book_id IS NOT NULL
         AND (target_library_id IS NULL OR target_library_id != sqlc.arg(target_library_id))))
-  AND size_bytes = sqlc.arg(size_bytes) AND mtime_ns = sqlc.arg(mtime_ns);
+  AND size_bytes = sqlc.arg(size_bytes) AND mtime_ns = sqlc.arg(mtime_ns)
+  AND decision_state = 'none';
 
 -- name: BookheapAssignMarkChanged :exec
 UPDATE bookheap_items SET error = sqlc.arg(error), updated_at = sqlc.arg(updated_at)
@@ -54,6 +55,14 @@ FROM bookheap_items h
 LEFT JOIN import_jobs j ON j.id = h.import_job_id
 WHERE h.status IN ('queued', 'importing')
 ORDER BY h.id;
+
+-- name: BookheapQueuedByImportJob :one
+SELECT id, rel_path, size_bytes, mtime_ns FROM bookheap_items
+WHERE import_job_id = sqlc.arg(import_job_id) AND status = 'queued';
+
+-- name: BookheapDeleteByImportJob :execrows
+DELETE FROM bookheap_items
+WHERE import_job_id = sqlc.arg(import_job_id) AND status = 'queued';
 
 -- name: BookheapAssignDeleteIdlePath :execrows
 DELETE FROM bookheap_items WHERE rel_path = ? AND status NOT IN ('queued', 'importing');

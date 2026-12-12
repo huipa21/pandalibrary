@@ -1,5 +1,7 @@
 import { ApiError } from '#lib/api/client.js';
-import { uploadLimitFromError, uploadToLibrary, type UploadLimitDetails } from '#lib/upload/api.js';
+import * as m from '#lib/paraglide/messages.js';
+import { pushToast } from '#lib/ui/toast.svelte.js';
+import { decideUpload, restoreUpload, uploadLimitFromError, uploadToLibrary, type UploadDecision, type UploadLimitDetails } from '#lib/upload/api.js';
 import { notifyUploadChanged } from '#lib/upload/events.js';
 import { MAX_UPLOAD_BYTES, SUPPORTED_EXTENSIONS, UPLOAD_ACCEPT, hasSupportedExtension } from './checks.js';
 
@@ -22,6 +24,7 @@ export type UploadErrorKind =
 	| 'forbidden'
 	| 'network'
 	| 'server'
+	| 'decision_failed'
 	| 'unknown';
 
 export interface UploadRow {
@@ -37,9 +40,13 @@ export interface UploadRow {
 	duplicateOf: number | null;
 	/** Per-item code when a private upload stayed in the heap because its import was not queued. */
 	importError: string | null;
-	/** Whether the accepted upload waits for review or was queued for import. */
-	outcome: 'pending_review' | 'queued' | null;
+	/** Whether the accepted upload waits for review, was queued for import, or needs a decision. */
+	outcome: 'pending_review' | 'queued' | 'decision' | null;
 	jobID: number | null;
+	/** Restore or candidate choice the server offered for a paused upload. */
+	decision: UploadDecision | null;
+	/** True while a decision request for this row is in flight. */
+	busy: boolean;
 	/** Structured 429 details for `limit` failures. */
 	limit: UploadLimitDetails | null;
 }
@@ -62,6 +69,7 @@ export interface UploadResult {
 	readonly pending_review?: boolean;
 	readonly submission_id?: number | null;
 	readonly import_job_id?: number | null;
+	readonly decision?: UploadDecision | null;
 	readonly assignment_error?: string | null;
 }
 
@@ -229,11 +237,12 @@ export class UploadQueue {
 		return this.rows.filter((row) => row.status === 'done' && row.importError !== null).length;
 	}
 
-	get counts(): { pending: number; uploading: number; uploaded: number; duplicates: number; failed: number; retryable: number } {
-		const counts = { pending: 0, uploading: 0, uploaded: 0, duplicates: 0, failed: 0, retryable: 0 };
+	get counts(): { pending: number; uploading: number; uploaded: number; duplicates: number; failed: number; decisions: number; retryable: number } {
+		const counts = { pending: 0, uploading: 0, uploaded: 0, duplicates: 0, failed: 0, decisions: 0, retryable: 0 };
 		for (const row of this.rows) {
 			if (row.status === 'pending') counts.pending += 1;
 			else if (row.status === 'uploading') counts.uploading += 1;
+			else if (row.status === 'done' && row.outcome === 'decision') counts.decisions += 1;
 			else if (row.status === 'done') counts.uploaded += 1;
 			else if (isDuplicateError(row.error)) counts.duplicates += 1;
 			else {
@@ -268,6 +277,8 @@ export class UploadQueue {
 				importError: null,
 				outcome: null,
 				jobID: null,
+				decision: null,
+				busy: false,
 				limit: null
 			});
 			added += 1;
@@ -293,9 +304,11 @@ export class UploadQueue {
 		return true;
 	}
 
-	/** Drops successfully uploaded rows, keeping pending and failed rows for later. */
+	/** Drops successfully uploaded rows, keeping pending, failed and undecided rows for later. */
 	dropDone(): void {
-		if (this.rows.some((row) => row.status === 'done')) this.rows = this.rows.filter((row) => row.status !== 'done');
+		if (this.rows.some((row) => row.status === 'done' && row.outcome !== 'decision')) {
+			this.rows = this.rows.filter((row) => row.status !== 'done' || row.outcome === 'decision');
+		}
 	}
 
 	dismissNotice(): void {
@@ -326,6 +339,68 @@ export class UploadQueue {
 		return this.start();
 	}
 
+	/**
+	 * Applies the reader's choice to a paused upload. A failed request keeps the row
+	 * and its decision so the buttons stay available for another attempt.
+	 */
+	async decide(rowID: number, action: 'attach' | 'new' | 'discard', attachBookID?: number): Promise<void> {
+		const target = this.#decidable(rowID);
+		if (!target) return;
+		const { row, decision } = target;
+		row.busy = true;
+		row.status = 'done';
+		row.error = null;
+		try {
+			if (action === 'discard') {
+				await decideUpload(decision.item_id, action);
+				this.rows = this.rows.filter((candidate) => candidate.id !== rowID);
+				this.#notify();
+				pushToast({ kind: 'success', message: m['upload.decision.discarded']() });
+				return;
+			}
+			const { import_job_id } = await decideUpload(decision.item_id, action, attachBookID);
+			row.outcome = 'queued';
+			row.decision = null;
+			row.jobID = import_job_id;
+			this.#notify();
+		} catch {
+			row.status = 'error';
+			row.error = 'decision_failed';
+		} finally {
+			row.busy = false;
+		}
+	}
+
+	/** Restores the removed book a paused upload matches. */
+	async restore(rowID: number): Promise<void> {
+		const target = this.#decidable(rowID);
+		if (!target) return;
+		const { row, decision } = target;
+		row.busy = true;
+		row.status = 'done';
+		row.error = null;
+		try {
+			await restoreUpload(decision.item_id);
+			row.outcome = 'queued';
+			row.decision = null;
+			row.jobID = null;
+			pushToast({ kind: 'success', message: m['upload.decision.restored']() });
+			this.#notify();
+		} catch {
+			row.status = 'error';
+			row.error = 'decision_failed';
+		} finally {
+			row.busy = false;
+		}
+	}
+
+	/** The row a decision may act on; null when it is missing, busy or already resolved. */
+	#decidable(rowID: number): { row: UploadRow; decision: UploadDecision } | null {
+		const row = this.rows.find((candidate) => candidate.id === rowID);
+		if (!row || row.busy || row.outcome !== 'decision' || row.decision === null) return null;
+		return { row, decision: row.decision };
+	}
+
 	/** Aborts in-flight uploads and leaves unstarted rows pending; resolves when the run has ended. */
 	abort(): Promise<void> {
 		const run = this.#run;
@@ -344,6 +419,8 @@ export class UploadQueue {
 		row.importError = null;
 		row.outcome = null;
 		row.jobID = null;
+		row.decision = null;
+		row.busy = false;
 		row.limit = null;
 	}
 
@@ -385,8 +462,14 @@ export class UploadQueue {
 			row.status = 'done';
 			row.loaded = row.total;
 			row.importError = uploaded.assignment_error ?? null;
-			row.outcome = uploaded.pending_review ? 'pending_review' : 'queued';
-			row.jobID = typeof uploaded.import_job_id === 'number' ? uploaded.import_job_id : null;
+			if (uploaded.decision) {
+				row.outcome = 'decision';
+				row.decision = uploaded.decision;
+				row.jobID = null;
+			} else {
+				row.outcome = uploaded.pending_review ? 'pending_review' : 'queued';
+				row.jobID = typeof uploaded.import_job_id === 'number' ? uploaded.import_job_id : null;
+			}
 		} catch (error) {
 			if (run.controller.signal.aborted && isAbortError(error)) {
 				this.#reset(row);

@@ -355,7 +355,7 @@ ORDER BY br.provider;
 
 -- name: CatalogBookFiles :many
 SELECT f.* FROM book_files f JOIN active_books b ON b.id = f.book_id
-WHERE b.id = sqlc.arg(book_id) AND f.deleted_at IS NULL
+WHERE b.id = sqlc.arg(book_id) AND f.deleted_at IS NULL AND f.blob_purged_at IS NULL
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
@@ -365,7 +365,7 @@ ORDER BY f.id;
 -- name: CatalogBookFile :one
 SELECT f.* FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = sqlc.arg(book_id) AND f.id = sqlc.arg(file_id)
-AND f.deleted_at IS NULL
+AND f.deleted_at IS NULL AND f.blob_purged_at IS NULL
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
@@ -652,3 +652,59 @@ WHERE id = sqlc.arg(book_id) AND deleted_at IS NULL AND archived_at IS NULL AND 
 -- name: AdminUnarchiveBook :execrows
 UPDATE books SET archived_at = NULL, updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(book_id) AND archived_at IS NOT NULL AND deleted_at IS NULL;
+
+-- name: CatalogBookCandidates :many
+SELECT c.book_id, c.title, c.library_id, c.library_name, c.score FROM (
+  SELECT b.id AS book_id, b.title, b.library_id, l.name AS library_name,
+    CAST(
+      CASE WHEN CAST(sqlc.arg(title) AS TEXT) <> '' AND pandalibrary_normalize(b.title) = pandalibrary_normalize(CAST(sqlc.arg(title) AS TEXT)) THEN 100
+           WHEN CAST(sqlc.arg(title) AS TEXT) <> '' AND pandalibrary_normalize(b.title) LIKE '%' || pandalibrary_normalize(CAST(sqlc.arg(title) AS TEXT)) || '%' THEN 60
+           ELSE 0 END
+    + CASE WHEN CAST(sqlc.arg(author) AS TEXT) <> '' AND EXISTS (SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+             WHERE ba.book_id = b.id AND pandalibrary_normalize(a.name) = pandalibrary_normalize(CAST(sqlc.arg(author) AS TEXT))) THEN 40
+           WHEN CAST(sqlc.arg(author) AS TEXT) <> '' AND EXISTS (SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+             WHERE ba.book_id = b.id AND pandalibrary_normalize(a.name) LIKE '%' || pandalibrary_normalize(CAST(sqlc.arg(author) AS TEXT)) || '%') THEN 20
+           ELSE 0 END
+    + CASE WHEN CAST(sqlc.arg(isbn) AS TEXT) <> '' AND EXISTS (SELECT 1 FROM book_identifiers bi
+             WHERE bi.book_id = b.id AND bi.scheme IN ('isbn13', 'isbn10')
+               AND replace(replace(pandalibrary_normalize(bi.value), '-', ''), ' ', '') = replace(replace(pandalibrary_normalize(CAST(sqlc.arg(isbn) AS TEXT)), '-', ''), ' ', '')) THEN 80
+           ELSE 0 END
+    AS INTEGER) AS score
+  FROM active_books b
+  JOIN libraries l ON l.id = b.library_id AND l.deleted_at IS NULL
+  WHERE (b.visibility IN ('public', 'library') OR b.owner_id = sqlc.arg(user_id))
+    AND (CAST(sqlc.arg(library_id) AS INTEGER) = 0 OR b.library_id = CAST(sqlc.arg(library_id) AS INTEGER))
+    AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
+        SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)))
+) c
+WHERE c.score >= 20
+ORDER BY c.score DESC, c.book_id
+LIMIT CAST(sqlc.arg(page_limit) AS INTEGER);
+
+-- name: BookFilesBySHAIncludingDeleted :many
+SELECT f.id AS book_file_id, f.book_id, f.sha256, f.format,
+    f.deleted_at AS file_deleted_at, f.blob_purged_at,
+    b.title, b.library_id, b.owner_id, b.visibility,
+    b.deleted_at AS book_deleted_at, b.archived_at, b.purged_at,
+    l.name AS library_name, l.kind AS library_kind, l.deleted_at AS library_deleted_at
+FROM book_files f
+JOIN books b ON b.id = f.book_id
+JOIN libraries l ON l.id = b.library_id
+WHERE f.sha256 = sqlc.arg(sha256)
+  AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
+ORDER BY f.id;
+
+-- name: BookRestoreTombstone :execrows
+UPDATE books SET deleted_at = NULL, archived_at = NULL, purged_at = NULL, updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(book_id)
+  AND (deleted_at IS NOT NULL OR archived_at IS NOT NULL OR purged_at IS NOT NULL);
+
+-- name: BookFileRestoreTombstone :execrows
+UPDATE book_files SET deleted_at = NULL, blob_purged_at = NULL,
+    is_default = CASE WHEN EXISTS (
+        SELECT 1 FROM book_files d
+        WHERE d.book_id = book_files.book_id AND d.id <> book_files.id
+          AND d.deleted_at IS NULL AND d.blob_purged_at IS NULL AND d.is_default = 1
+    ) THEN 0 ELSE 1 END
+WHERE book_files.id = sqlc.arg(book_file_id)
+  AND (book_files.deleted_at IS NOT NULL OR book_files.blob_purged_at IS NOT NULL);

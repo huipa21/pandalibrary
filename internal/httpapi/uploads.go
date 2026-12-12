@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -38,6 +39,8 @@ func UploadsMount(bookheapService *bookheap.Service, uploadsService *uploads.Ser
 		router.Group(func(secured chi.Router) {
 			secured.Use(SessionMiddleware(authentication, logger))
 			secured.With(cookieProtection).Post("/api/v1/uploads", handler.catalog.withViewer(handler.submit))
+			secured.With(cookieProtection).Post("/api/v1/uploads/{itemID}/decision", handler.catalog.withViewer(handler.decide))
+			secured.With(cookieProtection).Post("/api/v1/uploads/{itemID}/restore", handler.catalog.withViewer(handler.restore))
 			secured.Group(func(admin chi.Router) {
 				admin.Use(RequireRole("admin", logger))
 				admin.Get("/api/v1/admin/uploads/history", handler.catalog.withViewer(handler.history))
@@ -111,9 +114,18 @@ func (h *uploadsHTTP) submit(w http.ResponseWriter, r *http.Request, viewer cata
 	if scope == bookheap.ScopePublic && !viewer.IsAdmin {
 		approval = bookheap.ApprovalPending
 	}
-	item, err := h.bookheap.CommitWith(r.Context(), viewer, scope, pending, bookheap.CommitOptions{ApprovalState: approval})
+	var decision bookheap.Decision
+	item, err := h.bookheap.CommitWith(r.Context(), viewer, scope, pending, bookheap.CommitOptions{
+		ApprovalState: approval, TargetLibraryID: libraryID, Decision: &decision,
+	})
 	if err != nil {
 		h.catalog.writeError(w, r, err)
+		return
+	}
+	// A duplicate or candidate match pauses the upload so the reader can choose
+	// between attaching, importing as new or discarding it.
+	if decision.Kind != bookheap.DecisionNone {
+		h.catalog.writeJSON(w, http.StatusAccepted, map[string]any{"item": item, "decision": decision})
 		return
 	}
 	if approval == bookheap.ApprovalPending {
@@ -148,6 +160,60 @@ func (h *uploadsHTTP) writeAssignFailure(w http.ResponseWriter, r *http.Request,
 		detail = *results[0].Error
 	}
 	WriteProblem(w, h.logger, http.StatusConflict, detail)
+}
+
+// decide resolves a paused upload by attaching it to an existing book,
+// importing it as a new book or discarding it.
+func (h *uploadsHTTP) decide(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	itemID, ok := h.catalog.pathID(w, r, "itemID")
+	if !ok {
+		return
+	}
+	var body struct {
+		Action       string `json:"action"`
+		AttachBookID *int64 `json:"attach_book_id"`
+	}
+	if !h.catalog.decodeJSON(w, r, &body) {
+		return
+	}
+	switch body.Action {
+	case "attach", "new", "discard":
+	default:
+		h.catalog.writeError(w, r, fmt.Errorf("%w: the upload decision is invalid", catalog.ErrInvalid))
+		return
+	}
+	var attachBookID int64
+	if body.AttachBookID != nil {
+		attachBookID = *body.AttachBookID
+	}
+	item, job, err := h.bookheap.DecideItem(r.Context(), viewer, itemID, body.Action, attachBookID)
+	if err != nil {
+		h.catalog.writeError(w, r, err)
+		return
+	}
+	if body.Action == "discard" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	var jobID any
+	if job != nil {
+		jobID = job.ID
+	}
+	h.catalog.writeJSON(w, http.StatusAccepted, map[string]any{"item": item, "import_job_id": jobID})
+}
+
+// restore commits a discarded duplicate back into the catalog.
+func (h *uploadsHTTP) restore(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	itemID, ok := h.catalog.pathID(w, r, "itemID")
+	if !ok {
+		return
+	}
+	bookID, bookFileID, err := h.bookheap.RestoreItem(r.Context(), viewer, itemID)
+	if err != nil {
+		h.catalog.writeError(w, r, err)
+		return
+	}
+	h.catalog.writeJSON(w, http.StatusOK, map[string]int64{"book_id": bookID, "book_file_id": bookFileID})
 }
 
 func (h *uploadsHTTP) history(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {

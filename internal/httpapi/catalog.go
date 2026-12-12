@@ -547,7 +547,20 @@ func (h *catalogHTTP) writeError(w http.ResponseWriter, r *http.Request, err err
 	w.Header().Set("Cache-Control", "no-store")
 	var duplicate *bookheap.DuplicateError
 	if errors.As(err, &duplicate) {
-		WriteProblem(w, h.logger, http.StatusConflict, "A file with the same content already exists in the review queue.")
+		extensions := make(map[string]any, 4)
+		if duplicate.BookID > 0 {
+			extensions["duplicate_of_book_id"] = duplicate.BookID
+		}
+		if duplicate.BookTitle != "" {
+			extensions["duplicate_of_book_title"] = duplicate.BookTitle
+		}
+		if duplicate.LibraryName != "" {
+			extensions["duplicate_of_library_name"] = duplicate.LibraryName
+		}
+		if duplicate.ItemID > 0 {
+			extensions["duplicate_of_item_id"] = duplicate.ItemID
+		}
+		WriteProblemWith(w, h.logger, http.StatusConflict, "A file with the same content already exists.", extensions)
 		return
 	}
 	switch {
