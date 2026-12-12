@@ -176,9 +176,19 @@
 		<div class="space-y-4 p-4 transition-opacity duration-150 sm:p-5" class:opacity-60={pending}>
 			<RecentStatsBar selection={selection(data)} />
 			<RecentCoverGallery books={data.books} {selectedBookID} onselect={(id) => (selectedBookID = id)} />
-			<RecentTimeline daily={data.daily} byMonth={month === 0} {selectedBookID} />
-			<ReadingHabits mode="weekdays" values={data.weekdays} />
-			<ReadingHabits mode="hours" values={data.hours} />
+			<div class="border-t border-slate-200 pt-4">
+				<RecentTimeline daily={data.daily} byMonth={month === 0} {selectedBookID} />
+			</div>
+			<div class="grid grid-cols-1 gap-4 border-t border-slate-200 pt-4 md:grid-cols-2 md:gap-0">
+				<div class="min-w-0">
+					<h3 class="mb-3 text-sm font-semibold text-slate-900">{m['stats.reading.weekdays']()}</h3>
+					<ReadingHabits mode="weekdays" values={data.weekdays} />
+				</div>
+				<div class="min-w-0 border-t border-slate-200 pt-4 md:border-l md:border-t-0 md:pt-0 md:pl-4">
+					<h3 class="mb-3 text-sm font-semibold text-slate-900">{m['stats.reading.hours_label']()}</h3>
+					<ReadingHabits mode="hours" values={data.hours} />
+				</div>
+			</div>
 		</div>
 	{/if}
 </section>

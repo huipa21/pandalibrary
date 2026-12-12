@@ -48,7 +48,6 @@
 </script>
 
 <div>
-	<h3 class="mb-3 text-sm font-semibold text-slate-900">{mode === 'weekdays' ? m['stats.reading.weekdays']() : m['stats.reading.time_range']()}</h3>
 	<div class="habits">
 		{#if empty}
 			<p class="empty" role="status">{m['stats.reading.habits_empty']()}</p>
@@ -70,7 +69,7 @@
 				</figure>
 			{:else}
 				<figure>
-					<svg class="hour-chart" viewBox="0 0 320 320" role="img" aria-label={m['stats.reading.time_range']()}>
+					<svg class="hour-chart" viewBox="0 0 320 320" role="img" aria-label={m['stats.reading.hours_label']()}>
 						{#each [16, 41, 66, 91, 116] as radius}
 							<circle cx="160" cy="160" r={radius} class="hour-guide" aria-hidden="true" />
 						{/each}
