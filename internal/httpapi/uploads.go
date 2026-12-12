@@ -18,6 +18,10 @@ import (
 	"pandalibrary/internal/uploads"
 )
 
+// filePreviewContentSecurityPolicy keeps the global directives and relaxes
+// only frame-ancestors for the administrator's same-origin file preview.
+var filePreviewContentSecurityPolicy = strings.Replace(contentSecurityPolicy, "frame-ancestors 'none'", "frame-ancestors 'self'", 1)
+
 type uploadsHTTP struct {
 	bookheap *bookheap.Service
 	uploads  *uploads.Service
@@ -327,15 +331,32 @@ func (h *uploadsHTTP) submissionFile(w http.ResponseWriter, r *http.Request, vie
 		return
 	}
 	defer file.Close()
-	contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Type", submissionContentType(name))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": filepath.Base(name)}))
+	// The admin preview embeds this file in a same-origin iframe, so relax only
+	// the global frame denial while keeping every other directive.
+	w.Header().Set("Content-Security-Policy", filePreviewContentSecurityPolicy)
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	http.ServeContent(w, r, name, info.ModTime(), file)
+}
+
+// submissionContentType maps the ebook formats the preview uses to their
+// canonical media types before falling back to the platform MIME table.
+func submissionContentType(name string) string {
+	extension := strings.ToLower(filepath.Ext(name))
+	switch extension {
+	case ".pdf":
+		return "application/pdf"
+	case ".epub":
+		return "application/epub+zip"
+	}
+	contentType := mime.TypeByExtension(extension)
+	if contentType == "" {
+		return "application/octet-stream"
+	}
+	return contentType
 }
 
 func (h *uploadsHTTP) submissionCover(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {

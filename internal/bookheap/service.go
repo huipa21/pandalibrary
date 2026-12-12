@@ -97,6 +97,33 @@ type jobBinder interface {
 	BindJob(ctx context.Context, tx *sql.Tx, itemID, jobID int64) error
 }
 
+// reviewRecorder is an optional half of Policy that snapshots review outcomes
+// on the upload ledger, which outlives the heap row.
+type reviewRecorder interface {
+	RecordReview(ctx context.Context, itemID int64, state string, reviewerID, reviewedAt *int64) error
+	RecordReviewForJob(ctx context.Context, importJobID int64, state string, reviewerID, reviewedAt *int64) error
+}
+
+func (s *Service) recordReview(ctx context.Context, itemID int64, state string, reviewerID, reviewedAt *int64) {
+	recorder, ok := s.policy.(reviewRecorder)
+	if !ok {
+		return
+	}
+	if err := recorder.RecordReview(ctx, itemID, state, reviewerID, reviewedAt); err != nil {
+		s.logger.Error("record upload review", "item_id", itemID, "state", state, "error", s.safeError(err))
+	}
+}
+
+func (s *Service) recordReviewForJob(ctx context.Context, importJobID int64, state string, reviewerID, reviewedAt *int64) {
+	recorder, ok := s.policy.(reviewRecorder)
+	if !ok {
+		return
+	}
+	if err := recorder.RecordReviewForJob(ctx, importJobID, state, reviewerID, reviewedAt); err != nil {
+		s.logger.Error("record upload review", "import_job_id", importJobID, "state", state, "error", s.safeError(err))
+	}
+}
+
 // Options configures a Service.
 type Options struct {
 	SnapshotGate *sync.RWMutex
@@ -284,37 +311,41 @@ func boolFlag(value bool) int64 {
 
 // Item is the public HeapItem DTO. Arrays are never null.
 type Item struct {
-	ID                int64     `json:"id"`
-	FileName          string    `json:"file_name"`
-	RelPath           string    `json:"rel_path"`
-	Format            *string   `json:"format"`
-	SizeBytes         int64     `json:"size_bytes"`
-	SHA256            *string   `json:"sha256"`
-	Title             string    `json:"title"`
-	Authors           []string  `json:"authors"`
-	Language          *string   `json:"language"`
-	Series            *string   `json:"series"`
-	SeriesIndex       *float64  `json:"series_index"`
-	HasCover          bool      `json:"has_cover"`
-	CoverURL          *string   `json:"cover_url"`
-	Source            string    `json:"source"`
-	Status            string    `json:"status"`
-	Error             *string   `json:"error"`
-	DuplicateOfBookID *int64    `json:"duplicate_of_book_id"`
-	DuplicateOfItemID *int64    `json:"duplicate_of_item_id"`
-	TargetLibraryID   *int64    `json:"target_library_id"`
-	TargetShelfIDs    []int64   `json:"target_shelf_ids"`
-	ImportJobID       *int64    `json:"import_job_id"`
-	DecisionState     string    `json:"decision_state"`
-	ProposedBookIDs   []int64   `json:"proposed_book_ids"`
-	AddedBy           *int64    `json:"added_by"`
-	Submitter         *string   `json:"submitter"`
-	ApprovalState     string    `json:"approval_state"`
-	ApprovedBy        *int64    `json:"approved_by"`
-	ApprovedAt        *int64    `json:"approved_at"`
-	RejectedReason    *string   `json:"rejected_reason"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                int64    `json:"id"`
+	FileName          string   `json:"file_name"`
+	RelPath           string   `json:"rel_path"`
+	Format            *string  `json:"format"`
+	SizeBytes         int64    `json:"size_bytes"`
+	SHA256            *string  `json:"sha256"`
+	Title             string   `json:"title"`
+	Authors           []string `json:"authors"`
+	Language          *string  `json:"language"`
+	Series            *string  `json:"series"`
+	SeriesIndex       *float64 `json:"series_index"`
+	HasCover          bool     `json:"has_cover"`
+	CoverURL          *string  `json:"cover_url"`
+	Source            string   `json:"source"`
+	Status            string   `json:"status"`
+	Error             *string  `json:"error"`
+	DuplicateOfBookID *int64   `json:"duplicate_of_book_id"`
+	DuplicateOfItemID *int64   `json:"duplicate_of_item_id"`
+	// DuplicateOfTitle and DuplicateOfSubmitter label the identical partner:
+	// its title (file name when blank) and username (empty when unknown).
+	DuplicateOfTitle     string    `json:"duplicate_of_title"`
+	DuplicateOfSubmitter string    `json:"duplicate_of_submitter"`
+	TargetLibraryID      *int64    `json:"target_library_id"`
+	TargetShelfIDs       []int64   `json:"target_shelf_ids"`
+	ImportJobID          *int64    `json:"import_job_id"`
+	DecisionState        string    `json:"decision_state"`
+	ProposedBookIDs      []int64   `json:"proposed_book_ids"`
+	AddedBy              *int64    `json:"added_by"`
+	Submitter            *string   `json:"submitter"`
+	ApprovalState        string    `json:"approval_state"`
+	ApprovedBy           *int64    `json:"approved_by"`
+	ApprovedAt           *int64    `json:"approved_at"`
+	RejectedReason       *string   `json:"rejected_reason"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
 }
 
 func itemDTO(row sqlc.BookheapItem) Item {

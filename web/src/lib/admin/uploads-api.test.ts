@@ -29,6 +29,8 @@ describe('listSubmissions', () => {
 			added_by: 1,
 			submitter: 'admin',
 			duplicate_of_item_id: null,
+			duplicate_of_title: '',
+			duplicate_of_submitter: '',
 			review_state: reviewState(approvalState),
 			status: 'ready',
 			error: null,

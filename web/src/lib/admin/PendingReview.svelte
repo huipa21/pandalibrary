@@ -27,6 +27,7 @@
 	let deleting = $state<Submission | null>(null);
 	let reason = $state('');
 	let rejectError = $state('');
+	let deleteError = $state('');
 
 	onMount(() => {
 		const controller = new AbortController();
@@ -109,17 +110,28 @@
 		}
 	}
 
+	function startDelete(item: Submission) {
+		deleting = item;
+		deleteError = '';
+	}
+
+	function closeDelete() {
+		if (busy) return;
+		deleting = null;
+		deleteError = '';
+	}
+
 	async function confirmDelete() {
 		if (!deleting || busy) return;
 		busy = true;
-		error = '';
+		deleteError = '';
 		try {
 			await deleteSubmission(deleting.id);
 			deleting = null;
 			await load();
 			if (!error) pushToast({ kind: 'success', message: m['uploads.review.deleted']() });
 		} catch {
-			error = m['uploads.review.failed']();
+			deleteError = m['uploads.review.failed']();
 		} finally {
 			busy = false;
 		}
@@ -152,7 +164,7 @@
 				<thead class="border-b border-slate-200 text-slate-600">
 					<tr>
 						<th scope="col" class="w-8 py-2 pr-2"><span class="sr-only">{m['uploads.review.approve']()}</span></th>
-						<th scope="col" class="py-2 pr-4">{m['uploads.tab.history']()}</th>
+						<th scope="col" class="py-2 pr-4">{m['admin.imports.name']()}</th>
 						<th scope="col" class="py-2 pr-4">{m['uploads.submitter']()}</th>
 						<th scope="col" class="py-2 pr-4">{m['uploads.size']()}</th>
 						<th scope="col" class="py-2 pr-4">{m['uploads.review.submitted_at']()}</th>
@@ -174,8 +186,19 @@
 								<p class="font-medium break-words">{item.title || item.file_name}</p>
 								<p class="break-words text-xs text-slate-500">{item.file_name}</p>
 								{#if item.duplicate_of_item_id !== null}
-									<p class="text-xs text-amber-800">
-										{m['uploads.review.identical']({ id: item.duplicate_of_item_id })}
+									<p class="break-words text-xs text-amber-800">
+										{#if item.duplicate_of_title}
+											{#if item.duplicate_of_submitter}
+												{m['uploads.review.identical']({
+													title: item.duplicate_of_title,
+													submitter: item.duplicate_of_submitter
+												})}
+											{:else}
+												{m['uploads.review.identical_no_submitter']({ title: item.duplicate_of_title })}
+											{/if}
+										{:else}
+											{m['uploads.review.identical_generic']()}
+										{/if}
 									</p>
 								{/if}
 							</td>
@@ -185,7 +208,7 @@
 								<time datetime={item.created_at}>{date(item.created_at)}</time>
 							</td>
 							<td class="py-2 pr-4">
-								<div class="flex flex-wrap justify-end gap-1.5">
+								<div class="flex flex-nowrap justify-end gap-1.5">
 									<button
 										type="button"
 										class="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium hover:bg-slate-100"
@@ -207,7 +230,7 @@
 										type="button"
 										class="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium hover:bg-slate-100"
 										disabled={busy}
-										onclick={() => (deleting = item)}
+										onclick={() => startDelete(item)}
 									>{m['uploads.review.delete']()}</button>
 								</div>
 							</td>
@@ -281,5 +304,35 @@
 				>{m['uploads.review.reject']()}</button>
 			</div>
 		</form>
+	{/if}
+</DialogShell>
+
+<DialogShell
+	open={deleting !== null}
+	id="submission-delete"
+	title={m['uploads.review.delete_title']()}
+	busy={busy}
+	onclose={closeDelete}
+>
+	{#if deleting}
+		<div class="space-y-3">
+			<p class="text-sm font-medium break-words">{deleting.title || deleting.file_name}</p>
+			<p class="text-sm text-slate-600">{m['uploads.review.confirm_delete']()}</p>
+			{#if deleteError}<AppMessage kind="error" inline message={deleteError} />{/if}
+			<div class="flex flex-wrap justify-end gap-2">
+				<button
+					type="button"
+					class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-60"
+					disabled={busy}
+					onclick={closeDelete}
+				>{m['admin.cancel']()}</button>
+				<button
+					type="button"
+					class="rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+					disabled={busy}
+					onclick={() => void confirmDelete()}
+				>{m['uploads.review.delete']()}</button>
+			</div>
+		</div>
 	{/if}
 </DialogShell>

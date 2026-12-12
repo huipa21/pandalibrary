@@ -9,7 +9,7 @@
 	import { formatTimestamp } from '#lib/admin/jobs.js';
 	import { formatBytes } from '#lib/upload/queue.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { listUploads, type UploadEvent } from './uploads-api.js';
+	import { listUploads, type UploadApprovalState, type UploadEvent } from './uploads-api.js';
 
 	const POLL_INTERVAL_MS = 3000;
 	const POLL_MAX_TICKS = 100;
@@ -109,6 +109,8 @@
 				return m['uploads.status.failed']();
 			case 'duplicate':
 				return m['uploads.status.duplicate']();
+			case 'deleted':
+				return m['uploads.status.deleted']();
 			default:
 				return m['uploads.status.received']();
 		}
@@ -118,6 +120,32 @@
 		if (status === 'imported') return 'border-green-300 bg-green-50 text-green-800';
 		if (status === 'failed' || status === 'rejected') return 'border-red-300 bg-red-50 text-red-800';
 		if (status === 'pending_review' || status === 'duplicate') return 'border-amber-300 bg-amber-50 text-amber-900';
+		if (status === 'deleted') return 'border-slate-300 bg-slate-50 text-slate-700';
+		return 'border-slate-300 bg-slate-50 text-slate-700';
+	}
+
+	function reviewLabel(state: UploadApprovalState): string {
+		switch (state) {
+			case 'pending_review':
+				return m['uploads.review_state.pending']();
+			case 'approving':
+				return m['uploads.review_state.approved']();
+			case 'rejected':
+				return m['uploads.review_state.rejected']();
+			case 'deleted':
+				return m['uploads.review_state.deleted']();
+			case 'legacy':
+				return m['uploads.review_state.direct']();
+			default:
+				return '';
+		}
+	}
+
+	function reviewClass(state: UploadApprovalState): string {
+		if (state === 'approving') return 'border-green-300 bg-green-50 text-green-800';
+		if (state === 'rejected') return 'border-red-300 bg-red-50 text-red-800';
+		if (state === 'pending_review') return 'border-amber-300 bg-amber-50 text-amber-900';
+		if (state === 'deleted') return 'border-slate-300 bg-slate-50 text-slate-700';
 		return 'border-slate-300 bg-slate-50 text-slate-700';
 	}
 </script>
@@ -152,6 +180,7 @@
 						<th scope="col" class="py-2 pr-4">{m['uploads.submitter']()}</th>
 						<th scope="col" class="py-2 pr-4">{m['uploads.size']()}</th>
 						<th scope="col" class="py-2 pr-4">{m['uploads.status']()}</th>
+						<th scope="col" class="py-2 pr-4">{m['uploads.history.review']()}</th>
 						<th scope="col" class="py-2 pr-4">{m['uploads.uploaded_at']()}</th>
 					</tr>
 				</thead>
@@ -171,6 +200,18 @@
 								<span class={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${statusClass(item.status)}`}>
 									{statusLabel(item.status)}
 								</span>
+							</td>
+							<td class="py-2 pr-4">
+								{#if item.approval_state === ''}
+									<span class="text-slate-400">—</span>
+								{:else}
+									<span class={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${reviewClass(item.approval_state)}`}>
+										{reviewLabel(item.approval_state)}
+									</span>
+								{/if}
+								{#if item.reviewed_by !== '' && (item.approval_state === 'approving' || item.approval_state === 'rejected' || item.approval_state === 'deleted')}
+									<p class="mt-1 text-xs text-slate-500">{m['uploads.review_state.by']({ name: item.reviewed_by })}</p>
+								{/if}
 							</td>
 							<td class="py-2 pr-4 whitespace-nowrap text-slate-600">
 								<time datetime={item.created_at}>{formatTimestamp(item.created_at)}</time>

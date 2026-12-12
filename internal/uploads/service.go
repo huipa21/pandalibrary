@@ -28,6 +28,7 @@ const (
 	StatusFailed    = "failed"
 	StatusDuplicate = "duplicate"
 	StatusReceived  = "received"
+	StatusDeleted   = "deleted"
 )
 
 const (
@@ -255,14 +256,40 @@ func retryAfter(now int64, oldest sql.NullInt64, windowMillis int64) int64 {
 }
 
 // Record appends one accepted upload to the immutable ledger, snapshotting the
-// title and file name so history survives the sandbox row being consumed.
+// title, file name and review state so history survives the sandbox row being
+// consumed.
 func (s *Service) Record(ctx context.Context, tx *sql.Tx, userID int64, scope bookheap.Scope, sizeBytes, itemID int64) error {
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO upload_events (user_id, scope, size_bytes, item_id, created_at, title, file_name)
-		 SELECT ?, ?, ?, ?, ?, COALESCE(title, ''), COALESCE(file_name, '') FROM bookheap_items WHERE id = ?`,
+		`INSERT INTO upload_events (user_id, scope, size_bytes, item_id, created_at, title, file_name, approval_state, reviewed_by, reviewed_at)
+		 SELECT ?, ?, ?, ?, ?, COALESCE(title, ''), COALESCE(file_name, ''), approval_state, approved_by, approved_at
+		 FROM bookheap_items WHERE id = ?`,
 		userID, string(scope), sizeBytes, itemID, s.now().UnixMilli(), itemID)
 	if err != nil {
 		return fmt.Errorf("record upload: %w", err)
+	}
+	return nil
+}
+
+// RecordReview snapshots a review outcome on the upload ledger. The heap row
+// is deleted after a successful import, so the ledger must carry the state.
+func (s *Service) RecordReview(ctx context.Context, itemID int64, state string, reviewerID, reviewedAt *int64) error {
+	_, err := s.writer.ExecContext(ctx,
+		`UPDATE upload_events SET approval_state = ?, reviewed_by = ?, reviewed_at = ? WHERE item_id = ?`,
+		state, reviewerID, reviewedAt, itemID)
+	if err != nil {
+		return fmt.Errorf("record upload review: %w", err)
+	}
+	return nil
+}
+
+// RecordReviewForJob snapshots a review outcome for an event already bound to
+// an import job, where the heap row may no longer be addressable by item ID.
+func (s *Service) RecordReviewForJob(ctx context.Context, importJobID int64, state string, reviewerID, reviewedAt *int64) error {
+	_, err := s.writer.ExecContext(ctx,
+		`UPDATE upload_events SET approval_state = ?, reviewed_by = ?, reviewed_at = ? WHERE import_job_id = ?`,
+		state, reviewerID, reviewedAt, importJobID)
+	if err != nil {
+		return fmt.Errorf("record upload review: %w", err)
 	}
 	return nil
 }
@@ -326,6 +353,13 @@ type Event struct {
 	ImportJobID  *int64    `json:"import_job_id"`
 	BookID       *int64    `json:"book_id"`
 	CreatedAt    time.Time `json:"created_at"`
+	// ApprovalState is the raw approval_state: pending_review / approving /
+	// rejected / legacy, empty when the event has no submission row.
+	ApprovalState string `json:"approval_state"`
+	// ReviewedBy is the reviewer's username, empty when unknown.
+	ReviewedBy string `json:"reviewed_by"`
+	// ReviewedAt is the review time, null when no record exists.
+	ReviewedAt *time.Time `json:"reviewed_at"`
 }
 
 // EventPage is a cursor page of history rows.
@@ -352,11 +386,16 @@ func (s *Service) History(ctx context.Context, viewer catalog.Viewer, query stri
 	rows, err := s.reader.QueryContext(ctx,
 		`SELECT e.id, e.user_id, COALESCE(u.username, ''), e.scope, e.title, e.file_name, e.size_bytes,
 		        e.created_at, e.item_id, e.import_job_id,
-		        i.status, i.approval_state, j.status, j.book_id
+		        i.status,
+		        COALESCE(NULLIF(e.approval_state, ''), i.approval_state),
+		        j.status, j.book_id,
+		        COALESCE(a.username, ''),
+		        CASE WHEN e.approval_state <> '' THEN e.reviewed_at ELSE i.approved_at END
 		 FROM upload_events e
 		 LEFT JOIN users u ON u.id = e.user_id
 		 LEFT JOIN bookheap_items i ON i.id = e.item_id
 		 LEFT JOIN import_jobs j ON j.id = e.import_job_id
+		 LEFT JOIN users a ON a.id = CASE WHEN e.approval_state <> '' THEN e.reviewed_by ELSE i.approved_by END
 		 WHERE (? = 0 OR e.id < ?)
 		   AND (? = '' OR instr(lower(e.title), lower(?)) > 0 OR instr(lower(e.file_name), lower(?)) > 0)
 		 ORDER BY e.id DESC LIMIT ?`,
@@ -371,16 +410,33 @@ func (s *Service) History(ctx context.Context, viewer catalog.Viewer, query stri
 			createdAt                       int64
 			itemID, jobID, bookID           sql.NullInt64
 			itemStatus, approval, jobStatus sql.NullString
+			reviewer                        string
+			approvedAt                      sql.NullInt64
 		)
 		if err := rows.Scan(&event.ID, &event.UserID, &event.Username, &event.Scope, &event.Title,
 			&event.FileName, &event.SizeBytes, &createdAt, &itemID, &jobID,
-			&itemStatus, &approval, &jobStatus, &bookID); err != nil {
+			&itemStatus, &approval, &jobStatus, &bookID, &reviewer, &approvedAt); err != nil {
 			return page, fmt.Errorf("scan upload history: %w", err)
 		}
 		event.CreatedAt = time.UnixMilli(createdAt).UTC()
 		event.SubmissionID = nullPtr(itemID)
 		event.ImportJobID = nullPtr(jobID)
 		event.BookID = nullPtr(bookID)
+		if approval.Valid {
+			state := approval.String
+			// A pending submission with no heap row left was discarded before it
+			// could be imported, so the snapshot is terminal rather than pending.
+			if state == bookheap.ApprovalPending && !itemStatus.Valid {
+				state = bookheap.ReviewDeleted
+			}
+			event.ApprovalState = state
+			event.ReviewedBy = reviewer
+			if approvedAt.Valid {
+				reviewedAt := time.UnixMilli(approvedAt.Int64).UTC()
+				event.ReviewedAt = &reviewedAt
+			}
+			approval = sql.NullString{String: state, Valid: true}
+		}
 		event.Status = deriveStatus(itemStatus, approval, jobStatus)
 		page.Items = append(page.Items, event)
 	}
@@ -412,7 +468,16 @@ func deriveStatus(itemStatus, approval, jobStatus sql.NullString) string {
 		switch approval.String {
 		case bookheap.ApprovalRejected:
 			return StatusRejected
-		case bookheap.ApprovalPending, bookheap.ApprovalApproving:
+		case bookheap.ReviewDeleted:
+			return StatusDeleted
+		case bookheap.ApprovalApproving:
+			// A successful import deletes the heap row, so a missing item row
+			// means the approving snapshot reached the library.
+			if !itemStatus.Valid {
+				return StatusImported
+			}
+			return StatusPending
+		case bookheap.ApprovalPending:
 			return StatusPending
 		}
 	}

@@ -169,6 +169,17 @@ func (s *Service) finishItem(ctx context.Context, importJobID int64, status, mes
 	if _, err := sqlc.New(s.writer).BookheapSubmissionReset(ctx, nullID(importJobID)); err != nil {
 		return fmt.Errorf("reopen reviewed submission: %w", err)
 	}
+	// Move the history snapshot back to pending only for approved submissions
+	// that were reopened; administrator and personal uploads stay legacy.
+	var approval string
+	err := s.writer.QueryRowContext(ctx,
+		`SELECT approval_state FROM bookheap_items WHERE import_job_id = ? LIMIT 1`, importJobID).Scan(&approval)
+	switch {
+	case err == nil && approval == ApprovalPending:
+		s.recordReviewForJob(ctx, importJobID, ApprovalPending, nil, nil)
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		s.logger.Error("read submission approval for history", "job_id", importJobID, "error", s.safeError(err))
+	}
 	return nil
 }
 

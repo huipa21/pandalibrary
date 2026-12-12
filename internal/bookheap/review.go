@@ -22,6 +22,9 @@ const (
 	ReviewConflict = "changed"
 	ReviewMissing  = "not_found"
 	ReviewInvalid  = "not_reviewable"
+	// ReviewDeleted is used only in the upload history snapshot; a deleted
+	// submission has no matching bookheap_items approval_state.
+	ReviewDeleted = "deleted"
 )
 
 // ListSubmissions returns pending submissions, newest first. Only administrators
@@ -200,6 +203,10 @@ func (s *Service) approveOne(ctx context.Context, viewer catalog.Viewer, id, lib
 		code := ReviewConflict
 		return []AssignResult{{ID: id, Error: &code}}, nil
 	}
+	// Snapshot the approval before staging: the heap row is deleted once the
+	// import commits, and history must still show who approved it.
+	reviewer := viewer.UserID
+	s.recordReview(ctx, id, ApprovalApproving, &reviewer, &now)
 	fail := func(code string, cause error) ([]AssignResult, error) {
 		s.resetApproval(id)
 		if cause != nil {
@@ -279,6 +286,14 @@ func (s *Service) DeleteSubmission(ctx context.Context, viewer catalog.Viewer, i
 	if err != nil {
 		return fmt.Errorf("read submission: %w", err)
 	}
+	// Record the deletion before the row disappears: the ledger's item_id is set
+	// to NULL by the foreign key when the heap row is removed. Skip rows the
+	// delete below will refuse so the snapshot never claims a failed deletion.
+	if row.ApprovalState != ApprovalApproving && row.Status != StatusQueued && row.Status != StatusImporting {
+		reviewer := viewer.UserID
+		now := s.now().UnixMilli()
+		s.recordReview(ctx, id, ReviewDeleted, &reviewer, &now)
+	}
 	deleted, err := sqlc.New(s.writer).BookheapSubmissionDelete(ctx, id)
 	if err != nil {
 		return fmt.Errorf("delete submission: %w", err)
@@ -321,6 +336,8 @@ func (s *Service) RejectSubmission(ctx context.Context, viewer catalog.Viewer, i
 	if updated == 0 {
 		return catalog.ErrConflict
 	}
+	reviewer := viewer.UserID
+	s.recordReview(ctx, id, ApprovalRejected, &reviewer, &now)
 	return nil
 }
 
@@ -341,10 +358,15 @@ func (s *Service) rejectPendingDecision(ctx context.Context, id int64) error {
 }
 
 func (s *Service) resetApproval(id int64) {
-	if _, err := sqlc.New(s.writer).BookheapSubmissionReopen(context.Background(), sqlc.BookheapSubmissionReopenParams{
+	updated, err := sqlc.New(s.writer).BookheapSubmissionReopen(context.Background(), sqlc.BookheapSubmissionReopenParams{
 		UpdatedAt: s.now().UnixMilli(), ID: id,
-	}); err != nil {
+	})
+	if err != nil {
 		s.logger.Error("reopen submission", "submission_id", id, "error", s.safeError(err))
+		return
+	}
+	if updated > 0 {
+		s.recordReview(context.Background(), id, ApprovalPending, nil, nil)
 	}
 }
 
@@ -442,6 +464,63 @@ ORDER BY id`, ApprovalPending)
 			value := other
 			items[index].DuplicateOfItemID = &value
 			break
+		}
+	}
+	partners := make([]int64, 0, len(items))
+	seen := make(map[int64]bool, len(items))
+	for index := range items {
+		partner := items[index].DuplicateOfItemID
+		if partner == nil || seen[*partner] {
+			continue
+		}
+		seen[*partner] = true
+		partners = append(partners, *partner)
+	}
+	if len(partners) == 0 {
+		return
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(partners)), ",")
+	args := make([]any, len(partners))
+	for index, id := range partners {
+		args[index] = id
+	}
+	// A failed label lookup leaves the partner IDs in place; naming the partner
+	// must never break the review queue.
+	rows, err = s.reader.QueryContext(ctx, `
+SELECT i.id, CASE WHEN trim(i.title) = '' THEN i.file_name ELSE i.title END, COALESCE(u.username, '')
+FROM bookheap_items i
+LEFT JOIN users u ON u.id = i.added_by
+WHERE i.id IN (`+placeholders+`)`, args...)
+	if err != nil {
+		s.logger.Warn("load identical submissions", "error", s.safeError(err))
+		return
+	}
+	defer rows.Close()
+	type partnerLabel struct {
+		title     string
+		submitter string
+	}
+	labels := make(map[int64]partnerLabel, len(partners))
+	for rows.Next() {
+		var id int64
+		var label partnerLabel
+		if err := rows.Scan(&id, &label.title, &label.submitter); err != nil {
+			s.logger.Warn("scan identical submission", "error", s.safeError(err))
+			return
+		}
+		labels[id] = label
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Warn("load identical submissions", "error", s.safeError(err))
+		return
+	}
+	for index := range items {
+		if items[index].DuplicateOfItemID == nil {
+			continue
+		}
+		if label, ok := labels[*items[index].DuplicateOfItemID]; ok {
+			items[index].DuplicateOfTitle = label.title
+			items[index].DuplicateOfSubmitter = label.submitter
 		}
 	}
 }

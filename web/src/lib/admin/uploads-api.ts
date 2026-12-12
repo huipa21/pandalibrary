@@ -7,7 +7,11 @@ export type UploadStatus =
 	| 'rejected'
 	| 'failed'
 	| 'duplicate'
+	| 'deleted'
 	| 'received';
+
+/** Raw approval_state of an upload event, as persisted on its submission (not the normalized review_state). */
+export type UploadApprovalState = 'pending_review' | 'approving' | 'rejected' | 'deleted' | 'legacy' | '';
 
 export interface UploadEvent {
 	readonly id: number;
@@ -21,6 +25,11 @@ export interface UploadEvent {
 	readonly submission_id: number | null;
 	readonly import_job_id: number | null;
 	readonly book_id: number | null;
+	/** Raw approval_state; empty for events without a submission. */
+	readonly approval_state: UploadApprovalState;
+	/** Username of the reviewer, empty when the server could not resolve it. */
+	readonly reviewed_by: string;
+	readonly reviewed_at: string | null;
 	readonly created_at: string;
 }
 
@@ -61,6 +70,10 @@ export interface Submission {
 	readonly submitter: string | null;
 	/** Another pending submission whose file is byte-identical, when known. */
 	readonly duplicate_of_item_id: number | null;
+	/** Title of that submission; the server falls back to its file name when the title is empty. */
+	readonly duplicate_of_title: string;
+	/** Username of that submission's uploader, empty when unknown. */
+	readonly duplicate_of_submitter: string;
 	readonly review_state: ReviewState;
 	readonly status: string;
 	readonly error: string | null;

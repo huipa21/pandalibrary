@@ -305,3 +305,80 @@ func TestUploadDecisionAttachHTTP(t *testing.T) {
 		return f.db.Reader.QueryRow(`SELECT count(*) FROM book_files WHERE book_id = 101`).Scan(&files) == nil && files == 2
 	})
 }
+
+func TestSubmissionFilePreviewHeaders(t *testing.T) {
+	f, _, root := importFixture(t, 1<<20)
+	heap := filepath.Join(root, "bookheap")
+	if err := os.MkdirAll(heap, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte(`{"preview":"pdf"}`)
+	if err := os.WriteFile(filepath.Join(heap, "preview.pdf"), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(context.Background(), `
+INSERT INTO bookheap_items (id, rel_path, file_name, size_bytes, mtime_ns, sha256, format, title,
+    authors, source, status, visibility, approval_state, added_by, created_at, updated_at)
+VALUES (900, 'preview.pdf', 'preview.pdf', ?, 1, NULL, 'pdf', 'Preview Only', '[]', 'upload', 'ready',
+    'library', 'pending_review', 2, 1, 1)`, len(content)); err != nil {
+		t.Fatal(err)
+	}
+
+	response := f.request(http.MethodGet, "/api/v1/admin/uploads/submissions/900/file", nil, f.admin, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("preview = %d %s", response.Code, response.Body.String())
+	}
+	header := response.Header()
+	if got := header.Get("Content-Type"); got != "application/pdf" {
+		t.Fatalf("preview content type = %q, want application/pdf", got)
+	}
+	if got := header.Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Fatalf("preview X-Frame-Options = %q, want SAMEORIGIN", got)
+	}
+	if got := header.Get("Content-Security-Policy"); !strings.Contains(got, "frame-ancestors 'self'") {
+		t.Fatalf("preview Content-Security-Policy = %q, want frame-ancestors 'self'", got)
+	}
+	if got := strings.ToLower(header.Get("Content-Disposition")); !strings.Contains(got, "inline") {
+		t.Fatalf("preview Content-Disposition = %q, want inline", got)
+	}
+	if got := header.Get("Content-Security-Policy"); !strings.Contains(got, "default-src") {
+		t.Fatalf("preview Content-Security-Policy = %q, want the global directives", got)
+	}
+
+	head := f.request(http.MethodHead, "/api/v1/admin/uploads/submissions/900/file", nil, f.admin, nil)
+	if head.Code != http.StatusOK {
+		t.Fatalf("HEAD preview = %d %s", head.Code, head.Body.String())
+	}
+	if head.Body.Len() != 0 {
+		t.Fatalf("HEAD preview body = %q, want empty", head.Body.String())
+	}
+	headHeader := head.Header()
+	if got := headHeader.Get("Content-Type"); got != "application/pdf" {
+		t.Fatalf("HEAD preview content type = %q, want application/pdf", got)
+	}
+	if got := headHeader.Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Fatalf("HEAD preview X-Frame-Options = %q, want SAMEORIGIN", got)
+	}
+	if got := headHeader.Get("Content-Security-Policy"); !strings.Contains(got, "frame-ancestors 'self'") ||
+		!strings.Contains(got, "default-src") {
+		t.Fatalf("HEAD preview Content-Security-Policy = %q, want frame-ancestors 'self' and default-src", got)
+	}
+	if got := strings.ToLower(headHeader.Get("Content-Disposition")); !strings.Contains(got, "inline") {
+		t.Fatalf("HEAD preview Content-Disposition = %q, want inline", got)
+	}
+}
+
+func TestSubmissionContentType(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		want string
+	}{
+		{"preview.PDF", "application/pdf"},
+		{"book.epub", "application/epub+zip"},
+		{"book.unknown", "application/octet-stream"},
+	} {
+		if got := submissionContentType(test.name); got != test.want {
+			t.Errorf("submissionContentType(%q) = %q, want %q", test.name, got, test.want)
+		}
+	}
+}

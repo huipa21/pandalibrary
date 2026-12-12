@@ -330,11 +330,23 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	if got := byID[10].DuplicateOfItemID; got == nil || *got != 11 {
 		t.Fatalf("identical partner of item 10 = %v, want 11", got)
 	}
+	if byID[10].DuplicateOfTitle != "Same Title" || byID[10].DuplicateOfSubmitter != "reader" {
+		t.Fatalf("identical partner label of item 10 = %q/%q, want Same Title/reader",
+			byID[10].DuplicateOfTitle, byID[10].DuplicateOfSubmitter)
+	}
 	if got := byID[11].DuplicateOfItemID; got == nil || *got != 10 {
 		t.Fatalf("identical partner of item 11 = %v, want 10", got)
 	}
+	if byID[11].DuplicateOfTitle != "Same Title" || byID[11].DuplicateOfSubmitter != "admin" {
+		t.Fatalf("identical partner label of item 11 = %q/%q, want Same Title/admin",
+			byID[11].DuplicateOfTitle, byID[11].DuplicateOfSubmitter)
+	}
 	if got := byID[12].DuplicateOfItemID; got != nil {
 		t.Fatalf("item 12 reported an identical partner: %d", *got)
+	}
+	if byID[12].DuplicateOfTitle != "" || byID[12].DuplicateOfSubmitter != "" {
+		t.Fatalf("item 12 reported a partner label: %q/%q",
+			byID[12].DuplicateOfTitle, byID[12].DuplicateOfSubmitter)
 	}
 }
 
