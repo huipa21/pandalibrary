@@ -590,17 +590,16 @@ CREATE INDEX upload_events_user_scope_created ON upload_events (user_id, scope, 
 
 CREATE TABLE messages (
     id          INTEGER PRIMARY KEY,
-    kind        TEXT NOT NULL CHECK (kind IN ('system', 'admin')),
-    event       TEXT NOT NULL DEFAULT ''
-                CHECK (event IN ('', 'submission_pending', 'submission_approved', 'submission_rejected', 'announcement')),
+    kind        TEXT NOT NULL CHECK (kind IN ('system')),
+    event       TEXT NOT NULL
+                CHECK (event IN ('submission_pending', 'submission_approved', 'submission_rejected',
+                                 'import_failed', 'backup_failed', 'role_changed')),
     title       TEXT NOT NULL,
     body        TEXT NOT NULL DEFAULT '',
-    sender_id   INTEGER REFERENCES users (id) ON DELETE SET NULL,
-    entity_kind TEXT CHECK (entity_kind IS NULL OR entity_kind IN ('submission', 'book')),
+    entity_kind TEXT CHECK (entity_kind IS NULL OR entity_kind IN ('submission', 'book', 'import')),
     entity_id   INTEGER,
     created_at  INTEGER NOT NULL
 );
-CREATE INDEX messages_created ON messages (created_at, id);
 
 CREATE TABLE message_recipients (
     message_id INTEGER NOT NULL REFERENCES messages (id) ON DELETE CASCADE,

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -465,7 +466,7 @@ func TestCleanupPrunesReadMessagesRetention(t *testing.T) {
 	expired := now.Add(-31 * 24 * time.Hour).UnixMilli()
 	recent := now.Add(-29 * 24 * time.Hour).UnixMilli()
 	insertMessage := func(id int64) {
-		exec(`INSERT INTO messages (id, kind, title, created_at) VALUES (?, 'system', ?, ?)`,
+		exec(`INSERT INTO messages (id, kind, event, title, created_at) VALUES (?, 'system', 'submission_approved', ?, ?)`,
 			id, fmt.Sprintf("message-%d", id), now.UnixMilli())
 	}
 	insertRecipient := func(messageID, userID int64, readAt any) {
@@ -699,6 +700,126 @@ func TestBackupFailureDoesNotPruneAndQuotedDestination(t *testing.T) {
 	if len(entries) != 9 {
 		t.Fatalf("failed backup changed retention or left partial output: %d files", len(entries))
 	}
+}
+
+type backupNotifierStub struct {
+	calls atomic.Int32
+	err   error
+}
+
+func (s *backupNotifierStub) NotifyBackupFailed(context.Context, *sql.Tx) error {
+	s.calls.Add(1)
+	return s.err
+}
+
+// breakBackup replaces the backup directory with a regular file so the next
+// backup fails before touching SQLite.
+func breakBackup(t *testing.T, dataDir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dataDir, "backups"), []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScheduledBackupFailureNotifiesAdministrators(t *testing.T) {
+	fixture := newMaintenanceFixture(t)
+	notifier := &backupNotifierStub{}
+	fixture.service.SetNotifier(notifier)
+	breakBackup(t, fixture.dataDir)
+	if err := fixture.service.runScheduled(context.Background(), backupJobName); err == nil {
+		t.Fatal("scheduled backup unexpectedly succeeded")
+	}
+	if got := notifier.calls.Load(); got != 1 {
+		t.Fatalf("backup failure notifications = %d, want 1", got)
+	}
+}
+
+func TestManualBackupFailureDoesNotNotifyAdministrators(t *testing.T) {
+	fixture := newMaintenanceFixture(t)
+	notifier := &backupNotifierStub{}
+	fixture.service.SetNotifier(notifier)
+	breakBackup(t, fixture.dataDir)
+	if _, err := fixture.service.RunNow(backupJobName); err != nil {
+		t.Fatalf("RunNow = %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := fixture.service.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := notifier.calls.Load(); got != 0 {
+		t.Fatalf("manual backup failure notifications = %d, want 0", got)
+	}
+}
+
+func TestCanceledBackupFailureDoesNotNotifyAdministrators(t *testing.T) {
+	blockUntilCanceled := func(service *Maintenance) <-chan struct{} {
+		started := make(chan struct{})
+		service.jobs[backupJobName].job.run = func(ctx context.Context) error {
+			close(started)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return started
+	}
+	t.Run("service stop", func(t *testing.T) {
+		fixture := newMaintenanceFixture(t)
+		notifier := &backupNotifierStub{}
+		fixture.service.SetNotifier(notifier)
+		started := blockUntilCanceled(fixture.service)
+		run := make(chan error, 1)
+		go func() { run <- fixture.service.runScheduled(context.Background(), backupJobName) }()
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("scheduled backup did not start")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := fixture.service.Stop(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-run; !errors.Is(err, context.Canceled) {
+			t.Fatalf("stopped backup error = %v", err)
+		}
+		if got := notifier.calls.Load(); got != 0 {
+			t.Fatalf("notifications after stop = %d, want 0", got)
+		}
+	})
+	t.Run("parent context", func(t *testing.T) {
+		fixture := newMaintenanceFixture(t)
+		notifier := &backupNotifierStub{}
+		fixture.service.SetNotifier(notifier)
+		breakBackup(t, fixture.dataDir)
+		fixture.service.cancel()
+		if err := fixture.service.runScheduled(context.Background(), backupJobName); err != nil {
+			t.Fatalf("scheduled run after parent cancellation = %v", err)
+		}
+		if got := notifier.calls.Load(); got != 0 {
+			t.Fatalf("notifications after parent cancellation = %d, want 0", got)
+		}
+	})
+	t.Run("run context", func(t *testing.T) {
+		fixture := newMaintenanceFixture(t)
+		notifier := &backupNotifierStub{}
+		fixture.service.SetNotifier(notifier)
+		started := blockUntilCanceled(fixture.service)
+		runCtx, cancelRun := context.WithCancel(context.Background())
+		run := make(chan error, 1)
+		go func() { run <- fixture.service.runScheduled(runCtx, backupJobName) }()
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("scheduled backup did not start")
+		}
+		cancelRun()
+		if err := <-run; !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled backup error = %v", err)
+		}
+		if got := notifier.calls.Load(); got != 0 {
+			t.Fatalf("notifications after run cancellation = %d, want 0", got)
+		}
+	})
 }
 
 func TestCleanupRetainsManifestAndHighestImportID(t *testing.T) {

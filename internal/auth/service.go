@@ -86,6 +86,11 @@ type AppPassword struct {
 	Secret     string     `json:"secret,omitempty"`
 }
 
+// RoleNotifier records a role change for the affected account.
+type RoleNotifier interface {
+	NotifyRoleChanged(ctx context.Context, tx *sql.Tx, userID int64, role string) error
+}
+
 // Service owns the database-backed identity and credential operations.
 type Service struct {
 	writer       *sql.DB
@@ -96,6 +101,7 @@ type Service struct {
 	setupLimiter *RateLimiter
 	setupMu      sync.Mutex
 	setupToken   string
+	roleNotifier RoleNotifier
 	now          func() time.Time
 }
 
@@ -128,6 +134,12 @@ func (s *Service) InitialSetupToken() string {
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
 	return s.setupToken
+}
+
+// SetRoleNotifier installs the sink that records role changes inside the
+// administrative user-update transaction. A nil notifier disables recording.
+func (s *Service) SetRoleNotifier(n RoleNotifier) {
+	s.roleNotifier = n
 }
 
 // SecureCookie reports whether session cookies should be marked Secure.

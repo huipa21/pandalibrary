@@ -111,13 +111,19 @@ func (s *Service) checkAdmin(ctx context.Context, queries *sqlc.Queries, token s
 	return row.ID, nil
 }
 
-func (s *Service) withAdmin(ctx context.Context, token string, fn func(*sqlc.Queries, int64) error) error {
+func (s *Service) withAdminTx(ctx context.Context, token string, fn func(*sql.Tx, *sqlc.Queries, int64) error) error {
 	return db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		queries := sqlc.New(tx)
 		actor, err := s.checkAdmin(ctx, queries, token)
 		if err != nil {
 			return err
 		}
+		return fn(tx, queries, actor)
+	})
+}
+
+func (s *Service) withAdmin(ctx context.Context, token string, fn func(*sqlc.Queries, int64) error) error {
+	return s.withAdminTx(ctx, token, func(_ *sql.Tx, queries *sqlc.Queries, actor int64) error {
 		return fn(queries, actor)
 	})
 }
@@ -213,7 +219,7 @@ func (s *Service) protectAdmin(ctx context.Context, queries *sqlc.Queries, actor
 // AdminUpdateUser atomically applies fields, lockout guards and credential revocation.
 func (s *Service) AdminUpdateUser(ctx context.Context, token string, id int64, patch AdminUserPatch) (AdminUser, error) {
 	var updated sqlc.User
-	err := s.withAdmin(ctx, token, func(queries *sqlc.Queries, actor int64) error {
+	err := s.withAdminTx(ctx, token, func(tx *sql.Tx, queries *sqlc.Queries, actor int64) error {
 		user, err := findAdminUser(ctx, queries, id)
 		if err != nil {
 			return err
@@ -269,6 +275,11 @@ func (s *Service) AdminUpdateUser(ctx context.Context, token string, id int64, p
 		if user.Role != updated.Role {
 			if err := queries.AuthRevokeUserSessions(ctx, id); err != nil {
 				return fmt.Errorf("revoke sessions after role change: %w", err)
+			}
+		}
+		if s.roleNotifier != nil && updated.Role != user.Role {
+			if err := s.roleNotifier.NotifyRoleChanged(ctx, tx, updated.ID, updated.Role); err != nil {
+				return fmt.Errorf("notify role change: %w", err)
 			}
 		}
 		return nil

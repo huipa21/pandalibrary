@@ -157,6 +157,10 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("open embedded web assets: %w", err)
 	}
+	messagesService, err := messages.New(databases.Writer, databases.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("configure messages: %w", err)
+	}
 	scheduler, err := jobs.NewScheduler(logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure scheduler: %w", err)
@@ -166,6 +170,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure authentication: %w", err)
 	}
+	authentication.SetRoleNotifier(messagesService)
 	if token := authentication.InitialSetupToken(); token != "" {
 		logger.Warn("initial administrator setup is required", "setup_token", token)
 	}
@@ -182,6 +187,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		return nil, fmt.Errorf("configure maintenance: %w", err)
 	}
 	maintenance.SetSnapshotGate(snapshotGate)
+	maintenance.SetNotifier(messagesService)
 	if err := maintenance.Register(scheduler); err != nil {
 		return nil, fmt.Errorf("register maintenance jobs: %w", err)
 	}
@@ -249,13 +255,10 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		DataDir: cfg.DataDir, DropDir: cfg.DropDir, MaxBytes: cfg.MaxUploadBytes,
 		MetadataOnlyImport: cfg.MetadataOnlyImport, DropPoll: cfg.DropPoll, Logger: logger,
 		Completer: metadataService, Quota: storageService,
+		Notifier: messagesService,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure importer: %w", err)
-	}
-	messagesService, err := messages.New(databases.Writer, databases.Reader)
-	if err != nil {
-		return nil, fmt.Errorf("configure messages: %w", err)
 	}
 	uploadsService, err := uploads.New(databases.Writer, databases.Reader, messagesService)
 	if err != nil {

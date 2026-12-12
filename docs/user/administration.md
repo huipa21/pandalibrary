@@ -108,8 +108,14 @@ Select the checkbox on one or more messages, or select all loaded messages, then
 choose **Delete Selected Messages** to remove them. Deletion only affects your
 own inbox and cannot be undone.
 
-System messages cover new submissions (to administrators) and approval or
-rejection results (to the submitter). Each user keeps at most 100 read messages;
+System messages cover six events. New submissions waiting for review are sent
+to administrators, and approval or rejection results are sent to the submitter.
+Import failures are sent to the uploader, or to administrators when a job has no
+owner, such as one found in the drop directory. When an import fails during the
+review conversion, the item returns to the review queue for administrators to
+retry or reject, so no separate import failure message is sent. Scheduled
+database backup failures are sent to administrators. Account role changes are
+sent to the user whose role changed. Each user keeps at most 100 read messages;
 read messages older than 30 days are removed automatically. Unread messages are
 never deleted automatically.
 

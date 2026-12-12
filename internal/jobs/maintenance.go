@@ -38,6 +38,9 @@ const (
 	maxOrphanScanEntries = 100000
 )
 
+// backupJobName identifies the scheduled database backup in the job registry.
+const backupJobName = "backup"
+
 type maintenanceJob struct {
 	name     string
 	interval time.Duration
@@ -67,6 +70,11 @@ type jobState struct {
 	lastRun *RunStatus
 }
 
+// BackupNotifier records a scheduled backup failure for administrators.
+type BackupNotifier interface {
+	NotifyBackupFailed(ctx context.Context, tx *sql.Tx) error
+}
+
 // Maintenance provides bounded maintenance tasks and their on-demand run state.
 type Maintenance struct {
 	snapshotGate *sync.RWMutex
@@ -75,9 +83,10 @@ type Maintenance struct {
 	dropDir      string
 	// guarded are extra user-content directories (such as the bookheap) that
 	// must never overlap a storage root swept for orphans.
-	guarded []string
-	blobs   *blobstore.Store
-	logger  *slog.Logger
+	guarded  []string
+	blobs    *blobstore.Store
+	logger   *slog.Logger
+	notifier BackupNotifier
 
 	mu         sync.Mutex
 	jobs       map[string]*jobState
@@ -92,6 +101,10 @@ type Maintenance struct {
 // SetSnapshotGate coordinates scheduled/manual jobs with full-data snapshots.
 // Configure it before registering or running jobs.
 func (m *Maintenance) SetSnapshotGate(gate *sync.RWMutex) { m.snapshotGate = gate }
+
+// SetNotifier records scheduled backup failures for administrators.
+// Configure it before registering or running jobs.
+func (m *Maintenance) SetNotifier(n BackupNotifier) { m.notifier = n }
 
 // NewMaintenance constructs the maintenance service without starting any work.
 func NewMaintenance(parent context.Context, writer, reader *sql.DB, blobs *blobstore.Store, dataDir, dropDir string, logger *slog.Logger) (*Maintenance, error) {
@@ -127,7 +140,7 @@ func NewMaintenance(parent context.Context, writer, reader *sql.DB, blobs *blobs
 	for _, job := range []maintenanceJob{
 		{name: "annotation-assets-gc", interval: dailyInterval, run: assets.GarbageCollect},
 		{name: "cleanup-expired", interval: cleanupInterval, run: service.cleanupExpired},
-		{name: "backup", interval: dailyInterval, run: service.backup},
+		{name: backupJobName, interval: dailyInterval, run: service.backup},
 		{name: "orphan-sweep", interval: dailyInterval, run: service.sweepOrphans},
 		{name: "optimize", interval: dailyInterval, run: service.optimize},
 		{name: "fts-check", interval: dailyInterval, run: service.checkFTS},
@@ -257,7 +270,14 @@ func (m *Maintenance) runScheduled(ctx context.Context, name string) error {
 	m.wg.Add(1)
 	m.mu.Unlock()
 	defer m.wg.Done()
-	return m.execute(name, ctx, runID)
+	err := m.execute(name, ctx, runID)
+	if name == backupJobName && err != nil && m.ctx.Err() == nil &&
+		!errors.Is(err, context.Canceled) && m.notifier != nil {
+		if notifyErr := m.notifier.NotifyBackupFailed(ctx, nil); notifyErr != nil {
+			m.logger.Warn("notify backup failure", "error", notifyErr)
+		}
+	}
+	return err
 }
 
 func (m *Maintenance) execute(name string, parent context.Context, runID string) error {

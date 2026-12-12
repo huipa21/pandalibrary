@@ -491,6 +491,123 @@ func TestPurgeDashboardLayoutMigration(t *testing.T) {
 	}
 }
 
+// TestMessageEventsMigration covers the messages rebuild in 00008: a database
+// created before 00001 widened the CHECK constraints must accept the new events
+// and entity kinds without losing existing messages or their recipients, and a
+// rollback must restore the narrow constraints.
+func TestMessageEventsMigration(t *testing.T) {
+	ctx := context.Background()
+	databases, databasePath := openTestDB(t)
+	options := DefaultOptions()
+	options.Backup = false
+
+	before := newTestRunner(t, databases.Writer, databasePath, embeddedPrefixFS(t, 7), options)
+	if err := before.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES (1, 'owner', 'x', 1, 1)`,
+		`INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES (2, 'reader', 'x', 1, 1)`,
+		`INSERT INTO messages (id, kind, event, title, body, entity_kind, entity_id, created_at)
+			VALUES (1, 'system', 'submission_pending', 'Pending', 'body', 'submission', 5, 1)`,
+		`INSERT INTO message_recipients (message_id, user_id, read_at) VALUES (1, 1, 10)`,
+		`INSERT INTO message_recipients (message_id, user_id, read_at) VALUES (1, 2, NULL)`,
+	} {
+		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed %q: %v", statement, err)
+		}
+	}
+
+	upgrade := newTestRunner(t, databases.Writer, databasePath, embedded, options)
+	if err := upgrade.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var title string
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT title FROM messages WHERE id = 1`,
+	).Scan(&title); err != nil {
+		t.Fatalf("message row lost during rebuild: %v", err)
+	}
+	if title != "Pending" {
+		t.Fatalf("message title = %q, want %q", title, "Pending")
+	}
+	var recipients int
+	var readAt sql.NullInt64
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM message_recipients WHERE message_id = 1`,
+	).Scan(&recipients); err != nil {
+		t.Fatal(err)
+	}
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT read_at FROM message_recipients WHERE message_id = 1 AND user_id = 1`,
+	).Scan(&readAt); err != nil {
+		t.Fatal(err)
+	}
+	if recipients != 2 || !readAt.Valid || readAt.Int64 != 10 {
+		t.Fatalf("recipients after up = %d, read_at = %v; want 2 rows keeping read_at 10", recipients, readAt)
+	}
+	assertNoForeignKeyViolations(t, ctx, databases.Writer)
+	if _, err := databases.Writer.ExecContext(ctx,
+		`INSERT INTO messages (id, kind, event, title, body, entity_kind, entity_id, created_at)
+			VALUES (2, 'system', 'import_failed', 'Import Failed', '', 'import', 7, 2)`,
+	); err != nil {
+		t.Fatalf("insert widened event after up: %v", err)
+	}
+	if _, err := databases.Writer.ExecContext(ctx,
+		`INSERT INTO message_recipients (message_id, user_id, read_at) VALUES (2, 1, NULL)`,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := upgrade.DownTo(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	var messages, recipientsAfterDown int
+	if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM messages`).Scan(&messages); err != nil {
+		t.Fatal(err)
+	}
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM message_recipients`,
+	).Scan(&recipientsAfterDown); err != nil {
+		t.Fatal(err)
+	}
+	if messages != 1 || recipientsAfterDown != 2 {
+		t.Fatalf("after down = %d messages, %d recipients; want 1 and 2", messages, recipientsAfterDown)
+	}
+	assertNoForeignKeyViolations(t, ctx, databases.Writer)
+	if _, err := databases.Writer.ExecContext(ctx,
+		`INSERT INTO messages (id, kind, event, title, created_at) VALUES (3, 'system', 'import_failed', 'x', 3)`,
+	); err == nil {
+		t.Fatal("down migration left the widened event CHECK in place")
+	}
+}
+
+func assertNoForeignKeyViolations(t *testing.T, ctx context.Context, writer *sql.DB) {
+	t.Helper()
+	rows, err := writer.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows.Next() {
+		var table, parent string
+		var rowID sql.NullInt64
+		var constraint int
+		if err := rows.Scan(&table, &rowID, &parent, &constraint); err != nil {
+			_ = rows.Close()
+			t.Fatal(err)
+		}
+		_ = rows.Close()
+		t.Fatalf("foreign key violation in table %q row %v referencing %q (constraint %d)", table, rowID, parent, constraint)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		t.Fatal(err)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func openTestDB(t *testing.T) (*db.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "library.db")
@@ -516,7 +633,7 @@ func newTestRunner(t *testing.T, writer *sql.DB, path string, files fs.FS, optio
 	return runner
 }
 
-const embeddedLatest = 7
+const embeddedLatest = 8
 
 // embeddedPrefixFS returns the embedded migrations up to and including version max, with a matching sum.
 func embeddedPrefixFS(t *testing.T, max int) fstest.MapFS {

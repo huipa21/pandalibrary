@@ -40,6 +40,13 @@ type MetadataCompleter interface {
 	AutoComplete(ctx context.Context, bookID int64) error
 }
 
+// ImportNotifier records a durable failure notice for the uploader, or for
+// administrators when the job has no owner. The concrete implementation is
+// wired in by the application layer.
+type ImportNotifier interface {
+	NotifyImportFailed(ctx context.Context, tx *sql.Tx, jobID int64, userID *int64, fileName, reason string) error
+}
+
 type Options struct {
 	SnapshotGate       *sync.RWMutex
 	Writer             *sql.DB
@@ -53,6 +60,7 @@ type Options struct {
 	DropPoll           time.Duration
 	Logger             *slog.Logger
 	Completer          MetadataCompleter
+	Notifier           ImportNotifier
 	Quota              Quota
 }
 

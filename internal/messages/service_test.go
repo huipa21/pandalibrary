@@ -277,3 +277,154 @@ func TestCreateRejectsNonSystemInput(t *testing.T) {
 		t.Fatalf("valid create = %v", err)
 	}
 }
+
+func listEvents(t *testing.T, service *Service, userID int64) []string {
+	t.Helper()
+	page, err := service.List(context.Background(), catalog.Viewer{UserID: userID}, 100, "")
+	if err != nil {
+		t.Fatalf("list user %d: %v", userID, err)
+	}
+	events := make([]string, len(page.Items))
+	for index, item := range page.Items {
+		events[index] = item.Event
+	}
+	slices.Sort(events)
+	return events
+}
+
+func TestCreateAcceptsNewEvents(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	events := []string{EventImportFailed, EventBackupFailed, EventRoleChanged}
+	for _, event := range events {
+		if _, err := service.Create(ctx, nil, CreateInput{
+			Kind: KindSystem, Event: event, Title: "Event " + event, Body: "Body.", Recipients: []int64{2},
+		}); err != nil {
+			t.Fatalf("create %s: %v", event, err)
+		}
+	}
+	want := slices.Clone(events)
+	slices.Sort(want)
+	if got := listEvents(t, service, 2); !slices.Equal(got, want) {
+		t.Fatalf("stored events = %v, want %v", got, want)
+	}
+}
+
+func TestNotifyImportFailed(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	owner := int64(2)
+
+	if err := service.NotifyImportFailed(ctx, nil, 42, &owner, "book.epub", "  bad checksum  "); err != nil {
+		t.Fatalf("notify owner: %v", err)
+	}
+	page, err := service.List(ctx, catalog.Viewer{UserID: 2}, 10, "")
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("owner list = %+v, %v", page, err)
+	}
+	got := page.Items[0]
+	if got.Kind != KindSystem || got.Event != EventImportFailed || got.Title != "Import Failed" {
+		t.Fatalf("owner message = %+v", got)
+	}
+	if want := "\"book.epub\" could not be imported: bad checksum"; got.Body != want {
+		t.Fatalf("body = %q, want %q", got.Body, want)
+	}
+	if got.EntityKind == nil || *got.EntityKind != "import" {
+		t.Fatalf("entity kind = %+v", got.EntityKind)
+	}
+	if got.EntityID == nil || *got.EntityID != 42 {
+		t.Fatalf("entity ID = %+v", got.EntityID)
+	}
+	if events := listEvents(t, service, 1); len(events) != 0 {
+		t.Fatalf("admin events = %v", events)
+	}
+	if events := listEvents(t, service, 3); len(events) != 0 {
+		t.Fatalf("other events = %v", events)
+	}
+
+	// A nil owner falls back to every enabled administrator.
+	if err := service.NotifyImportFailed(ctx, nil, 43, nil, "book.epub", " "); err != nil {
+		t.Fatalf("notify admins: %v", err)
+	}
+	adminPage, err := service.List(ctx, catalog.Viewer{UserID: 1}, 10, "")
+	if err != nil || len(adminPage.Items) != 1 {
+		t.Fatalf("admin list = %+v, %v", adminPage, err)
+	}
+	adminMessage := adminPage.Items[0]
+	if want := "\"book.epub\" could not be imported."; adminMessage.Body != want {
+		t.Fatalf("admin body = %q, want %q", adminMessage.Body, want)
+	}
+	if adminMessage.EntityID == nil || *adminMessage.EntityID != 43 {
+		t.Fatalf("admin entity ID = %+v", adminMessage.EntityID)
+	}
+	if events := listEvents(t, service, 2); len(events) != 1 {
+		t.Fatalf("owner events after admin fallback = %v", events)
+	}
+
+	for _, jobID := range []int64{0, -1} {
+		if err := service.NotifyImportFailed(ctx, nil, jobID, &owner, "book.epub", ""); !errors.Is(err, catalog.ErrInvalid) {
+			t.Fatalf("job %d = %v", jobID, err)
+		}
+	}
+}
+
+func TestNotifyBackupFailed(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+
+	if err := service.NotifyBackupFailed(ctx, nil); err != nil {
+		t.Fatalf("notify backup failed: %v", err)
+	}
+	page, err := service.List(ctx, catalog.Viewer{UserID: 1}, 10, "")
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("admin list = %+v, %v", page, err)
+	}
+	got := page.Items[0]
+	if got.Kind != KindSystem || got.Event != EventBackupFailed || got.Title != "Scheduled Backup Failed" {
+		t.Fatalf("admin message = %+v", got)
+	}
+	if want := "The scheduled database backup did not complete. Check the server log for details."; got.Body != want {
+		t.Fatalf("body = %q, want %q", got.Body, want)
+	}
+	for _, userID := range []int64{2, 3} {
+		if events := listEvents(t, service, userID); len(events) != 0 {
+			t.Fatalf("user %d events = %v", userID, events)
+		}
+	}
+}
+
+func TestNotifyRoleChanged(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+
+	cases := map[string]string{
+		"admin": "Your account role is now administrator.",
+		"user":  "Your account role is now reader.",
+	}
+	for role, want := range cases {
+		if err := service.NotifyRoleChanged(ctx, nil, 2, role); err != nil {
+			t.Fatalf("role %s: %v", role, err)
+		}
+		page, err := service.List(ctx, catalog.Viewer{UserID: 2}, 1, "")
+		if err != nil || len(page.Items) != 1 {
+			t.Fatalf("role %s list = %+v, %v", role, page, err)
+		}
+		got := page.Items[0]
+		if got.Kind != KindSystem || got.Event != EventRoleChanged || got.Title != "Role Changed" {
+			t.Fatalf("role %s message = %+v", role, got)
+		}
+		if got.Body != want {
+			t.Fatalf("role %s body = %q, want %q", role, got.Body, want)
+		}
+	}
+
+	before := listEvents(t, service, 2)
+	for _, role := range []string{"", "moderator", "Admin", "reader"} {
+		if err := service.NotifyRoleChanged(ctx, nil, 2, role); !errors.Is(err, catalog.ErrInvalid) {
+			t.Fatalf("role %q = %v", role, err)
+		}
+	}
+	if after := listEvents(t, service, 2); !slices.Equal(after, before) {
+		t.Fatalf("invalid roles changed messages: %v -> %v", before, after)
+	}
+}

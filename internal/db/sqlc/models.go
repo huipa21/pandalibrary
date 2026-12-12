@@ -342,7 +342,6 @@ type Message struct {
 	Event      string
 	Title      string
 	Body       string
-	SenderID   sql.NullInt64
 	EntityKind sql.NullString
 	EntityID   sql.NullInt64
 	CreatedAt  int64

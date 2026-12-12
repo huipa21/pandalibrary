@@ -33,11 +33,13 @@ func (s *Service) process(ctx context.Context, row sqlc.ImportJob) {
 		return
 	}
 	if err != nil {
-		s.options.Logger.Error("import job failed", "job_id", row.ID, "error", err)
-		if err := s.finish(ctx, sqlc.New(s.options.Writer), row.ID, "failed", 0, 0, s.safeError(err)); err != nil {
+		reason := s.safeError(err)
+		s.options.Logger.Error("import job failed", "job_id", row.ID, "error", reason)
+		if err := s.finish(ctx, sqlc.New(s.options.Writer), row.ID, "failed", 0, 0, reason); err != nil {
 			s.options.Logger.Error("persist import failure", "job_id", row.ID, "error", err)
 			return
 		}
+		s.notifyFailure(ctx, row, reason)
 	}
 	finished, err := sqlc.New(s.options.Reader).ImportJob(ctx, row.ID)
 	if err == nil {
@@ -51,6 +53,24 @@ func (s *Service) process(ctx context.Context, row sqlc.ImportJob) {
 	// transaction committed and the job reached "imported". It must never
 	// change import state or stop the worker.
 	s.completeMetadata(ctx, finished)
+}
+
+// notifyFailure records a durable failure notice once the failed status has been
+// persisted. bookheap failures return to the review queue for an administrator,
+// so notifying the submitter would be misleading. Notices are best-effort and
+// never change the job's stored outcome.
+func (s *Service) notifyFailure(ctx context.Context, row sqlc.ImportJob, reason string) {
+	if s.options.Notifier == nil || row.Source == "bookheap" || ctx.Err() != nil {
+		return
+	}
+	var owner *int64
+	if row.UserID.Valid && row.UserID.Int64 > 0 {
+		id := row.UserID.Int64
+		owner = &id
+	}
+	if err := s.options.Notifier.NotifyImportFailed(ctx, nil, row.ID, owner, row.OriginalName, reason); err != nil {
+		s.options.Logger.Warn("notify import failure", "job_id", row.ID, "error", err)
+	}
 }
 
 // completeMetadata degrades every completer failure to a warning. The underlying

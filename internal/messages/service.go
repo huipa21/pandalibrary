@@ -27,6 +27,9 @@ const (
 	EventSubmissionPending  = "submission_pending"
 	EventSubmissionApproved = "submission_approved"
 	EventSubmissionRejected = "submission_rejected"
+	EventImportFailed       = "import_failed"
+	EventBackupFailed       = "backup_failed"
+	EventRoleChanged        = "role_changed"
 )
 
 // maxDeleteMany is the largest batch DeleteMany accepts.
@@ -92,7 +95,8 @@ func validate(input CreateInput) (CreateInput, error) {
 		return input, fmt.Errorf("%w: message kind is invalid", catalog.ErrInvalid)
 	}
 	switch input.Event {
-	case EventSubmissionPending, EventSubmissionApproved, EventSubmissionRejected:
+	case EventSubmissionPending, EventSubmissionApproved, EventSubmissionRejected,
+		EventImportFailed, EventBackupFailed, EventRoleChanged:
 	default:
 		return input, fmt.Errorf("%w: message event is invalid", catalog.ErrInvalid)
 	}
@@ -207,6 +211,60 @@ func (s *Service) NotifyUser(ctx context.Context, tx *sql.Tx, userID int64, inpu
 	input.Recipients = []int64{userID}
 	_, err := s.Create(ctx, tx, input)
 	return err
+}
+
+// NotifyImportFailed records a failed import for the job owner, or for every
+// enabled administrator when the job has no owner.
+func (s *Service) NotifyImportFailed(ctx context.Context, tx *sql.Tx, jobID int64, userID *int64, fileName, reason string) error {
+	if jobID < 1 {
+		return fmt.Errorf("%w: import job ID is invalid", catalog.ErrInvalid)
+	}
+	entityID := jobID
+	input := CreateInput{
+		Kind:       KindSystem,
+		Event:      EventImportFailed,
+		Title:      "Import Failed",
+		EntityKind: "import",
+		EntityID:   &entityID,
+	}
+	if reason = strings.TrimSpace(reason); reason != "" {
+		input.Body = fmt.Sprintf("\"%s\" could not be imported: %s", fileName, reason)
+	} else {
+		input.Body = fmt.Sprintf("\"%s\" could not be imported.", fileName)
+	}
+	if userID != nil && *userID > 0 {
+		return s.NotifyUser(ctx, tx, *userID, input)
+	}
+	return s.NotifyAdmins(ctx, tx, input)
+}
+
+// NotifyBackupFailed tells every enabled administrator that a scheduled backup
+// did not complete. The failure detail stays in the server log, so no path or
+// DSN leaks into the stored message.
+func (s *Service) NotifyBackupFailed(ctx context.Context, tx *sql.Tx) error {
+	return s.NotifyAdmins(ctx, tx, CreateInput{
+		Event: EventBackupFailed,
+		Title: "Scheduled Backup Failed",
+		Body:  "The scheduled database backup did not complete. Check the server log for details.",
+	})
+}
+
+// NotifyRoleChanged tells a user that their role was changed.
+func (s *Service) NotifyRoleChanged(ctx context.Context, tx *sql.Tx, userID int64, role string) error {
+	var label string
+	switch role {
+	case "admin":
+		label = "administrator"
+	case "user":
+		label = "reader"
+	default:
+		return fmt.Errorf("%w: role is invalid", catalog.ErrInvalid)
+	}
+	return s.NotifyUser(ctx, tx, userID, CreateInput{
+		Event: EventRoleChanged,
+		Title: "Role Changed",
+		Body:  fmt.Sprintf("Your account role is now %s.", label),
+	})
 }
 
 // List returns a page of the viewer's messages, newest first.
