@@ -31,7 +31,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 	if patch.LibraryID.Set || manual.LibraryID.Set {
 		return Book{}, invalid("use the move endpoint to change a book's library")
 	}
-	book, err := s.GetBook(ctx, viewer, id)
+	book, err := s.mutableBook(ctx, viewer, id)
 	if err != nil {
 		return Book{}, err
 	}
@@ -353,7 +353,7 @@ func (s *Service) DeleteBook(ctx context.Context, viewer Viewer, id int64) error
 	if id < 1 {
 		return invalid("book ID is invalid")
 	}
-	book, err := s.GetBook(ctx, viewer, id)
+	book, err := s.mutableBook(ctx, viewer, id)
 	if err != nil {
 		return err
 	}
@@ -402,7 +402,7 @@ func (s *Service) DeleteBookFile(ctx context.Context, viewer Viewer, bookID, fil
 	if bookID < 1 || fileID < 1 {
 		return invalid("book or file ID is invalid")
 	}
-	book, err := s.GetBook(ctx, viewer, bookID)
+	book, err := s.mutableBook(ctx, viewer, bookID)
 	if err != nil {
 		return err
 	}
@@ -476,7 +476,7 @@ func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID int64) (Mo
 		if requester == nil {
 			return MoveOutcome{}, errors.New("publication requester is not configured")
 		}
-		book, err := s.GetBook(ctx, viewer, bookID)
+		book, err := s.mutableBook(ctx, viewer, bookID)
 		if err != nil {
 			return MoveOutcome{}, err
 		}

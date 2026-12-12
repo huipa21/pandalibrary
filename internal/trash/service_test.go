@@ -136,8 +136,11 @@ func TestBookAndAnnotationRestoreAndPurge(t *testing.T) {
 	if err := s.Apply(ctx, admin, []Ref{book}, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM book_files WHERE book_id=1`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("book purge did not cascade: %d %v", count, err)
+	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 1 AND purged_at IS NOT NULL`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("book purge did not leave a tombstone: %d %v", count, err)
+	}
+	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM book_files WHERE book_id = 1 AND blob_purged_at IS NOT NULL`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("book purge did not mark the file blob purged: %d %v", count, err)
 	}
 	ref := Ref{Type: "annotation", ID: "highlight:00000000-0000-0000-0000-000000000001"}
 	if err := s.Apply(ctx, reader, []Ref{ref}, true); err != nil {
@@ -159,6 +162,75 @@ func TestBookAndAnnotationRestoreAndPurge(t *testing.T) {
 	}
 	if err := s.Apply(ctx, reader, []Ref{ref}, true); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("purged item restored: %v", err)
+	}
+}
+
+// TestBookPurgeKeepsReadingDataAndBlobFingerprints pins the tombstone contract:
+// purging a book removes its search documents but keeps the book, file, user
+// state, progress, and annotation rows for readers and for blob reclaiming.
+func TestBookPurgeKeepsReadingDataAndBlobFingerprints(t *testing.T) {
+	s, d := fixture(t)
+	ctx := context.Background()
+	admin := catalog.Viewer{UserID: 1, IsAdmin: true}
+	for _, statement := range []string{
+		`INSERT INTO user_books(user_id,book_id,status,updated_at,rev) VALUES (2,1,'reading',1,1)`,
+		`INSERT INTO reading_progress(user_id,book_id,book_file_id,source,percentage,updated_at,rev)
+			VALUES (2,1,1,'web',0.25,1,1)`,
+		`INSERT INTO highlights(id,user_id,book_id,locator,text,style,body_md,created_at,updated_at,deleted_at,rev)
+			VALUES ('00000000-0000-0000-0000-000000000009',2,1,'{}','Kept highlight','highlight','',1,1,NULL,1)`,
+		`INSERT INTO books_fts(rowid,title,authors,series,tags,publisher,identifiers,description)
+			VALUES (1,'Deleted book','','','','','','')`,
+		`INSERT INTO highlights_fts(rowid,text,body,user_id,book_id)
+			SELECT seq,'Kept highlight','',2,1 FROM highlights WHERE id='00000000-0000-0000-0000-000000000009'`,
+	} {
+		if _, err := d.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.Writer.ExecContext(ctx, `UPDATE book_files SET deleted_at = 123 WHERE book_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "1"}}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	counts := func(query string) int {
+		t.Helper()
+		var n int
+		if err := d.Reader.QueryRowContext(ctx, query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := counts(`SELECT count(*) FROM books WHERE id=1 AND purged_at IS NOT NULL`); got != 1 {
+		t.Fatalf("book tombstone = %d", got)
+	}
+	for _, query := range []string{
+		`SELECT count(*) FROM user_books WHERE user_id=2 AND book_id=1`,
+		`SELECT count(*) FROM reading_progress WHERE user_id=2 AND book_id=1`,
+		`SELECT count(*) FROM highlights WHERE user_id=2 AND book_id=1`,
+	} {
+		if got := counts(query); got != 1 {
+			t.Fatalf("reader data lost (%s): %d", query, got)
+		}
+	}
+	if got := counts(`SELECT count(*) FROM book_files WHERE book_id=1
+		AND sha256='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+		AND blob_purged_at IS NOT NULL`); got != 1 {
+		t.Fatalf("file tombstone = %d", got)
+	}
+	if got := counts(`SELECT count(*) FROM books_fts WHERE rowid=1`); got != 0 {
+		t.Fatalf("books_fts rows = %d", got)
+	}
+	if got := counts(`SELECT count(*) FROM highlights_fts WHERE highlights_fts MATCH '"Kept highlight"'`); got != 0 {
+		t.Fatalf("highlights_fts rows = %d", got)
+	}
+	items, err := s.List(ctx, admin, []string{"book"}, "")
+	if err != nil || len(items) != 0 {
+		t.Fatalf("purged book still listed: %+v, %v", items, err)
+	}
+	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "1"}}, true); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("purged book restored: %v", err)
 	}
 }
 
@@ -199,11 +271,14 @@ func TestFileRestoreAndPurge(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files, books int
-	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM book_files WHERE id = 2`).Scan(&files); err != nil || files != 0 {
-		t.Fatalf("file purge left %d rows, %v", files, err)
+	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM book_files WHERE id = 2 AND blob_purged_at IS NOT NULL`).Scan(&files); err != nil || files != 1 {
+		t.Fatalf("file purge did not leave a purged-blob tombstone: %d, %v", files, err)
 	}
-	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 2`).Scan(&books); err != nil || books != 1 {
-		t.Fatalf("file purge removed parent book: %d, %v", books, err)
+	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM book_files WHERE id = 2 AND sha256 = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'`).Scan(&files); err != nil || files != 1 {
+		t.Fatalf("file purge lost the sha256 fingerprint: %d, %v", files, err)
+	}
+	if err := d.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 2 AND purged_at IS NULL`).Scan(&books); err != nil || books != 1 {
+		t.Fatalf("file purge removed or purged parent book: %d, %v", books, err)
 	}
 }
 
@@ -288,8 +363,8 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	if err := s.Apply(ctx, admin, []Ref{book}, false); err != nil {
 		t.Fatalf("admin book purge = %v", err)
 	}
-	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 1`); got != 0 {
-		t.Fatalf("admin purge left %d book rows", got)
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 1 AND purged_at IS NOT NULL`); got != 1 {
+		t.Fatalf("admin purge left %d tombstone rows", got)
 	}
 
 	file := Ref{Type: "format", ID: "2"}
@@ -319,8 +394,8 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "12"}}, false); err != nil {
 		t.Fatalf("admin personal purge = %v", err)
 	}
-	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 12`); got != 0 {
-		t.Fatalf("admin personal purge left %d rows", got)
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 12 AND purged_at IS NOT NULL`); got != 1 {
+		t.Fatalf("admin personal purge left %d tombstone rows", got)
 	}
 	// Another user's personal book is not even visible to the administrator.
 	if err := s.Apply(ctx, admin, []Ref{{Type: "book", ID: "10"}}, false); !errors.Is(err, catalog.ErrNotFound) {
@@ -341,8 +416,8 @@ func TestBookTrashRoleAndPersonalScope(t *testing.T) {
 	if err := s.Apply(ctx, editor, []Ref{personal}, false); err != nil {
 		t.Fatalf("personal purge = %v", err)
 	}
-	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 10`); got != 0 {
-		t.Fatalf("personal purge left %d book rows", got)
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 10 AND purged_at IS NOT NULL`); got != 1 {
+		t.Fatalf("personal purge left %d tombstone rows", got)
 	}
 }
 
@@ -401,8 +476,8 @@ func TestHiddenPersonalBookTrashRequiresUnlock(t *testing.T) {
 	if err := s.Apply(ctx, unlocked, []Ref{hidden}, false); err != nil {
 		t.Fatalf("unlocked purge = %v", err)
 	}
-	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 20`); got != 0 {
-		t.Fatalf("unlocked purge left %d book rows", got)
+	if got := countRows(t, d, `SELECT count(*) FROM books WHERE id = 20 AND purged_at IS NOT NULL`); got != 1 {
+		t.Fatalf("unlocked purge left %d tombstone rows", got)
 	}
 }
 

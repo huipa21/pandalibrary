@@ -61,6 +61,7 @@ async function mockApi(page: Page, state: MockState) {
 			settings: { version: 1, max_books: 100, max_files: 0, max_bytes: 1073741824 }
 		} });
 		if (path === '/admin/users') return route.fulfill({ json: { items: [], next_cursor: null, total: 0 } });
+		if (path === '/admin/archived-books') return route.fulfill({ json: { items: [], total: 0 } });
 		if (path === '/shelves') return route.fulfill({ json: { items: [customShelf], next_cursor: null } });
 		if (path === '/shelves/11') return route.fulfill({ json: { shelf: customShelf } });
 		if (path === '/shelves/11/books') return route.fulfill({ json: { items: [], next_cursor: null } });
@@ -122,6 +123,7 @@ test('menu destinations keep accessible titles without repeated visible introduc
 		{ path: '/admin', heading: 'Users', description: 'Create accounts, manage profiles, and control access for readers.' },
 		{ path: '/admin/appearance', heading: 'Appearance' },
 		{ path: '/admin/storage', heading: 'Storage' },
+		{ path: '/admin/archive', heading: 'Archived Books' },
 	];
 	for (const destination of destinations) {
 		await page.goto(destination.path);

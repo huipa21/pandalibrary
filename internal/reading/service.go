@@ -172,7 +172,7 @@ func readSnapshot(ctx context.Context, database *sql.DB, fn readTransaction) (re
 	return nil
 }
 
-// GetBookState returns the authenticated user's live state for a visible book.
+// GetBookState returns the authenticated user's live state for a readable book.
 func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64) (BookState, error) {
 	var state BookState
 	if err := checkViewer(viewer); err != nil {
@@ -185,13 +185,8 @@ func (s *Service) GetBookState(ctx context.Context, viewer Viewer, bookID int64)
 	state.Bookmarks = []Bookmark{}
 	err := readSnapshot(ctx, s.reader, func(tx *sql.Tx) error {
 		q := sqlc.New(tx)
-		args := sqlc.ReadingVisibleBookParams{
-			BookID: bookID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
-		}
-		if _, err := q.ReadingVisibleBook(ctx, args); errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return fmt.Errorf("check reading book visibility: %w", err)
+		if err := s.requireReadableBook(ctx, q, viewer, bookID); err != nil {
+			return err
 		}
 		userBook, err := q.ReadingGetUserBook(ctx, sqlc.ReadingGetUserBookParams{
 			UserID: viewer.UserID, BookID: bookID, IncludeHidden: hiddenFlag(viewer),
@@ -1017,6 +1012,24 @@ func (s *Service) applyMutation(
 	default:
 		return reject("entity is unsupported")
 	}
+}
+
+// requireReadableBook admits live, archived, and tombstoned books for read-only
+// paths; write paths keep using requireVisibleBook.
+func (s *Service) requireReadableBook(ctx context.Context, q *sqlc.Queries, viewer Viewer, bookID int64) error {
+	if bookID < 1 {
+		return ErrNotFound
+	}
+	_, err := q.ReadingReadableBook(ctx, sqlc.ReadingReadableBookParams{
+		BookID: bookID, UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("check readable book: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) requireVisibleBook(ctx context.Context, q *sqlc.Queries, viewer Viewer, bookID int64) error {

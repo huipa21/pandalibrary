@@ -50,7 +50,8 @@
 	let hideBusy = $state(false);
 	let hideError = $state('');
 	const detailsReady = $derived(details !== null && !detailsLoading && !detailsError);
-	const readable = $derived(book?.files.some((file) => readerFormat(file.format) !== null) ?? false);
+	const unavailable = $derived(book?.unavailable === true);
+	const readable = $derived((book?.files.some((file) => readerFormat(file.format) !== null) ?? false) && !unavailable);
 
 	$effect(() => {
 		bookId;
@@ -203,11 +204,14 @@
 				<BookCover id={book.id} title={book.title} subtitle={book.subtitle} series={book.series?.name} authors={book.authors.map((author) => author.name)} coverUrl={context.coverSource} files={book.files} size="lg" badge loading="eager" />
 				{#if context.coverError}<AppMessage kind="warning" inline message={context.coverError} />{/if}
 				<div class="flex items-center gap-2">
-					<button type="button" class="inline-flex w-full min-w-0 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60" disabled={!readable || readBusy} aria-busy={readBusy} onclick={read}>
+					<button type="button" class="inline-flex w-full min-w-0 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60" disabled={!readable || readBusy || unavailable} aria-busy={readBusy} onclick={read}>
 						<Icon name="book-open" class="size-4" />
 						{details?.progress && details.progress.percentage > 0 ? m['bv6.resume']() : m['bv6.read']()}
 					</button>
 				</div>
+				{#if unavailable}
+					<AppMessage kind="warning" inline title={m['catalog.book.unavailable']()} message={m['catalog.book.unavailable_hint']()} />
+				{/if}
 				{#if readError}<AppMessage kind="error" message={readError} />{/if}
 				<div class="flex flex-wrap items-start gap-2">
 					{#if !offline}
@@ -265,7 +269,9 @@
 			<div class="min-w-0 space-y-6">
 				<DetailsHero {book} details={detailsReady ? details : null} {offline} />
 				<OverviewCard description={book.description} />
-				<ReviewsCard bookId={book.id} {offline} isAdmin={book.can_edit === true} />
+				{#if !unavailable}
+					<ReviewsCard bookId={book.id} {offline} isAdmin={book.can_edit === true} />
+				{/if}
 			</div>
 
 			<aside class="grid min-w-0 content-start gap-6 md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">

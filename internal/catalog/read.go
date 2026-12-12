@@ -349,6 +349,10 @@ func (s *Service) GetBook(ctx context.Context, viewer Viewer, id int64) (Book, e
 	var addedBy sql.NullInt64
 	book, err := readSnapshot(ctx, s.reader, func(queries *sqlc.Queries) (Book, error) {
 		row, err := viewerBook(ctx, queries, viewer, id)
+		if errors.Is(err, ErrNotFound) {
+			// Archived or purged books keep readable metadata but no content.
+			return unavailableBook(ctx, queries, viewer, id, viewer.PrivateShelfUnlocked)
+		}
 		if err != nil {
 			return Book{}, err
 		}
@@ -358,7 +362,22 @@ func (s *Service) GetBook(ctx context.Context, viewer Viewer, id int64) (Book, e
 	if err != nil {
 		return Book{}, err
 	}
+	if book.Unavailable {
+		return book, nil
+	}
 	return s.applyBookPermissions(ctx, viewer, book, addedBy)
+}
+
+// mutableBook rejects archived and purged books so write paths never touch tombstones.
+func (s *Service) mutableBook(ctx context.Context, viewer Viewer, id int64) (Book, error) {
+	book, err := s.GetBook(ctx, viewer, id)
+	if err != nil {
+		return Book{}, err
+	}
+	if book.Unavailable {
+		return Book{}, ErrNotFound
+	}
+	return book, nil
 }
 
 func visibleBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64) (sqlc.ActiveBook, error) {
@@ -386,6 +405,18 @@ func (s *Service) GetBookIncludingHidden(ctx context.Context, viewer Viewer, id 
 		row, err := queries.CatalogGetBookIncludingHidden(ctx, sqlc.CatalogGetBookIncludingHiddenParams{
 			BookID: id, UserID: viewer.UserID,
 		})
+		if errors.Is(err, sql.ErrNoRows) {
+			// The fallback only applies where the include-hidden branch would
+			// have allowed the read: the viewer's own unlocked personal shelf.
+			book, err := unavailableBook(ctx, queries, viewer, id, viewer.PrivateShelfUnlocked)
+			if err != nil {
+				return Book{}, err
+			}
+			if err := requireOwnPersonalLibrary(ctx, queries, viewer, book.LibraryID); err != nil {
+				return Book{}, err
+			}
+			return book, nil
+		}
 		if err != nil {
 			return Book{}, notFound(fmt.Errorf("get book including hidden: %w", err))
 		}
@@ -398,7 +429,45 @@ func (s *Service) GetBookIncludingHidden(ctx context.Context, viewer Viewer, id 
 	if err != nil {
 		return Book{}, err
 	}
+	if book.Unavailable {
+		return book, nil
+	}
 	return s.applyBookPermissions(ctx, viewer, book, addedBy)
+}
+
+// unavailableBook builds the metadata-only detail of an archived or purged
+// book. Content, covers, and associations stay empty because the book left the
+// catalog: applyBookPermissions and hydrateBook are skipped on purpose.
+func unavailableBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, id int64, includeHidden bool) (Book, error) {
+	row, err := queries.CatalogGetBookUnavailable(ctx, sqlc.CatalogGetBookUnavailableParams{
+		BookID: id, UserID: viewer.UserID, IncludeHidden: hiddenFlag(includeHidden),
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Book{}, ErrNotFound
+		}
+		return Book{}, fmt.Errorf("get unavailable book: %w", err)
+	}
+	book := Book{
+		ID: row.ID, LibraryID: row.LibraryID, Title: row.Title, SortTitle: row.SortTitle,
+		Subtitle: stringPointer(row.Subtitle), Description: stringPointer(row.Description),
+		Language: stringPointer(row.Language), Publisher: stringPointer(row.Publisher),
+		PublishedDate: stringPointer(row.PublishedDate), PageCount: intPointer(row.PageCount),
+		Unavailable: true, Authors: []Author{}, Tags: []Tag{}, Genres: []string{},
+		Moods: []string{}, Ratings: []ProviderRating{}, Identifiers: []Identifier{},
+		Files: []BookFile{}, FieldSources: []FieldSource{},
+		CreatedAt: utcMillis(row.CreatedAt), UpdatedAt: utcMillis(row.UpdatedAt),
+	}
+	authors, err := queries.CatalogBookAuthorsAny(ctx, row.ID)
+	if err != nil {
+		return Book{}, fmt.Errorf("load unavailable book authors: %w", err)
+	}
+	for _, author := range authors {
+		book.Authors = append(book.Authors, Author{
+			ID: author.ID, Name: author.Name, Role: author.Role, Position: author.Position,
+		})
+	}
+	return book, nil
 }
 
 // applyBookPermissions fills the viewer's edit, move, hide, and hidden flags on a

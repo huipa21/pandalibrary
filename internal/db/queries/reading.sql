@@ -29,9 +29,20 @@ AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
 ));
 
+-- name: ReadingReadableBook :one
+-- Archived and tombstoned books stay readable for reading data; write paths
+-- keep using ReadingVisibleBook.
+SELECT b.id FROM readable_books b
+WHERE b.id = sqlc.arg(book_id)
+AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h
+    WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
+));
+
 -- name: ReadingGetUserBook :one
 SELECT ub.* FROM user_books ub
-JOIN active_books b ON b.id = ub.book_id
+JOIN readable_books b ON b.id = ub.book_id
 WHERE ub.user_id = sqlc.arg(user_id) AND ub.book_id = sqlc.arg(book_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
@@ -41,7 +52,7 @@ AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
 
 -- name: ReadingGetProgress :one
 SELECT rp.* FROM reading_progress rp
-JOIN active_books b ON b.id = rp.book_id
+JOIN readable_books b ON b.id = rp.book_id
 WHERE rp.user_id = sqlc.arg(user_id) AND rp.book_id = sqlc.arg(book_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
@@ -51,7 +62,7 @@ AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
 
 -- name: ReadingListHighlights :many
 SELECT h.* FROM highlights h
-JOIN active_books b ON b.id = h.book_id
+JOIN readable_books b ON b.id = h.book_id
 WHERE h.user_id = sqlc.arg(user_id) AND h.book_id = sqlc.arg(book_id)
 AND h.deleted_at IS NULL
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
@@ -297,7 +308,7 @@ LIMIT sqlc.arg(limit);
 
 -- name: ReadingListBookmarksByBookID :many
 SELECT bm.* FROM bookmarks bm
-JOIN active_books b ON b.id = bm.book_id
+JOIN readable_books b ON b.id = bm.book_id
 WHERE bm.user_id = sqlc.arg(user_id) AND bm.book_id = sqlc.arg(book_id) AND bm.deleted_at IS NULL
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (

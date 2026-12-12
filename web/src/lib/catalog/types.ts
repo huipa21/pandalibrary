@@ -86,6 +86,8 @@ export interface Book {
 	readonly can_hide?: boolean;
 	/** Whether the viewer hid this personal-shelf book. */
 	readonly hidden?: boolean;
+	/** An administrator archived or tombstoned the book: metadata stays readable, its content does not. */
+	readonly unavailable?: boolean;
 	readonly title: string;
 	readonly sort_title: string;
 	readonly subtitle: string | null;

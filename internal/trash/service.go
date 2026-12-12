@@ -366,7 +366,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 			'book', b.id, b.title, '', '', '',
 			b.library_id, l.deleted_at IS NOT NULL
 			FROM books b JOIN libraries l ON l.id = b.library_id
-			WHERE b.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
+			WHERE b.deleted_at IS NOT NULL AND b.purged_at IS NULL AND `+visibleBook+` AND `+bookTrashScope,
 			v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID)
 		if err != nil {
 			return nil, err
@@ -395,7 +395,7 @@ func (s *Service) List(ctx context.Context, v catalog.Viewer, filters []string, 
 			'book', b.id, b.title, '', '', COALESCE(b.cover_sha256, '')
 			FROM book_files f JOIN active_books b ON b.id = f.book_id
 			JOIN libraries l ON l.id = b.library_id
-			WHERE f.deleted_at IS NOT NULL AND `+visibleBook+` AND `+bookTrashScope,
+			WHERE f.deleted_at IS NOT NULL AND f.blob_purged_at IS NULL AND `+visibleBook+` AND `+bookTrashScope,
 			v.UserID, includeHidden(v), v.UserID, admin(v), v.UserID)
 		if err != nil {
 			return nil, err
@@ -681,7 +681,7 @@ func pendingLibraryChoices(ctx context.Context, tx *sql.Tx, v catalog.Viewer, re
 	rows, err := tx.QueryContext(ctx, `SELECT CAST(b.id AS TEXT) FROM books b
 		JOIN libraries l ON l.id = b.library_id
 		WHERE b.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
-		AND b.deleted_at IS NOT NULL AND l.deleted_at IS NOT NULL AND `+visibleBook,
+		AND b.deleted_at IS NOT NULL AND b.purged_at IS NULL AND l.deleted_at IS NOT NULL AND `+visibleBook,
 		append(ids, v.UserID, includeHidden(v), v.UserID)...)
 	if err != nil {
 		return nil, err
@@ -799,7 +799,7 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 		var personalOwner sql.NullInt64
 		err = tx.QueryRowContext(ctx, `SELECT b.library_id, l.deleted_at IS NOT NULL, l.kind, l.personal_owner_id
 			FROM books b JOIN libraries l ON l.id = b.library_id
-			WHERE b.id=? AND b.deleted_at IS NOT NULL AND `+visibleBook,
+			WHERE b.id=? AND b.deleted_at IS NOT NULL AND b.purged_at IS NULL AND `+visibleBook,
 			id, v.UserID, includeHidden(v), v.UserID).
 			Scan(&libraryID, &libraryTrashed, &kind, &personalOwner)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -834,7 +834,7 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			}
 			// A book is not restorable without its files. This also repairs books
 			// whose files were trashed individually before the parent was removed.
-			if _, err := tx.ExecContext(ctx, `UPDATE book_files SET deleted_at = NULL WHERE book_id = ? AND deleted_at IS NOT NULL`, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE book_files SET deleted_at = NULL WHERE book_id = ? AND deleted_at IS NOT NULL AND blob_purged_at IS NULL`, id); err != nil {
 				return err
 			}
 			if err := search.IndexBook(ctx, tx, id); err != nil {
@@ -846,36 +846,24 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			}
 			return nil
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT author_id FROM book_authors WHERE book_id = ?`, id)
-		if err != nil {
-			return err
-		}
-		var authors []int64
-		for rows.Next() {
-			var author int64
-			if err := rows.Scan(&author); err != nil {
-				rows.Close()
-				return err
-			}
-			authors = append(authors, author)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM dictionary_words WHERE book_id = ?`, id); err != nil {
-			return fmt.Errorf("clear word lookup history: %w", err)
-		}
-		if err := changed(tx.ExecContext(ctx, `DELETE FROM books WHERE id = ? AND deleted_at IS NOT NULL`, id)); err != nil {
-			return err
-		}
-		for _, author := range authors {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM authors WHERE id = ? AND NOT EXISTS (SELECT 1 FROM book_authors WHERE author_id = ?)`, author, author); err != nil {
-				return err
+		// A purged book becomes a tombstone instead of being deleted: the row
+		// keeps every reader's reading data and the content fingerprints, while
+		// blob_purged_at and purged_at let the orphan sweep reclaim the blobs.
+		now := time.Now().UTC().UnixMilli()
+		// sqlc's SQLite parser does not expose FTS rowid.
+		for _, statement := range []string{
+			`DELETE FROM highlights_fts WHERE rowid IN (SELECT seq FROM highlights WHERE book_id = ?)`,
+			`DELETE FROM books_fts WHERE rowid = ?`,
+		} {
+			if _, err := tx.ExecContext(ctx, statement, id); err != nil {
+				return fmt.Errorf("remove book search documents: %w", err)
 			}
 		}
-		return nil
+		if _, err := tx.ExecContext(ctx, `UPDATE book_files SET blob_purged_at = ? WHERE book_id = ? AND blob_purged_at IS NULL`, now, id); err != nil {
+			return fmt.Errorf("mark book blobs purged: %w", err)
+		}
+		return changed(tx.ExecContext(ctx, `UPDATE books SET purged_at = ?, updated_at = ?
+			WHERE id = ? AND deleted_at IS NOT NULL AND purged_at IS NULL`, now, now, id))
 	case familyLibrary:
 		if !v.IsAdmin {
 			return catalog.ErrForbidden
@@ -917,10 +905,10 @@ func applyOne(ctx context.Context, tx *sql.Tx, v catalog.Viewer, ref Ref, restor
 			return catalog.ErrNotFound
 		}
 		if restore {
-			if err := changed(tx.ExecContext(ctx, `UPDATE book_files SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`, id)); err != nil {
+			if err := changed(tx.ExecContext(ctx, `UPDATE book_files SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL AND blob_purged_at IS NULL`, id)); err != nil {
 				return err
 			}
-		} else if err := changed(tx.ExecContext(ctx, `DELETE FROM book_files WHERE id = ? AND deleted_at IS NOT NULL`, id)); err != nil {
+		} else if err := changed(tx.ExecContext(ctx, `UPDATE book_files SET blob_purged_at = ? WHERE id = ? AND deleted_at IS NOT NULL AND blob_purged_at IS NULL`, time.Now().UTC().UnixMilli(), id)); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE books SET updated_at = ? WHERE id = ?`, time.Now().UTC().UnixMilli(), bookID)

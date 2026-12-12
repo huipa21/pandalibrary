@@ -21,7 +21,7 @@ func (s *Service) SetVisibility(ctx context.Context, viewer Viewer, id int64, vi
 	if id < 1 || (visibility != "public" && visibility != "private") {
 		return Book{}, invalid("visibility must be public or private")
 	}
-	book, err := s.GetBook(ctx, viewer, id)
+	book, err := s.mutableBook(ctx, viewer, id)
 	if err != nil {
 		return Book{}, err
 	}

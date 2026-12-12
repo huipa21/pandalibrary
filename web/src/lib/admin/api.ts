@@ -127,6 +127,44 @@ export async function listAllAdminLibraries(signal?: AbortSignal): Promise<Libra
 	return libraries;
 }
 
+export interface ArchivedBook {
+	readonly id: number;
+	readonly title: string;
+	readonly library_id: number;
+	readonly library_name: string;
+	readonly authors: string[];
+	readonly archived_at: string;
+}
+
+export interface ArchivedBooksPage {
+	readonly items: ArchivedBook[];
+	readonly total: number;
+	readonly next_cursor?: string;
+}
+
+export interface ArchivedBooksQuery {
+	cursor?: string;
+	signal?: AbortSignal;
+}
+
+/** Reads one page of archived books; an empty `next_cursor` means the list is complete. */
+export async function listArchivedBooks(options: ArchivedBooksQuery = {}): Promise<ArchivedBooksPage> {
+	const params = new URLSearchParams();
+	if (options.cursor) params.set('cursor', options.cursor);
+	const path = params.size ? `/admin/archived-books?${params}` : '/admin/archived-books';
+	const page = await api.request<Partial<ArchivedBooksPage>>(path, { signal: options.signal });
+	const result: ArchivedBooksPage = { items: page?.items ?? [], total: page?.total ?? 0 };
+	return page?.next_cursor ? { ...result, next_cursor: page.next_cursor } : result;
+}
+
+export async function archiveBook(id: number): Promise<void> {
+	await api.request<{ archived: boolean }>(`/admin/books/${id}/archive`, { method: 'POST' });
+}
+
+export async function unarchiveBook(id: number): Promise<void> {
+	await api.request<{ archived: boolean }>(`/admin/books/${id}/unarchive`, { method: 'POST' });
+}
+
 export async function listImports(options: ImportRequestOptions = {}): Promise<Page<ImportJob>> {
 	return api.request(buildImportsPath(options), { signal: options.signal });
 }

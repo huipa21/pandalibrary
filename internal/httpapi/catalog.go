@@ -62,6 +62,9 @@ func CatalogMount(service *catalog.Service, authentication *auth.Service, logger
 				admin.Use(RequireRole("admin", logger))
 				admin.Get("/api/v1/admin/libraries", handler.withViewer(handler.listLibraries))
 				admin.With(cookieProtection).Patch("/api/v1/admin/libraries/{id}", handler.withViewer(handler.updateLibrary))
+				admin.With(cookieProtection).Post("/api/v1/admin/books/{id}/archive", handler.withViewer(handler.archiveBook))
+				admin.With(cookieProtection).Post("/api/v1/admin/books/{id}/unarchive", handler.withViewer(handler.unarchiveBook))
+				admin.Get("/api/v1/admin/archived-books", handler.withViewer(handler.archivedBooks))
 			})
 		})
 	}
@@ -358,6 +361,46 @@ func (h *catalogHTTP) updateLibrary(w http.ResponseWriter, r *http.Request, view
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]catalog.Library{"library": result})
+}
+
+func (h *catalogHTTP) archiveBook(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	id, ok := h.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := h.service.ArchiveBook(r.Context(), viewer, id); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *catalogHTTP) unarchiveBook(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	id, ok := h.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := h.service.UnarchiveBook(r.Context(), viewer, id); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *catalogHTTP) archivedBooks(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+	// A malformed limit falls back to the service default instead of failing.
+	limit := 0
+	if value := r.URL.Query().Get("limit"); value != "" {
+		if parsed, err := strconv.Atoi(value); err == nil {
+			limit = parsed
+		}
+	}
+	result, err := h.service.ListArchivedBooks(r.Context(), viewer, r.URL.Query().Get("cursor"), limit)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, result)
 }
 
 func (h *catalogHTTP) setHidden(hidden bool) catalogHandler {

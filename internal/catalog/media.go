@@ -164,7 +164,7 @@ func (s *Service) UpdateCover(ctx context.Context, viewer Viewer, bookID int64, 
 	if source != "upload" {
 		return CoverUpdate{}, invalid("cover source is invalid")
 	}
-	book, err := s.GetBook(ctx, viewer, bookID)
+	book, err := s.mutableBook(ctx, viewer, bookID)
 	if err != nil {
 		return CoverUpdate{}, err
 	}

@@ -31,6 +31,7 @@
 	const context = getBookContext();
 	const book = $derived(context.book);
 	const online = $derived(!context.offline && $offlineStatus.online);
+	const unavailable = $derived(book?.unavailable === true);
 	const shelves = createBookShelves(() => book?.id ?? null);
 	let progress = $state<Progress | null>(null);
 	let progressError = $state('');
@@ -266,7 +267,7 @@
 	<div class="min-w-0 space-y-4">
 		<FilesSummary {book} coverSource={context.coverSource} {libraryName} {model} {online}>
 			{#snippet collections()}
-				{#if online || shelves.status !== 'error'}
+				{#if !unavailable && (online || shelves.status !== 'error')}
 					<BookShelfTags {shelves} bookTitle={book.title} offline={!online} />
 				{/if}
 			{/snippet}
@@ -293,13 +294,16 @@
 		{#if busyFileId !== null}
 			<p role="status" class="text-sm text-slate-600">{busyAction === 'save' ? m['offline.downloading']() : busyAction === 'delete-book' ? m['bv6.deleting_book']() : busyAction === 'delete' ? m['bv7.deleting_file']() : m['bv7.removing_offline']()}</p>
 		{/if}
+		{#if unavailable}
+			<AppMessage kind="warning" inline title={m['catalog.book.unavailable']()} message={m['catalog.book.unavailable_hint']()} />
+		{/if}
 		{#if model.groups.length}
 			<div class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
 				<FileGroupList
-					bookId={book.id} groups={model.groups} sort="format" {selectedFileId} {online}
-					offlineAvailable={$offlineStatus.available} busy={busyAction !== null}
+					bookId={book.id} groups={model.groups} sort="format" {selectedFileId} online={online && !unavailable}
+					offlineAvailable={$offlineStatus.available && !unavailable} busy={busyAction !== null}
 					onChoose={chooseFile} onSave={saveOffline} onRemove={removeOffline} onCopy={copyName}
-					canDelete={context.canEditMetadata && online && !context.offline} onDelete={deleteFile}
+					canDelete={context.canEditMetadata && online && !context.offline && !unavailable} onDelete={deleteFile}
 				/>
 				{#if selected}
 					<FilePanel

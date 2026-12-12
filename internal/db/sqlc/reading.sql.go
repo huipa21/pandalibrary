@@ -255,7 +255,7 @@ func (q *Queries) ReadingGetOwnedHighlight(ctx context.Context, arg ReadingGetOw
 
 const readingGetProgress = `-- name: ReadingGetProgress :one
 SELECT rp.user_id, rp.book_id, rp.book_file_id, rp.source, rp.locator, rp.percentage, rp.device, rp.device_id, rp.updated_at, rp.rev FROM reading_progress rp
-JOIN active_books b ON b.id = rp.book_id
+JOIN readable_books b ON b.id = rp.book_id
 WHERE rp.user_id = ?1 AND rp.book_id = ?2
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
@@ -356,7 +356,7 @@ func (q *Queries) ReadingGetSettingClock(ctx context.Context, arg ReadingGetSett
 
 const readingGetUserBook = `-- name: ReadingGetUserBook :one
 SELECT ub.user_id, ub.book_id, ub.status, ub.rating, ub.started_at, ub.finished_at, ub.updated_at, ub.rev, ub.reading_cycle FROM user_books ub
-JOIN active_books b ON b.id = ub.book_id
+JOIN readable_books b ON b.id = ub.book_id
 WHERE ub.user_id = ?1 AND ub.book_id = ?2
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
@@ -594,7 +594,7 @@ func (q *Queries) ReadingListBookStates(ctx context.Context, arg ReadingListBook
 
 const readingListBookmarksByBookID = `-- name: ReadingListBookmarksByBookID :many
 SELECT bm.seq, bm.id, bm.user_id, bm.book_id, bm.book_file_id, bm.locator, bm.position, bm.label, bm.chapter, bm.created_at, bm.updated_at, bm.deleted_at, bm.rev FROM bookmarks bm
-JOIN active_books b ON b.id = bm.book_id
+JOIN readable_books b ON b.id = bm.book_id
 WHERE bm.user_id = ?1 AND bm.book_id = ?2 AND bm.deleted_at IS NULL
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
@@ -648,7 +648,7 @@ func (q *Queries) ReadingListBookmarksByBookID(ctx context.Context, arg ReadingL
 
 const readingListHighlights = `-- name: ReadingListHighlights :many
 SELECT h.seq, h.id, h.user_id, h.book_id, h.book_file_id, h.locator, h.position, h.text, h.color, h.chapter, h.created_at, h.updated_at, h.deleted_at, h.rev, h.style, h.purged, h.body_md, h.asset_sha256 FROM highlights h
-JOIN active_books b ON b.id = h.book_id
+JOIN readable_books b ON b.id = h.book_id
 WHERE h.user_id = ?1 AND h.book_id = ?2
 AND h.deleted_at IS NULL
 AND (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
@@ -1175,6 +1175,31 @@ func (q *Queries) ReadingPullUserBooks(ctx context.Context, arg ReadingPullUserB
 		return nil, err
 	}
 	return items, nil
+}
+
+const readingReadableBook = `-- name: ReadingReadableBook :one
+SELECT b.id FROM readable_books b
+WHERE b.id = ?1
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h
+    WHERE h.book_id = b.id AND h.user_id = ?2
+))
+`
+
+type ReadingReadableBookParams struct {
+	BookID        int64
+	UserID        int64
+	IncludeHidden int64
+}
+
+// Archived and tombstoned books stay readable for reading data; write paths
+// keep using ReadingVisibleBook.
+func (q *Queries) ReadingReadableBook(ctx context.Context, arg ReadingReadableBookParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readingReadableBook, arg.BookID, arg.UserID, arg.IncludeHidden)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const readingResetProgress = `-- name: ReadingResetProgress :exec

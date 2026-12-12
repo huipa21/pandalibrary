@@ -355,8 +355,8 @@ func TestTrashHTTPHiddenPersonalBookRequiresUnlock(t *testing.T) {
 		t.Fatalf("unlocked purge: %d %s", res.Code, res.Body.String())
 	}
 	var rows int
-	if err := f.db.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 150`).Scan(&rows); err != nil || rows != 0 {
-		t.Fatalf("unlocked purge left %d rows, %v", rows, err)
+	if err := f.db.Reader.QueryRowContext(ctx, `SELECT count(*) FROM books WHERE id = 150 AND purged_at IS NOT NULL`).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("unlocked purge left %d tombstone rows, %v", rows, err)
 	}
 }
 

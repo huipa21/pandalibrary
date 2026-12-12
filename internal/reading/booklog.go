@@ -217,7 +217,7 @@ func dateNumber(date string) int64 {
 func (s *Service) loadBookSessions(
 	ctx context.Context, q *sqlc.Queries, viewer Viewer, bookID int64,
 ) ([]sessionRecord, *int64, *int64, string, error) {
-	if err := s.requireVisibleBook(ctx, q, viewer, bookID); err != nil {
+	if err := s.requireReadableBook(ctx, q, viewer, bookID); err != nil {
 		return nil, nil, nil, "", err
 	}
 	rows, err := q.ReadingListBookSessions(ctx, sqlc.ReadingListBookSessionsParams{

@@ -137,6 +137,17 @@ SELECT b.* FROM active_books b
 WHERE b.id = sqlc.arg(book_id)
 AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'));
 
+-- name: CatalogGetBookUnavailable :one
+SELECT b.* FROM books b
+WHERE b.id = sqlc.arg(book_id)
+AND b.deleted_at IS NULL
+AND b.library_id NOT IN (SELECT id FROM libraries WHERE deleted_at IS NOT NULL)
+AND (b.archived_at IS NOT NULL OR b.purged_at IS NOT NULL)
+AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
+AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
+));
+
 -- name: CatalogListBooksByTitle :many
 SELECT b.* FROM active_books b
 WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
@@ -283,6 +294,13 @@ AND (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.ow
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
 ))
+ORDER BY ba.position, a.id, ba.role;
+
+-- name: CatalogBookAuthorsAny :many
+SELECT a.id, a.name, ba.role, ba.position
+FROM book_authors ba
+JOIN authors a ON a.id = ba.author_id
+WHERE ba.book_id = sqlc.arg(book_id)
 ORDER BY ba.position, a.id, ba.role;
 
 -- name: CatalogBookSeries :one
@@ -603,3 +621,34 @@ INSERT INTO libraries (name, slug, kind, icon, created_at, updated_at)
 SELECT 'Public Library', 'public', 'public', '',
        CAST(unixepoch('subsec') * 1000 AS INTEGER), CAST(unixepoch('subsec') * 1000 AS INTEGER)
 WHERE NOT EXISTS (SELECT 1 FROM libraries WHERE kind = 'public');
+
+-- name: AdminArchivedBooks :many
+SELECT b.id, b.title, b.library_id, l.name AS library_name, b.archived_at,
+    CAST(COALESCE((
+        SELECT json_group_array(name) FROM (
+            SELECT a.name FROM book_authors ba
+            JOIN authors a ON a.id = ba.author_id
+            WHERE ba.book_id = b.id ORDER BY ba.position, a.id, ba.role
+        )
+    ), '[]') AS TEXT) AS authors_json
+FROM books b
+JOIN libraries l ON l.id = b.library_id
+WHERE b.archived_at IS NOT NULL AND b.deleted_at IS NULL
+AND (
+    CAST(sqlc.arg(after_archived_at) AS INTEGER) = 0
+    OR b.archived_at < CAST(sqlc.arg(after_archived_at) AS INTEGER)
+    OR (b.archived_at = CAST(sqlc.arg(after_archived_at) AS INTEGER) AND b.id < CAST(sqlc.arg(after_id) AS INTEGER))
+)
+ORDER BY b.archived_at DESC, b.id DESC
+LIMIT CAST(sqlc.arg(page_limit) AS INTEGER);
+
+-- name: AdminCountArchivedBooks :one
+SELECT COUNT(*) FROM books WHERE archived_at IS NOT NULL AND deleted_at IS NULL;
+
+-- name: AdminArchiveBook :execrows
+UPDATE books SET archived_at = sqlc.arg(archived_at), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(book_id) AND deleted_at IS NULL AND archived_at IS NULL AND purged_at IS NULL;
+
+-- name: AdminUnarchiveBook :execrows
+UPDATE books SET archived_at = NULL, updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(book_id) AND archived_at IS NOT NULL AND deleted_at IS NULL;

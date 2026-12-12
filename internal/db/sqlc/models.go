@@ -84,6 +84,8 @@ type Book struct {
 	ContentRating sql.NullString
 	SeriesTotal   sql.NullInt64
 	DeletedAt     sql.NullInt64
+	ArchivedAt    sql.NullInt64
+	PurgedAt      sql.NullInt64
 }
 
 type BookAuthor struct {
@@ -114,6 +116,7 @@ type BookFile struct {
 	IsDefault        int64
 	DeletedAt        sql.NullInt64
 	BlankPageCount   sql.NullInt64
+	BlobPurgedAt     sql.NullInt64
 }
 
 type BookHidden struct {
@@ -370,6 +373,31 @@ type MetadataProvider struct {
 	BaseUrl   sql.NullString
 	Priority  int64
 	UpdatedAt int64
+}
+
+type ReadableBook struct {
+	ID            int64
+	LibraryID     int64
+	Title         string
+	SortTitle     string
+	Subtitle      sql.NullString
+	Description   sql.NullString
+	Language      sql.NullString
+	Publisher     sql.NullString
+	PublishedDate sql.NullString
+	PageCount     sql.NullInt64
+	SeriesID      sql.NullInt64
+	SeriesIndex   sql.NullFloat64
+	CoverSha256   sql.NullString
+	CoverSource   sql.NullString
+	AddedBy       sql.NullInt64
+	CreatedAt     int64
+	UpdatedAt     int64
+	OwnerID       sql.NullInt64
+	Visibility    string
+	AgeRating     sql.NullInt64
+	ContentRating sql.NullString
+	SeriesTotal   sql.NullInt64
 }
 
 type ReadingCycle struct {

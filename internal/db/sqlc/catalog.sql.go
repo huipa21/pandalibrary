@@ -10,6 +10,120 @@ import (
 	"database/sql"
 )
 
+const adminArchiveBook = `-- name: AdminArchiveBook :execrows
+UPDATE books SET archived_at = ?1, updated_at = ?2
+WHERE id = ?3 AND deleted_at IS NULL AND archived_at IS NULL AND purged_at IS NULL
+`
+
+type AdminArchiveBookParams struct {
+	ArchivedAt sql.NullInt64
+	UpdatedAt  int64
+	BookID     int64
+}
+
+func (q *Queries) AdminArchiveBook(ctx context.Context, arg AdminArchiveBookParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminArchiveBook, arg.ArchivedAt, arg.UpdatedAt, arg.BookID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const adminArchivedBooks = `-- name: AdminArchivedBooks :many
+SELECT b.id, b.title, b.library_id, l.name AS library_name, b.archived_at,
+    CAST(COALESCE((
+        SELECT json_group_array(name) FROM (
+            SELECT a.name FROM book_authors ba
+            JOIN authors a ON a.id = ba.author_id
+            WHERE ba.book_id = b.id ORDER BY ba.position, a.id, ba.role
+        )
+    ), '[]') AS TEXT) AS authors_json
+FROM books b
+JOIN libraries l ON l.id = b.library_id
+WHERE b.archived_at IS NOT NULL AND b.deleted_at IS NULL
+AND (
+    CAST(?1 AS INTEGER) = 0
+    OR b.archived_at < CAST(?1 AS INTEGER)
+    OR (b.archived_at = CAST(?1 AS INTEGER) AND b.id < CAST(?2 AS INTEGER))
+)
+ORDER BY b.archived_at DESC, b.id DESC
+LIMIT CAST(?3 AS INTEGER)
+`
+
+type AdminArchivedBooksParams struct {
+	AfterArchivedAt int64
+	AfterID         int64
+	PageLimit       int64
+}
+
+type AdminArchivedBooksRow struct {
+	ID          int64
+	Title       string
+	LibraryID   int64
+	LibraryName string
+	ArchivedAt  sql.NullInt64
+	AuthorsJson string
+}
+
+func (q *Queries) AdminArchivedBooks(ctx context.Context, arg AdminArchivedBooksParams) ([]AdminArchivedBooksRow, error) {
+	rows, err := q.db.QueryContext(ctx, adminArchivedBooks, arg.AfterArchivedAt, arg.AfterID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminArchivedBooksRow{}
+	for rows.Next() {
+		var i AdminArchivedBooksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.LibraryID,
+			&i.LibraryName,
+			&i.ArchivedAt,
+			&i.AuthorsJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminCountArchivedBooks = `-- name: AdminCountArchivedBooks :one
+SELECT COUNT(*) FROM books WHERE archived_at IS NOT NULL AND deleted_at IS NULL
+`
+
+func (q *Queries) AdminCountArchivedBooks(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, adminCountArchivedBooks)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const adminUnarchiveBook = `-- name: AdminUnarchiveBook :execrows
+UPDATE books SET archived_at = NULL, updated_at = ?1
+WHERE id = ?2 AND archived_at IS NOT NULL AND deleted_at IS NULL
+`
+
+type AdminUnarchiveBookParams struct {
+	UpdatedAt int64
+	BookID    int64
+}
+
+func (q *Queries) AdminUnarchiveBook(ctx context.Context, arg AdminUnarchiveBookParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminUnarchiveBook, arg.UpdatedAt, arg.BookID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const bookBySHA256 = `-- name: BookBySHA256 :one
 SELECT b.id AS book_id, f.id AS book_file_id, b.title, b.library_id, l.name AS library_name,
     f.format, b.cover_sha256,
@@ -131,6 +245,49 @@ func (q *Queries) CatalogBookAuthors(ctx context.Context, arg CatalogBookAuthors
 	return items, nil
 }
 
+const catalogBookAuthorsAny = `-- name: CatalogBookAuthorsAny :many
+SELECT a.id, a.name, ba.role, ba.position
+FROM book_authors ba
+JOIN authors a ON a.id = ba.author_id
+WHERE ba.book_id = ?1
+ORDER BY ba.position, a.id, ba.role
+`
+
+type CatalogBookAuthorsAnyRow struct {
+	ID       int64
+	Name     string
+	Role     string
+	Position int64
+}
+
+func (q *Queries) CatalogBookAuthorsAny(ctx context.Context, bookID int64) ([]CatalogBookAuthorsAnyRow, error) {
+	rows, err := q.db.QueryContext(ctx, catalogBookAuthorsAny, bookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CatalogBookAuthorsAnyRow{}
+	for rows.Next() {
+		var i CatalogBookAuthorsAnyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Role,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const catalogBookExists = `-- name: CatalogBookExists :one
 SELECT count(*) FROM active_books WHERE id = ?
 `
@@ -189,7 +346,7 @@ func (q *Queries) CatalogBookFieldSources(ctx context.Context, arg CatalogBookFi
 }
 
 const catalogBookFile = `-- name: CatalogBookFile :one
-SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count FROM book_files f JOIN active_books b ON b.id = f.book_id
+SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count, f.blob_purged_at FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = ?1 AND f.id = ?2
 AND f.deleted_at IS NULL
 AND (CAST(?3 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?3 OR b.visibility = 'library'))
@@ -225,12 +382,13 @@ func (q *Queries) CatalogBookFile(ctx context.Context, arg CatalogBookFileParams
 		&i.IsDefault,
 		&i.DeletedAt,
 		&i.BlankPageCount,
+		&i.BlobPurgedAt,
 	)
 	return i, err
 }
 
 const catalogBookFiles = `-- name: CatalogBookFiles :many
-SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count FROM book_files f JOIN active_books b ON b.id = f.book_id
+SELECT f.id, f.book_id, f.sha256, f.format, f.size_bytes, f.original_filename, f.koreader_md5, f.created_at, f.is_default, f.deleted_at, f.blank_page_count, f.blob_purged_at FROM book_files f JOIN active_books b ON b.id = f.book_id
 WHERE b.id = ?1 AND f.deleted_at IS NULL
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
@@ -266,6 +424,7 @@ func (q *Queries) CatalogBookFiles(ctx context.Context, arg CatalogBookFilesPara
 			&i.IsDefault,
 			&i.DeletedAt,
 			&i.BlankPageCount,
+			&i.BlobPurgedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -776,6 +935,57 @@ func (q *Queries) CatalogGetBookIncludingHidden(ctx context.Context, arg Catalog
 		&i.AgeRating,
 		&i.ContentRating,
 		&i.SeriesTotal,
+	)
+	return i, err
+}
+
+const catalogGetBookUnavailable = `-- name: CatalogGetBookUnavailable :one
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total, b.deleted_at, b.archived_at, b.purged_at FROM books b
+WHERE b.id = ?1
+AND b.deleted_at IS NULL
+AND b.library_id NOT IN (SELECT id FROM libraries WHERE deleted_at IS NOT NULL)
+AND (b.archived_at IS NOT NULL OR b.purged_at IS NOT NULL)
+AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
+    SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?2
+))
+`
+
+type CatalogGetBookUnavailableParams struct {
+	BookID        int64
+	UserID        int64
+	IncludeHidden int64
+}
+
+func (q *Queries) CatalogGetBookUnavailable(ctx context.Context, arg CatalogGetBookUnavailableParams) (Book, error) {
+	row := q.db.QueryRowContext(ctx, catalogGetBookUnavailable, arg.BookID, arg.UserID, arg.IncludeHidden)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.LibraryID,
+		&i.Title,
+		&i.SortTitle,
+		&i.Subtitle,
+		&i.Description,
+		&i.Language,
+		&i.Publisher,
+		&i.PublishedDate,
+		&i.PageCount,
+		&i.SeriesID,
+		&i.SeriesIndex,
+		&i.CoverSha256,
+		&i.CoverSource,
+		&i.AddedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OwnerID,
+		&i.Visibility,
+		&i.AgeRating,
+		&i.ContentRating,
+		&i.SeriesTotal,
+		&i.DeletedAt,
+		&i.ArchivedAt,
+		&i.PurgedAt,
 	)
 	return i, err
 }

@@ -889,9 +889,11 @@ func (m *Maintenance) removeOrphan(ctx context.Context, root *os.Root, name, has
 		return false, fmt.Errorf("begin orphan reference check: %w", err)
 	}
 	var referenced bool
+	// Tombstone rows (blob_purged_at/purged_at) do not count as references, or
+	// the disk never gets reclaimed.
 	if err := tx.QueryRowContext(ctx, `
-		SELECT EXISTS(SELECT 1 FROM book_files WHERE sha256 = ?)
-			OR EXISTS(SELECT 1 FROM books WHERE cover_sha256 = ?)
+		SELECT EXISTS(SELECT 1 FROM book_files WHERE sha256 = ? AND blob_purged_at IS NULL)
+			OR EXISTS(SELECT 1 FROM books WHERE cover_sha256 = ? AND purged_at IS NULL)
 			OR EXISTS(SELECT 1 FROM annotation_assets WHERE sha256 = ?)
 			OR (? = 'cover' AND EXISTS(SELECT 1 FROM bookheap_items WHERE cover_sha256 = ?))
 			OR EXISTS(SELECT 1 FROM import_jobs WHERE status IN ('pending', 'processing')

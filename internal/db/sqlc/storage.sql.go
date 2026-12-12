@@ -43,6 +43,7 @@ FROM book_files f
 JOIN books b ON b.id = f.book_id
 JOIN libraries l ON l.id = b.library_id
 WHERE l.deleted_at IS NULL
+AND f.blob_purged_at IS NULL
 GROUP BY b.library_id, f.format
 ORDER BY b.library_id, f.format
 `
@@ -84,15 +85,19 @@ func (q *Queries) StorageLibraryFormats(ctx context.Context) ([]StorageLibraryFo
 
 const storageLibraryUsage = `-- name: StorageLibraryUsage :many
 SELECT l.id, l.name, l.kind, l.personal_owner_id, u.username AS owner_username,
-    (SELECT count(*) FROM books b WHERE b.library_id = l.id) AS books,
-    (SELECT count(*) FROM books b WHERE b.library_id = l.id AND b.deleted_at IS NOT NULL) AS trashed_books,
-    (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id WHERE b.library_id = l.id) AS files,
+    (SELECT count(*) FROM books b WHERE b.library_id = l.id AND b.purged_at IS NULL) AS books,
+    (SELECT count(*) FROM books b WHERE b.library_id = l.id AND b.deleted_at IS NOT NULL
+        AND b.purged_at IS NULL) AS trashed_books,
+    (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id WHERE b.library_id = l.id
+        AND f.blob_purged_at IS NULL) AS files,
     (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id
-        WHERE b.library_id = l.id AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)) AS trashed_files,
+        WHERE b.library_id = l.id AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)
+          AND f.blob_purged_at IS NULL AND b.purged_at IS NULL) AS trashed_files,
     (SELECT CAST(coalesce(sum(f.size_bytes), 0) AS INTEGER) FROM book_files f JOIN books b ON b.id = f.book_id
-        WHERE b.library_id = l.id) AS bytes,
+        WHERE b.library_id = l.id AND f.blob_purged_at IS NULL) AS bytes,
     (SELECT CAST(coalesce(sum(f.size_bytes), 0) AS INTEGER) FROM book_files f JOIN books b ON b.id = f.book_id
-        WHERE b.library_id = l.id AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)) AS trashed_bytes
+        WHERE b.library_id = l.id AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)
+          AND f.blob_purged_at IS NULL AND b.purged_at IS NULL) AS trashed_bytes
 FROM libraries l
 LEFT JOIN users u ON u.id = l.personal_owner_id
 WHERE l.deleted_at IS NULL
@@ -164,24 +169,29 @@ func (q *Queries) StorageLimitsSetting(ctx context.Context) (string, error) {
 const storagePersonalUsage = `-- name: StoragePersonalUsage :one
 SELECT
     (SELECT count(*) FROM books b JOIN libraries l ON l.id = b.library_id
-        WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)) AS books,
+        WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
+          AND b.purged_at IS NULL) AS books,
     (SELECT count(*) FROM books b JOIN libraries l ON l.id = b.library_id
         WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
-          AND b.deleted_at IS NOT NULL) AS trashed_books,
-    (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id
-        JOIN libraries l ON l.id = b.library_id
-        WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)) AS files,
+          AND b.deleted_at IS NOT NULL AND b.purged_at IS NULL) AS trashed_books,
     (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id
         JOIN libraries l ON l.id = b.library_id
         WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
-          AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)) AS trashed_files,
-    (SELECT CAST(coalesce(sum(f.size_bytes), 0) AS INTEGER) FROM book_files f JOIN books b ON b.id = f.book_id
+          AND f.blob_purged_at IS NULL) AS files,
+    (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id
         JOIN libraries l ON l.id = b.library_id
-        WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)) AS bytes,
+        WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
+          AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)
+          AND f.blob_purged_at IS NULL AND b.purged_at IS NULL) AS trashed_files,
     (SELECT CAST(coalesce(sum(f.size_bytes), 0) AS INTEGER) FROM book_files f JOIN books b ON b.id = f.book_id
         JOIN libraries l ON l.id = b.library_id
         WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
-          AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)) AS trashed_bytes,
+          AND f.blob_purged_at IS NULL) AS bytes,
+    (SELECT CAST(coalesce(sum(f.size_bytes), 0) AS INTEGER) FROM book_files f JOIN books b ON b.id = f.book_id
+        JOIN libraries l ON l.id = b.library_id
+        WHERE l.kind = 'personal' AND l.personal_owner_id = CAST(?1 AS INTEGER)
+          AND (f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)
+          AND f.blob_purged_at IS NULL AND b.purged_at IS NULL) AS trashed_bytes,
     (SELECT count(*) FROM bookheap_items
         WHERE visibility = 'private' AND added_by = CAST(?1 AS INTEGER)) AS staging_files,
     (SELECT CAST(coalesce(sum(size_bytes), 0) AS INTEGER) FROM bookheap_items
@@ -280,21 +290,27 @@ const storageTotals = `-- name: StorageTotals :one
 SELECT
     (SELECT count(*) FROM libraries WHERE deleted_at IS NULL) AS libraries,
     (SELECT count(*) FROM books b JOIN libraries l ON l.id = b.library_id
-        WHERE l.deleted_at IS NULL) AS books,
+        WHERE l.deleted_at IS NULL AND b.purged_at IS NULL) AS books,
     (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id
-        JOIN libraries l ON l.id = b.library_id WHERE l.deleted_at IS NULL) AS files,
+        JOIN libraries l ON l.id = b.library_id WHERE l.deleted_at IS NULL
+          AND f.blob_purged_at IS NULL) AS files,
     (SELECT CAST(coalesce(sum(f.size_bytes), 0) AS INTEGER) FROM book_files f JOIN books b ON b.id = f.book_id
-        JOIN libraries l ON l.id = b.library_id WHERE l.deleted_at IS NULL) AS bytes,
+        JOIN libraries l ON l.id = b.library_id WHERE l.deleted_at IS NULL
+          AND f.blob_purged_at IS NULL) AS bytes,
     (SELECT CAST(coalesce(sum(d.size_bytes), 0) AS INTEGER) FROM
-        (SELECT max(f.size_bytes) AS size_bytes FROM book_files f GROUP BY f.sha256, f.format) d) AS physical_bytes,
+        (SELECT max(f.size_bytes) AS size_bytes FROM book_files f
+            WHERE f.blob_purged_at IS NULL GROUP BY f.sha256, f.format) d) AS physical_bytes,
     (SELECT count(*) FROM books b JOIN libraries l ON l.id = b.library_id
-        WHERE l.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL) AS trashed_books,
+        WHERE (l.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)
+          AND b.purged_at IS NULL) AS trashed_books,
     (SELECT count(*) FROM book_files f JOIN books b ON b.id = f.book_id
         JOIN libraries l ON l.id = b.library_id
-        WHERE l.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL) AS trashed_files,
+        WHERE (l.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL)
+          AND f.blob_purged_at IS NULL AND b.purged_at IS NULL) AS trashed_files,
     (SELECT CAST(coalesce(sum(f.size_bytes), 0) AS INTEGER) FROM book_files f JOIN books b ON b.id = f.book_id
         JOIN libraries l ON l.id = b.library_id
-        WHERE l.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL) AS trashed_bytes,
+        WHERE (l.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL)
+          AND f.blob_purged_at IS NULL AND b.purged_at IS NULL) AS trashed_bytes,
     (SELECT count(*) FROM bookheap_items WHERE visibility = 'private') AS staging_files,
     (SELECT CAST(coalesce(sum(size_bytes), 0) AS INTEGER) FROM bookheap_items WHERE visibility = 'private') AS staging_bytes
 `

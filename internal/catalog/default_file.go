@@ -18,7 +18,7 @@ func (s *Service) SetDefaultFile(ctx context.Context, viewer Viewer, bookID int6
 	if bookID < 1 || (fileID != nil && *fileID < 1) {
 		return Book{}, invalid("book or file ID is invalid")
 	}
-	book, err := s.GetBook(ctx, viewer, bookID)
+	book, err := s.mutableBook(ctx, viewer, bookID)
 	if err != nil {
 		return Book{}, err
 	}

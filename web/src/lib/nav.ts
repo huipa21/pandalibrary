@@ -42,6 +42,7 @@ export function homeNavigationFor(role: string | null | undefined): readonly Nav
 export const adminNavigation: readonly NavigationItem[] = [
 	{ id: 'admin-appearance', href: '/admin/appearance', label: m['admin.tabs.appearance'], icon: 'sliders' },
 	{ id: 'admin-users', href: '/admin/users', label: m['admin.tabs.users'], icon: 'users' },
+	{ id: 'admin-archive', href: '/admin/archive', label: m['admin.tabs.archive'], icon: 'archive' },
 	{ id: 'admin-imports', href: '/admin/imports', label: m['admin.tabs.imports'], icon: 'upload' },
 	{ id: 'admin-providers', href: '/admin/providers', label: m['admin.tabs.providers'], icon: 'globe' },
 	{ id: 'admin-dictionaries', href: '/admin/dictionaries', label: m['admin.tabs.dictionaries'], icon: 'book-open' },
