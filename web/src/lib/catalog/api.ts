@@ -141,6 +141,22 @@ export async function deleteBook(bookId: number, signal?: AbortSignal): Promise<
 	if (response?.deleted !== true) throw new Error('The server did not confirm the book deletion.');
 }
 
+/** Archives one book as an administrator; archived books leave every library and search. */
+export async function archiveBook(bookId: number, signal?: AbortSignal): Promise<void> {
+	await api.request<{ archived?: boolean }>(`/admin/books/${bookId}/archive`, {
+		method: 'POST',
+		...(signal === undefined ? {} : { signal })
+	});
+}
+
+/** Returns one archived book to the catalog. */
+export async function unarchiveBook(bookId: number, signal?: AbortSignal): Promise<void> {
+	await api.request<{ archived?: boolean }>(`/admin/books/${bookId}/unarchive`, {
+		method: 'POST',
+		...(signal === undefined ? {} : { signal })
+	});
+}
+
 export interface BulkBookOutcome {
 	readonly succeeded: number[];
 	readonly failed: number[];
@@ -187,6 +203,25 @@ export async function deleteBooks(bookIds: readonly number[], signal?: AbortSign
 		}
 		try {
 			await deleteBook(id, signal);
+			succeeded.push(id);
+		} catch {
+			failed.push(id);
+		}
+	}
+	return { succeeded, failed };
+}
+
+export async function archiveBooks(bookIds: readonly number[], signal?: AbortSignal): Promise<BulkBookOutcome> {
+	const succeeded: number[] = [];
+	const failed: number[] = [];
+	const ids = uniqueBookIDs(bookIds);
+	for (const [index, id] of ids.entries()) {
+		if (signal?.aborted) {
+			failed.push(...ids.slice(index));
+			break;
+		}
+		try {
+			await archiveBook(id, signal);
 			succeeded.push(id);
 		} catch {
 			failed.push(id);

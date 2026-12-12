@@ -3,7 +3,7 @@ import zh from '../../../messages/zh.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
-import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, deleteBook, deleteBooks, getBook, getBookShelves, hideBook, listAllLibraries, lockPersonalShelf, MAX_PAGE_SIZE, moveBook, moveBooks, personalShelfInfo, personalShelfStorage, unhideBook, unlockPersonalShelf } from './api';
+import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, archiveBook, archiveBooks, deleteBook, deleteBooks, getBook, getBookShelves, hideBook, listAllLibraries, lockPersonalShelf, MAX_PAGE_SIZE, moveBook, moveBooks, personalShelfInfo, personalShelfStorage, unhideBook, unarchiveBook, unlockPersonalShelf } from './api';
 import { allowsCatalogFilters, bookFiltersFromSearch, hasNextPage, normalizeReadingStatus, readingStatuses, selectedSort, setCatalogFilter } from './query';
 
 afterEach(() => vi.restoreAllMocks());
@@ -105,6 +105,25 @@ describe('bulk book actions', () => {
 			.mockResolvedValueOnce({ deleted: true })
 			.mockRejectedValueOnce(new Error('book is unavailable'));
 		await expect(deleteBooks([4, 5])).resolves.toEqual({ succeeded: [4], failed: [5] });
+	});
+
+	it('archives one book and summarizes partial bulk archive failures', async () => {
+		const request = vi.spyOn(api, 'request').mockResolvedValueOnce({});
+		await expect(archiveBook(21)).resolves.toBeUndefined();
+		expect(request).toHaveBeenCalledWith('/admin/books/21/archive', { method: 'POST' });
+
+		request.mockReset().mockResolvedValueOnce({});
+		await expect(unarchiveBook(21)).resolves.toBeUndefined();
+		expect(request).toHaveBeenCalledWith('/admin/books/21/unarchive', { method: 'POST' });
+
+		request.mockReset()
+			.mockResolvedValueOnce({})
+			.mockRejectedValueOnce(new Error('forbidden'));
+		await expect(archiveBooks([4, 4, 5])).resolves.toEqual({ succeeded: [4], failed: [5] });
+		expect(request.mock.calls).toEqual([
+			['/admin/books/4/archive', { method: 'POST' }],
+			['/admin/books/5/archive', { method: 'POST' }]
+		]);
 	});
 
 	it('passes an AbortSignal through single and bulk book requests', async () => {

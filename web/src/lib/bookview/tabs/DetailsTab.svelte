@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { deleteBook, hideBook, unhideBook } from '#lib/catalog/api.js';
+	import { archiveBook, deleteBook, hideBook, unhideBook } from '#lib/catalog/api.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import { readerFormat } from '#lib/reader/types.js';
+	import { getSessionViewer } from '#lib/shelves/api.js';
+	import { isAdministrator } from '#lib/shelves/form.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
@@ -47,6 +49,9 @@
 	let readError = $state('');
 	let deleteBusy = $state(false);
 	let deleteError = $state('');
+	let archiveBusy = $state(false);
+	let archiveError = $state('');
+	let canArchive = $state(false);
 	let hideBusy = $state(false);
 	let hideError = $state('');
 	const detailsReady = $derived(details !== null && !detailsLoading && !detailsError);
@@ -57,7 +62,17 @@
 		bookId;
 		readError = '';
 		deleteError = '';
+		archiveError = '';
 		hideError = '';
+	});
+
+	onMount(() => {
+		let active = true;
+		void getSessionViewer().then(
+			(viewer) => { if (active) canArchive = isAdministrator(viewer); },
+			() => { if (active) canArchive = false; }
+		);
+		return () => { active = false; };
 	});
 
 	$effect(() => {
@@ -165,6 +180,24 @@
 		}
 	}
 
+	async function archiveCurrent() {
+		if (!book || offline || book.visibility !== 'public' || book.can_delete !== true || !canArchive || archiveBusy) return;
+		const current = $state.snapshot(book);
+		if (!await confirmAction(m['bv6.archive_book_confirm']({ title: current.title }))) return;
+		archiveBusy = true;
+		archiveError = '';
+		try {
+			await archiveBook(current.id);
+			notifyBooksChanged();
+			await goto(readBookOrigin()?.href ?? '/');
+		} catch (cause) {
+			console.error('Could not archive the book', cause);
+			if (bookId === current.id) archiveError = m['bv6.archive_book_failure']();
+		} finally {
+			archiveBusy = false;
+		}
+	}
+
 	async function toggleHidden() {
 		if (!book || offline || book.can_hide !== true || hideBusy) return;
 		const current = $state.snapshot(book);
@@ -248,6 +281,20 @@
 							<Icon name={book.hidden ? 'eye' : 'eye-off'} class="size-5 shrink-0" />
 						</button>
 					{/if}
+					{#if canArchive && book.visibility === 'public' && book.can_delete === true && !offline}
+						<button
+							type="button"
+							class="shell-icon-button size-10"
+							aria-label={archiveBusy ? m['bv6.archiving_book']() : m['bv6.archive_book']()}
+							title={archiveBusy ? m['bv6.archiving_book']() : m['bv6.archive_book']()}
+							disabled={archiveBusy}
+							aria-busy={archiveBusy}
+							onclick={() => void archiveCurrent()}
+							data-testid="archive-book"
+						>
+							<Icon name={archiveBusy ? 'refresh' : 'archive'} class={archiveBusy ? 'size-5 shrink-0 animate-spin motion-reduce:animate-none' : 'size-5 shrink-0'} />
+						</button>
+					{/if}
 					{#if book.can_delete === true && !offline}
 						<button
 							type="button"
@@ -263,6 +310,7 @@
 					{/if}
 				</div>
 				{#if hideError}<AppMessage kind="error" message={hideError} />{/if}
+				{#if archiveError}<AppMessage kind="error" message={archiveError} />{/if}
 				{#if deleteError}<AppMessage kind="error" message={deleteError} />{/if}
 			</aside>
 

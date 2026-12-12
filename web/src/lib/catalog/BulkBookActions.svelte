@@ -8,7 +8,7 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { controlButtonClass, controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
-	import { deleteBooks, hideBooks, moveBooks, type BulkBookOutcome } from './api.js';
+	import { deleteBooks, archiveBooks, hideBooks, moveBooks, type BulkBookOutcome } from './api.js';
 	import { loadCollectionTargets } from '#lib/shelves/addable.js';
 	import { moveBooksToShelf, removeBooksFromShelf } from '#lib/shelves/api.js';
 	import { shelfErrorKey } from '#lib/shelves/form.js';
@@ -16,7 +16,7 @@
 	import type { Book, BulkAction } from './types.js';
 	import { notifyBooksChanged } from './events.js';
 
-	type Dialog = 'move' | 'remove' | 'delete' | 'hide';
+	type Dialog = 'move' | 'remove' | 'delete' | 'archive' | 'hide';
 	type Target = { id: number; name: string };
 
 	let {
@@ -26,6 +26,7 @@
 		disabled = false,
 		canMove = false,
 		canDelete = false,
+		canArchive = false,
 		canRemove = false,
 		canHide = false,
 		/** 'submit' renders the review-submission copy for library-scope moves. */
@@ -41,6 +42,8 @@
 		canMove?: boolean;
 		/** Library delete permission; never offered in collection scope. */
 		canDelete?: boolean;
+		/** Administrator archive permission; never offered in collection scope. */
+		canArchive?: boolean;
 		/** Collection membership removal permission; never offered in library scope. */
 		canRemove?: boolean;
 		/** Hiding is a personal-shelf feature; access to it is decided by the page. */
@@ -110,6 +113,12 @@
 	function openDelete() {
 		if (disabled || count === 0) return;
 		dialog = 'delete';
+		error = '';
+	}
+
+	function openArchive() {
+		if (!canArchive || disabled || count === 0) return;
+		dialog = 'archive';
 		error = '';
 	}
 
@@ -184,6 +193,18 @@
 		}
 	}
 
+	async function submitArchive() {
+		if (busy || count === 0) return;
+		const request = beginRequest();
+		busy = true;
+		error = '';
+		try {
+			finish('archive-library', await archiveBooks(ids, request.signal));
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function submitRemove() {
 		if (busy || count === 0) return;
 		const request = beginRequest();
@@ -218,6 +239,12 @@
 		<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
 			<Icon name="move" class={controlIconClass} />
 			<span>{moveLabel}</span>
+		</button>
+	{/if}
+	{#if mode === 'library' && canArchive}
+		<button type="button" class={controlButtonClass} {disabled} onclick={openArchive} data-testid="selection-archive">
+			<Icon name="archive" class={controlIconClass} />
+			<span>{m['catalog.selection.archive']()}</span>
 		</button>
 	{/if}
 	{#if mode === 'library' && canDelete}
@@ -336,6 +363,20 @@
 			<button id="collection-bulk-remove-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 			<button type="button" class={primaryButton} disabled={busy} onclick={submitRemove}>
 				{m['shelves.bulk.remove']()}
+			</button>
+		</div>
+	</DialogShell>
+{/if}
+
+{#if mode === 'library'}
+	<DialogShell open={dialog === 'archive'} id="catalog-bulk-archive" title={m['catalog.selection.archive_title']()} busy={busy} initialFocus="#catalog-bulk-archive-cancel" onclose={close}>
+		<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.archive_description']()}</p>
+		<p class="mt-1 text-sm text-slate-700">{m['catalog.selection.archive_confirm']({ count })}</p>
+		{#if error}<AppMessage kind="error" class="mt-3" message={error} />{/if}
+		<div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
+			<button id="catalog-bulk-archive-cancel" type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
+			<button type="button" class={primaryButton} disabled={busy} onclick={submitArchive}>
+				{m['catalog.selection.archive']()}
 			</button>
 		</div>
 	</DialogShell>

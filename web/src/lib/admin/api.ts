@@ -157,13 +157,7 @@ export async function listArchivedBooks(options: ArchivedBooksQuery = {}): Promi
 	return page?.next_cursor ? { ...result, next_cursor: page.next_cursor } : result;
 }
 
-export async function archiveBook(id: number): Promise<void> {
-	await api.request<{ archived: boolean }>(`/admin/books/${id}/archive`, { method: 'POST' });
-}
-
-export async function unarchiveBook(id: number): Promise<void> {
-	await api.request<{ archived: boolean }>(`/admin/books/${id}/unarchive`, { method: 'POST' });
-}
+export { archiveBook, unarchiveBook } from '#lib/catalog/api.js';
 
 export async function listImports(options: ImportRequestOptions = {}): Promise<Page<ImportJob>> {
 	return api.request(buildImportsPath(options), { signal: options.signal });

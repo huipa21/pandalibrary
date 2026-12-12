@@ -102,6 +102,7 @@
 	const canMove = $derived(bulkMove === 'none' ? false : permissions ? permissions.canMove : fallbackManage);
 	const moveIntent = $derived<'move' | 'submit'>(bulkMove === 'submit' ? 'submit' : 'move');
 	const canDelete = $derived(permissions ? permissions.canDelete : bulkShelf ? false : adminCanManage);
+	const canArchive = $derived(!bulkShelf && !permissions && adminCanManage);
 	const canRemove = $derived(bulkShelf?.canManage ?? false);
 	const canHide = $derived(permissions?.canHide ?? false);
 	const detailQuery = $derived(includeHidden ? '?include_hidden=1' : '');
@@ -394,6 +395,14 @@
 				clearBulkError();
 				pushToast({ kind: 'success', message: m['catalog.selection.hide_success']({ count: succeededCount }) });
 			}
+		} else if (action === 'archive-library') {
+			if (succeededCount > 0) books = books.filter((book) => !succeeded.has(book.id));
+			if (failed > 0) {
+				bulkError = m['catalog.selection.archive_partial']({ archived: succeededCount, failed });
+			} else {
+				clearBulkError();
+				pushToast({ kind: 'success', message: m['catalog.selection.archive_success']({ count: succeededCount }) });
+			}
 		} else {
 			if (failed === 0) {
 				if (succeededCount > 0) reloadVersion += 1;
@@ -472,6 +481,7 @@
 							disabled={loading || loadingMore}
 							{canMove}
 							{canDelete}
+							{canArchive}
 							{canRemove}
 							{canHide}
 							{moveIntent}
