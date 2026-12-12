@@ -38,11 +38,13 @@
 		refreshKey = 0,
 		selectionEnabled = false,
 		bulkShelf,
+		bulkMove,
 		showCoverSize = false,
 		permissions,
 		includeHidden = false,
 		showReadingStatus = false,
 		toolbarActions,
+		toolbarTrailingActions,
 		subheader
 	}: {
 		scope: BookFilters;
@@ -56,6 +58,8 @@
 		selectionEnabled?: boolean;
 		/** Collection context: id is used for bulk move/remove; canManage reflects the viewer's collection permission. */
 		bulkShelf?: { id: number; canManage: boolean };
+		/** Restricts library-scope Move: 'none' hides it, 'submit' renders the review-submission copy. */
+		bulkMove?: 'none' | 'submit';
 		/** Shows the one-button cover-size cycle control. */
 		showCoverSize?: boolean;
 		/** Parent-resolved library permissions; omitted for admin/system pages that keep the viewer fallback. */
@@ -64,8 +68,10 @@
 		includeHidden?: boolean;
 		/** Shows the viewer's reading-status multi-select; only library pages offer it. */
 		showReadingStatus?: boolean;
-		/** Extra toolbar controls, rendered beside the selection toggle. */
+		/** Extra toolbar controls, rendered before the selection toggle and inline bulk actions. */
 		toolbarActions?: Snippet;
+		/** Controls pinned after the inline bulk actions, e.g. the private-shelf eye. */
+		toolbarTrailingActions?: Snippet;
 		/** Optional line rendered directly below the toolbar, for collection context. */
 		subheader?: Snippet;
 	} = $props();
@@ -93,7 +99,8 @@
 	let bulkError = $state('');
 	const fallbackManage = $derived(bulkShelf ? bulkShelf.canManage : adminCanManage);
 	const canSelect = $derived(selectionEnabled && (permissions ? permissions.canSelect : fallbackManage));
-	const canMove = $derived(permissions ? permissions.canMove : fallbackManage);
+	const canMove = $derived(bulkMove === 'none' ? false : permissions ? permissions.canMove : fallbackManage);
+	const moveIntent = $derived<'move' | 'submit'>(bulkMove === 'submit' ? 'submit' : 'move');
 	const canDelete = $derived(permissions ? permissions.canDelete : bulkShelf ? false : adminCanManage);
 	const canRemove = $derived(bulkShelf?.canManage ?? false);
 	const canHide = $derived(permissions?.canHide ?? false);
@@ -364,14 +371,18 @@
 		if (action === 'move-library' || action === 'delete-library') {
 			if (failed > 0) {
 				bulkError = action === 'move-library'
-					? m['catalog.selection.move_partial']({ moved: succeededCount, failed })
+					? moveIntent === 'submit'
+						? m['catalog.selection.submit_partial']({ moved: succeededCount, failed })
+						: m['catalog.selection.move_partial']({ moved: succeededCount, failed })
 					: m['catalog.selection.delete_partial']({ deleted: succeededCount, failed });
 			} else {
 				clearBulkError();
 				pushToast({
 					kind: 'success',
 					message: action === 'move-library'
-						? m['catalog.selection.move_success']({ count: succeededCount })
+						? moveIntent === 'submit'
+							? m['catalog.selection.submit_success']({ count: succeededCount })
+							: m['catalog.selection.move_success']({ count: succeededCount })
 						: m['catalog.selection.delete_success']({ count: succeededCount })
 				});
 			}
@@ -415,92 +426,90 @@
 <section class="space-y-5" aria-labelledby="book-results-heading">
 	<div class="flex flex-wrap items-end gap-4" class:justify-between={showHeading}>
 		<h2 id="book-results-heading" class={showHeading ? 'text-xl font-semibold' : 'sr-only'}>{m['catalog.books.title']()}</h2>
-		<div class="relative min-w-0">
-			<div class="min-w-0" inert={showBulkBar} class:invisible={showBulkBar}>
-				<div class="flex flex-wrap items-center gap-3">
-					{#if filterable}
-						<div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={m['catalog.books.filter_group']()}>
-							<CatalogFilters
-								{authors}
-								seriesOptions={series}
-								{tags}
-								author={selectedAuthor}
-								seriesFilter={selectedSeries}
-								tag={selectedTag}
-								statuses={selectedReadingStatuses}
-								showStatus={showReadingStatus}
-								activeCount={activeFilterChips.length}
-								{optionsLoading}
-								{optionsError}
-								onchange={(key, value) => changeQuery(key, value)}
-							/>
-						</div>
-					{/if}
-					<CatalogSort {sort} {hasSeriesFilter} onchange={(value) => changeQuery('sort', value)} />
-					<div class="ml-auto flex min-w-0 flex-wrap items-center gap-3">
-						<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
-						{#if showCoverSize && viewMode.mode === 'grid'}<BookDisplayPresets />{/if}
-						{#if selectionEnabled && canSelect}
-							<button
-								bind:this={selectionToggle}
-								type="button"
-								class={iconControlClass}
-								aria-label={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
-								title={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
-								aria-pressed={selecting}
-								onclick={toggleSelectionMode}
-							>
-								<Icon name="check" class={controlIconClass} />
-							</button>
-						{/if}
-						{@render toolbarActions?.()}
+		<div class="min-w-0">
+			<div class="flex flex-wrap items-center gap-3" data-testid="catalog-toolbar-row">
+				{#if filterable}
+					<div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={m['catalog.books.filter_group']()}>
+						<CatalogFilters
+							{authors}
+							seriesOptions={series}
+							{tags}
+							author={selectedAuthor}
+							seriesFilter={selectedSeries}
+							tag={selectedTag}
+							statuses={selectedReadingStatuses}
+							showStatus={showReadingStatus}
+							activeCount={activeFilterChips.length}
+							{optionsLoading}
+							{optionsError}
+							onchange={(key, value) => changeQuery(key, value)}
+						/>
 					</div>
+				{/if}
+				<CatalogSort {sort} {hasSeriesFilter} onchange={(value) => changeQuery('sort', value)} />
+				<div class="ml-auto flex min-w-0 flex-wrap items-center gap-3">
+					<ViewToggle view={viewMode.mode} onchange={(next) => setViewMode(next)} />
+					{#if showCoverSize && viewMode.mode === 'grid'}<BookDisplayPresets />{/if}
+					{@render toolbarActions?.()}
+					{#if selectionEnabled && canSelect}
+						<button
+							bind:this={selectionToggle}
+							type="button"
+							class={iconControlClass}
+							aria-label={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
+							title={selecting ? m['catalog.books.exit_multi_select']() : m['catalog.books.multi_select']()}
+							aria-pressed={selecting}
+							onclick={toggleSelectionMode}
+						>
+							<Icon name="check" class={controlIconClass} />
+						</button>
+					{/if}
+					{#if showBulkBar}
+						<BulkBookActions
+							selected={selectedBooks}
+							excludeLibraryId={bulkShelf ? undefined : scope.library_id}
+							shelfID={bulkShelf?.id}
+							disabled={loading || loadingMore}
+							{canMove}
+							{canDelete}
+							{canRemove}
+							{canHide}
+							{moveIntent}
+							onexit={exitSelection}
+							onfinished={finishBulk}
+						/>
+					{/if}
+					{@render toolbarTrailingActions?.()}
 				</div>
-				{#if activeFilterChips.length}
-					<ul class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5" aria-label={m['catalog.books.active_filters']()}>
+			</div>
+			{#if activeFilterChips.length}
+				<ul class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5" aria-label={m['catalog.books.active_filters']()}>
+					<li>
+						<button
+							type="button"
+							class={iconControlClass}
+							aria-label={m['catalog.books.clear_all_filters']()}
+							title={m['catalog.books.clear_all_filters']()}
+							data-testid="clear-all-filters"
+							onclick={clearFilters}
+						>
+							<Icon name="x" class={controlIconClass} />
+						</button>
+					</li>
+					{#each activeFilterChips as chip (`${chip.key}:${chip.key === 'reading_status' ? chip.status : chip.name}`)}
 						<li>
 							<button
 								type="button"
-								class={iconControlClass}
-								aria-label={m['catalog.books.clear_all_filters']()}
-								title={m['catalog.books.clear_all_filters']()}
-								data-testid="clear-all-filters"
-								onclick={clearFilters}
+								class="inline-flex max-w-64 items-center gap-1 rounded-full border border-slate-300 bg-slate-50 py-1 ps-2.5 pe-2 text-xs font-medium text-slate-700 hover:border-slate-400 hover:text-slate-900"
+								aria-label={m['catalog.books.remove_filter']({ label: chipLabel(chip) })}
+								onclick={() => removeFilterChip(chip)}
 							>
-								<Icon name="x" class={controlIconClass} />
+								<span class="truncate">{chipLabel(chip)}</span>
+								<Icon name="x" class="size-3.5 shrink-0" />
 							</button>
 						</li>
-						{#each activeFilterChips as chip (`${chip.key}:${chip.key === 'reading_status' ? chip.status : chip.name}`)}
-							<li>
-								<button
-									type="button"
-									class="inline-flex max-w-64 items-center gap-1 rounded-full border border-slate-300 bg-slate-50 py-1 ps-2.5 pe-2 text-xs font-medium text-slate-700 hover:border-slate-400 hover:text-slate-900"
-									aria-label={m['catalog.books.remove_filter']({ label: chipLabel(chip) })}
-									onclick={() => removeFilterChip(chip)}
-								>
-									<span class="truncate">{chipLabel(chip)}</span>
-									<Icon name="x" class="size-3.5 shrink-0" />
-								</button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
-			{#if showBulkBar}
-				<div class="absolute inset-0 z-10 flex items-center bg-[var(--shell-surface)]" data-testid="selection-toolbar-overlay">
-					<BulkBookActions
-						selected={selectedBooks}
-						excludeLibraryId={bulkShelf ? undefined : scope.library_id}
-						shelfID={bulkShelf?.id}
-						disabled={loading || loadingMore}
-						{canMove}
-						{canDelete}
-						{canRemove}
-						{canHide}
-						onexit={exitSelection}
-						onfinished={finishBulk}
-					/>
-				</div>
+					{/each}
+				</ul>
 			{/if}
 		</div>
 	</div>

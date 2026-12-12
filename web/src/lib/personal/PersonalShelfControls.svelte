@@ -1,7 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import DialogShell from '#lib/ui/DialogShell.svelte';
-	import LibraryUploadButton from '#lib/upload/LibraryUploadButton.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
@@ -12,12 +11,11 @@
 		unlockPersonalShelf
 	} from '#lib/catalog/api.js';
 
-	let { libraryId, unlocked, onunlocked, onlocked, onuploaded }: {
-		libraryId: number;
+	let { unlocked, onunlocked, onlocked, onchanged }: {
 		unlocked: boolean;
 		onunlocked: () => void;
 		onlocked: () => void;
-		onuploaded: () => void;
+		onchanged: () => void;
 	} = $props();
 
 	let unlockOpen = $state(false);
@@ -27,9 +25,10 @@
 	let lockBusy = $state(false);
 
 	$effect(() => {
-		// Uploads, assignments and deletes all dispatch this after the queue/dialog finishes.
+		// External mutations (uploads, edits, moves, deletes) dispatch this once they finish,
+		// so the host can refresh the visible list.
 		const changed = () => {
-			onuploaded();
+			onchanged();
 		};
 		window.addEventListener(BOOKS_CHANGED_EVENT, changed);
 		return () => window.removeEventListener(BOOKS_CHANGED_EVENT, changed);
@@ -98,7 +97,6 @@
 	>
 		<Icon name={unlocked ? 'eye-off' : 'eye'} class="size-5" />
 	</button>
-	<LibraryUploadButton {libraryId} onuploaded={onuploaded} />
 </div>
 
 <DialogShell

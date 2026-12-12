@@ -28,6 +28,8 @@
 		canDelete = false,
 		canRemove = false,
 		canHide = false,
+		/** 'submit' renders the review-submission copy for library-scope moves. */
+		moveIntent = 'move',
 		onfinished
 	}: {
 		selected: readonly Book[];
@@ -43,6 +45,8 @@
 		canRemove?: boolean;
 		/** Hiding is a personal-shelf feature; access to it is decided by the page. */
 		canHide?: boolean;
+		/** 'submit' renders the review-submission copy for library-scope moves. */
+		moveIntent?: 'move' | 'submit';
 		onfinished: (action: BulkAction, outcome: BulkBookOutcome) => void;
 	} = $props();
 
@@ -57,6 +61,9 @@
 	let controller: AbortController | null = null;
 	const ids = $derived([...new Set(selected.map((book) => book.id))]);
 	const count = $derived(ids.length);
+	const moveLabel = $derived(moveIntent === 'submit' ? m['catalog.selection.submit']() : m['catalog.selection.move']());
+	const moveTitle = $derived(moveIntent === 'submit' ? m['catalog.selection.submit_title']() : m['catalog.selection.move_title']());
+	const moveDescription = $derived(moveIntent === 'submit' ? m['catalog.selection.submit_description']({ count }) : m['catalog.selection.move_description']({ count }));
 
 	onDestroy(() => controller?.abort());
 
@@ -205,12 +212,12 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-center gap-2" role="group" aria-label={mode === 'library' ? m['catalog.selection.actions']() : m['shelves.bulk.actions']()} data-testid="selection-bulk-bar">
+<div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={mode === 'library' ? m['catalog.selection.actions']() : m['shelves.bulk.actions']()} data-testid="selection-bulk-bar">
 	<span class="text-sm text-slate-600" aria-live="polite" data-testid="selection-count">{m['catalog.books.selected']({ count })}</span>
 	{#if mode === 'library' && canMove}
 		<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
 			<Icon name="move" class={controlIconClass} />
-			<span>{m['catalog.selection.move']()}</span>
+			<span>{moveLabel}</span>
 		</button>
 	{/if}
 	{#if mode === 'library' && canDelete}
@@ -248,16 +255,16 @@
 </div>
 
 {#if mode === 'library'}
-	<DialogShell open={dialog === 'move'} id={moveDialogId} title={m['catalog.selection.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-submit`} onclose={close}>
+	<DialogShell open={dialog === 'move'} id={moveDialogId} title={moveTitle} busy={busy} initialFocus={`#${moveDialogId}-submit`} onclose={close}>
 		<form onsubmit={submitMove} novalidate>
-			<p class="mt-3 text-sm text-slate-600">{m['catalog.selection.move_description']({ count })}</p>
+			<p class="mt-3 text-sm text-slate-600">{moveDescription}</p>
 			{#if error}
 				<AppMessage kind="error" class="mt-3" message={error} />
 			{/if}
 			<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
 				<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
 				<button id={`${moveDialogId}-submit`} type="submit" class={primaryButton} disabled={busy}>
-					{m['catalog.selection.move']()}
+					{moveLabel}
 				</button>
 			</div>
 		</form>

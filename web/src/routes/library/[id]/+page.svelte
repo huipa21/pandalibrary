@@ -100,21 +100,22 @@
 	{#if library}
 	<div class="flex min-w-0 flex-wrap items-center gap-1.5">
 		{#if personal}
-			<PersonalShelfControls
-				libraryId={library.id}
-				{unlocked}
-				onunlocked={() => { unlocked = true; refresh(); }}
-				onlocked={() => { unlocked = false; refresh(); }}
-				onuploaded={refresh}
-			/>
+			<LibraryUploadButton libraryId={library.id} submitForReview={false} onuploaded={refresh} />
 		{:else}
-			<LibraryUploadButton
-				libraryId={library.id}
-				submitForReview={!admin}
-				onuploaded={refresh}
-			/>
+			<LibraryUploadButton libraryId={library.id} submitForReview={!admin} onuploaded={refresh} />
 		{/if}
 	</div>
+	{/if}
+{/snippet}
+
+{#snippet shelfTrailing()}
+	{#if library && personal}
+		<PersonalShelfControls
+			{unlocked}
+			onunlocked={() => { unlocked = true; refresh(); }}
+			onlocked={() => { unlocked = false; refresh(); }}
+			onchanged={refresh}
+		/>
 	{/if}
 {/snippet}
 
@@ -139,6 +140,8 @@
 			includeHidden={unlocked}
 			{refreshKey}
 			toolbarActions={shelfControls}
+			toolbarTrailingActions={shelfTrailing}
+			bulkMove={personal ? 'submit' : 'none'}
 		/>
 	{/if}
 </section>

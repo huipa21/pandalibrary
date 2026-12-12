@@ -212,39 +212,34 @@ test('checker appears and selecting does not shift the book grid', async ({ page
 	const main = page.getByRole('main');
 	const checker = main.locator('button[aria-pressed]');
 	const grid = main.locator('ul.book-grid');
-	const toolbar = main.locator('div.flex.flex-wrap.items-end.gap-3');
+	const toolbar = main.locator('[data-testid="catalog-toolbar-row"]');
 	await expect(grid.getByTitle('A Book', { exact: true })).toBeVisible();
 	await expect(checker).toBeVisible();
 	await expect(checker).toHaveAttribute('aria-label', 'Select multiple books');
 	await expect(checker).toHaveAttribute('aria-pressed', 'false');
 
 	const gridBefore = await grid.boundingBox();
-	const toolbarBefore = await toolbar.boundingBox();
-	if (!gridBefore || !toolbarBefore) throw new Error('Book grid or toolbar is missing');
+	if (!gridBefore) throw new Error('Book grid is missing');
 
 	await checker.click();
 	await main.getByRole('checkbox', { name: 'Select A Book', exact: true }).check();
 	const bar = page.getByTestId('selection-bulk-bar');
 	await expect(bar).toBeVisible();
+	await expect(toolbar.getByTestId('selection-bulk-bar')).toBeVisible();
 	await expect(page.getByTestId('selection-count')).toHaveText('1 selected');
-	await expect(page.getByTestId('selection-toolbar-overlay')).toBeVisible();
 	await expect(page.getByTestId('selection-remove')).toHaveText('Remove');
 
 	const gridAfter = await grid.boundingBox();
-	const toolbarAfter = await toolbar.boundingBox();
-	if (!gridAfter || !toolbarAfter) throw new Error('Book grid or toolbar disappeared in selection mode');
+	if (!gridAfter) throw new Error('Book grid disappeared in selection mode');
 	expect(Math.abs(gridAfter.y - gridBefore.y)).toBeLessThanOrEqual(1);
-	expect(Math.abs(toolbarAfter.height - toolbarBefore.height)).toBeLessThanOrEqual(1);
 
-	await expect(toolbar).toBeHidden();
-	expect(await toolbar.evaluate((node) => node.hasAttribute('inert'))).toBe(true);
-	await expect(page.locator('#sort-books')).toBeHidden();
+	await expect(toolbar).toBeVisible();
+	await expect(main.locator('#sort-books')).toBeVisible();
 
 	await page.getByTestId('selection-exit').click();
 	await expect(bar).toHaveCount(0);
-	await expect(page.getByTestId('selection-toolbar-overlay')).toHaveCount(0);
 	await expect(toolbar).toBeVisible();
-	expect(await toolbar.evaluate((node) => node.hasAttribute('inert'))).toBe(false);
+	await expect(main.locator('#sort-books')).toBeVisible();
 	await expect(checker).toBeVisible();
 	await expect(checker).toHaveAttribute('aria-label', 'Select multiple books');
 	await expect(checker).toBeFocused();
