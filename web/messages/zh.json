@@ -1323,6 +1323,7 @@
 	"metadata.section.classification": "分类与标签",
 	"metadata.section.providers": "标识符",
 	"metadata.section.description": "简介",
+	"metadata.section.sources": "字段来源",
 	"metadata.description.count": "{count} 个字符",
 	"metadata.health.title": "元数据完整度",
 	"metadata.health.score": "{filled} / {total} 个关键字段已填写",

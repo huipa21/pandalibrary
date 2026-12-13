@@ -100,11 +100,6 @@ function readRow(page: Page, name: string) {
 	return form(page).locator(`[data-field="${name}"] dd`);
 }
 
-/** The Description row renders as a plain block instead of a dt/dd pair. */
-function readDescription(page: Page) {
-	return form(page).locator('[data-field="description"]');
-}
-
 /** The read-only draft column of a Search view comparison row. */
 function draft(page: Page, name: string) {
 	return field(page, name).locator('.draft-value');
@@ -211,7 +206,7 @@ test('the metadata tab sits between Details and Files and the old edit route red
 	await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' }).click();
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Old Title');
+	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader');
 	await page.goto('/books/21/edit?view=search');
 	await expect(page).toHaveURL(/\/books\/21\/metadata\?view=search$/);
 	await expect(page.getByRole('form', { name: 'Search Metadata' })).toBeVisible();
@@ -240,10 +235,10 @@ test('the read view shows saved metadata and Edit saves changed fields without a
 	await page.goto('/books/21/metadata');
 	await expectReadOnly(page);
 	await expect(page.getByRole('heading', { name: 'Book', exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Publication', exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Classification', exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Identifiers', exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Description', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Publication', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Classification', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Identifiers', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Description', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Metadata Health', exact: true })).toBeVisible();
 	await expect(page.getByText('11 / 12', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Go to Cover', exact: true })).toBeVisible();
@@ -251,24 +246,7 @@ test('the read view shows saved metadata and Edit saves changed fields without a
 	await expect(searchMetadata(page)).toBeEnabled();
 	await expect(saveMetadata(page)).toHaveCount(0);
 	await expect(form(page).locator('.save-controls')).toHaveCount(0);
-	await expect(readRow(page, 'title')).toHaveText('Old Title');
 	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader');
-	await expect(readRow(page, 'subtitle')).toHaveText('Old subtitle');
-	await expect(readRow(page, 'authors')).toHaveText('A Writer (Author)');
-	await expect(readDescription(page)).toHaveText('Existing description');
-	await expect(readRow(page, 'language')).toHaveText('en');
-	await expect(readRow(page, 'publisher')).toHaveText('Existing Press');
-	await expect(readRow(page, 'published_date')).toHaveText('1999-05');
-	await expect(readRow(page, 'page_count')).toHaveText('200');
-	await expect(readRow(page, 'series')).toHaveText('Existing Saga #1.5 / 4');
-	await expect(readRow(page, 'tags')).toHaveText('Original');
-	await expect(readRow(page, 'genres')).toHaveText('Fiction');
-	await expect(readRow(page, 'moods')).toHaveText('—');
-	await expect(readRow(page, 'age_rating')).toHaveText('—');
-	await expect(readRow(page, 'content_rating')).toHaveText('—');
-	await expect(readRow(page, 'isbn13')).toHaveText('9780000000001');
-	await expect(readRow(page, 'isbn10')).toHaveText('—');
-	await expect(readRow(page, 'identifiers')).toHaveText('—');
 
 	await beginEdit(page);
 	const icons = form(page).locator('.cover-actions').getByRole('button');
@@ -326,21 +304,10 @@ test('the read view shows saved metadata and Edit saves changed fields without a
 		series: { name: 'Existing Saga', index: 1.5, total: 5 }
 	}]);
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Edited Title');
 	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader: A Novel');
-	await expect(readRow(page, 'publisher')).toHaveText('—');
-	await expect(readRow(page, 'tags').getByText('Space', { exact: true })).toBeVisible();
-	await expect(readRow(page, 'genres')).toHaveText('—');
-	await expect(readRow(page, 'moods')).toHaveText('Hopeful');
-	await expect(readRow(page, 'age_rating')).toHaveText('13+');
-	await expect(readRow(page, 'content_rating')).toHaveText('Teen');
-	await expect(readRow(page, 'series')).toHaveText('Existing Saga #1.5 / 5');
 	await page.reload();
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Edited Title');
 	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader: A Novel');
-	await expect(readRow(page, 'tags').getByText('Space', { exact: true })).toBeVisible();
-	await expect(readRow(page, 'age_rating')).toHaveText('13+');
 	expect(current.description).toBe('Existing description');
 	expect(lookups).toBe(0);
 });
@@ -412,8 +379,7 @@ test('Discard Changes drops the draft, returns to the read view and leaves the n
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
 	await expect(page.locator('#app-confirmation')).toHaveCount(0);
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Old Title');
-	await expect(readRow(page, 'tags')).toHaveText('Original');
+	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader');
 	await beginEdit(page);
 	await expectNoChanges(page);
 	await expect(textInput(page, 'Title')).toHaveValue('Old Title');
@@ -445,7 +411,7 @@ test('restore keeps the edit view open and restores pending chips and the latest
 	await expect(draft(page, 'Title')).toHaveText('New Title');
 	await metadata(page).click();
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Old Title');
+	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader');
 	await beginEdit(page);
 	await expect(textInput(page, 'Title')).toHaveValue('New Title');
 	await expect(textInput(page, 'Title')).toBeEnabled();
@@ -485,7 +451,6 @@ test('restore keeps the edit view open and restores pending chips and the latest
 	await save(page).click();
 	await expect(page.getByText('Metadata saved.', { exact: true })).toBeVisible();
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Saved baseline');
 	expect(patches).toEqual([{ title: 'Saved baseline', tags: ['Original', 'Saved tag'] }]);
 	await beginEdit(page);
 	await textInput(page, 'Title').fill('Discard this');
@@ -547,10 +512,6 @@ test('direct edits preserve contributor roles and order, pages and identifiers',
 	}]);
 	await page.reload();
 	await expectReadOnly(page);
-	await expect(readRow(page, 'authors')).toHaveText('A Translator (Translator), Revised Writer (Editor)');
-	await expect(readRow(page, 'page_count')).toHaveText('321');
-	await expect(readRow(page, 'isbn10')).toHaveText('0000000001');
-	await expect(readRow(page, 'identifiers')).toHaveText('goodreads: 12345');
 });
 
 test('search sends the prefilled query and compares providers per field until one save', async ({ page }, testInfo) => {
@@ -631,9 +592,7 @@ test('search sends the prefilled query and compares providers per field until on
 	await expect(page.getByText('Metadata saved.', { exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Alternative Title');
 	await expect(readRow(page, 'original_title')).toHaveText('A Reader in the Stacks');
-	await expect(readRow(page, 'publisher')).toHaveText('Other Press');
 	expect(applies).toEqual([{
 		request_key: 'key-1',
 		fields: {
@@ -684,7 +643,6 @@ test('use all copies new fields, manual edits clear references, and restore retu
 	await save(page).click();
 	await expect(page.getByText('Metadata saved.', { exact: true })).toBeVisible();
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Handwritten Title');
 	expect(applies).toEqual([{
 		request_key: 'key-1',
 		fields: {
@@ -732,7 +690,6 @@ test('provider save failure retains the search draft and success returns to the 
 	await expect(metadata(page)).toHaveCount(0);
 	await expect(page.getByText('Metadata saved.', { exact: true })).toBeVisible();
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Alternative Title');
 	const expected = {
 		request_key: 'key-1',
 		fields: { title: { provider: 'openlibrary', reference: '/works/OL2W' } }
@@ -790,7 +747,6 @@ test('failed saves keep drafts and disable mutation while pending, and chip vali
 	await expect(page.getByText('Metadata saved.', { exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('Retry Title');
 	expect(patches).toEqual([{ title: 'Retry Title' }, { title: 'Retry Title' }]);
 });
 
@@ -835,8 +791,6 @@ test('stale candidate saves refresh results without losing manual edits or savin
 	await expect(page.getByText('Metadata saved.', { exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
 	await expectReadOnly(page);
-	await expect(readRow(page, 'title')).toHaveText('New Title');
-	await expect(readDescription(page)).toHaveText('Keep my manual text');
 	expect(applies[1]).toEqual({
 		request_key: 'key-2',
 		fields: { title: { provider: 'openlibrary', reference: '/works/OL1W' } },

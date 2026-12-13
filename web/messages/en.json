@@ -1323,6 +1323,7 @@
 	"metadata.section.classification": "Classification",
 	"metadata.section.providers": "Identifiers",
 	"metadata.section.description": "Description",
+	"metadata.section.sources": "Field Sources",
 	"metadata.description.count": "{count} characters",
 	"metadata.health.title": "Metadata Health",
 	"metadata.health.score": "{filled} of {total} key fields complete",

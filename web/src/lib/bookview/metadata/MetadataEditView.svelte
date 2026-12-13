@@ -65,8 +65,12 @@
 	event.preventDefault();
 	onSave();
 }}>
-	<div class="grid min-w-0 gap-4 md:grid-cols-[10rem_minmax(0,1fr)] xl:grid-cols-[10rem_minmax(0,1fr)_16rem]">
-		<MetadataCoverRail mode="edit" {editor} {coverSource} {onSearch} {onCancel} {onSave} />
+	<div class="grid min-w-0 gap-4 md:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]">
+		<div class="grid min-w-0 content-start gap-4">
+			<MetadataCoverRail mode="edit" {editor} {coverSource} {onSearch} {onCancel} {onSave} />
+			<ProviderRatings {editor} />
+			<MetadataHealth draft={editor.draft} {hasCover} />
+		</div>
 
 		<fieldset class="grid min-w-0 content-start gap-4" disabled={blocked}>
 			<legend class="sr-only">{m['metadata.form.name']()}</legend>
@@ -228,10 +232,5 @@
 				</fieldset>
 			</MetadataSection>
 		</fieldset>
-
-		<aside class="grid min-w-0 content-start gap-4 md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
-			<ProviderRatings {editor} />
-			<MetadataHealth draft={editor.draft} {hasCover} />
-		</aside>
 	</div>
 </form>
