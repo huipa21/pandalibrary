@@ -81,7 +81,8 @@
 	{:else}
 		{#if editor.notice}<AppMessage kind="info" message={editor.notice} />{/if}
 		{#if view === 'search'}
-			<button type="button" class="back-button" disabled={editor.busy}
+			<button type="button" class="inline-flex items-center gap-1.5 self-start rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+				disabled={editor.busy}
 				onclick={() => openView('edit')}><Icon name="arrow-left" />{m['bv4.tabs.metadata']()}</button>
 			<MetadataSearchView {editor} coverSource={editor.uploadedCoverUrl ?? context.coverSource} onSave={saveSearch} />
 		{:else}
@@ -92,7 +93,4 @@
 
 <style>
 	.metadata-tab { display: grid; gap: 1rem; min-width: 0; }
-	.back-button { display: inline-flex; align-items: center; gap: 0.375rem; justify-self: start; border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.375rem 0.75rem; font-size: 0.875rem; }
-	.back-button:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }
-	.back-button:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

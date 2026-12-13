@@ -9,6 +9,7 @@ function baseBook(overrides: Record<string, unknown> = {}) {
 		owner_id: null,
 		visibility: 'library',
 		can_manage_visibility: false,
+		can_edit: true,
 		title: 'Old Title',
 		sort_title: 'Old Title',
 		subtitle: 'Old subtitle',
@@ -195,6 +196,14 @@ test('metadata is immediately editable and the icon row saves changed fields wit
 
 	await page.goto('/books/21/metadata');
 	await expectClean(page);
+	await expect(page.getByRole('heading', { name: 'Book', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Publication', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Classification', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Identifiers', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Description', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Metadata Health', exact: true })).toBeVisible();
+	await expect(page.getByText('11 / 12', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Go to Cover', exact: true })).toBeVisible();
 	await expect(page.getByRole('navigation', { name: 'Metadata View' })).toHaveCount(0);
 	await expect(searchMetadata(page)).toBeEnabled();
 	const icons = form(page).locator('.cover-actions').getByRole('button');
@@ -457,7 +466,7 @@ test('search sends the prefilled query and compares providers per field until on
 	await query.getByRole('checkbox', { name: 'neodb' }).uncheck();
 	await query.getByRole('checkbox', { name: 'openlibrary' }).uncheck();
 	await search(page);
-	await expect(query.getByRole('alert')).toHaveText('Select at least one provider.');
+	await expect(query.getByRole('alert')).toContainText('Select at least one provider.');
 	await query.getByRole('checkbox', { name: 'neodb' }).check();
 	await query.getByRole('checkbox', { name: 'openlibrary' }).check();
 	await query.getByRole('textbox', { name: 'Title' }).fill('Custom Title');
@@ -618,7 +627,7 @@ test('failed saves keep drafts and disable mutation while pending, and chip vali
 	await expect(tab(page).getByRole('alert')).toContainText('Tag names must be unique');
 	await field(page, 'Genres').getByRole('textbox', { name: 'New genre', exact: true }).fill('fiction');
 	await field(page, 'Genres').getByRole('button', { name: 'Add genre', exact: true }).click();
-	await expect(tab(page).getByRole('alert')).toHaveText('Each name can only appear once.');
+	await expect(tab(page).getByRole('alert')).toContainText('Each name can only appear once.');
 	expect(patches).toHaveLength(0);
 	await tags.getByRole('textbox', { name: 'New tag', exact: true }).fill('');
 	await field(page, 'Genres').getByRole('textbox', { name: 'New genre', exact: true }).fill('');
@@ -804,13 +813,13 @@ test('unsaved edits ask before leaving the metadata tab', async ({ page }) => {
 
 test('non-administrators do not see the metadata tab and are refused by its route', async ({ page }) => {
 	await authenticate(page, 'user');
-	await page.route('**/api/v1/books/21', (route) => route.fulfill({ json: { book: baseBook() } }));
+	await page.route('**/api/v1/books/21', (route) => route.fulfill({ json: { book: baseBook({ can_edit: false }) } }));
 	await page.goto('/books/21');
 	await expect(page.getByRole('heading', { name: 'Old Title' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: /Metadata/ })).toHaveCount(0);
 	await page.goto('/books/21/edit');
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
-	await expect(tab(page).getByRole('alert')).toHaveText('Only administrators can edit book metadata.');
+	await expect(tab(page).getByText('Only administrators can edit book metadata.')).toBeVisible();
 	await expect(page.getByRole('form', { name: 'Book Metadata' })).toHaveCount(0);
 });

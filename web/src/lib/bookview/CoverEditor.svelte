@@ -269,9 +269,9 @@
 	.swatch input:checked + .swatch-color { box-shadow: inset 0 0 0 2px white; outline: 2px solid var(--shell-active, #047857); outline-offset: 1px; }
 	.swatch input:focus-visible + .swatch-color, .generated:focus-visible { outline: 2px solid var(--shell-active, #047857); outline-offset: 3px; }
 	label { display: grid; gap: 0.5rem; font-size: 0.875rem; }
-	.generated { border: 1px solid #94a3b8; border-radius: 0.375rem; padding: 0.4rem; }
+	.generated { border: 1px solid var(--shell-border); border-radius: 0.375rem; padding: 0.4rem; }
 	input[type='range'] { width: 100%; }
-	.hint { color: #64748b; font-size: 0.8rem; }
+	.hint { color: var(--shell-muted); font-size: 0.8rem; }
 	.original { position: relative; width: 100%; margin-inline: auto; overflow: hidden; }
 	.original img { display: block; width: 100%; height: 100%; }
 	.selection { position: absolute; border: 2px solid white; outline: 1px solid #0f172a; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 48%); background: transparent; cursor: grab; touch-action: none; }

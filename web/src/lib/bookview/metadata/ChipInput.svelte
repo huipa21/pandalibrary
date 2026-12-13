@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inputClass, secondaryButton } from '#lib/admin/ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import type { MetadataEditorState, TermField } from './editor-state.svelte.js';
 
@@ -15,39 +16,20 @@
 	const inputId = $derived(`metadata-new-${field}`);
 </script>
 
-<ul class="chips">
+<ul class="flex min-w-0 flex-wrap gap-1.5">
 	{#each editor.draft[field] as name, index (index)}
-		<li class="chip">
-			<span class="chip-name">{name}</span>
-			<button type="button" class="chip-remove" aria-label={removeLabel(name)} title={removeText}
-				onclick={() => editor.removeTerm(field, index)}><Icon name="x" class="size-3" /></button>
+		<li class="inline-flex max-w-full items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-2.5 pr-1 text-[13px]">
+			<span class="break-words">{name}</span>
+			<button type="button" class="inline-flex size-6 items-center justify-center rounded-full hover:bg-slate-200"
+				aria-label={removeLabel(name)} title={removeText}
+				onclick={() => editor.removeTerm(field, index)}><Icon name="x" class="size-3.5" /></button>
 		</li>
 	{/each}
 </ul>
 {#if !editor.draft[field].length}<p class="text-sm text-slate-500">{emptyLabel}</p>{/if}
-<div class="chip-entry">
+<div class="mt-1.5 flex min-w-0 gap-2">
 	<label class="sr-only" for={inputId}>{newLabel}</label>
-	<input id={inputId} placeholder={newLabel} bind:value={editor.pending[field]} oninput={() => editor.edited(field)}
+	<input class={`${inputClass} min-w-16 flex-1`} id={inputId} placeholder={newLabel} bind:value={editor.pending[field]} oninput={() => editor.edited(field)}
 		onkeydown={(event) => { if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); editor.addTerm(field); } }} />
-	<button type="button" class="secondary-button" onclick={() => editor.addTerm(field)}>{addLabel}</button>
+	<button type="button" class={secondaryButton} onclick={() => editor.addTerm(field)}>{addLabel}</button>
 </div>
-
-<style>
-	.chips { display: flex; flex-wrap: wrap; gap: 0.375rem; min-width: 0; }
-	.chips:empty { display: none; }
-	.chip {
-		display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%;
-		border-radius: 999px; background: #e2e8f0; padding: 0.125rem 0.25rem 0.125rem 0.625rem; font-size: 0.8125rem;
-	}
-	.chip-name { overflow-wrap: anywhere; }
-	.chip-remove {
-		display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem;
-		border-radius: 999px; font-size: 1rem; line-height: 1;
-	}
-	.chip-remove:hover { background: #cbd5e1; }
-	.secondary-button { border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.375rem 0.75rem; font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
-	button:focus-visible, input:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }
-	input { width: 100%; border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.375rem 0.625rem; }
-	.chip-entry { display: flex; gap: 0.5rem; min-width: 0; margin-top: 0.375rem; }
-	.chip-entry input { flex: 1; min-width: 4rem; }
-</style>

@@ -4,6 +4,7 @@
 	import { candidateKey, candidateOffers, candidateValues } from '#lib/metadata/merge.js';
 	import { MERGE_FIELDS, type MergeField } from '#lib/metadata/types.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import MetadataSaveBar from './MetadataSaveBar.svelte';
 	import ProvenanceBadge from './ProvenanceBadge.svelte';
 	import type { MetadataEditorState } from './editor-state.svelte.js';
@@ -52,7 +53,7 @@
 	{/if}
 {/snippet}
 
-<form aria-label={m['metadata.search.heading']()} class="search-card" onsubmit={(event) => { event.preventDefault(); void editor.searchProviders(); }}>
+<form aria-label={m['metadata.search.heading']()} class="search-card card" onsubmit={(event) => { event.preventDefault(); void editor.searchProviders(); }}>
 	<p class="text-sm text-slate-600">{m['metadata.search.help']()}</p>
 	<div class="query-grid">
 		<fieldset class="providers" disabled={disabled}>
@@ -84,13 +85,13 @@
 			<input id="metadata-search-author" bind:value={editor.search.author} disabled={disabled} />
 		</div>
 		<div class="search-action">
-			<button type="submit" class="primary-button" disabled={disabled}>{m['metadata.search.submit']()}</button>
+			<button type="submit" class={primaryButton} disabled={disabled}>{m['metadata.search.submit']()}</button>
 		</div>
 	</div>
-	{#if editor.searchError}<AppMessage kind="error" message={editor.searchError} />{/if}
+	{#if editor.searchError}<AppMessage kind="error" inline message={editor.searchError} />{/if}
 </form>
 
-<div class="cover-upload" aria-busy={editor.uploading}>
+<div class="cover-upload card" aria-busy={editor.uploading}>
 	<label for="metadata-search-cover-upload">{m['metadata.cover.upload']()}</label>
 	<input id="metadata-search-cover-upload" type="file" accept="image/jpeg,image/png,image/webp" {disabled}
 		onchange={(event) => {
@@ -123,7 +124,7 @@
 {#if editor.lookup}
 	{@const candidate = editor.candidate}
 	{@const source = editor.source}
-	<form aria-label={m['metadata.form.name']()} class="compare-form" onsubmit={(event) => { event.preventDefault(); void onSave(); }}>
+	<form aria-label={m['metadata.form.name']()} class="compare-form card" onsubmit={(event) => { event.preventDefault(); void onSave(); }}>
 		{#if editor.sources.length && source}
 			<div class="source-controls">
 				<div role="tablist" aria-label={m['metadata.lookup.heading']()} class="source-tabs">
@@ -151,7 +152,7 @@
 						{/if}
 					</div>
 				{/each}
-				<button type="button" class="secondary-button" disabled={disabled || !candidate} onclick={() => editor.useAll()}>{m['metadata.candidate.use_available']()}</button>
+				<button type="button" class={secondaryButton} disabled={disabled || !candidate} onclick={() => editor.useAll()}>{m['metadata.candidate.use_available']()}</button>
 				<p class="use-all-hint">{m['metadata.use_all_hint']()}</p>
 			</div>
 		{/if}
@@ -173,7 +174,7 @@
 									{:else if editor.chosenCoverError}
 										<AppMessage kind="error">
 											<p class="min-w-0 flex-1">{editor.chosenCoverError}</p>
-											<button type="button" class="secondary-button" disabled={disabled}
+											<button type="button" class={secondaryButton} disabled={disabled}
 												onclick={() => editor.loadCover(editor.selections.cover, editor.lookup?.request_key, true)}>{m['catalog.retry']()}</button>
 										</AppMessage>
 									{/if}
@@ -184,10 +185,10 @@
 							{/if}
 						</div>
 						<div class="copy-controls">
-							<button type="button" class="secondary-button" aria-label={m['metadata.field.use_found']({ field: fieldLabels[field]() })}
+							<button type="button" class={secondaryButton} aria-label={m['metadata.field.use_found']({ field: fieldLabels[field]() })}
 								title={m['metadata.field.use_found']({ field: fieldLabels[field]() })} disabled={editor.lookupPending || !candidateOffers(candidate, field)}
 								onclick={() => editor.useFound(field)}>←</button>
-							<button type="button" class="secondary-button" aria-label={m['metadata.field.restore']({ field: fieldLabels[field]() })}
+							<button type="button" class={secondaryButton} aria-label={m['metadata.field.restore']({ field: fieldLabels[field]() })}
 								title={m['metadata.field.restore']({ field: fieldLabels[field]() })} onclick={() => editor.restore(field)}>↶</button>
 						</div>
 						<div class="found-value">
@@ -198,7 +199,7 @@
 								{:else if editor.previewError}
 									<AppMessage kind="error">
 										<p class="min-w-0 flex-1">{editor.previewError}</p>
-										<button type="button" class="secondary-button" disabled={disabled}
+										<button type="button" class={secondaryButton} disabled={disabled}
 											onclick={() => editor.loadCover(candidate, editor.lookup?.request_key, false)}>{m['catalog.retry']()}</button>
 									</AppMessage>
 								{/if}
@@ -215,40 +216,43 @@
 {/if}
 
 <style>
-	.search-card, .compare-form { min-width: 0; border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 1rem; }
-	.search-card { display: grid; gap: 0.75rem; }
-	.cover-upload { display: grid; gap: 0.25rem; min-width: 0; border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 0.75rem 1rem; }
-	.cover-upload label { font-size: 0.8125rem; font-weight: 600; color: #334155; }
+	.search-card { display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }
+	.compare-form { display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }
+	.cover-upload { display: grid; gap: 0.25rem; min-width: 0; padding: 0.75rem 1rem; }
+	.cover-upload label { font-size: 0.8125rem; font-weight: 600; color: var(--shell-text); }
 	.cover-upload input[type='file'] { width: 100%; min-width: 0; font-size: 0.75rem; }
-	.cover-upload .hint { font-size: 0.75rem; color: #64748b; }
-	.use-all-hint { font-size: 0.8rem; color: #64748b; }
+	.cover-upload .hint { font-size: 0.75rem; color: var(--shell-muted); }
+	.use-all-hint { font-size: 0.8rem; color: var(--shell-muted); }
 	.query-grid { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; gap: 0.75rem; align-items: end; }
 	.providers { min-width: 0; }
-	.providers legend, label { display: block; margin-bottom: 0.25rem; font-size: 0.8125rem; font-weight: 600; color: #334155; }
+	.providers legend, label { display: block; margin-bottom: 0.25rem; font-size: 0.8125rem; font-weight: 600; color: var(--shell-text); }
 	.provider-options { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
 	.provider-option { display: inline-flex; align-items: center; gap: 0.375rem; margin: 0; font-weight: 400; font-size: 0.875rem; }
 	.provider-option input { width: auto; }
-	input, select { width: 100%; min-width: 0; max-width: 100%; border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.375rem 0.625rem; background: white; }
-	.primary-button, .secondary-button { border-radius: 0.375rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; font-weight: 500; }
-	.primary-button { background: #0f172a; color: white; white-space: nowrap; }
-	.secondary-button { border: 1px solid #cbd5e1; }
-	button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }
+	input, select {
+		width: 100%; min-width: 0; max-width: 100%; border: 1px solid var(--shell-border); border-radius: 0.375rem;
+		padding: 0.375rem 0.625rem; background: var(--shell-surface); color: var(--shell-text);
+	}
+	button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--shell-active); outline-offset: -2px; }
 	button:disabled { opacity: 0.5; cursor: not-allowed; }
-	.source-controls { display: grid; gap: 0.75rem; margin-bottom: 1.25rem; min-width: 0; }
+	.source-controls { display: grid; gap: 0.75rem; margin-bottom: 0.75rem; min-width: 0; }
 	.source-controls > button { justify-self: start; }
 	.source-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-	.source-tabs button { border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.5rem 0.75rem; overflow-wrap: anywhere; }
-	.source-tabs button[aria-selected="true"] { border-color: #0f172a; background: #f1f5f9; font-weight: 600; }
-	.metadata-row { position: relative; min-width: 0; margin-top: 0.75rem; border-top: 1px solid #e2e8f0; padding-top: 0.625rem; }
-	.metadata-row legend { padding-right: 0.5rem; font-weight: 600; }
+	.source-tabs button {
+		border: 1px solid var(--shell-border); border-radius: 0.375rem; padding: 0.5rem 0.75rem;
+		overflow-wrap: anywhere; color: var(--shell-text); background: var(--shell-surface);
+	}
+	.source-tabs button[aria-selected='true'] { border-color: var(--shell-text); background: var(--shell-hover); font-weight: 600; }
+	.metadata-row { position: relative; min-width: 0; margin-top: 0.75rem; border-top: 1px solid var(--shell-border); padding-top: 0.625rem; }
+	.metadata-row legend { padding-right: 0.5rem; font-weight: 600; color: var(--shell-text); }
 	.metadata-row > :global(.provenance) { position: absolute; top: 0.625rem; right: 0; }
 	.comparison-grid, .comparison-heading { display: grid; grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1fr); gap: 0.75rem; }
-	.comparison-heading { font-size: 0.875rem; font-weight: 600; color: #475569; }
+	.comparison-heading { font-size: 0.875rem; font-weight: 600; color: var(--shell-muted); }
 	.draft-value, .found-value { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; }
 	.copy-controls { display: flex; justify-content: center; gap: 0.5rem; }
 	.copy-controls button { width: 2.75rem; min-height: 2.75rem; padding: 0.25rem; font-size: 1.25rem; }
 	fieldset:disabled .draft-value { opacity: 0.6; }
-	.cover-image { max-width: 100%; max-height: 12rem; border-radius: 0.375rem; object-fit: contain; background: #f1f5f9; }
+	.cover-image { max-width: 100%; max-height: 12rem; border-radius: 0.375rem; object-fit: contain; background: var(--shell-hover); }
 	@media (max-width: 1023px) {
 		.query-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.providers { grid-column: 1 / -1; }
@@ -258,7 +262,7 @@
 		.comparison-heading { display: none; }
 		.comparison-grid { grid-template-columns: minmax(0, 1fr); }
 		.copy-controls { justify-content: flex-start; }
-		.found-value { border-left: 2px solid #e2e8f0; padding-left: 0.75rem; }
+		.found-value { border-left: 2px solid var(--shell-border); padding-left: 0.75rem; }
 		.search-card, .compare-form { padding: 0.75rem; }
 	}
 </style>

@@ -8,12 +8,13 @@
 	type Props = {
 		value: number | null;
 		size?: 'sm' | 'md' | 'lg';
+		showValue?: boolean;
 	} & (
 		| { editable: true; onChange: (value: number | null) => void }
 		| { editable?: false; onChange?: (value: number | null) => void }
 	);
 
-	let { value, editable = false, onChange, size = 'md' }: Props = $props();
+	let { value, editable = false, onChange, size = 'md', showValue = true }: Props = $props();
 	let group = $state<HTMLDivElement | null>(null);
 	const fills = $derived(ratingStars(value));
 	const iconSize = $derived(size === 'sm' ? 'size-4' : size === 'lg' ? 'size-7' : 'size-5');
@@ -77,7 +78,7 @@
 				{/each}
 			</span>
 		{/if}
-		{#if value !== null}<span class="text-sm text-slate-700" aria-hidden="true">{formatted}/5</span>{/if}
+		{#if value !== null && showValue}<span class="text-sm text-slate-700" aria-hidden="true">{formatted}/5</span>{/if}
 		{#if editable && value !== null}
 			<button type="button" class="rounded text-sm text-slate-600 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-emerald-700" onclick={clear}>{m['bv3.rating_clear']()}</button>
 		{/if}
