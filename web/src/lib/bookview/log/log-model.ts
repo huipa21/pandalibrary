@@ -7,9 +7,17 @@ export interface SessionDayGroup {
 	readonly sessions: readonly BookSession[];
 }
 
-export type SessionRow =
-	| { readonly kind: 'session'; readonly session: BookSession }
-	| { readonly kind: 'attempt'; readonly attempt: number; readonly startedAt: string };
+/** A day header followed by its sessions while the day is expanded. */
+export type SessionListRow =
+	| {
+		readonly kind: 'day';
+		readonly date: string;
+		readonly label: string;
+		readonly sessions: number;
+		readonly seconds: number;
+		readonly expanded: boolean;
+	}
+	| { readonly kind: 'session'; readonly session: BookSession };
 
 export type ChangeTone = 'positive' | 'negative' | 'neutral';
 export type ChartMode = 'curve' | 'trace';
@@ -47,15 +55,24 @@ function dayKey(date: Date, formatter: Intl.DateTimeFormat): string {
 	return `${year}-${month}-${day}`;
 }
 
+function dayFormatter(timezone: string): Intl.DateTimeFormat {
+	return new Intl.DateTimeFormat('en-CA-u-nu-latn', {
+		timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit'
+	});
+}
+
+/** The viewer's local calendar day for an instant, as `YYYY-MM-DD`. */
+export function localDayKey(instant: string, timezone: string): string {
+	return dayKey(new Date(instant), dayFormatter(timezone));
+}
+
 /** Sessions are expected in the newest-first order returned by the API. */
 export function groupSessionsByDay(
 	sessions: readonly BookSession[],
 	timezone: string,
 	locale = 'en'
 ): SessionDayGroup[] {
-	const keyFormatter = new Intl.DateTimeFormat('en-CA-u-nu-latn', {
-		timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit'
-	});
+	const keyFormatter = dayFormatter(timezone);
 	const dateFormatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, month: 'short', day: 'numeric' });
 	const weekdayFormatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, weekday: 'short' });
 	const groups: Array<{ date: string; label: string; sessions: BookSession[] }> = [];
@@ -72,15 +89,26 @@ export function groupSessionsByDay(
 	return groups;
 }
 
-/** A divider follows the oldest visible session of an attempt when the next attempt differs. */
-export function attemptDividers(sessions: readonly BookSession[]): SessionRow[] {
-	const rows: SessionRow[] = [];
-	for (let index = 0; index < sessions.length; index += 1) {
-		const session = sessions[index];
-		rows.push({ kind: 'session', session });
-		const next = sessions[index + 1];
-		if (next && next.attempt !== session.attempt) {
-			rows.push({ kind: 'attempt', attempt: session.attempt, startedAt: session.started_at });
+/** Day headers plus the sessions of every expanded day, newest first. */
+export function sessionRows(
+	sessions: readonly BookSession[],
+	expandedDays: ReadonlySet<string>,
+	timezone: string,
+	locale = 'en'
+): SessionListRow[] {
+	const rows: SessionListRow[] = [];
+	for (const group of groupSessionsByDay(sessions, timezone, locale)) {
+		const expanded = expandedDays.has(group.date);
+		rows.push({
+			kind: 'day',
+			date: group.date,
+			label: group.label,
+			sessions: group.sessions.length,
+			seconds: group.sessions.reduce((total, session) => total + session.active_seconds, 0),
+			expanded
+		});
+		if (expanded) {
+			for (const session of group.sessions) rows.push({ kind: 'session', session });
 		}
 	}
 	return rows;
@@ -89,21 +117,6 @@ export function attemptDividers(sessions: readonly BookSession[]): SessionRow[] 
 export function changeTone(change: number | null): ChangeTone {
 	if (change === null || change === 0) return 'neutral';
 	return change > 0 ? 'positive' : 'negative';
-}
-
-const CSV_COLUMNS = [
-	'started_at', 'ended_at', 'active_seconds', 'start_percentage', 'end_percentage',
-	'change', 'source', 'device', 'attempt'
-] as const;
-
-function csvCell(value: string | number | null): string {
-	const text = value === null ? '' : String(value);
-	return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-export function sessionsToCsv(sessions: readonly BookSession[]): string {
-	const rows = sessions.map((session) => CSV_COLUMNS.map((column) => csvCell(session[column])).join(','));
-	return [CSV_COLUMNS.join(','), ...rows].join('\r\n') + '\r\n';
 }
 
 function calendarTime(day: string): number {
@@ -213,12 +226,4 @@ export function chartSeries(days: readonly ReadingDay[], mode: ChartMode, width:
 		value: Number((minutesMax * fraction).toPrecision(12)), y: BASELINE - fraction * PLOT_HEIGHT
 	}));
 	return { path: linePath(linePoints, mode), points, barWidth, dateTicks, percentTicks, minuteTicks };
-}
-
-/** Hours left to finish at the current rate (time spent / progress); null when there is no data yet. */
-export function hoursToFinish(progress: number, totalSeconds: number): number | null {
-	const done = Math.min(1, Math.max(0, progress));
-	if (!(done > 0) || !(totalSeconds > 0)) return null;
-	if (done >= 1) return 0;
-	return totalSeconds * (1 - done) / done / 3600;
 }

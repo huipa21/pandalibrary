@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BookSession, ReadingDay } from '../log-api.js';
 import {
-	CHART, attemptDividers, changeTone, chartSeries, formatCalendarDay, groupSessionsByDay, sessionsToCsv
+	CHART, changeTone, chartSeries, formatCalendarDay, groupSessionsByDay, localDayKey, sessionRows
 } from './log-model.js';
 
 function session(id: string, started_at: string, attempt = 1, extra: Partial<BookSession> = {}): BookSession {
@@ -43,36 +43,27 @@ describe('session presentation', () => {
 			.toEqual([['2026-11-01', 2], ['2026-10-31', 1]]);
 	});
 
-	it('marks an attempt at the boundary with the older attempt', () => {
+	it('only lists the sessions of expanded days and totals each day', () => {
 		const items = [
-			session('a', '2026-04-04T00:00:00Z', 3),
-			session('b', '2026-04-03T00:00:00Z', 3),
-			session('c', '2026-04-02T00:00:00Z', 2),
-			session('d', '2026-04-01T00:00:00Z', 1)
+			session('a', '2026-04-04T00:00:00Z', 3, { active_seconds: 120 }),
+			session('b', '2026-04-04T01:00:00Z', 3, { active_seconds: 60 }),
+			session('c', '2026-04-02T00:00:00Z', 2, { active_seconds: 30 })
 		];
-		expect(attemptDividers(items)).toEqual([
-			{ kind: 'session', session: items[0] }, { kind: 'session', session: items[1] },
-			{ kind: 'attempt', attempt: 3, startedAt: items[1].started_at },
-			{ kind: 'session', session: items[2] },
-			{ kind: 'attempt', attempt: 2, startedAt: items[2].started_at },
-			{ kind: 'session', session: items[3] }
+		const collapsed = sessionRows(items, new Set(), 'UTC');
+		expect(collapsed).toEqual([
+			{ kind: 'day', date: '2026-04-04', label: 'Apr 4 Sat', sessions: 2, seconds: 180, expanded: false },
+			{ kind: 'day', date: '2026-04-02', label: 'Apr 2 Thu', sessions: 1, seconds: 30, expanded: false }
 		]);
-		expect(attemptDividers([])).toEqual([]);
+		const expanded = sessionRows(items, new Set(['2026-04-04']), 'UTC');
+		expect(expanded.map((row) => row.kind)).toEqual(['day', 'session', 'session', 'day']);
+		expect(expanded[0]).toMatchObject({ kind: 'day', expanded: true });
+		expect(sessionRows([], new Set(), 'UTC')).toEqual([]);
+		expect(localDayKey('2026-04-05T03:30:00Z', 'America/New_York')).toBe('2026-04-04');
 	});
 
 	it('distinguishes positive, backward and unknown changes', () => {
 		expect([changeTone(0.01), changeTone(-0.2), changeTone(0), changeTone(null)])
 			.toEqual(['positive', 'negative', 'neutral', 'neutral']);
-	});
-
-	it('writes RFC 4180 records, including quoted commas, quotes and line breaks', () => {
-		const items = [session('1', '2026-01-02T03:00:00Z', 2, {
-			device: 'Kobo, "bedroom"\r\nsecond line', start_percentage: null, change: null
-		})];
-		const header = 'started_at,ended_at,active_seconds,start_percentage,end_percentage,change,source,device,attempt';
-		expect(sessionsToCsv(items)).toBe(`${header}\r\n` +
-			'2026-01-02T03:00:00Z,2026-01-02T03:00:00Z,300,,0.2,,web,"Kobo, ""bedroom""\r\nsecond line",2\r\n');
-		expect(sessionsToCsv([])).toBe(`${header}\r\n`);
 	});
 });
 
@@ -154,21 +145,5 @@ describe('progress chart', () => {
 		expect(formatCalendarDay('2026-03-08', 'en-US')).toContain('Mar 8, 2026');
 		expect(() => chartSeries([day('2026-02-31', 0)], 'curve')).toThrow(RangeError);
 		expect(() => chartSeries([day('2026-02-02', 0), day('2026-02-01', 0)], 'curve')).toThrow(RangeError);
-	});
-});
-
-import { hoursToFinish } from './log-model.js';
-
-describe('hoursToFinish', () => {
-	it('extrapolates remaining hours from time spent per progress', () => {
-		expect(hoursToFinish(0.2, 3600)).toBeCloseTo(4);
-		expect(hoursToFinish(0.21, 10_800)).toBeCloseTo(11.2857, 3);
-	});
-	it('returns null without progress or time, and 0 when complete', () => {
-		expect(hoursToFinish(0, 3600)).toBeNull();
-		expect(hoursToFinish(-0.5, 3600)).toBeNull();
-		expect(hoursToFinish(0.5, 0)).toBeNull();
-		expect(hoursToFinish(1, 3600)).toBe(0);
-		expect(hoursToFinish(1.4, 3600)).toBe(0);
 	});
 });

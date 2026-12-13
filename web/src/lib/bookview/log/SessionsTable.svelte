@@ -8,22 +8,23 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
-	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import Icon from '../Icon.svelte';
 	import { notifyBookStateChanged } from '../events.js';
-	import { formatDate, formatDuration, formatPercent } from '../format.js';
+	import { formatDuration, formatPercent } from '../format.js';
 	import { formatDisplayDateTime, formatDisplayTime } from '#lib/display/preferences.svelte.js';
-	import { deleteBookSession, listBookSessions, type BookSession, type SessionRange } from '../log-api.js';
-	import { attemptDividers, changeTone, groupSessionsByDay, sessionsToCsv } from './log-model.js';
+	import {
+		MANUAL_SESSION_DEVICE, deleteBookSession, listBookSessions, type BookSession, type SessionRange
+	} from '../log-api.js';
+	import { changeTone, localDayKey, sessionRows } from './log-model.js';
 
 	interface Props {
 		bookId: number;
-		title: string;
 		timezone: string;
 		refreshVersion: number;
+		cycleCount: number;
 	}
 
-	let { bookId, title, timezone, refreshVersion }: Props = $props();
+	let { bookId, timezone, refreshVersion, cycleCount }: Props = $props();
 	const pager = new CursorPager<BookSession>();
 	const ranges: readonly { value: SessionRange; label: () => string }[] = [
 		{ value: 'all', label: () => m['bv8.range_all']() },
@@ -32,23 +33,19 @@
 		{ value: 'year', label: () => m['bv8.range_year']() }
 	];
 	const locale = $derived(getLocale());
-	const formatLocale = $derived(getLocale());
 	const rawRange = $derived(page.url.searchParams.get('range'));
 	const range = $derived(rangeFromUrl(rawRange));
-	const rows = $derived(attemptDividers(pager.items));
-	const dayLabels = $derived(new Map(groupSessionsByDay(pager.items, timezone, formatLocale)
-		.map((group) => [group.sessions[0].id, group.label])));
+	let expandedDays = $state<Set<string>>(new Set());
+	const rows = $derived(sessionRows(pager.items, expandedDays, timezone, locale));
 	const signedPercent = $derived(new Intl.NumberFormat(locale, { style: 'percent', signDisplay: 'always', maximumFractionDigits: 1 }));
+	const countFormatter = $derived(new Intl.NumberFormat(locale));
 	let total = $state(0);
 	let deletePending = $state<string | null>(null);
 	let deleteError = $state('');
 	let rangeError = $state('');
-	let exporting = $state(false);
-	let exportError = $state('');
 	let heading = $state<HTMLHeadingElement | null>(null);
-	let exportController: AbortController | null = null;
 	let queryVersion = 0;
-	const exportLimit = 10_000;
+	let expandedKey = '';
 
 	function rangeFromUrl(value: string | null): SessionRange {
 		return value === '30d' || value === '90d' || value === 'year' ? value : 'all';
@@ -84,19 +81,28 @@
 		});
 		return () => {
 			queryVersion += 1;
-			if (exportController) {
-				exportController.abort();
-				exportController = null;
-				exporting = false;
-				pushToast({ kind: 'info', message: m['bv8.export_cancelled']() });
-			}
 		};
 	});
 
+	// A new book or range starts with only the newest day open; later pages keep the reader's choice.
+	$effect(() => {
+		const items = pager.items;
+		const key = `${bookId}:${range}`;
+		if (items.length === 0 || key === expandedKey) return;
+		expandedKey = key;
+		expandedDays = new Set([localDayKey(items[0].started_at, timezone)]);
+	});
+
 	onDestroy(() => {
-		exportController?.abort();
 		pager.dispose();
 	});
+
+	function toggleDay(date: string) {
+		const next = new Set(expandedDays);
+		if (next.has(date)) next.delete(date);
+		else next.add(date);
+		expandedDays = next;
+	}
 
 	async function selectRange(next: SessionRange) {
 		if (next === range) return;
@@ -112,8 +118,13 @@
 	}
 
 	function formatChange(change: number | null): string {
-		if (change === null) return m['bv8.no_data']();
-		return change === 0 ? formatPercent(0, locale) : signedPercent.format(change);
+		if (change === null || Math.abs(change) < 0.0005) return m['bv8.no_data']();
+		return signedPercent.format(change);
+	}
+
+	function sourceBadge(session: BookSession): string {
+		if (session.device === MANUAL_SESSION_DEVICE) return 'MANUAL';
+		return session.source === 'koreader' ? 'KO' : '';
 	}
 
 	function timestamp(session: BookSession): string {
@@ -152,74 +163,20 @@
 			deletePending = null;
 		}
 	}
-
-	function filename(bookTitle: string): string {
-		const safe = Array.from(bookTitle.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim())
-			.slice(0, 120).join('').replace(/[. ]+$/, '');
-		return `${safe || 'book'} reading log.csv`;
-	}
-
-	async function exportSessions() {
-		if (exporting) return;
-		const controller = new AbortController();
-		exportController = controller;
-		const targetBookId = bookId;
-		const selectedRange = range;
-		const selectedTimezone = timezone;
-		const bookTitle = title;
-		exporting = true;
-		exportError = '';
-		try {
-			const sessions: BookSession[] = [];
-			const seen = new Set<string>();
-			let cursor: string | null = null;
-			let truncated = false;
-			do {
-				const result = await listBookSessions(targetBookId, {
-					range: selectedRange, timezone: selectedTimezone, cursor,
-					limit: Math.min(100, exportLimit - sessions.length), signal: controller.signal
-				});
-				if (controller.signal.aborted) return;
-				sessions.push(...result.items);
-				cursor = result.next_cursor;
-				if (cursor && result.items.length === 0) throw new Error('The session export page was empty before the end.');
-				if (cursor && seen.has(cursor)) throw new Error('The session export cursor repeated.');
-				if (cursor) seen.add(cursor);
-				truncated = sessions.length > exportLimit || (sessions.length === exportLimit && cursor !== null);
-			} while (cursor && sessions.length < exportLimit);
-			const blob = new Blob([sessionsToCsv(sessions.slice(0, exportLimit))], { type: 'text/csv;charset=utf-8' });
-			const objectUrl = URL.createObjectURL(blob);
-			const link = document.createElement('a');
-			link.href = objectUrl;
-			link.download = filename(bookTitle);
-			document.body.append(link);
-			try {
-				link.click();
-			} finally {
-				link.remove();
-				setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-			}
-			if (truncated) pushToast({ kind: 'warning', message: m['bv8.export_limited']() });
-		} catch (cause) {
-			if (controller.signal.aborted) return;
-			console.error('Could not export reading sessions', cause);
-			exportError = m['bv8.export_failed']();
-		} finally {
-			if (exportController === controller) {
-				exportController = null;
-				exporting = false;
-			}
-		}
-	}
 </script>
 
 <section class="min-w-0 overflow-hidden card" aria-labelledby="bv8-sessions-heading">
 	<div class="space-y-4 p-5">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2 id="bv8-sessions-heading" bind:this={heading} tabindex="-1" class="text-xs font-semibold uppercase tracking-wider text-slate-500 focus:outline-none">{m['bv8.sessions']()}</h2>
-			<p class="text-xs text-slate-500">{m['bv8.showing']({ shown: pager.items.length, total })}</p>
+			<a href={`/books/${bookId}/activities/cycles`}
+				class="inline-flex items-center gap-0.5 rounded text-xs font-medium text-emerald-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-700">
+				{m['bv8.cycles_link']({ count: countFormatter.format(cycleCount) })}
+				<Icon name="chevron-right" class="size-3.5 shrink-0" />
+			</a>
 		</div>
 		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p class="text-xs text-slate-500">{m['bv8.showing']({ shown: pager.items.length, total })}</p>
 			<div class="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-xs" role="group" aria-label={m['bv8.range']()}>
 				{#each ranges as option (option.value)}
 					<button type="button" aria-pressed={range === option.value}
@@ -227,14 +184,9 @@
 						onclick={() => void selectRange(option.value)}>{option.label()}</button>
 				{/each}
 			</div>
-			<button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-60"
-				disabled={exporting || pager.status !== 'ready'} onclick={exportSessions}>
-				<Icon name="download" class="size-4" /> {exporting ? m['bv8.exporting']() : m['bv8.export']()}
-			</button>
 		</div>
 		{#if rangeError}<AppMessage kind="error" message={rangeError} />{/if}
 		{#if deleteError}<AppMessage kind="error" message={deleteError} />{/if}
-		{#if exportError}<AppMessage kind="error" message={exportError} />{/if}
 	</div>
 	{#if pager.status === 'idle' || pager.status === 'loading'}
 		<p use:showLoadingAfterDelay class="px-5 pb-5 text-sm text-slate-500" role="status">{m['bv8.sessions_loading']()}</p>
@@ -248,45 +200,62 @@
 			<table class="w-full min-w-max text-left text-xs">
 				<thead class="sticky top-0 z-10 bg-slate-50 text-slate-500">
 					<tr>
-						<th scope="col" class="px-4 py-3 font-medium">{m['bv8.day']()}</th>
-						<th scope="col" class="px-3 py-3 font-medium">{m['bv8.time']()}</th>
+						<th scope="col" class="px-4 py-3 font-medium">{m['bv8.time']()}</th>
 						<th scope="col" class="px-3 py-3 font-medium">{m['bv8.length']()}</th>
 						<th scope="col" class="px-3 py-3 font-medium">{m['bv8.change']()}</th>
 						<th scope="col" class="px-3 py-3 font-medium">{m['bv8.position']()}</th>
-						<th scope="col" class="px-3 py-3 font-medium">{m['bv8.reached']()}</th>
-						<th scope="col" class="px-3 py-3 font-medium">{m['bv8.source']()}</th>
-						<th scope="col" class="px-3 py-3 font-medium"><span class="sr-only">{m['bv8.actions']()}</span></th>
+						<th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">{m['bv8.actions']()}</span></th>
 					</tr>
 				</thead>
 				<tbody>
-					{#each rows as row (row.kind === 'session' ? row.session.id : `attempt-${row.attempt}-${row.startedAt}`)}
-						{#if row.kind === 'attempt'}
-							<tr class="bg-emerald-50 text-emerald-800">
-								<td colspan="8" class="px-4 py-2 font-medium">{m['bv8.attempt_began']({ number: row.attempt, date: formatDate(row.startedAt, locale) })}</td>
+					{#each rows as row}
+						{#if row.kind === 'day'}
+							<tr class="border-t border-slate-100 bg-slate-50">
+								<td colspan="5" class="p-0">
+									<button type="button" aria-expanded={row.expanded} onclick={() => toggleDay(row.date)}
+										class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-700">
+										<Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} class="size-4 shrink-0 text-slate-500" />
+										<span class="min-w-0 truncate">
+											{row.sessions === 1
+												? m['bv8.day_group_one']({ date: row.label, duration: formatDuration(row.seconds) })
+												: m['bv8.day_group']({ date: row.label, sessions: countFormatter.format(row.sessions), duration: formatDuration(row.seconds) })}
+										</span>
+										<span class="sr-only">{row.expanded ? m['bv8.collapse_day']() : m['bv8.expand_day']()}</span>
+									</button>
+								</td>
 							</tr>
 						{:else}
 							{@const session = row.session}
 							{@const tone = changeTone(session.change)}
+							{@const badge = sourceBadge(session)}
 							<tr class="border-t border-slate-100 text-slate-700">
-								<td class="whitespace-nowrap px-4 py-3 font-medium">{dayLabels.get(session.id) ?? ''}</td>
-								<td class="whitespace-nowrap px-3 py-3">{formatDisplayTime(session.started_at)}</td>
+								<td class="whitespace-nowrap px-4 py-3">
+									<span class="inline-flex items-center gap-1.5">
+										{formatDisplayTime(session.started_at)}
+										{#if badge}
+											<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-slate-500"
+												title={session.device} aria-label={m['bv8.source_badge']({ source: badge })}>{badge}</span>
+										{/if}
+									</span>
+								</td>
 								<td class="whitespace-nowrap px-3 py-3">{formatDuration(session.active_seconds)}</td>
 								<td class={`whitespace-nowrap px-3 py-3 font-medium ${tone === 'positive' ? 'text-emerald-700' : tone === 'negative' ? 'text-amber-700' : 'text-slate-500'}`}>{formatChange(session.change)}</td>
 								<td class="px-3 py-3">
 									{#if session.start_percentage !== null && session.end_percentage !== null}
-										<div class="relative h-2 w-[100px] rounded-full bg-slate-100" role="img"
-											aria-label={m['bv8.position_range']({ start: formatPercent(session.start_percentage, locale), end: formatPercent(session.end_percentage, locale) })}>
-											<span class={`absolute h-full rounded-full ${tone === 'negative' ? 'bg-amber-500' : 'bg-emerald-500'}`}
-												style:left={`${Math.min(session.start_percentage, session.end_percentage) * 100}%`}
-												style:width={`${Math.abs(session.end_percentage - session.start_percentage) * 100}%`}></span>
+										<div class="flex items-center gap-2">
+											<div class="relative h-2 w-[100px] shrink-0 rounded-full bg-slate-100" role="img"
+												aria-label={m['bv8.position_range']({ start: formatPercent(session.start_percentage, locale), end: formatPercent(session.end_percentage, locale) })}>
+												<span class={`absolute h-full rounded-full ${tone === 'negative' ? 'bg-amber-500' : 'bg-emerald-500'}`}
+													style:left={`${Math.min(session.start_percentage, session.end_percentage) * 100}%`}
+													style:width={`${Math.abs(session.end_percentage - session.start_percentage) * 100}%`}></span>
+											</div>
+											<span class="w-10 shrink-0 text-right tabular-nums">{formatPercent(session.end_percentage, locale)}</span>
 										</div>
 									{:else}
 										<span class="text-slate-400">{m['bv8.no_data']()}</span>
 									{/if}
 								</td>
-								<td class="whitespace-nowrap px-3 py-3">{session.end_percentage === null ? m['bv8.no_data']() : formatPercent(session.end_percentage, locale)}</td>
-								<td class="px-3 py-3"><span title={session.device} class="rounded bg-slate-100 px-2 py-1 font-semibold text-slate-600">{session.source.toUpperCase()}</span></td>
-								<td class="px-3 py-3">
+								<td class="px-4 py-3">
 									<button type="button" class="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-700 disabled:opacity-50"
 										aria-label={m['bv8.delete_session']({ date: timestamp(session) })} disabled={deletePending !== null} onclick={() => void remove(session)}>
 										<Icon name="trash" class="size-4" />

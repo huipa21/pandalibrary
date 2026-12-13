@@ -319,8 +319,7 @@ test('book view works end to end against the real server', async ({ page, browse
 		expect(before.session_count).toBe(4);
 		await page.goto(`/books/${data.covered.id}/activities?range=all`);
 		await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
-		await expect(page.getByText('Reading Cycles 2', { exact: true })).toBeVisible();
-		await expect(page.getByText(/Attempt 2 began/)).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Reading Cycles (2)' })).toBeVisible();
 		await expect(page.getByText('Showing 4 of 4')).toBeVisible();
 		await confirmInApp(page, () => page.getByRole('button', { name: /Delete session from/ }).first().click());
 		await expect(page.getByText('Showing 3 of 3')).toBeVisible();

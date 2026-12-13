@@ -10,10 +10,8 @@
 	import { getReadingSummary, type ReadingSummary } from '../log-api.js';
 	import { displayPreferences } from '#lib/display/preferences.svelte.js';
 	import { isUserBook, type UserBook } from '../user-book.js';
-	import AttemptsCard from '../log/AttemptsCard.svelte';
 	import LogSummary from '../log/LogSummary.svelte';
 	import ProgressChart from '../log/ProgressChart.svelte';
-	import RecordsCard from '../log/RecordsCard.svelte';
 	import SessionsTable from '../log/SessionsTable.svelte';
 
 	const context = getBookContext();
@@ -103,17 +101,12 @@
 		{/if}
 		{#if context.book && summary && loadedBookId === context.book.id}
 			{#key context.book.id}
-				<div class="grid min-w-0 gap-5 md:grid-cols-2 2xl:grid-cols-[18rem_minmax(0,1fr)_18rem]">
+				<div class="min-w-0 space-y-5">
 					<LogSummary bookId={context.book.id} {summary} {userBook} />
-					<div class="min-w-0 md:order-last md:col-span-2 2xl:order-none 2xl:col-span-1">
-						<SessionsTable bookId={context.book.id} title={context.book.title} {timezone} {refreshVersion} />
-					</div>
-					<div class="grid min-w-0 gap-5 content-start">
-						<AttemptsCard bookId={context.book.id} attempts={summary.attempts} />
-						<RecordsCard {summary} />
-					</div>
+					<ProgressChart {summary} />
+					<SessionsTable bookId={context.book.id} {timezone} {refreshVersion}
+						cycleCount={summary.attempts.length} />
 				</div>
-				<ProgressChart {summary} />
 			{/key}
 		{:else if loading && !error}
 			<p use:showLoadingAfterDelay class="card p-6 text-slate-600" role="status">{m['bv8.loading']()}</p>

@@ -125,7 +125,7 @@
 				<input id="bv8-session-end" class={inputClass} type="number" min="0" max="100" step="any" bind:value={endPercent} />
 			</label>
 		</div>
-		{#if error}<AppMessage kind="error" message={error} />{/if}
+		{#if error}<AppMessage kind="error" inline message={error} />{/if}
 		<div class="flex flex-wrap justify-end gap-3 pt-2">
 			<button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-60" disabled={busy} onclick={onclose}>{m['bv8.cancel']()}</button>
 			<button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-60" disabled={busy}>

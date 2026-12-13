@@ -1,5 +1,4 @@
 import { confirmInApp } from '#lib/shell/confirmation.e2e-helper.js';
-import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import type { BookSession, ReadingSummary } from '../log-api.js';
 
@@ -17,11 +16,9 @@ interface Harness {
 	requests: Array<{ method: string; path: string; query: string }>;
 	failDelete: boolean;
 	rejectManual: boolean;
-	exportPageSize: number;
 	failNextSummary: boolean;
 	failNextFirstPage: boolean;
 	failNextMore: boolean;
-	failNextExport: boolean;
 }
 
 const book = {
@@ -80,8 +77,7 @@ function summary(items: readonly BookSession[]): ReadingSummary {
 async function mockApi(page: Page, count = 31, locale: 'en' | 'zh' = 'en'): Promise<Harness> {
 	const state: Harness = {
 		sessions: sessions(count), mutations: [], requests: [], failDelete: false,
-		rejectManual: false, exportPageSize: 100, failNextSummary: false,
-		failNextFirstPage: false, failNextMore: false, failNextExport: false
+		rejectManual: false, failNextSummary: false, failNextFirstPage: false, failNextMore: false
 	};
 	await page.route('**/api/v1/**', async (route) => {
 		const request = route.request();
@@ -121,10 +117,6 @@ async function mockApi(page: Page, count = 31, locale: 'en' | 'zh' = 'en'): Prom
 			const selected = url.searchParams.get('range') === '30d' ? state.sessions.slice(0, 27) : state.sessions;
 			const offset = Number(url.searchParams.get('cursor') ?? 0);
 			const requested = Number(url.searchParams.get('limit') ?? 25);
-			if (requested > 25 && state.failNextExport) {
-				state.failNextExport = false;
-				return route.fulfill({ status: 503, json: { title: 'Unavailable', status: 503 } });
-			}
 			if (requested <= 25 && offset === 0 && state.failNextFirstPage) {
 				state.failNextFirstPage = false;
 				return route.fulfill({ status: 503, json: { title: 'Unavailable', status: 503 } });
@@ -133,8 +125,7 @@ async function mockApi(page: Page, count = 31, locale: 'en' | 'zh' = 'en'): Prom
 				state.failNextMore = false;
 				return route.fulfill({ status: 503, json: { title: 'Unavailable', status: 503 } });
 			}
-			const size = requested > 25 ? Math.min(requested, state.exportPageSize) : requested;
-			const items = selected.slice(offset, offset + size);
+			const items = selected.slice(offset, offset + requested);
 			const next = offset + items.length;
 			return route.fulfill({ json: {
 				items, next_cursor: next < selected.length ? String(next) : null, total: selected.length
@@ -183,12 +174,21 @@ async function openLog(page: Page, query = '') {
 	await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();
 }
 
-test('shows only the latest cycle in the reading cycles card', async ({ page }) => {
+test('groups sessions by local day and opens only the newest day', async ({ page }) => {
 	await mockApi(page);
 	await openLog(page);
-	await expect(page.getByText('Cycle 2 · In progress', { exact: true })).toBeVisible();
-	await expect(page.getByText('Read once · Read', { exact: true })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Reading Cycles 2', exact: true })).toBeVisible();
+	const days = page.getByRole('button', { name: /(Expand|Collapse) day/ });
+	await expect(days).toHaveCount(25);
+	await expect(days.first()).toHaveAttribute('aria-expanded', 'true');
+	await expect(days.nth(1)).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('cell', { name: '+10%' })).toHaveCount(0);
+	await days.nth(1).click();
+	await expect(days.nth(1)).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.getByRole('cell', { name: '+10%' })).toBeVisible();
+	await days.nth(1).click();
+	await expect(page.getByRole('cell', { name: '+10%' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Reading Cycles (2)' }))
+		.toHaveAttribute('href', '/books/21/activities/cycles');
 });
 
 test('renders summary, timezone-aware sessions, filters and cursor pagination', async ({ page }) => {
@@ -199,13 +199,12 @@ test('renders summary, timezone-aware sessions, filters and cursor pagination', 
 	await expect(page.getByRole('button', { name: /Reading status/ })).toHaveCount(0);
 	await expect(page.getByText('~5m to finish')).toBeVisible();
 	const summaryCard = page.getByRole('region', { name: 'Reading Summary' });
-	const summaryValue = (label: string) => summaryCard.locator('div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+	const summaryValue = (label: string) =>
+		summaryCard.getByText(label, { exact: true }).locator('..').locator('dd');
 	await expect(summaryValue('Active Days')).toHaveText('3');
-	await expect(summaryValue('Pace')).toHaveText('11.3 hours');
+	await expect(summaryValue('Reading Pace')).toHaveText('14.2%/h');
 	await expect(page.getByText('Showing 25 of 31')).toBeVisible();
-	await expect(page.getByText(/Attempt 2 began/)).toBeVisible();
 	await expect(page.getByRole('cell', { name: '-60%' })).toHaveClass(/text-amber-700/);
-	await expect(page.getByRole('cell', { name: '+10%' }).first()).toHaveClass(/text-emerald-700/);
 	expect(state.requests.find((item) => item.path.endsWith('/reading-summary'))?.query).toContain('timezone=');
 
 	await page.getByRole('button', { name: 'Last 30 Days' }).click();
@@ -230,7 +229,7 @@ test('optimistically deletes a session and rolls back a failed delete', async ({
 	state.failDelete = true;
 	await confirmInApp(page, () => first.click());
 	await expect(page.getByRole('button', { name: label! })).toHaveCount(0);
-	await expect(page.getByRole('main').getByRole('alert')).toContainText('Could not delete the session. It has been restored.');
+	await expect(page.getByTestId('toast').filter({ hasText: 'Could not delete the session. It has been restored.' })).toBeVisible();
 	await expect(page.getByRole('button', { name: label! })).toHaveCount(1);
 	await expect(page.getByText('Showing 25 of 31')).toBeVisible();
 
@@ -326,39 +325,6 @@ test('shows rejected sync mutations inline without closing the dialog', async ({
 	expect(state.mutations).toHaveLength(1);
 });
 
-test('exports every page in the selected range as RFC 4180 CSV', async ({ page }) => {
-	const state = await mockApi(page);
-	state.exportPageSize = 10;
-	await openLog(page, '?range=30d');
-	await expect(page.getByText('Showing 25 of 27')).toBeVisible();
-	const downloadPromise = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Export' }).click();
-	const download = await downloadPromise;
-	expect(download.suggestedFilename()).toBe('A Test Book reading log.csv');
-	const csv = await readFile(await download.path(), 'utf8');
-	expect(csv.startsWith('started_at,ended_at,active_seconds,start_percentage,end_percentage,change,source,device,attempt\r\n')).toBe(true);
-	expect(csv).toContain('"Kobo, ""bedroom"""');
-	expect(csv.trimEnd().split('\r\n')).toHaveLength(28);
-	const exportRequests = state.requests.filter((item) =>
-		item.path.endsWith('/sessions') && item.query.includes('limit=100'));
-	expect(exportRequests.length).toBe(3);
-	expect(exportRequests.every((item) => item.query.includes('range=30d'))).toBe(true);
-});
-
-test('caps export at exactly 10,000 sessions and reports the limit', async ({ page }) => {
-	test.setTimeout(90_000);
-	const state = await mockApi(page, 10_001);
-	await openLog(page);
-	await expect(page.getByText('Showing 25 of 10001')).toBeVisible();
-	const downloadPromise = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Export' }).click();
-	const download = await downloadPromise;
-	const csv = await readFile(await download.path(), 'utf8');
-	expect(csv.trimEnd().split('\r\n')).toHaveLength(10_001);
-	await expect(page.getByText('Exported the first 10,000 sessions in this range.')).toBeVisible();
-	expect(state.requests.filter((item) => item.path.endsWith('/sessions') && item.query.includes('limit=100'))).toHaveLength(100);
-});
-
 test('changes chart paths, labels daily minutes and handles an empty book', async ({ page }) => {
 	await mockApi(page);
 	await openLog(page);
@@ -386,7 +352,7 @@ test('renders explicit empty and offline states and recovers after reconnecting'
 	await mockApi(page, 0);
 	await openLog(page);
 	await expect(page.getByText('No sessions in this range')).toBeVisible();
-	await expect(page.getByText('No reading attempts yet.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Reading Cycles (0)' })).toBeVisible();
 	await expect(page.getByText('No reading activity to chart yet.')).toBeVisible();
 	await context.setOffline(true);
 	await expect(page.getByText('Reading log needs a connection.')).toBeVisible();
@@ -409,7 +375,7 @@ test('localizes the log and validation messages in Chinese', async ({ page }) =>
 	await expect(dialog.getByRole('alert')).toContainText('时长必须是 1 到 1440 分钟的整数。');
 });
 
-test('exposes and retries summary, session-page and export errors', async ({ page }) => {
+test('exposes and retries summary and session-page errors', async ({ page }) => {
 	const state = await mockApi(page);
 	state.failNextSummary = true;
 	state.failNextFirstPage = true;
@@ -426,10 +392,6 @@ test('exposes and retries summary, session-page and export errors', async ({ pag
 	await expect(table.getByRole('alert')).toContainText('Could not load more sessions.');
 	await table.getByRole('button', { name: 'Try again' }).click();
 	await expect(page.getByText('Showing 31 of 31')).toBeVisible();
-
-	state.failNextExport = true;
-	await table.getByRole('button', { name: 'Export' }).click();
-	await expect(table.getByRole('alert')).toContainText('Could not export sessions.');
 });
 
 test('refreshes for the matching book-state event only', async ({ page }) => {

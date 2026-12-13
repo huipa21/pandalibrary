@@ -83,18 +83,14 @@ async function mockApi(page: Page): Promise<{ sessionRequests: URLSearchParams[]
 	return state;
 }
 
-test('the reading cycles card shows only the latest cycle and links to the cycles page', async ({ page }) => {
+test('the sessions header links to the cycles page', async ({ page }) => {
 	await mockApi(page);
 	await page.goto('/books/21/activities');
-	const card = page.getByRole('region', { name: 'Reading Cycles 3' });
-	await expect(card).toBeVisible();
-	await expect(card.getByText('Cycle 3 · In progress', { exact: true })).toBeVisible();
-	await expect(card.getByText('Cycle 2 · Stopped')).toHaveCount(0);
-	await expect(card.getByText('Read once · Read')).toHaveCount(0);
-	await expect(card.getByRole('link')).toHaveCount(1);
-	await expect(card.locator('a[href="/stats"]')).toHaveCount(0);
+	const link = page.getByRole('link', { name: 'Reading Cycles (3)' });
+	await expect(link).toHaveAttribute('href', '/books/21/activities/cycles');
+	await expect(page.getByText('Cycle 3 · In progress', { exact: true })).toHaveCount(0);
 
-	await card.getByRole('link', { name: 'Open reading cycle details' }).click();
+	await link.click();
 	await expect(page).toHaveURL(/\/books\/21\/activities\/cycles$/);
 	await expect(page.getByRole('heading', { level: 1, name: 'Reading Cycles' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Activities', exact: true })).toHaveAttribute('aria-current', 'page');

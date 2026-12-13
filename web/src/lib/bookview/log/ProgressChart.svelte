@@ -18,9 +18,12 @@
 	const activePoint = $derived(active === null ? null : series.points[active] ?? null);
 	const number = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }));
 	const integer = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }));
-	const description = $derived(m['bv8.chart_summary']({
-		days: summary.active_days, progress: formatPercent(summary.progress, locale)
-	}));
+	const description = $derived(summary.active_days === 1
+		? m['bv8.chart_summary_one']({ progress: formatPercent(summary.progress, locale) })
+		: m['bv8.chart_summary']({ days: summary.active_days, progress: formatPercent(summary.progress, locale) }));
+	const spanLabel = $derived(summary.active_days === 1 && summary.span_days === 1
+		? m['bv8.chart_span_one']()
+		: m['bv8.chart_span']({ active: summary.active_days, span: summary.span_days }));
 
 	function pointLabel(point: ChartPoint): string {
 		const reached = point.day.max_percentage === null
@@ -43,7 +46,7 @@
 	<div class="flex flex-wrap items-start justify-between gap-4">
 		<div>
 			<h2 id="bv8-chart-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-500">{m['bv8.chart']()}</h2>
-			<p class="mt-1 text-sm text-slate-600">{m['bv8.chart_span']({ active: summary.active_days, span: summary.span_days })}</p>
+			<p class="mt-1 text-sm text-slate-600">{spanLabel}</p>
 		</div>
 		<div class="flex rounded-lg border border-slate-200 p-1 text-sm" role="group" aria-label={m['bv8.chart_mode']()}>
 			<button type="button" aria-pressed={mode === 'curve'} class={`rounded-md px-3 py-1 focus-visible:outline-2 focus-visible:outline-emerald-700 ${mode === 'curve' ? 'bg-emerald-50 font-semibold text-emerald-800' : 'text-slate-600'}`} onclick={() => (mode = 'curve')}>{m['bv8.curve']()}</button>
