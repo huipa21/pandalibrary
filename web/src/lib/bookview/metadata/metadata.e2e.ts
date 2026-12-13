@@ -235,10 +235,11 @@ test('the read view shows saved metadata and Edit saves changed fields without a
 	await page.goto('/books/21/metadata');
 	await expectReadOnly(page);
 	await expect(page.getByRole('heading', { name: 'Book', exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Publication', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Classification', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Identifiers', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Description', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Publication', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Classification', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Identifiers', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Description', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Field Sources', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Metadata Health', exact: true })).toBeVisible();
 	await expect(page.getByText('11 / 12', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Go to Cover', exact: true })).toBeVisible();
@@ -247,6 +248,12 @@ test('the read view shows saved metadata and Edit saves changed fields without a
 	await expect(saveMetadata(page)).toHaveCount(0);
 	await expect(form(page).locator('.save-controls')).toHaveCount(0);
 	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader');
+	await expect(readRow(page, 'title')).toHaveText('Old Title');
+	await expect(readRow(page, 'authors')).toHaveText('A Writer (Author)');
+	await expect(readRow(page, 'publisher')).toHaveText('Existing Press');
+	await expect(readRow(page, 'page_count')).toHaveText('200');
+	await expect(readRow(page, 'isbn13')).toHaveText('9780000000001');
+	await expect(page.getByText('Existing description', { exact: true })).toBeVisible();
 
 	await beginEdit(page);
 	const icons = form(page).locator('.cover-actions').getByRole('button');
