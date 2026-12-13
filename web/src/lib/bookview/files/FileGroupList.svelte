@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import SectionCard from '#lib/ui/SectionCard.svelte';
 	import FileRow from './FileRow.svelte';
 	import { sortFiles, type FileGroup, type FileItem, type FileSort, type ReaderGroup } from './files-model.js';
 
@@ -31,17 +32,13 @@
 	}
 </script>
 
-<section class="min-w-0 card p-4 sm:p-6" aria-labelledby="files-list-heading">
-	<div class="flex flex-wrap items-baseline justify-between gap-2">
-		<h2 id="files-list-heading" class="font-semibold uppercase tracking-wide text-slate-900">{m['bv7.title']()}</h2>
-	</div>
+<SectionCard id="files-list-heading" title={m['bv7.title']()} padding="lg">
 	<div class="mt-5 space-y-6">
 		{#each groups as group (group.key)}
 			<section aria-labelledby={`file-group-${group.key}`}>
-				<div class="mb-2 flex items-center justify-between gap-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-					<h3 id={`file-group-${group.key}`} class="flex items-center gap-2">
-						<span class="size-2 rounded-full bg-emerald-600" aria-hidden="true"></span>{groupLabel(group.key)}
-					</h3>
+				<div class="mb-2 flex items-center justify-between gap-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+					<h3 id={`file-group-${group.key}`}>{groupLabel(group.key)}</h3>
+					<span class="font-normal tabular-nums text-slate-400">{group.count}</span>
 				</div>
 				<ul class="space-y-1">
 					{#each sortFiles(group.files, sort) as file (file.id)}
@@ -54,4 +51,4 @@
 			</section>
 		{/each}
 	</div>
-</section>
+</SectionCard>

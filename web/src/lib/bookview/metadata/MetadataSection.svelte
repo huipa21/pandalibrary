@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import SectionCard from '#lib/ui/SectionCard.svelte';
 
 	let { id, title, actions, children }: {
 		id: string;
@@ -9,10 +10,6 @@
 	} = $props();
 </script>
 
-<section class="card min-w-0 space-y-3 p-4" aria-labelledby={id}>
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h2 id={id} class="text-xs font-semibold tracking-wider text-slate-500 uppercase">{title}</h2>
-		{#if actions}{@render actions()}{/if}
-	</div>
-	{@render children()}
-</section>
+<SectionCard {id} {title} {actions} padding="md">
+	<div class="mt-3">{@render children()}</div>
+</SectionCard>

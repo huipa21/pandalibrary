@@ -298,7 +298,7 @@
 			<AppMessage kind="warning" inline title={m['catalog.book.unavailable']()} message={m['catalog.book.unavailable_hint']()} />
 		{/if}
 		{#if model.groups.length}
-			<div class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+			<div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
 				<FileGroupList
 					bookId={book.id} groups={model.groups} sort="format" {selectedFileId} online={online && !unavailable}
 					offlineAvailable={$offlineStatus.available && !unavailable} busy={busyAction !== null}

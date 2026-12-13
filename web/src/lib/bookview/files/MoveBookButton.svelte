@@ -85,7 +85,7 @@
 
 <button
 	type="button"
-	class="shell-icon-button"
+	class="shell-icon-button size-9"
 	disabled={offline}
 	aria-label={actionLabel}
 	title={offline ? m['bv6.move_offline']() : actionLabel}

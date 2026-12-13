@@ -24,7 +24,7 @@
 	const name = $derived(splitFileName(file.original_filename));
 </script>
 
-<li class={`flex min-w-0 flex-wrap items-center gap-2 rounded-xl p-2 sm:p-3 ${selected ? 'bg-emerald-50' : 'hover:bg-slate-50'}`}>
+<li class={`flex min-w-0 flex-wrap items-center gap-2 rounded-xl p-2 sm:p-3 ${selected ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
 	<button
 		type="button"
 		class="flex min-w-[10rem] flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-emerald-700"
@@ -46,7 +46,7 @@
 	<div class="ml-auto flex shrink-0 items-center gap-1">
 		{#if file.readable}
 			<a
-				class="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+				class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
 				href={`/read/${bookId}/${file.id}`}
 				aria-label={file.progress !== null ? m['bv7.resume_file']({ name: file.original_filename }) : m['bv7.read_file']({ name: file.original_filename })}
 			>{file.progress !== null ? m['bv7.resume']() : m['bv7.read']()}</a>

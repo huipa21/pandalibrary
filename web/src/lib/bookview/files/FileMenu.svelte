@@ -79,7 +79,7 @@
 	<button
 		bind:this={trigger}
 		type="button"
-		class="inline-flex size-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50"
+		class="shell-icon-button size-9 disabled:opacity-60"
 		aria-label={m['bv7.actions_for']({ name: file.original_filename })}
 		aria-haspopup="menu"
 		aria-expanded={open}

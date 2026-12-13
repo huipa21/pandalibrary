@@ -6,6 +6,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { sectionHeadingClass } from '#lib/ui/section.js';
 	import ExpandableText from '../ExpandableText.svelte';
 	import Icon from '../Icon.svelte';
 	import { formatDate, formatRelative, parseDate } from '../format.js';
@@ -212,7 +213,7 @@
 <section bind:this={root} class="min-w-0 space-y-4 card p-5 sm:p-6" aria-labelledby="book-reviews-heading">
 	<div class="flex min-h-8 items-center justify-between gap-3">
 		<div class="flex items-baseline gap-2">
-			<h2 bind:this={heading} id="book-reviews-heading" tabindex="-1" class="rounded text-xs font-semibold tracking-wider text-slate-500 uppercase focus-visible:outline-2 focus-visible:outline-emerald-700">{m['bd7.reviews']()}</h2>
+			<h2 bind:this={heading} id="book-reviews-heading" tabindex="-1" class={`rounded ${sectionHeadingClass} focus-visible:outline-2 focus-visible:outline-emerald-700`}>{m['bd7.reviews']()}</h2>
 			{#if !offline && status === 'ready'}<span class="text-xs text-slate-400" data-review-total>{number.format(total)}</span>{/if}
 		</div>
 		{#if canWrite}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import SectionCard from '#lib/ui/SectionCard.svelte';
 	import { formatDate, formatPercent, formatRelative, formatSize } from '../format.js';
 	import Icon from '../Icon.svelte';
 	import FileIcon from './FileIcon.svelte';
@@ -22,13 +23,12 @@
 	let { file, primary, progressUpdatedAt, online, pageCount = null, onCopy, canSetDefault = false, defaultBusy = false, onToggleDefault }: Props = $props();
 </script>
 
-<section class="min-w-0 card p-4 sm:p-6 lg:self-start" aria-labelledby="file-panel-heading">
-	<div class="flex items-center justify-between gap-3">
-		<h2 id="file-panel-heading" class="font-semibold uppercase tracking-wide text-slate-900">{m['bv7.this_file']()}</h2>
+<SectionCard id="file-panel-heading" title={m['bv7.this_file']()} padding="lg" class="lg:self-start">
+	{#snippet actions()}
 		{#if canSetDefault && onToggleDefault}
 			<button
 				type="button"
-				class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-60 {file.is_default ? 'bg-amber-100 text-amber-800' : 'text-slate-600'}"
+				class="shell-icon-button size-9 disabled:opacity-60 {file.is_default ? 'bg-amber-100 text-amber-800 hover:bg-amber-100' : ''}"
 				disabled={!online || defaultBusy}
 				aria-busy={defaultBusy}
 				aria-pressed={!!file.is_default}
@@ -37,11 +37,12 @@
 				onclick={() => onToggleDefault(file)}
 			><Icon name="star" class="size-5" /></button>
 		{/if}
-	</div>
-	<div class="mt-5 flex min-w-0 items-center gap-4">
+	{/snippet}
+	<div class="mt-5 flex min-w-0 items-start gap-4">
 		<FileIcon format={file.format} size="lg" />
 		<div class="min-w-0">
-			<h3 class="break-words font-semibold text-slate-900">{file.original_filename}</h3>
+			<h3 class="line-clamp-3 text-sm font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere]">{file.original_filename}</h3>
+			<p class="mt-1 text-xs text-slate-500">{file.format.toUpperCase()} · {formatSize(file.size_bytes)}</p>
 			<div class="mt-2 flex flex-wrap gap-1.5">
 				{#if primary}<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold uppercase text-emerald-800">{m['bv7.primary']()}</span>{/if}
 				{#if file.saved}<span class="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold uppercase text-sky-800">{m['bv7.offline']()}</span>{/if}
@@ -49,20 +50,20 @@
 		</div>
 	</div>
 	<div class="mt-5">
-		<h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">{m['bv7.file_name']()}</h3>
+		<h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">{m['bv7.file_name']()}</h3>
 		<div class="mt-2 flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
-			<code class="min-w-0 flex-1 break-all text-sm text-slate-700">{file.original_filename}</code>
+			<code class="min-w-0 flex-1 truncate text-sm text-slate-700" title={file.original_filename}>{file.original_filename}</code>
 			<button
 				type="button"
-				class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-emerald-700"
+				class="shell-icon-button size-8"
 				aria-label={m['bv7.copy_name_for']({ name: file.original_filename })}
 				onclick={() => onCopy(file)}
 			><Icon name="copy" class="size-4" /></button>
 		</div>
 	</div>
 	<dl class="mt-5 space-y-3 text-sm">
-		<div class="flex justify-between gap-4"><dt class="text-slate-500">{m['bv7.size']()}</dt><dd class="font-medium text-slate-900">{formatSize(file.size_bytes)}</dd></div>
-		<div class="flex justify-between gap-4"><dt class="text-slate-500">{m['bv7.added']()}</dt><dd class="text-right font-medium text-slate-900">{file.created_at ? formatDate(file.created_at) : m['bv7.unknown_date']()}</dd></div>
+		<div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-2"><dt class="text-slate-500">{m['bv7.size']()}</dt><dd class="text-slate-800">{formatSize(file.size_bytes)}</dd></div>
+		<div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-2"><dt class="text-slate-500">{m['bv7.added']()}</dt><dd class="text-slate-800">{file.created_at ? formatDate(file.created_at) : m['bv7.unknown_date']()}</dd></div>
 	</dl>
 	{#if file.blank_page_count && file.blank_page_count > 0}
 		<div class="mt-4">
@@ -86,4 +87,4 @@
 			</div>
 		</div>
 	{/if}
-</section>
+</SectionCard>

@@ -8,6 +8,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { CursorPager } from '#lib/paging/CursorPager.svelte.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import { sectionHeadingClass } from '#lib/ui/section.js';
 	import Icon from '../Icon.svelte';
 	import { notifyBookStateChanged } from '../events.js';
 	import { formatDuration, formatPercent } from '../format.js';
@@ -168,7 +169,7 @@
 <section class="min-w-0 overflow-hidden card" aria-labelledby="bv8-sessions-heading">
 	<div class="space-y-4 p-5">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="bv8-sessions-heading" bind:this={heading} tabindex="-1" class="text-xs font-semibold uppercase tracking-wider text-slate-500 focus:outline-none">{m['bv8.sessions']()}</h2>
+			<h2 id="bv8-sessions-heading" bind:this={heading} tabindex="-1" class={`${sectionHeadingClass} focus:outline-none`}>{m['bv8.sessions']()}</h2>
 			<a href={`/books/${bookId}/activities/cycles`}
 				class="inline-flex items-center gap-0.5 rounded text-xs font-medium text-emerald-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-700">
 				{m['bv8.cycles_link']({ count: countFormatter.format(cycleCount) })}

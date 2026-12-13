@@ -11,6 +11,7 @@
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
+	import SectionCard from '#lib/ui/SectionCard.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import BookCover from '../BookCover.svelte';
 	import Icon from '../Icon.svelte';
@@ -326,14 +327,15 @@
 				<DetailsPanel {book} {offline} />
 				<EditionsCard {book} progress={details?.progress ?? null} />
 				{#if visibleIdentifiers.length}
-					<section class="min-w-0 space-y-2 card p-5" aria-labelledby="book-identifiers-heading">
-						<h2 id="book-identifiers-heading" class="text-xs font-semibold tracking-wider text-slate-500 uppercase">{m['catalog.book.identifiers']()}</h2>
-						<ul class="space-y-1 text-sm text-slate-700 [overflow-wrap:anywhere]">
-							{#each visibleIdentifiers as identifier (`${identifier.scheme}:${identifier.value}`)}
-								<li><span class="font-medium">{identifier.scheme}:</span> {identifier.value}</li>
-							{/each}
-						</ul>
-					</section>
+					<SectionCard id="book-identifiers-heading" title={m['catalog.book.identifiers']()} padding="lg">
+						<div class="mt-2">
+							<ul class="space-y-1 text-sm text-slate-700 [overflow-wrap:anywhere]">
+								{#each visibleIdentifiers as identifier (`${identifier.scheme}:${identifier.value}`)}
+									<li><span class="font-medium">{identifier.scheme}:</span> {identifier.value}</li>
+								{/each}
+							</ul>
+						</div>
+					</SectionCard>
 				{/if}
 			</aside>
 		</div>

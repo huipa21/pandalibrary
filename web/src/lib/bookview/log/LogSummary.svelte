@@ -9,6 +9,8 @@
 	import ProgressRing from '../ProgressRing.svelte';
 	import AddSessionDialog from './AddSessionDialog.svelte';
 	import { formatDisplayDate } from '#lib/display/preferences.svelte.js';
+	import SectionCard from '#lib/ui/SectionCard.svelte';
+	import { sectionHeadingClass } from '#lib/ui/section.js';
 
 	interface Props {
 		bookId: number;
@@ -49,14 +51,13 @@
 	]);
 </script>
 
-<section class="min-w-0 card p-5 sm:p-6" aria-labelledby="bv8-summary-heading">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<h2 id="bv8-summary-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-500">{m['bv8.summary']()}</h2>
+<SectionCard id="bv8-summary-heading" title={m['bv8.summary']()} padding="lg">
+	{#snippet actions()}
 		<button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
 			aria-haspopup="dialog" onclick={() => (dialogOpen = true)}>
 			<Icon name="plus" class="size-4" /> {m['bv8.add_session']()}
 		</button>
-	</div>
+	{/snippet}
 	<div class="mt-5 grid gap-5 lg:grid-cols-[9rem_minmax(0,1fr)]">
 		<div class="flex flex-col items-center gap-3 text-center">
 			<ProgressRing fraction={progress} size="lg" {locale} label={m['bv8.progress']({ percent: formatPercent(progress, locale) })} />
@@ -80,7 +81,7 @@
 		</dl>
 	</div>
 	<div class="mt-6 border-t border-slate-100 pt-5">
-		<h3 id="bv8-records-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-500">{m['bv8.records']()}</h3>
+		<h3 id="bv8-records-heading" class={sectionHeadingClass}>{m['bv8.records']()}</h3>
 		<dl class="mt-4 grid gap-4 sm:grid-cols-3">
 			{#each records as row (row.label)}
 				<div class="min-w-0">
@@ -90,6 +91,6 @@
 			{/each}
 		</dl>
 	</div>
-</section>
+</SectionCard>
 
 <AddSessionDialog open={dialogOpen} {bookId} onclose={() => (dialogOpen = false)} />

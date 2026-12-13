@@ -4,6 +4,7 @@
 	import { formatPercent } from '../format.js';
 	import type { ReadingSummary } from '../log-api.js';
 	import { CHART, chartSeries, formatCalendarDay, type ChartMode, type ChartPoint } from './log-model.js';
+	import SectionCard from '#lib/ui/SectionCard.svelte';
 	let { summary }: { summary: ReadingSummary } = $props();
 	let mode = $state<ChartMode>('curve');
 	let hovered = $state<number | null>(null);
@@ -42,17 +43,13 @@
 	}
 </script>
 
-<section class="min-w-0 card p-5 sm:p-6" aria-labelledby="bv8-chart-heading">
-	<div class="flex flex-wrap items-start justify-between gap-4">
-		<div>
-			<h2 id="bv8-chart-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-500">{m['bv8.chart']()}</h2>
-			<p class="mt-1 text-sm text-slate-600">{spanLabel}</p>
-		</div>
+<SectionCard id="bv8-chart-heading" title={m['bv8.chart']()} description={spanLabel} padding="lg">
+	{#snippet actions()}
 		<div class="flex rounded-lg border border-slate-200 p-1 text-sm" role="group" aria-label={m['bv8.chart_mode']()}>
 			<button type="button" aria-pressed={mode === 'curve'} class={`rounded-md px-3 py-1 focus-visible:outline-2 focus-visible:outline-emerald-700 ${mode === 'curve' ? 'bg-emerald-50 font-semibold text-emerald-800' : 'text-slate-600'}`} onclick={() => (mode = 'curve')}>{m['bv8.curve']()}</button>
 			<button type="button" aria-pressed={mode === 'trace'} class={`rounded-md px-3 py-1 focus-visible:outline-2 focus-visible:outline-emerald-700 ${mode === 'trace' ? 'bg-emerald-50 font-semibold text-emerald-800' : 'text-slate-600'}`} onclick={() => (mode = 'trace')}>{m['bv8.trace']()}</button>
 		</div>
-	</div>
+	{/snippet}
 	{#if summary.active_days > summary.days.length}
 		<p class="mt-3 text-xs text-slate-500">{m['bv8.chart_limited']({ shown: summary.days.length, total: summary.active_days })}</p>
 	{/if}
@@ -115,4 +112,4 @@
 			<figcaption class="sr-only">{description}</figcaption>
 		</figure>
 	{/if}
-</section>
+</SectionCard>
