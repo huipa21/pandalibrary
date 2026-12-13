@@ -282,11 +282,12 @@ WHERE p.item_id = ?`, itemID).Scan(&raw, &itemSHA256)
 		seriesTotal = snapshot.Series.Total
 	}
 	if _, err := tx.ExecContext(ctx, `
-UPDATE books SET title = ?, sort_title = ?, subtitle = ?, description = ?, language = ?,
+UPDATE books SET title = ?, sort_title = ?, subtitle = ?, original_title = ?, description = ?, language = ?,
     publisher = ?, published_date = ?, page_count = ?, cover_sha256 = ?, cover_source = ?,
     age_rating = ?, content_rating = ?, series_id = ?, series_index = ?, series_total = ?,
     updated_at = ? WHERE id = ?`,
-		snapshot.Title, snapshot.SortTitle, nullableText(snapshot.Subtitle), nullableText(snapshot.Description),
+		snapshot.Title, snapshot.SortTitle, nullableText(snapshot.Subtitle), nullableText(snapshot.OriginalTitle),
+		nullableText(snapshot.Description),
 		nullableText(snapshot.Language), nullableText(snapshot.Publisher), nullableText(snapshot.PublishedDate),
 		nullableInt(snapshot.PageCount), nullableText(snapshot.CoverSHA256), nullableText(snapshot.CoverSource),
 		nullableInt(snapshot.AgeRating), nullableText(snapshot.ContentRating), seriesID,

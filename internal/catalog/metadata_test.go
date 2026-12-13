@@ -76,12 +76,13 @@ func TestApplyMetadataExtendedFieldsRecordProvenance(t *testing.T) {
 	}
 	trusted := MetadataSource{Provider: "hardcover", Reference: "book-1"}
 	sources := map[string]MetadataSource{}
-	for _, field := range []string{"genres", "moods", "age_rating", "content_rating", "ratings", "series"} {
+	for _, field := range []string{"genres", "moods", "age_rating", "content_rating", "ratings", "series", "original_title"} {
 		sources[field] = trusted
 	}
 	book, err := f.service.ApplyMetadataWithPatch(ctx, admin, 101, bookPatch(t, `{
 		"genres":["Fantasy"], "moods":["Hopeful"], "age_rating":16, "content_rating":"mature",
-		"ratings":[{"provider":"hardcover","rating":4.5,"count":100}], "series":{"name":"Saga","index":1,"total":3}
+		"ratings":[{"provider":"hardcover","rating":4.5,"count":100}], "series":{"name":"Saga","index":1,"total":3},
+		"original_title":"Original Saga"
 	}`), sources, nil, bookPatch(t, `{"description":"Manual"}`))
 	if err != nil {
 		t.Fatal(err)

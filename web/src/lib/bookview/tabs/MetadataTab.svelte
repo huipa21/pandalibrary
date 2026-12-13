@@ -1,23 +1,30 @@
 <script lang="ts">
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
-	import { onDestroy, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { getBookContext } from '../book-context.svelte.js';
 	import MetadataEditView from '../metadata/MetadataEditView.svelte';
+	import MetadataReadView from '../metadata/MetadataReadView.svelte';
 	import MetadataSearchView from '../metadata/MetadataSearchView.svelte';
 	import { MetadataEditorState } from '../metadata/editor-state.svelte.js';
 	import Icon from '../Icon.svelte';
 
-	type View = 'edit' | 'search';
+	type View = 'read' | 'edit' | 'search';
 
 	const context = getBookContext();
-	const view = $derived<View>(page.url.searchParams.get('view') === 'search' ? 'search' : 'edit');
 	const book = context.book!;
 	const editor = new MetadataEditorState(book, (updated) => { context.book = updated; });
+	let focusField: string | null = $state(null);
+
+	function viewParam(value: string | null): View {
+		return value === 'search' || value === 'edit' ? value : 'read';
+	}
+
+	const view = $derived<View>(viewParam(page.url.searchParams.get('view')));
 
 	$effect(() => {
 		const current = context.book;
@@ -34,6 +41,18 @@
 		const ref = editor.selections.cover;
 		const requestKey = editor.lookup?.request_key;
 		untrack(() => { void editor.loadCover(ref, requestKey, true); });
+	});
+
+	$effect(() => {
+		if (view !== 'edit' || focusField === null) return;
+		const field = focusField;
+		focusField = null;
+		void tick().then(() => {
+			const scoped = document.querySelector<HTMLElement>(`[data-field="${field}"]`);
+			const target = scoped?.querySelector<HTMLElement>('input, select, textarea') ??
+				document.querySelector<HTMLElement>('#metadata-title');
+			target?.focus();
+		});
 	});
 
 	let leaving = false;
@@ -53,8 +72,8 @@
 
 	function viewHref(next: View): string {
 		const url = new URL(page.url.href);
-		if (next === 'search') url.searchParams.set('view', 'search');
-		else url.searchParams.delete('view');
+		if (next === 'read') url.searchParams.delete('view');
+		else url.searchParams.set('view', next);
 		return `${url.pathname}${url.search}${url.hash}`;
 	}
 
@@ -62,8 +81,24 @@
 		void goto(viewHref(next), { replace: true, reset: false });
 	}
 
+	function beginEdit(field = 'title') {
+		// Health links use the combined `isbn` field; the editor exposes the ISBN-13 input.
+		focusField = field === 'isbn' ? 'isbn13' : field;
+		openView('edit');
+	}
+
+	async function saveEdit() {
+		if (await editor.save()) openView('read');
+	}
+
+	function cancelEdit() {
+		if (editor.busy) return;
+		editor.restoreAll();
+		openView('read');
+	}
+
 	async function saveSearch() {
-		if (await editor.save()) openView('edit');
+		if (await editor.save()) openView('read');
 	}
 </script>
 
@@ -83,10 +118,14 @@
 		{#if view === 'search'}
 			<button type="button" class="inline-flex items-center gap-1.5 self-start rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
 				disabled={editor.busy}
-				onclick={() => openView('edit')}><Icon name="arrow-left" />{m['bv4.tabs.metadata']()}</button>
+				onclick={() => openView('read')}><Icon name="arrow-left" />{m['bv4.tabs.metadata']()}</button>
 			<MetadataSearchView {editor} coverSource={editor.uploadedCoverUrl ?? context.coverSource} onSave={saveSearch} />
+		{:else if view === 'edit'}
+			<MetadataEditView {editor} coverSource={editor.uploadedCoverUrl ?? context.coverSource}
+				onSearch={() => openView('search')} onCancel={cancelEdit} onSave={saveEdit} />
 		{:else}
-			<MetadataEditView {editor} coverSource={editor.uploadedCoverUrl ?? context.coverSource} onSearch={() => openView('search')} />
+			<MetadataReadView {editor} coverSource={editor.uploadedCoverUrl ?? context.coverSource}
+				onEdit={beginEdit} onSearch={() => openView('search')} />
 		{/if}
 	{/if}
 </section>

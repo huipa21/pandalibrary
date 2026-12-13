@@ -33,6 +33,7 @@ func normalizeBookPatch(patch BookPatch, allowCoverOnly bool) (BookPatch, []stri
 		trim  bool
 	}{
 		{"subtitle", &patch.Subtitle, 4096, true},
+		{"original_title", &patch.OriginalTitle, 4096, true},
 		{"description", &patch.Description, 1 << 20, false},
 		{"language", &patch.Language, 255, true},
 		{"publisher", &patch.Publisher, 4096, true},

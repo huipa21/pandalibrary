@@ -11,7 +11,7 @@ import (
 )
 
 const shelfBrowseBooks = `-- name: ShelfBrowseBooks :many
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 CROSS JOIN (SELECT CAST(?1 AS TEXT) AS sort_mode) browse
 LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?2
 WHERE (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
@@ -118,6 +118,7 @@ func (q *Queries) ShelfBrowseBooks(ctx context.Context, arg ShelfBrowseBooksPara
 			&i.Title,
 			&i.SortTitle,
 			&i.Subtitle,
+			&i.OriginalTitle,
 			&i.Description,
 			&i.Language,
 			&i.Publisher,
@@ -231,7 +232,7 @@ func (q *Queries) ShelfUnshelvedBookCount(ctx context.Context, arg ShelfUnshelve
 }
 
 const shelfUnshelvedBooks = `-- name: ShelfUnshelvedBooks :many
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 CROSS JOIN (SELECT CAST(?1 AS TEXT) AS sort_mode) browse
 LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?2
 WHERE (CAST(?3 AS INTEGER) = 0 OR b.library_id = ?3)
@@ -339,6 +340,7 @@ func (q *Queries) ShelfUnshelvedBooks(ctx context.Context, arg ShelfUnshelvedBoo
 			&i.Title,
 			&i.SortTitle,
 			&i.Subtitle,
+			&i.OriginalTitle,
 			&i.Description,
 			&i.Language,
 			&i.Publisher,

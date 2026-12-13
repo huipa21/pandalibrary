@@ -859,8 +859,9 @@ func parseDoubanSubject(data []byte, fallbackISBN string) (Candidate, error) {
 	authors = append(authors, doubanAuthors(ld.Author)...)
 	c := Candidate{
 		Reference: reference, Title: title, Subtitle: text(info["副标题"]),
-		Authors:     append(people(authors, "author"), people(translators, "translator")...),
-		Description: text(meta["og:description"]), Publisher: text(info["出版社"]),
+		OriginalTitle: text(info["原作名"]),
+		Authors:       append(people(authors, "author"), people(translators, "translator")...),
+		Description:   text(meta["og:description"]), Publisher: text(info["出版社"]),
 		PublishedDate: date(info["出版年"]), CoverURL: text(meta["og:image"]),
 	}
 	if count := leadingInt(info["页数"]); count > 0 {

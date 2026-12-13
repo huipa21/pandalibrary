@@ -97,8 +97,9 @@ func (p stubProvider) Get(context.Context, string) (*Candidate, error) {
 
 func stubCandidate(name string) Candidate {
 	return Candidate{Provider: name, Reference: "record123", Title: "Chosen Title",
-		Subtitle: text("Chosen Subtitle"), Description: text("Chosen Description"),
-		Publisher: text("Chosen Press"), PublishedDate: text("2024-02-29"), Language: text("en"),
+		Subtitle: text("Chosen Subtitle"), OriginalTitle: text("Chosen Original Title"),
+		Description: text("Chosen Description"),
+		Publisher:   text("Chosen Press"), PublishedDate: text("2024-02-29"), Language: text("en"),
 		PageCount: pages(123), Series: &Series{Name: "Chosen Series"},
 		Authors: []Person{{Name: "Chosen Author", Role: "author"}, {Name: "Chosen Translator", Role: "translator"}},
 		Tags:    []string{"Chosen Tag"}, Identifiers: []Identifier{{Scheme: name, Value: "record123"}}}
@@ -364,7 +365,7 @@ func TestApplyExplicitFieldsProvenanceVisibilityAndRollback(t *testing.T) {
 	if err := f.db.Reader.QueryRowContext(ctx, `SELECT title FROM books_fts WHERE rowid = 101`).Scan(&indexedTitle); err != nil || indexedTitle != book.Title {
 		t.Fatalf("search index = %s %v", indexedTitle, err)
 	}
-	for _, field := range []string{"subtitle", "description", "publisher", "published_date", "language", "page_count", "authors", "tags", "identifiers", "series"} {
+	for _, field := range []string{"subtitle", "original_title", "description", "publisher", "published_date", "language", "page_count", "authors", "tags", "identifiers", "series"} {
 		request.Fields = map[string]Selection{field: selection}
 		if _, err := f.service.Apply(ctx, administrator, 101, request); err != nil {
 			t.Fatalf("apply %s: %v", field, err)

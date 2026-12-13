@@ -8,6 +8,7 @@ function makeBook(id: number) {
 		owner_id: null,
 		visibility: 'library',
 		can_manage_visibility: false,
+		can_edit: true,
 		title: `Shell Book ${id}`,
 		sort_title: `Shell Book ${id}`,
 		subtitle: null,
@@ -46,6 +47,8 @@ const dashboardRows: Record<string, number[]> = {
 
 async function mockApi(page: Page, role = 'user') {
 	const detailRequests = new Map<number, number>();
+	// `can_edit` is per-viewer: only the administrator fixture may open the Metadata tab.
+	const items = books.map((item) => ({ ...item, can_edit: role === 'admin' }));
 	await page.route('**/api/v1/**', (route) =>
 		route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Not Found', status: 404 }) })
 	);
@@ -64,11 +67,11 @@ async function mockApi(page: Page, role = 'user') {
 	);
 	await page.route('**/api/v1/shelves**', (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route('**/api/v1/shelves/5', (route) => route.fulfill({ json: { shelf } }));
-	await page.route('**/api/v1/shelves/5/books?*', (route) => route.fulfill({ json: { items: books, next_cursor: null } }));
+	await page.route('**/api/v1/shelves/5/books?*', (route) => route.fulfill({ json: { items, next_cursor: null } }));
 	await page.route((url) => /^\/api\/v1\/dashboard\/sections\/[^/]+\/books$/.test(url.pathname), (route) => {
 		const section = new URL(route.request().url()).pathname.split('/').at(-2) ?? '';
 		const ids = dashboardRows[section] ?? [];
-		return route.fulfill({ json: { items: ids.map((id) => books[id - 1]), next_cursor: null } });
+		return route.fulfill({ json: { items: ids.map((id) => items[id - 1]), next_cursor: null } });
 	});
 	await page.route('**/api/v1/libraries/1', (route) =>
 		route.fulfill({ json: { library: { id: 1, name: 'Library' } } })
@@ -79,7 +82,7 @@ async function mockApi(page: Page, role = 'user') {
 	await page.route('**/api/v1/books/*/reviews?*', (route) =>
 		route.fulfill({ json: { mine: null, items: [], next_cursor: null, total: 0 } })
 	);
-	await page.route('**/api/v1/books?*', (route) => route.fulfill({ json: { items: books, next_cursor: null } }));
+	await page.route('**/api/v1/books?*', (route) => route.fulfill({ json: { items, next_cursor: null } }));
 	await page.route((url) => /^\/api\/v1\/(?:authors|series|tags)$/.test(url.pathname),
 		(route) => route.fulfill({ json: { items: [], next_cursor: null } }));
 	await page.route((url) => /^\/api\/v1\/books\/\d+\/files\/\d+$/.test(url.pathname), (route) =>
@@ -96,7 +99,7 @@ async function mockApi(page: Page, role = 'user') {
 	await page.route((url) => /^\/api\/v1\/books\/\d+$/.test(url.pathname), (route) => {
 		const id = Number(new URL(route.request().url()).pathname.split('/').at(-1));
 		detailRequests.set(id, (detailRequests.get(id) ?? 0) + 1);
-		const book = books.find((item) => item.id === id);
+		const book = items.find((item) => item.id === id);
 		return book
 			? route.fulfill({ json: { book } })
 			: route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Not Found', status: 404 }) });

@@ -444,7 +444,7 @@ AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (SELECT 1 FROM 
 GROUP BY t.id, t.name;
 
 -- name: CatalogUpdateBook :exec
-UPDATE books SET library_id = ?, title = ?, sort_title = ?, subtitle = ?, description = ?,
+UPDATE books SET library_id = ?, title = ?, sort_title = ?, subtitle = ?, original_title = ?, description = ?,
     language = ?, publisher = ?, published_date = ?, page_count = ?, series_id = ?,
     series_index = ?, series_total = ?, age_rating = ?, content_rating = ?, updated_at = ?
 WHERE id = ?;

@@ -98,9 +98,9 @@ type FieldSource struct {
 	ChosenAt  time.Time `json:"chosen_at"`
 }
 
-// Book is the representation shared by lists and details. Subtitle, Description,
-// Language, Publisher, PublishedDate, PageCount, CoverURL, CoverSource, and Series
-// may be null; association and field-source collections are always arrays.
+// Book is the representation shared by lists and details. Subtitle, OriginalTitle,
+// Description, Language, Publisher, PublishedDate, PageCount, CoverURL, CoverSource,
+// and Series may be null; association and field-source collections are always arrays.
 type Book struct {
 	ID                  int64  `json:"id"`
 	OwnerID             *int64 `json:"owner_id"`
@@ -117,6 +117,7 @@ type Book struct {
 	Title         string           `json:"title"`
 	SortTitle     string           `json:"sort_title"`
 	Subtitle      *string          `json:"subtitle"`
+	OriginalTitle *string          `json:"original_title"`
 	Description   *string          `json:"description"`
 	Language      *string          `json:"language"`
 	Publisher     *string          `json:"publisher"`
@@ -235,6 +236,7 @@ type BookPatch struct {
 	LibraryID     Optional[int64]            `json:"library_id"`
 	Title         Optional[string]           `json:"title"`
 	Subtitle      Optional[string]           `json:"subtitle"`
+	OriginalTitle Optional[string]           `json:"original_title"`
 	Description   Optional[string]           `json:"description"`
 	Language      Optional[string]           `json:"language"`
 	Publisher     Optional[string]           `json:"publisher"`

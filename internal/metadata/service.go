@@ -20,8 +20,9 @@ import (
 	"pandalibrary/internal/db/sqlc"
 )
 
-// cacheSchema 2 adds genres, moods, ratings, and series totals to cached candidates.
-const cacheSchema = 2
+// cacheSchema 2 adds genres, moods, ratings, and series totals to cached
+// candidates; 3 adds original_title.
+const cacheSchema = 3
 
 // Service owns provider configuration, bounded lookups, and cached selections.
 type Service struct {

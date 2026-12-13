@@ -91,6 +91,8 @@ export interface Book {
 	readonly title: string;
 	readonly sort_title: string;
 	readonly subtitle: string | null;
+	/** Original-language title; absent on books cached offline before it existed. */
+	readonly original_title?: string | null;
 	readonly description: string | null;
 	readonly language: string | null;
 	readonly publisher: string | null;

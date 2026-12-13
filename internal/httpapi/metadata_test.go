@@ -130,7 +130,7 @@ func TestMetadataAdminRoutesRedactionVisibilityAndSelections(t *testing.T) {
 	if _, err := fixture.db.Writer.ExecContext(ctx, `
 		UPDATE metadata_providers SET enabled = 1 WHERE provider = 'openlibrary';
 		INSERT INTO metadata_cache (provider, request_key, status, schema_version, response, fetched_at, expires_at)
-		VALUES ('openlibrary', ?, 200, 2, ?, ?, ?)`,
+		VALUES ('openlibrary', ?, 200, 3, ?, ?, ?)`,
 		lookupDTO.RequestKey, string(cached), time.Now().UnixMilli(), time.Now().Add(time.Hour).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}

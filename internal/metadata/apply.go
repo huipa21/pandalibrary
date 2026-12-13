@@ -73,6 +73,8 @@ func (s *Service) Apply(ctx context.Context, viewer catalog.Viewer, bookID int64
 			patch.Title = catalog.Optional[string]{Set: true, Value: &candidate.Title}
 		case "subtitle":
 			patch.Subtitle = catalog.Optional[string]{Set: true, Value: candidate.Subtitle}
+		case "original_title":
+			patch.OriginalTitle = catalog.Optional[string]{Set: true, Value: candidate.OriginalTitle}
 		case "description":
 			patch.Description = catalog.Optional[string]{Set: true, Value: candidate.Description}
 		case "publisher":
@@ -132,7 +134,7 @@ func (s *Service) Apply(ctx context.Context, viewer catalog.Viewer, bookID int64
 }
 
 // maxApplyFields is the number of distinct merge fields Apply accepts.
-const maxApplyFields = 17
+const maxApplyFields = 18
 
 // referenceFields expands a cached candidate into every merge field that has a
 // value, including "cover" only when the cover URL is non-empty. The returned
@@ -147,6 +149,7 @@ func referenceFields(candidate Candidate, selection Selection) map[string]Select
 	}
 	add("title", strings.TrimSpace(candidate.Title) != "")
 	add("subtitle", filled(candidate.Subtitle))
+	add("original_title", filled(candidate.OriginalTitle))
 	add("description", filled(candidate.Description))
 	add("publisher", filled(candidate.Publisher))
 	add("published_date", filled(candidate.PublishedDate))

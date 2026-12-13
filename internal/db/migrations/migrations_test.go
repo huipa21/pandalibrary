@@ -582,6 +582,109 @@ func TestMessageEventsMigration(t *testing.T) {
 	}
 }
 
+// TestOriginalTitleMigration covers 00012: the column, both view definitions and
+// the widened book_field_sources CHECK arrive together, existing provenance
+// survives the rebuild, and a rollback restores the narrower CHECK and views.
+func TestOriginalTitleMigration(t *testing.T) {
+	ctx := context.Background()
+	databases, databasePath := openTestDB(t)
+	options := DefaultOptions()
+	options.Backup = false
+
+	before := newTestRunner(t, databases.Writer, databasePath, embeddedPrefixFS(t, 11), options)
+	if err := before.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES (1, 'owner', 'x', 1, 1)`,
+		`INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (1, 'Public', 'public', 1, 1)`,
+		`INSERT INTO books (id, library_id, title, sort_title, subtitle, created_at, updated_at)
+			VALUES (1, 1, 'Alpha', 'alpha', 'A subtitle', 1, 1)`,
+		`INSERT INTO book_field_sources (book_id, field, source, source_ref, chosen_by, chosen_at)
+			VALUES (1, 'subtitle', 'manual', NULL, 1, 1)`,
+	} {
+		if _, err := databases.Writer.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed %q: %v", statement, err)
+		}
+	}
+
+	upgrade := newTestRunner(t, databases.Writer, databasePath, embedded, options)
+	if err := upgrade.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []struct {
+		query string
+		want  int
+	}{
+		{`SELECT count(*) FROM pragma_table_info('books') WHERE name = 'original_title'`, 1},
+		{`SELECT count(*) FROM pragma_table_info('active_books') WHERE name = 'original_title'`, 1},
+		{`SELECT count(*) FROM pragma_table_info('readable_books') WHERE name = 'original_title'`, 1},
+		{`SELECT count(*) FROM active_books WHERE id = 1`, 1},
+	} {
+		var got int
+		if err := databases.Writer.QueryRowContext(ctx, check.query).Scan(&got); err != nil {
+			t.Fatalf("%s: %v", check.query, err)
+		}
+		if got != check.want {
+			t.Fatalf("%s = %d, want %d", check.query, got, check.want)
+		}
+	}
+	var kept string
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT source FROM book_field_sources WHERE book_id = 1 AND field = 'subtitle'`,
+	).Scan(&kept); err != nil {
+		t.Fatalf("existing field source lost during rebuild: %v", err)
+	}
+	if kept != "manual" {
+		t.Fatalf("subtitle source after rebuild = %q, want %q", kept, "manual")
+	}
+	if _, err := databases.Writer.ExecContext(ctx,
+		`INSERT INTO book_field_sources (book_id, field, source, source_ref, chosen_by, chosen_at)
+			VALUES (1, 'original_title', 'douban', '1234567', 1, 2)`,
+	); err != nil {
+		t.Fatalf("insert original_title source after up: %v", err)
+	}
+	assertNoForeignKeyViolations(t, ctx, databases.Writer)
+
+	if err := upgrade.DownTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	var remaining int
+	if err := databases.Writer.QueryRowContext(ctx,
+		`SELECT count(*) FROM pragma_table_info('books') WHERE name = 'original_title'`,
+	).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatal("down migration left books.original_title in place")
+	}
+	for _, query := range []string{
+		`SELECT count(*) FROM pragma_table_info('active_books') WHERE name = 'original_title'`,
+		`SELECT count(*) FROM pragma_table_info('readable_books') WHERE name = 'original_title'`,
+	} {
+		if err := databases.Writer.QueryRowContext(ctx, query).Scan(&remaining); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		if remaining != 0 {
+			t.Fatalf("%s = %d, want 0 after down", query, remaining)
+		}
+	}
+	var sources int
+	if err := databases.Writer.QueryRowContext(ctx, `SELECT count(*) FROM book_field_sources`).Scan(&sources); err != nil {
+		t.Fatal(err)
+	}
+	if sources != 1 {
+		t.Fatalf("book_field_sources after down = %d rows, want only the subtitle row", sources)
+	}
+	assertNoForeignKeyViolations(t, ctx, databases.Writer)
+	if _, err := databases.Writer.ExecContext(ctx,
+		`INSERT INTO book_field_sources (book_id, field, source, source_ref, chosen_by, chosen_at)
+			VALUES (1, 'original_title', 'manual', NULL, 1, 3)`,
+	); err == nil {
+		t.Fatal("down migration left the widened field CHECK in place")
+	}
+}
+
 func assertNoForeignKeyViolations(t *testing.T, ctx context.Context, writer *sql.DB) {
 	t.Helper()
 	rows, err := writer.QueryContext(ctx, `PRAGMA foreign_key_check`)
@@ -633,7 +736,7 @@ func newTestRunner(t *testing.T, writer *sql.DB, path string, files fs.FS, optio
 	return runner
 }
 
-const embeddedLatest = 11
+const embeddedLatest = 12
 
 // embeddedPrefixFS returns the embedded migrations up to and including version max, with a matching sum.
 func embeddedPrefixFS(t *testing.T, max int) fstest.MapFS {

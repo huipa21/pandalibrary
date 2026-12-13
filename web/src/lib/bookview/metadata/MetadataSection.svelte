@@ -9,7 +9,7 @@
 	} = $props();
 </script>
 
-<section class="card min-w-0 space-y-4 p-5 sm:p-6" aria-labelledby={id}>
+<section class="card min-w-0 space-y-3 p-4" aria-labelledby={id}>
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<h2 id={id} class="text-xs font-semibold tracking-wider text-slate-500 uppercase">{title}</h2>
 		{#if actions}{@render actions()}{/if}

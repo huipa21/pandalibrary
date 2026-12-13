@@ -24,7 +24,7 @@ type CapturedMutation = {
 const stamp = '2026-11-06T10:00:00Z';
 const uuidIdentifier = { scheme: 'uuid', value: '6cc2ed23-59f2-4150-936a-2986ffa3e9a9' };
 const book: Book = {
-	owner_id: 1, visibility: 'public', can_manage_visibility: true,
+	owner_id: 1, visibility: 'public', can_manage_visibility: true, can_edit: true,
 	id: 21, library_id: 1, title: 'The Emerald Library', sort_title: 'The Emerald Library',
 	subtitle: 'A reader’s journey', description: Array.from({ length: 10 }, (_, i) => `Synopsis line ${i + 1}`).join('\n'),
 	language: 'en', publisher: 'Panda Press', published_date: '2024-01-02', page_count: 320,
@@ -598,6 +598,7 @@ test('cover action icons are borderless squares with the header hover and focus 
 
 test('renders details, reading statistics, editions and related books responsively', async ({ page }) => {
 	const state = await setup(page);
+	state.book = { ...book, can_edit: false };
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/books/21');
 	const title = page.getByRole('heading', { name: 'The Emerald Library' });
@@ -951,7 +952,8 @@ test('opens the metadata editor from the administrator details card', async ({ p
 });
 
 test('hides edit metadata and shows the write-review button to non-admins', async ({ page }) => {
-	await setup(page);
+	const state = await setup(page);
+	state.book = { ...book, can_edit: false };
 	await page.goto('/books/21');
 	await expect(page.getByRole('button', { name: 'Write a Review', exact: true })).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);

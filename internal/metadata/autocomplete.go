@@ -98,6 +98,10 @@ func (s *Service) AutoComplete(ctx context.Context, bookID int64) error {
 		patch.Subtitle = catalog.Optional[string]{Set: true, Value: chosen.Subtitle}
 		add("subtitle")
 	}
+	if !skip["original_title"] && emptyText(book.OriginalTitle) && filledText(chosen.OriginalTitle) {
+		patch.OriginalTitle = catalog.Optional[string]{Set: true, Value: chosen.OriginalTitle}
+		add("original_title")
+	}
 	if !skip["description"] && emptyText(book.Description) && filledText(chosen.Description) {
 		patch.Description = catalog.Optional[string]{Set: true, Value: chosen.Description}
 		add("description")

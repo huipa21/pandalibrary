@@ -7,6 +7,7 @@ import type { MergeField } from '#lib/metadata/types.js';
 export const fieldLabels: Record<MergeField, () => string> = {
 	title: m['metadata.field.title'],
 	subtitle: m['metadata.field.subtitle'],
+	original_title: m['metadata.field.original_title'],
 	authors: m['metadata.field.authors'],
 	description: m['metadata.field.description'],
 	language: m['metadata.field.language'],
@@ -68,6 +69,7 @@ export function draftValues(draft: MetadataDraft, field: MergeField): string[] {
 	switch (field) {
 		case 'title':
 		case 'subtitle':
+		case 'original_title':
 		case 'description':
 		case 'language':
 		case 'publisher':

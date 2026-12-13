@@ -18,6 +18,7 @@ type publicationSnapshot struct {
 	Title         string                   `json:"title"`
 	SortTitle     string                   `json:"sort_title"`
 	Subtitle      *string                  `json:"subtitle"`
+	OriginalTitle *string                  `json:"original_title"`
 	Description   *string                  `json:"description"`
 	Language      *string                  `json:"language"`
 	Publisher     *string                  `json:"publisher"`
@@ -237,14 +238,15 @@ func (s *Service) publicationSnapshot(ctx context.Context, viewer catalog.Viewer
 		Files:        []publicationFile{},
 	}
 	var (
-		subtitle, description, language, publisher, publishedDate sql.NullString
-		coverSHA, coverSource, contentRating                      sql.NullString
-		pageCount, ageRating, seriesTotal                         sql.NullInt64
-		seriesIndex                                               sql.NullFloat64
-		seriesName                                                sql.NullString
+		subtitle, originalTitle, description sql.NullString
+		language, publisher, publishedDate   sql.NullString
+		coverSHA, coverSource, contentRating sql.NullString
+		pageCount, ageRating, seriesTotal    sql.NullInt64
+		seriesIndex                          sql.NullFloat64
+		seriesName                           sql.NullString
 	)
 	err := s.reader.QueryRowContext(ctx, `
-SELECT b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher,
+SELECT b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher,
        b.published_date, b.page_count, b.cover_sha256, b.cover_source,
        b.age_rating, b.content_rating, b.series_index, b.series_total, s.name
 FROM books b
@@ -253,7 +255,7 @@ LEFT JOIN series s ON s.id = b.series_id
 WHERE b.id = ? AND b.deleted_at IS NULL AND l.deleted_at IS NULL
   AND l.kind = 'personal' AND l.personal_owner_id = ?`,
 		bookID, viewer.UserID).Scan(
-		&snapshot.Title, &snapshot.SortTitle, &subtitle, &description, &language, &publisher,
+		&snapshot.Title, &snapshot.SortTitle, &subtitle, &originalTitle, &description, &language, &publisher,
 		&publishedDate, &pageCount, &coverSHA, &coverSource, &ageRating, &contentRating,
 		&seriesIndex, &seriesTotal, &seriesName,
 	)
@@ -264,6 +266,7 @@ WHERE b.id = ? AND b.deleted_at IS NULL AND l.deleted_at IS NULL
 		return snapshot, 0, fmt.Errorf("read publication source: %w", err)
 	}
 	snapshot.Subtitle = nullString(subtitle)
+	snapshot.OriginalTitle = nullString(originalTitle)
 	snapshot.Description = nullString(description)
 	snapshot.Language = nullString(language)
 	snapshot.Publisher = nullString(publisher)

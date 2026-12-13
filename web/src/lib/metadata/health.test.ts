@@ -6,6 +6,7 @@ function draft(overrides: Partial<MetadataDraft> = {}): MetadataDraft {
 	return {
 		title: 'Title',
 		subtitle: '',
+		original_title: '',
 		description: 'Description',
 		language: 'en',
 		publisher: 'Publisher',

@@ -14,6 +14,7 @@ type ActiveBook struct {
 	Title         string
 	SortTitle     string
 	Subtitle      sql.NullString
+	OriginalTitle sql.NullString
 	Description   sql.NullString
 	Language      sql.NullString
 	Publisher     sql.NullString
@@ -86,6 +87,7 @@ type Book struct {
 	DeletedAt     sql.NullInt64
 	ArchivedAt    sql.NullInt64
 	PurgedAt      sql.NullInt64
+	OriginalTitle sql.NullString
 }
 
 type BookAuthor struct {
@@ -383,6 +385,7 @@ type ReadableBook struct {
 	Title         string
 	SortTitle     string
 	Subtitle      sql.NullString
+	OriginalTitle sql.NullString
 	Description   sql.NullString
 	Language      sql.NullString
 	Publisher     sql.NullString
@@ -509,15 +512,18 @@ type TrashReview struct {
 }
 
 type UploadEvent struct {
-	ID          int64
-	UserID      int64
-	Scope       string
-	SizeBytes   int64
-	Title       string
-	FileName    string
-	ItemID      sql.NullInt64
-	ImportJobID sql.NullInt64
-	CreatedAt   int64
+	ID            int64
+	UserID        int64
+	Scope         string
+	SizeBytes     int64
+	Title         string
+	FileName      string
+	ItemID        sql.NullInt64
+	ImportJobID   sql.NullInt64
+	CreatedAt     int64
+	ApprovalState string
+	ReviewedBy    sql.NullInt64
+	ReviewedAt    sql.NullInt64
 }
 
 type User struct {

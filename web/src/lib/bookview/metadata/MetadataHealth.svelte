@@ -5,7 +5,11 @@
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
 	import { fieldLabels } from './labels.js';
 
-	let { draft, hasCover }: { draft: MetadataDraft; hasCover: boolean } = $props();
+	let { draft, hasCover, onJump }: {
+		draft: MetadataDraft;
+		hasCover: boolean;
+		onJump?: (field: HealthField) => void;
+	} = $props();
 
 	const health = $derived(metadataHealth(draft, hasCover));
 
@@ -51,7 +55,7 @@
 						<button type="button"
 							class="app-focus-ring rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100"
 							aria-label={m['metadata.health.jump']({ field: labels[field] })}
-							onclick={() => jump(field)}>{labels[field]}</button>
+							onclick={() => onJump ? onJump(field) : jump(field)}>{labels[field]}</button>
 					</li>
 				{/each}
 			</ul>

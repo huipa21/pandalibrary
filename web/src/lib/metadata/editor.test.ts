@@ -60,6 +60,27 @@ describe('metadata editor drafts', () => {
 		expect(patch({ title: 'Changed' })).toEqual({ title: 'Changed' });
 	});
 
+	it('reads the original title into the draft and treats a missing value as empty', () => {
+		expect(createDraft({ ...book, original_title: null }).original_title).toBe('');
+		expect(createDraft({ ...book, original_title: 'Original' }).original_title).toBe('Original');
+	});
+
+	it('patches a changed original title but stays clean for reverted or whitespace-only edits', () => {
+		expect(patch({ original_title: 'Original' })).toEqual({ original_title: 'Original' });
+		expect(patch({ original_title: '  ' })).toEqual({});
+		const withTitle = { ...book, original_title: 'Original' };
+		expect(buildManualPatch(withTitle, { ...createDraft(withTitle), original_title: ' Original ' }, {}))
+			.toEqual({});
+		expect(buildManualPatch(withTitle, { ...createDraft(withTitle), original_title: 'Revised' }, {}))
+			.toEqual({ original_title: 'Revised' });
+	});
+
+	it('clears the original title with an explicit null', () => {
+		const withTitle = { ...book, original_title: 'Original' };
+		expect(buildManualPatch(withTitle, { ...createDraft(withTitle), original_title: '' }, {}))
+			.toEqual({ original_title: null });
+	});
+
 	it('copies candidate values into editable fields and restores only that field', () => {
 		const source = {
 			...candidate,

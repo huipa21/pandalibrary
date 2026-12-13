@@ -53,6 +53,7 @@ func mergeManualField[T any](selected, manual Optional[T]) Optional[T] {
 func mergeManualPatch(patch, manual BookPatch) BookPatch {
 	patch.Title = mergeManualField(patch.Title, manual.Title)
 	patch.Subtitle = mergeManualField(patch.Subtitle, manual.Subtitle)
+	patch.OriginalTitle = mergeManualField(patch.OriginalTitle, manual.OriginalTitle)
 	patch.Description = mergeManualField(patch.Description, manual.Description)
 	patch.Language = mergeManualField(patch.Language, manual.Language)
 	patch.Publisher = mergeManualField(patch.Publisher, manual.Publisher)

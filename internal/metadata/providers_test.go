@@ -247,7 +247,8 @@ func TestMainlandProviderFixtures(t *testing.T) {
 		}
 		c := result[0]
 		if c.Provider != "douban" || c.Reference != "1234567" || c.Title != "Test Library" ||
-			c.Subtitle == nil || *c.Subtitle != "A fixture" || c.Publisher == nil || *c.Publisher != "Test Press" ||
+			c.Subtitle == nil || *c.Subtitle != "A fixture" ||
+			c.OriginalTitle == nil || *c.OriginalTitle != "The Fixture Original" || c.Publisher == nil || *c.Publisher != "Test Press" ||
 			c.PublishedDate == nil || *c.PublishedDate != "2024-02-29" || c.PageCount == nil || *c.PageCount != 321 ||
 			c.Series == nil || c.Series.Name != "Library Series" || c.Rating == nil || *c.Rating != 4.55 ||
 			c.RatingCount == nil || *c.RatingCount != 3991 || len(c.Authors) != 2 || c.Authors[1].Role != "translator" {

@@ -1055,7 +1055,7 @@ func (q *Queries) CatalogGetAuthor(ctx context.Context, arg CatalogGetAuthorPara
 }
 
 const catalogGetBook = `-- name: CatalogGetBook :one
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE b.id = ?1
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 AND NOT EXISTS (
@@ -1077,6 +1077,7 @@ func (q *Queries) CatalogGetBook(ctx context.Context, arg CatalogGetBookParams) 
 		&i.Title,
 		&i.SortTitle,
 		&i.Subtitle,
+		&i.OriginalTitle,
 		&i.Description,
 		&i.Language,
 		&i.Publisher,
@@ -1099,7 +1100,7 @@ func (q *Queries) CatalogGetBook(ctx context.Context, arg CatalogGetBookParams) 
 }
 
 const catalogGetBookIncludingHidden = `-- name: CatalogGetBookIncludingHidden :one
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE b.id = ?1
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 `
@@ -1118,6 +1119,7 @@ func (q *Queries) CatalogGetBookIncludingHidden(ctx context.Context, arg Catalog
 		&i.Title,
 		&i.SortTitle,
 		&i.Subtitle,
+		&i.OriginalTitle,
 		&i.Description,
 		&i.Language,
 		&i.Publisher,
@@ -1140,7 +1142,7 @@ func (q *Queries) CatalogGetBookIncludingHidden(ctx context.Context, arg Catalog
 }
 
 const catalogGetBookUnavailable = `-- name: CatalogGetBookUnavailable :one
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total, b.deleted_at, b.archived_at, b.purged_at FROM books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total, b.deleted_at, b.archived_at, b.purged_at, b.original_title FROM books b
 WHERE b.id = ?1
 AND b.deleted_at IS NULL
 AND b.library_id NOT IN (SELECT id FROM libraries WHERE deleted_at IS NOT NULL)
@@ -1186,6 +1188,7 @@ func (q *Queries) CatalogGetBookUnavailable(ctx context.Context, arg CatalogGetB
 		&i.DeletedAt,
 		&i.ArchivedAt,
 		&i.PurgedAt,
+		&i.OriginalTitle,
 	)
 	return i, err
 }
@@ -1578,7 +1581,7 @@ func (q *Queries) CatalogListAuthors(ctx context.Context, arg CatalogListAuthors
 }
 
 const catalogListBooksByAdded = `-- name: CatalogListBooksByAdded :many
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
@@ -1643,6 +1646,7 @@ func (q *Queries) CatalogListBooksByAdded(ctx context.Context, arg CatalogListBo
 			&i.Title,
 			&i.SortTitle,
 			&i.Subtitle,
+			&i.OriginalTitle,
 			&i.Description,
 			&i.Language,
 			&i.Publisher,
@@ -1675,7 +1679,7 @@ func (q *Queries) CatalogListBooksByAdded(ctx context.Context, arg CatalogListBo
 }
 
 const catalogListBooksByRead = `-- name: CatalogListBooksByRead :many
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?1
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
@@ -1741,6 +1745,7 @@ func (q *Queries) CatalogListBooksByRead(ctx context.Context, arg CatalogListBoo
 			&i.Title,
 			&i.SortTitle,
 			&i.Subtitle,
+			&i.OriginalTitle,
 			&i.Description,
 			&i.Language,
 			&i.Publisher,
@@ -1773,7 +1778,7 @@ func (q *Queries) CatalogListBooksByRead(ctx context.Context, arg CatalogListBoo
 }
 
 const catalogListBooksBySeries = `-- name: CatalogListBooksBySeries :many
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
@@ -1845,6 +1850,7 @@ func (q *Queries) CatalogListBooksBySeries(ctx context.Context, arg CatalogListB
 			&i.Title,
 			&i.SortTitle,
 			&i.Subtitle,
+			&i.OriginalTitle,
 			&i.Description,
 			&i.Language,
 			&i.Publisher,
@@ -1877,7 +1883,7 @@ func (q *Queries) CatalogListBooksBySeries(ctx context.Context, arg CatalogListB
 }
 
 const catalogListBooksByTitle = `-- name: CatalogListBooksByTitle :many
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
@@ -1942,6 +1948,7 @@ func (q *Queries) CatalogListBooksByTitle(ctx context.Context, arg CatalogListBo
 			&i.Title,
 			&i.SortTitle,
 			&i.Subtitle,
+			&i.OriginalTitle,
 			&i.Description,
 			&i.Language,
 			&i.Publisher,
@@ -1974,7 +1981,7 @@ func (q *Queries) CatalogListBooksByTitle(ctx context.Context, arg CatalogListBo
 }
 
 const catalogListBooksByTitleDesc = `-- name: CatalogListBooksByTitleDesc :many
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
 AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = ?1
@@ -2039,6 +2046,7 @@ func (q *Queries) CatalogListBooksByTitleDesc(ctx context.Context, arg CatalogLi
 			&i.Title,
 			&i.SortTitle,
 			&i.Subtitle,
+			&i.OriginalTitle,
 			&i.Description,
 			&i.Language,
 			&i.Publisher,
@@ -2554,7 +2562,7 @@ func (q *Queries) CatalogUnhideBook(ctx context.Context, arg CatalogUnhideBookPa
 }
 
 const catalogUpdateBook = `-- name: CatalogUpdateBook :exec
-UPDATE books SET library_id = ?, title = ?, sort_title = ?, subtitle = ?, description = ?,
+UPDATE books SET library_id = ?, title = ?, sort_title = ?, subtitle = ?, original_title = ?, description = ?,
     language = ?, publisher = ?, published_date = ?, page_count = ?, series_id = ?,
     series_index = ?, series_total = ?, age_rating = ?, content_rating = ?, updated_at = ?
 WHERE id = ?
@@ -2565,6 +2573,7 @@ type CatalogUpdateBookParams struct {
 	Title         string
 	SortTitle     string
 	Subtitle      sql.NullString
+	OriginalTitle sql.NullString
 	Description   sql.NullString
 	Language      sql.NullString
 	Publisher     sql.NullString
@@ -2585,6 +2594,7 @@ func (q *Queries) CatalogUpdateBook(ctx context.Context, arg CatalogUpdateBookPa
 		arg.Title,
 		arg.SortTitle,
 		arg.Subtitle,
+		arg.OriginalTitle,
 		arg.Description,
 		arg.Language,
 		arg.Publisher,
@@ -2726,7 +2736,7 @@ func (q *Queries) CatalogVisibleBookCount(ctx context.Context, arg CatalogVisibl
 }
 
 const catalogVisibleBookForHidden = `-- name: CatalogVisibleBookForHidden :one
-SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
+SELECT b.id, b.library_id, b.title, b.sort_title, b.subtitle, b.original_title, b.description, b.language, b.publisher, b.published_date, b.page_count, b.series_id, b.series_index, b.cover_sha256, b.cover_source, b.added_by, b.created_at, b.updated_at, b.owner_id, b.visibility, b.age_rating, b.content_rating, b.series_total FROM active_books b
 WHERE b.id = ?1
 AND (CAST(?2 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?2 OR b.visibility = 'library'))
 `
@@ -2745,6 +2755,7 @@ func (q *Queries) CatalogVisibleBookForHidden(ctx context.Context, arg CatalogVi
 		&i.Title,
 		&i.SortTitle,
 		&i.Subtitle,
+		&i.OriginalTitle,
 		&i.Description,
 		&i.Language,
 		&i.Publisher,

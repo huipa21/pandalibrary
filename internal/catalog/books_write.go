@@ -95,6 +95,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 			dest  *sql.NullString
 		}{
 			{patch.Subtitle, &row.Subtitle},
+			{patch.OriginalTitle, &row.OriginalTitle},
 			{patch.Description, &row.Description},
 			{patch.Language, &row.Language},
 			{patch.Publisher, &row.Publisher},
@@ -183,7 +184,8 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 		}
 		if err := queries.CatalogUpdateBook(ctx, sqlc.CatalogUpdateBookParams{
 			ID: id, LibraryID: row.LibraryID, Title: row.Title, SortTitle: row.SortTitle,
-			Subtitle: row.Subtitle, Description: row.Description, Language: row.Language,
+			Subtitle: row.Subtitle, OriginalTitle: row.OriginalTitle,
+			Description: row.Description, Language: row.Language,
 			Publisher: row.Publisher, PublishedDate: row.PublishedDate, PageCount: row.PageCount,
 			SeriesID: row.SeriesID, SeriesIndex: row.SeriesIndex, SeriesTotal: row.SeriesTotal,
 			AgeRating: row.AgeRating, ContentRating: row.ContentRating, UpdatedAt: now,

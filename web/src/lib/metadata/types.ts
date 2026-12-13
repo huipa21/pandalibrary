@@ -21,6 +21,7 @@ export interface Candidate {
 	readonly reference: string;
 	readonly title: string;
 	readonly subtitle: string | null;
+	readonly original_title?: string | null;
 	readonly authors: CandidatePerson[];
 	readonly description: string | null;
 	readonly publisher: string | null;
@@ -69,6 +70,7 @@ export interface LookupResponse {
 export const MERGE_FIELDS = [
 	'title',
 	'subtitle',
+	'original_title',
 	'authors',
 	'description',
 	'language',

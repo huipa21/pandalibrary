@@ -52,7 +52,8 @@ func TestUpdateBookMetadataProvenanceAndIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	patch := bookPatch(t, `{
-		"title":"The 三体", "subtitle":"  new subtitle  ", "description":"A distant future",
+		"title":"The 三体", "subtitle":"  new subtitle  ", "original_title":"  Original Title  ",
+		"description":"A distant future",
 		"language":"zh-Hans", "publisher":"Future Press", "published_date":"2024-02-29", "page_count":400,
 		"series":{"name":"shared series","index":1.5},
 		"authors":[{"name":"shared author","role":"author"},{"name":"Alice","role":"translator"}],
@@ -63,7 +64,8 @@ func TestUpdateBookMetadataProvenanceAndIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	if book.Title != "The 三体" || book.SortTitle != "santi, the" || book.Subtitle == nil ||
-		*book.Subtitle != "new subtitle" || book.Series == nil || book.Series.ID != 1 ||
+		*book.Subtitle != "new subtitle" || book.OriginalTitle == nil ||
+		*book.OriginalTitle != "Original Title" || book.Series == nil || book.Series.ID != 1 ||
 		book.Series.Name != "Shared Series" || book.Series.Index == nil || *book.Series.Index != 1.5 {
 		t.Fatalf("updated scalar fields = %+v", book)
 	}
@@ -74,7 +76,7 @@ func TestUpdateBookMetadataProvenanceAndIndex(t *testing.T) {
 		t.Fatalf("updated associations = %+v", book)
 	}
 	expectedFields := map[string]bool{
-		"title": true, "subtitle": true, "description": true, "language": true, "publisher": true,
+		"title": true, "subtitle": true, "original_title": true, "description": true, "language": true, "publisher": true,
 		"published_date": true, "page_count": true, "series": true, "authors": true,
 		"tags": true, "identifiers": true,
 	}

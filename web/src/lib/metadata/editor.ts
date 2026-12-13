@@ -12,6 +12,7 @@ import {
 export interface MetadataDraft {
 	title: string;
 	subtitle: string;
+	original_title: string;
 	description: string;
 	language: string;
 	publisher: string;
@@ -44,6 +45,7 @@ export const IDENTIFIER_SCHEMES = [
 export type MetadataPatch = {
 	title?: string;
 	subtitle?: string | null;
+	original_title?: string | null;
 	description?: string | null;
 	language?: string | null;
 	publisher?: string | null;
@@ -70,6 +72,8 @@ export function createDraft(book: Book): MetadataDraft {
 	return {
 		title: book.title,
 		subtitle: book.subtitle ?? '',
+		// Books saved offline before original titles existed lack the field.
+		original_title: book.original_title ?? '',
 		description: book.description ?? '',
 		language: book.language ?? '',
 		publisher: book.publisher ?? '',
@@ -96,6 +100,7 @@ export function createDraft(book: Book): MetadataDraft {
 export function copyCandidateField(draft: MetadataDraft, candidate: Candidate, field: MergeField): MetadataDraft {
 	switch (field) {
 		case 'cover': return draft;
+		case 'original_title': return { ...draft, original_title: candidate.original_title ?? '' };
 		case 'page_count': return { ...draft, page_count: candidate.page_count == null ? '' : String(candidate.page_count) };
 		case 'series':
 			return { ...draft, series: {
@@ -280,12 +285,14 @@ export function buildManualPatch(book: Book, draft: MetadataDraft, selections: S
 				break;
 			}
 			case 'subtitle':
+			case 'original_title':
 			case 'description':
 			case 'language':
 			case 'publisher': {
 				const limit = field === 'description' ? 1 << 20 : field === 'language' ? 255 : 4096;
 				const value = optionalText(draft[field], limit, field, field === 'description');
-				if (value !== book[field]) patch[field] = value;
+				const current = field === 'original_title' ? book.original_title ?? null : book[field];
+				if (value !== current) patch[field] = value;
 				break;
 			}
 			case 'published_date': {

@@ -57,6 +57,7 @@ type Candidate struct {
 	Reference     string   `json:"reference"`
 	Title         string   `json:"title"`
 	Subtitle      *string  `json:"subtitle"`
+	OriginalTitle *string  `json:"original_title"`
 	Authors       []Person `json:"authors"`
 	Description   *string  `json:"description"`
 	Publisher     *string  `json:"publisher"`

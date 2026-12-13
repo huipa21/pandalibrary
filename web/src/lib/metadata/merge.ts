@@ -52,6 +52,7 @@ export function currentValues(book: Book, field: MergeField, roleLabel: RoleLabe
 	switch (field) {
 		case 'title': return text(book.title);
 		case 'subtitle': return text(book.subtitle);
+		case 'original_title': return text(book.original_title);
 		case 'description': return text(book.description);
 		case 'language': return text(book.language);
 		case 'publisher': return text(book.publisher);
@@ -77,6 +78,7 @@ export function candidateValues(candidate: Candidate, field: MergeField, roleLab
 	switch (field) {
 		case 'title': return text(candidate.title);
 		case 'subtitle': return text(candidate.subtitle);
+		case 'original_title': return text(candidate.original_title);
 		case 'description': return text(candidate.description);
 		case 'language': return text(candidate.language);
 		case 'publisher': return text(candidate.publisher);
