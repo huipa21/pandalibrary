@@ -30,6 +30,10 @@ export function backupDownloadPath(name: string): string {
 	return `/api/v1/admin/backups/${encodeURIComponent(name)}`;
 }
 
+export function deleteBackup(name: string): Promise<void> {
+	return api.request(`/admin/backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+}
+
 export async function restoreBackup(source: string | File, passphrase: string): Promise<void> {
 	let result: StagedRestore;
 	if (typeof source === 'string') {

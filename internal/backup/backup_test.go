@@ -479,3 +479,32 @@ func TestProcessLockAndUnsafeStorage(t *testing.T) {
 		t.Fatal("overlapping storage accepted")
 	}
 }
+
+func TestDeleteBackupArchive(t *testing.T) {
+	service, err := New(config.Config{DataDir: filepath.Join(testDirectory(t), "data")}, nil, &sync.RWMutex{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.prepare(); err != nil {
+		t.Fatal(err)
+	}
+	name := "full-test.tar.gz"
+	archive := filepath.Join(service.directory(), name)
+	if err := os.WriteFile(archive, []byte("archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Delete(name); err != nil {
+		t.Fatalf("delete = %v", err)
+	}
+	if _, err := os.Stat(archive); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("archive still exists: %v", err)
+	}
+	if err := service.Delete(name); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete = %v", err)
+	}
+	for _, invalid := range []string{"../escape", pendingName, "full-test.tar.gz/../x", ""} {
+		if err := service.Delete(invalid); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("delete %q = %v", invalid, err)
+		}
+	}
+}

@@ -172,29 +172,53 @@ test('creates an encrypted server backup and stages a confirmed replacement rest
 	});
 	await page.goto('/admin/backup');
 	await expect(page.getByText('No backups saved on this server.')).toBeVisible();
-	await page.getByRole('button', { name: 'Create backup', exact: true }).click();
+	await page.getByRole('button', { name: 'Create Backup', exact: true }).click();
 	const createDialog = page.getByRole('dialog', { name: 'Create Encrypted Backup' });
 	await createDialog.getByLabel('Backup Passphrase').fill(passphrase);
 	await createDialog.getByLabel('Confirm passphrase').fill(passphrase);
 	await createDialog.getByRole('button', { name: 'Create Encrypted Backup' }).click();
 	await expect(page.getByText(`Encrypted backup saved on the server: ${backup.name}`)).toBeVisible();
 	expect(createBody).toEqual({ passphrase });
-	const row = page.getByRole('row').filter({ hasText: backup.name });
-	await expect(row.getByRole('cell', { name: '1.00 MiB' })).toBeVisible();
-	await expect(row.getByRole('link', { name: `Download ${backup.name}` })).toHaveAttribute('href', `/api/v1/admin/backups/${backup.name}`);
-	await row.getByRole('button', { name: `Restore ${backup.name}` }).click();
-	const restoreDialog = page.getByRole('dialog', { name: 'Restore Backup' });
-	await restoreDialog.getByRole('button', { name: 'Cancel' }).click();
+	const item = page.getByRole('listitem').filter({ hasText: backup.name });
+	await expect(item).toContainText('1.00 MiB');
+	await expect(item.getByRole('link', { name: `Download ${backup.name}` })).toHaveAttribute('href', `/api/v1/admin/backups/${backup.name}`);
+	const restoreButton = item.getByRole('button', { name: `Restore ${backup.name}` });
+	await confirmInApp(page, () => restoreButton.click(), false);
+	await expect(page.getByRole('dialog', { name: 'Restore Backup' })).toHaveCount(0);
 	expect(restoreBody).toBeUndefined();
-	await row.getByRole('button', { name: `Restore ${backup.name}` }).click();
+	await confirmInApp(page, () => restoreButton.click());
+	const restoreDialog = page.getByRole('dialog', { name: 'Restore Backup' });
+	await expect(restoreDialog.getByText(`Backup: ${backup.name}`)).toBeVisible();
 	await restoreDialog.getByLabel('Backup Passphrase').fill(passphrase);
 	await restoreDialog.getByRole('button', { name: 'Restore Backup' }).click();
 	await expect(page.getByText('Restore is staged. Restart the PandaLibrary server to apply it. Data has not been replaced yet.')).toBeVisible();
 	expect(restoreBody).toEqual({ name: backup.name, confirm: true, passphrase });
-	await expect(page.getByRole('button', { name: 'Create backup', exact: true })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Create Backup', exact: true })).toBeDisabled();
 	await page.reload();
 	await expect(page.getByText('Restore is staged. Restart the PandaLibrary server to apply it. Data has not been replaced yet.')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Upload and Restore', exact: true })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Upload Backup', exact: true })).toBeDisabled();
+});
+
+test('deletes a server backup after confirmation', async ({ page }) => {
+	await authenticate(page);
+	const backup = { name: 'pandalibrary-test.tar.gz.age', size_bytes: 1048576, created_at: stamp, encrypted: true };
+	let deleted = '';
+	await page.route('**/api/v1/admin/backups', (route) =>
+		route.fulfill({ json: { backups: [backup], restore_pending: false } }));
+	await page.route(`**/api/v1/admin/backups/${backup.name}`, (route) => {
+		if (route.request().method() === 'DELETE') {
+			deleted = backup.name;
+			return route.fulfill({ status: 204 });
+		}
+		return problem(route, 404);
+	});
+	await page.goto('/admin/backup');
+	const item = page.getByRole('listitem').filter({ hasText: backup.name });
+	await confirmInApp(page, () => item.getByRole('button', { name: `Delete ${backup.name}` }).click(), true, (message) =>
+		expect(message).toContain(backup.name));
+	await expect(page.getByTestId('toast').filter({ hasText: `Backup deleted: ${backup.name}` })).toBeVisible();
+	await expect(item).toHaveCount(0);
+	expect(deleted).toBe(backup.name);
 });
 
 test('uploads an encrypted backup for restore and reports invalid archives without staging', async ({ page }) => {
@@ -208,20 +232,18 @@ test('uploads an encrypted backup for restore and reports invalid archives witho
 		return problem(route, 400);
 	});
 	await page.goto('/admin/backup');
-	await page.getByRole('button', { name: 'Upload and Restore', exact: true }).click();
-	await expect(page.getByText('Choose a non-empty PandaLibrary .tar.gz.age or .tar.gz backup file.')).toBeVisible();
-	await page.getByLabel('Backup Archive (.tar.gz.age or Legacy .tar.gz)').setInputFiles({
+	await confirmInApp(page, () => page.locator('input[type="file"]').setInputFiles({
 		name: 'saved.tar.gz.age', mimeType: 'application/octet-stream', buffer: Buffer.from('not a real archive')
-	});
-	await page.getByRole('button', { name: 'Upload and Restore', exact: true }).click();
+	}));
 	const dialog = page.getByRole('dialog', { name: 'Restore Backup' });
+	await expect(dialog.getByText('Backup: saved.tar.gz.age')).toBeVisible();
 	await dialog.getByLabel('Backup Passphrase').fill(passphrase);
 	await dialog.getByRole('button', { name: 'Restore Backup' }).click();
 	await expect(page.getByRole('alert')).toContainText('This backup is invalid, damaged, incompatible, or cannot be restored safely.');
 	expect(multipart).toContain('name="file"; filename="saved.tar.gz.age"');
 	expect(multipart).toContain('name="confirm"\r\n\r\ntrue');
 	expect(multipart).toContain('name="passphrase"\r\n\r\n' + passphrase);
-	await expect(page.getByRole('button', { name: 'Create backup', exact: true })).toBeEnabled();
+	await expect(page.getByRole('button', { name: 'Create Backup', exact: true })).toBeEnabled();
 	await expect(page.getByText('Restore is staged.', { exact: false })).toHaveCount(0);
 });
 

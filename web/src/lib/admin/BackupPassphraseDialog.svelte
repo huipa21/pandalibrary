@@ -9,13 +9,15 @@
 		mode: 'create' | 'restore';
 		busy?: boolean;
 		error?: string;
+		/** Archive name or uploaded file name shown while restoring. */
+		source?: string;
 		/** False only for legacy .tar.gz archives that have no passphrase. */
 		requiresPassphrase?: boolean;
 		onclose: () => void;
 		onsubmit: (passphrase: string) => void;
 	}
 
-	let { open, mode, busy = false, error = '', requiresPassphrase = true, onclose, onsubmit }: Props = $props();
+	let { open, mode, busy = false, error = '', source = '', requiresPassphrase = true, onclose, onsubmit }: Props = $props();
 	let passphrase = $state('');
 	let confirmation = $state('');
 	let localError = $state('');
@@ -60,6 +62,9 @@
 		<p class="text-sm text-slate-700">
 			{mode === 'create' ? m['admin.backup.passphrase_help']() : m['admin.backup.restore_passphrase_help']()}
 		</p>
+		{#if mode === 'restore' && source}
+			<p class="break-all font-mono text-sm text-slate-600">{m['admin.backup.restoring_source']({ name: source })}</p>
+		{/if}
 		<p class={warningBox}>
 			{mode === 'create' ? m['admin.backup.passphrase_warning']() : m['admin.backup.confirm_restore']()}
 		</p>

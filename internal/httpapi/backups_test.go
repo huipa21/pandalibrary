@@ -76,6 +76,7 @@ func TestBackupsAdminAPIAndStagedRestore(t *testing.T) {
 	base := "/api/v1/admin/backups"
 	for _, route := range []struct{ method, path string }{
 		{"GET", base}, {"POST", base}, {"GET", base + "/full-test.tar.gz"}, {"POST", base + "/restore"},
+		{"DELETE", base + "/full-test.tar.gz"},
 	} {
 		requireProblem(t, authRequest(t, router, route.method, route.path, nil, nil), http.StatusUnauthorized)
 		requireProblem(t, authRequest(t, router, route.method, route.path, nil, cookies["user"]), http.StatusForbidden)
@@ -89,6 +90,13 @@ func TestBackupsAdminAPIAndStagedRestore(t *testing.T) {
 		router.ServeHTTP(response, request)
 		requireProblem(t, response, http.StatusForbidden)
 	}
+	deleteRequest := httptest.NewRequest(http.MethodDelete, base+"/full-test.tar.gz", nil)
+	deleteRequest.AddCookie(cookies["admin"])
+	deleteRequest.Header.Set("Origin", "https://evil.example")
+	deleteRequest.Header.Set("Sec-Fetch-Site", "cross-site")
+	deleteResponse := httptest.NewRecorder()
+	router.ServeHTTP(deleteResponse, deleteRequest)
+	requireProblem(t, deleteResponse, http.StatusForbidden)
 	requireProblem(t, authRequest(t, router, http.MethodPost, base, map[string]string{}, cookies["admin"]), http.StatusBadRequest)
 	requireProblem(t, authRequest(t, router, http.MethodPost, base, map[string]string{
 		"passphrase": "short",
@@ -178,4 +186,14 @@ func TestBackupsAdminAPIAndStagedRestore(t *testing.T) {
 	if !strings.Contains(list.Body.String(), `"restart_required":true`) {
 		t.Fatalf("pending restore not reported: %s", list.Body.String())
 	}
+	requireProblem(t, authRequest(t, router, http.MethodDelete, base+"/full-missing.tar.gz", nil, cookies["admin"]), http.StatusNotFound)
+	requireProblem(t, authRequest(t, router, http.MethodDelete, base+"/.pending-restore.tar.gz", nil, cookies["admin"]), http.StatusBadRequest)
+	if _, err := os.Lstat(pending); err != nil {
+		t.Fatalf("invalid delete touched the staged restore: %v", err)
+	}
+	deleted := authRequest(t, router, http.MethodDelete, base+"/"+body.Backup.Name, nil, cookies["admin"])
+	if deleted.Code != http.StatusNoContent || deleted.Body.Len() != 0 {
+		t.Fatalf("delete = %d %s", deleted.Code, deleted.Body.String())
+	}
+	requireProblem(t, authRequest(t, router, http.MethodGet, base+"/"+body.Backup.Name, nil, cookies["admin"]), http.StatusNotFound)
 }

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, ApiError } from '#lib/api/client.js';
-import { backupDownloadPath, createBackup, listBackups, restoreBackup } from './backup.js';
+import { backupDownloadPath, createBackup, deleteBackup, listBackups, restoreBackup } from './backup.js';
 
 const passphrase = 'correct horse battery staple';
 const backup = {
@@ -26,6 +26,9 @@ it('creates, lists, and stages encrypted server backups with a passphrase', asyn
 	expect(backupDownloadPath('name with space.tar.gz.age')).toBe(
 		'/api/v1/admin/backups/name%20with%20space.tar.gz.age'
 	);
+	request.mockResolvedValue(undefined);
+	await deleteBackup('name with space.tar.gz.age');
+	expect(request).toHaveBeenLastCalledWith('/admin/backups/name%20with%20space.tar.gz.age', { method: 'DELETE' });
 });
 
 it('uploads encrypted archives as multipart and surfaces rejected restores', async () => {

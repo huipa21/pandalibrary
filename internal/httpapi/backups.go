@@ -30,6 +30,7 @@ func BackupMount(service *backup.Service, authentication *auth.Service, logger *
 			admin.Use(RequireRole("admin", logger))
 			admin.Get("/api/v1/admin/backups", h.list)
 			admin.Get("/api/v1/admin/backups/{name}", h.download)
+			admin.With(cookieProtection).Delete("/api/v1/admin/backups/{name}", h.remove)
 			admin.With(cookieProtection).Post("/api/v1/admin/backups", h.create)
 			admin.With(cookieProtection).Post("/api/v1/admin/backups/restore", h.restore)
 		})
@@ -130,6 +131,15 @@ func (h *backupHTTP) download(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	http.ServeContent(w, r, name, stat.ModTime(), file)
+}
+
+func (h *backupHTTP) remove(w http.ResponseWriter, r *http.Request) {
+	if err := h.service.Delete(chi.URLParam(r, "name")); err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *backupHTTP) restore(w http.ResponseWriter, r *http.Request) {

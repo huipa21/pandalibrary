@@ -228,6 +228,39 @@ func (s *Service) Open(name string) (*os.File, error) {
 	return root.Open(name)
 }
 
+// Delete removes one archive from the backups directory. It never touches the
+// staged restore (pendingName fails validName) or a running creation.
+func (s *Service) Delete(name string) error {
+	if !validName(name) {
+		return ErrInvalid
+	}
+	if err := s.prepare(); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(s.directory())
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	info, err := root.Lstat(name)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return ErrInvalid
+	}
+	if err := root.Remove(name); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ErrNotFound
+		}
+		return err
+	}
+	return syncDirectory(s.directory())
+}
+
 func (s *Service) Pending() bool {
 	_, err := os.Lstat(filepath.Join(s.directory(), pendingName))
 	return err == nil

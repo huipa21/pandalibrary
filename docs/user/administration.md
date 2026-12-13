@@ -403,9 +403,17 @@ without a passphrase; the API reports them as unencrypted, and the UI accepts
 them without a passphrase. Archives do not
 include the application binary, environment configuration, TLS/proxy setup,
 client-side browser/PWA data, the dictionary lookup cache, or the backups
-directory itself. Full archives are not automatically pruned. The separate
+directory itself. Full archives are not automatically pruned: administrators can
+delete an archive from the Backup page or through the API, which removes that
+file permanently. The separate
 daily maintenance job still retains seven database-only backups; those cannot
 be uploaded to the full-data restore API.
+
+The Backup page lists every saved archive in one card. Its toolbar creates a new
+encrypted backup (+), uploads a local archive for restore (upload) and refreshes
+the list; the info control shows the archive format and security notes. Each row
+offers download, restore and delete. Restore and delete both ask for
+confirmation, and restoring then requires the archive passphrase.
 
 Encryption happens after compression, and `age` uses its recommended scrypt
 work factor. Creation and restore therefore use additional CPU and memory, but
@@ -415,7 +423,7 @@ required.
 
 ### Full-data API
 
-All routes require an administrator session cookie. POST routes enforce the same
+All routes require an administrator session cookie. POST and DELETE routes enforce the same
 origin protection as other administration APIs. Errors use the normal problem
 JSON response.
 
@@ -424,6 +432,7 @@ JSON response.
 | `GET /api/v1/admin/backups` | `200 {"backups":[{"name":"full-….tar.gz.age","size_bytes":123,"created_at":"RFC3339","encrypted":true}],"restore_pending":false,"restart_required":false,"max_archive_bytes":17179869184}` |
 | `POST /api/v1/admin/backups` | `201 {"backup":{"name":"full-….tar.gz.age","size_bytes":123,"created_at":"RFC3339","encrypted":true}}` |
 | `GET /api/v1/admin/backups/{name}` | `200` encrypted age attachment (supports range downloads) |
+| `DELETE /api/v1/admin/backups/{name}` | `204` with no body; unknown or invalid archive names return `404` or `400` |
 | `POST /api/v1/admin/backups/restore` | `202 {"status":"staged","restore_pending":true,"restart_required":true,"message":"…","staged_at":"RFC3339"}` |
 
 Creation is synchronous and briefly pauses other app requests and background
