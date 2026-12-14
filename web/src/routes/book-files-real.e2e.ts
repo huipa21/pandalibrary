@@ -82,11 +82,15 @@ test('admins review and verify attachments in Files and choose the default file'
 	const pdf = attached.files.find((file) => file.format === 'pdf')!;
 	await page.goto(`/books/${bookID}/files`);
 	await page.getByRole('button', { name: `Select ${pdf.original_filename}` }).click();
-	await page.getByRole('button', { name: 'Set as default', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Clear default', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	const pdfRow = page.getByRole('button', { name: `Select ${pdf.original_filename}` }).locator('..');
+	await page.getByRole('button', { name: `Actions for ${pdf.original_filename}` }).click();
+	await page.getByRole('menuitem', { name: 'Set as default', exact: true }).click();
+	await expect(pdfRow.getByRole('img', { name: 'Default' })).toBeVisible();
 	expect((await getBook(page.request, bookID)).files.find((file) => file.is_default)?.id).toBe(pdf.id);
 
-	await page.getByRole('button', { name: 'Clear default', exact: true }).click();
+	await page.getByRole('button', { name: `Actions for ${pdf.original_filename}` }).click();
+	await page.getByRole('menuitem', { name: 'Clear default', exact: true }).click();
+	await expect(pdfRow.getByRole('img', { name: 'Default' })).toHaveCount(0);
 	expect((await getBook(page.request, bookID)).files.some((file) => file.is_default)).toBe(false);
 	await page.goto(`/books/${bookID}`);
 	await expect(page.getByRole('region', { name: 'Editions', exact: true })).toHaveCount(0);

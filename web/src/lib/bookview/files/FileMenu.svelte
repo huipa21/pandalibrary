@@ -12,11 +12,14 @@
 		onSave: (file: FileItem) => void;
 		onRemove: (file: FileItem) => void;
 		onCopy: (file: FileItem) => void;
+		canSetDefault: boolean;
+		defaultBusy: boolean;
+		onToggleDefault: (file: FileItem) => void;
 		canDelete: boolean;
 		onDelete: (file: FileItem) => void;
 	}
 
-	let { file, online, offlineAvailable, busy, onSave, onRemove, onCopy, canDelete, onDelete }: Props = $props();
+	let { file, online, offlineAvailable, busy, onSave, onRemove, onCopy, canSetDefault, defaultBusy, onToggleDefault, canDelete, onDelete }: Props = $props();
 	let open = $state(false);
 	let root = $state<HTMLDivElement | null>(null);
 	let trigger = $state<HTMLButtonElement | null>(null);
@@ -126,6 +129,17 @@
 				class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-100 focus-visible:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700"
 				onclick={() => action(onCopy)}
 			><Icon name="copy" class="size-4" />{m['bv7.copy_name']()}</button>
+			{#if canSetDefault}
+				<button
+					type="button"
+					role="menuitem"
+					tabindex="-1"
+					disabled={defaultBusy}
+					aria-busy={defaultBusy}
+					class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-100 focus-visible:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-60"
+					onclick={() => action(onToggleDefault)}
+				><Icon name="star" class="size-4" />{file.is_default ? m['bv8.clear_default']() : m['bv8.set_default']()}</button>
+			{/if}
 			{#if canDelete}
 				<button
 					type="button"

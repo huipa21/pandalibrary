@@ -2286,6 +2286,7 @@
 	"bv8.clear_default": "Clear default",
 	"bv8.clear_default_hint": "Stop using this file as the default",
 	"bv8.default_failure": "Could not change the default file.",
+	"bv8.changing_default": "Changing default file…",
 	"dict.lookup": "Look up",
 	"dict.panel_label": "Dictionary Entries for {query}",
 	"dict.from": "From",

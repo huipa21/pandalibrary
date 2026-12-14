@@ -18,7 +18,6 @@
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
 	import { createBookLibraryName } from '../library-name.svelte.js';
 	import FileGroupList from '../files/FileGroupList.svelte';
-	import FilePanel from '../files/FilePanel.svelte';
 	import FilesSummary from '../files/FilesSummary.svelte';
 	import { buildFilesModel, type FileItem } from '../files/files-model.js';
 	import { setDefaultFile, deleteBookFile } from '../files/files-api.js';
@@ -48,7 +47,6 @@
 	let wasSyncing = false;
 
 	const model = $derived(book ? buildFilesModel(book, progress, context.savedFileIds) : null);
-	const selected = $derived(model?.groups.flatMap((group) => group.files).find((file) => file.id === selectedFileId) ?? null);
 
 	$effect(() => {
 		const id = book?.id ?? null;
@@ -243,26 +241,45 @@
 
 {#if book && model}
 	<div class="min-w-0 space-y-4">
-		<FilesSummary {book} coverSource={context.coverSource} libraryName={library.name} {model} {online}>
-			{#snippet collections()}
-				{#if !unavailable && (online || shelves.status !== 'error')}
-					<BookShelfTags {shelves} bookTitle={book.title} offline={!online} />
-				{/if}
-			{/snippet}
-			{#snippet actions()}
-				{#if book.can_copy === true && online}
-					{#key book.id}
-						<CopyBookButton {book} />
-					{/key}
-				{/if}
-				{#if online}<ShelfPopover bookId={book.id} variant="plain-icon" placement="down" memberIds={shelves.memberIds} />{/if}
-				{#if context.canEditMetadata}
-					{#key book.id}
-						<AddFileButton {book} offline={!online} onAdded={() => context.reload()} />
-					{/key}
-				{/if}
-			{/snippet}
-		</FilesSummary>
+		<div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+			<div class="min-w-0">
+				<FilesSummary {book} coverSource={context.coverSource} libraryName={library.name} {model} {online}>
+					{#snippet collections()}
+						{#if !unavailable && (online || shelves.status !== 'error')}
+							<BookShelfTags {shelves} bookTitle={book.title} offline={!online} />
+						{/if}
+					{/snippet}
+					{#snippet actions()}
+						{#if book.can_copy === true && online}
+							{#key book.id}
+								<CopyBookButton {book} />
+							{/key}
+						{/if}
+						{#if online}<ShelfPopover bookId={book.id} variant="plain-icon" placement="down" memberIds={shelves.memberIds} />{/if}
+						{#if context.canEditMetadata}
+							{#key book.id}
+								<AddFileButton {book} offline={!online} onAdded={() => context.reload()} />
+							{/key}
+						{/if}
+					{/snippet}
+				</FilesSummary>
+			</div>
+			{#if model.groups.length}
+				<FileGroupList
+					bookId={book.id} groups={model.groups} sort="format" {selectedFileId} online={online && !unavailable}
+					offlineAvailable={$offlineStatus.available && !unavailable} busy={busyAction !== null || defaultBusy}
+					pageCount={book.page_count} canSetDefault={context.canEditMetadata && !context.offline}
+					{defaultBusy} onToggleDefault={toggleDefault}
+					onChoose={chooseFile} onSave={saveOffline} onRemove={removeOffline} onCopy={copyName}
+					canDelete={context.canEditMetadata && online && !context.offline && !unavailable} onDelete={deleteFile}
+				/>
+			{:else}
+				<section class="card p-6 text-slate-600" aria-labelledby="files-empty-heading">
+					<h2 id="files-empty-heading" class="font-semibold text-slate-900">{m['bv7.empty_title']()}</h2>
+					<p class="mt-2">{m['bv7.empty_description']()}</p>
+				</section>
+			{/if}
+		</div>
 		{#if library.error}<AppMessage kind="warning" inline message={library.error} />{/if}
 		{#if progressError}
 			<AppMessage kind="warning" inline message={progressError}
@@ -272,31 +289,9 @@
 		{#if busyFileId !== null}
 			<p role="status" class="text-sm text-slate-600">{busyAction === 'save' ? m['offline.downloading']() : busyAction === 'delete-book' ? m['bv6.deleting_book']() : busyAction === 'delete' ? m['bv7.deleting_file']() : m['bv7.removing_offline']()}</p>
 		{/if}
+		{#if defaultBusy}<p role="status" class="text-sm text-slate-600">{m['bv8.changing_default']()}</p>{/if}
 		{#if unavailable}
 			<AppMessage kind="warning" inline title={m['catalog.book.unavailable']()} message={m['catalog.book.unavailable_hint']()} />
-		{/if}
-		{#if model.groups.length}
-			<div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
-				<FileGroupList
-					bookId={book.id} groups={model.groups} sort="format" {selectedFileId} online={online && !unavailable}
-					offlineAvailable={$offlineStatus.available && !unavailable} busy={busyAction !== null}
-					onChoose={chooseFile} onSave={saveOffline} onRemove={removeOffline} onCopy={copyName}
-					canDelete={context.canEditMetadata && online && !context.offline && !unavailable} onDelete={deleteFile}
-				/>
-				{#if selected}
-					<FilePanel
-						file={selected} primary={selected.id === model.primaryFileId}
-						progressUpdatedAt={selected.progress !== null ? progress?.updated_at ?? null : null}
-						{online} pageCount={book.page_count} onCopy={copyName}
-						canSetDefault={context.canEditMetadata && !context.offline} {defaultBusy} onToggleDefault={toggleDefault}
-					/>
-				{/if}
-			</div>
-		{:else}
-			<section class="card p-6 text-slate-600" aria-labelledby="files-empty-heading">
-				<h2 id="files-empty-heading" class="font-semibold text-slate-900">{m['bv7.empty_title']()}</h2>
-				<p class="mt-2">{m['bv7.empty_description']()}</p>
-			</section>
 		{/if}
 	</div>
 {/if}

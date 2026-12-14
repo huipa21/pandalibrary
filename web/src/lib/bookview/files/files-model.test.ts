@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Book, BookFile } from '#lib/catalog/types.js';
 import type { Progress } from '#lib/reader/types.js';
-import { buildFilesModel, readerGroup, sortFiles, splitFileName } from './files-model.js';
+import { buildFilesModel, readerGroup, sortFiles, splitFileName, truncateFileName } from './files-model.js';
 
 function file(id: number, format: string, name: string, size: number, date: string): BookFile {
 	return {
@@ -106,9 +106,29 @@ describe('files model', () => {
 		expect(splitFileName('book.')).toEqual({ stem: 'book.', extension: '' });
 	});
 
-	it('keeps the blank page count so the file panel can warn about broken PDFs', () => {
+	it('keeps the blank page count for row warnings', () => {
 		const broken = { ...file(8, 'pdf', 'Broken.pdf', 5, '2026-01-01T00:00:00Z'), blank_page_count: 142 };
 		const item = buildFilesModel({ ...book, files: [broken] }, null, []).groups[0].files[0];
 		expect(item.blank_page_count).toBe(142);
+	});
+
+	it('truncates long file names without splitting Unicode characters', () => {
+		expect(truncateFileName('Short.epub')).toBe('Short.epub');
+		const long = 'a'.repeat(60);
+		const truncated = truncateFileName(long);
+		expect(truncated).toHaveLength(48);
+		expect(truncated.endsWith('…')).toBe(true);
+
+		const emojiName = `${'📖'.repeat(60)}.epub`;
+		const emojiTruncated = truncateFileName(emojiName);
+		expect(Array.from(emojiTruncated)).toHaveLength(48);
+		expect(emojiTruncated.endsWith('…')).toBe(true);
+		// Array.from yields whole code points, so no lone surrogate survives truncation.
+		expect(Array.from(emojiTruncated).some((char) => char.length === 1 && /[\uD800-\uDFFF]/.test(char))).toBe(false);
+
+		expect(truncateFileName('abcdefghij', 5)).toBe('abcd…');
+		expect(truncateFileName('📖📖📖', 2)).toBe('📖…');
+		expect(truncateFileName('abcdef', 1)).toBe('…');
+		expect(truncateFileName('abcdef', 0)).toBe('');
 	});
 });

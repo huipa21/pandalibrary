@@ -129,7 +129,7 @@ test('tabs navigate, mark the current tab, and share one book request', async ({
 		await expect(tabs.getByRole('link', { name: 'Details' })).not.toHaveAttribute('aria-current', 'page');
 		if (name === 'Files') {
 			await expect(page.getByRole('heading', { name, level: 1 })).toHaveCount(1);
-			await expect(page.getByRole('region', { name: 'This File' })).toBeVisible();
+			await expect(page.getByRole('region', { name: 'Files', exact: true })).toBeVisible();
 		} else if (name === 'Activities') {
 			await expect(page.getByRole('heading', { name, level: 1 })).toHaveCount(1);
 			await expect(page.getByRole('heading', { name: 'Reading Summary' })).toBeVisible();

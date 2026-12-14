@@ -98,6 +98,12 @@ export function splitFileName(name: string): { stem: string; extension: string }
 		: { stem: name, extension: '' };
 }
 
+export function truncateFileName(name: string, max = 48): string {
+	if (max < 1) return '';
+	const chars = Array.from(name);
+	return chars.length <= max ? name : `${chars.slice(0, max - 1).join('')}…`;
+}
+
 export function buildFilesModel(
 	book: Book,
 	progress: Progress | null,

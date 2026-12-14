@@ -2286,6 +2286,7 @@
 	"bv8.clear_default": "取消默认",
 	"bv8.clear_default_hint": "不再将此文件作为默认文件",
 	"bv8.default_failure": "无法更改默认文件。",
+	"bv8.changing_default": "正在更改默认文件…",
 	"dict.lookup": "查词",
 	"dict.panel_label": "“{query}”的词典释义",
 	"dict.from": "源语言",

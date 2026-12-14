@@ -12,15 +12,19 @@
 		online: boolean;
 		offlineAvailable: boolean;
 		busy: boolean;
+		pageCount?: number | null;
 		onChoose: (id: number) => void;
 		onSave: (file: FileItem) => void;
 		onRemove: (file: FileItem) => void;
 		onCopy: (file: FileItem) => void;
+		canSetDefault: boolean;
+		defaultBusy: boolean;
+		onToggleDefault: (file: FileItem) => void;
 		canDelete: boolean;
 		onDelete: (file: FileItem) => void;
 	}
 
-	let { bookId, groups, sort, selectedFileId, online, offlineAvailable, busy, onChoose, onSave, onRemove, onCopy, canDelete, onDelete }: Props = $props();
+	let { bookId, groups, sort, selectedFileId, online, offlineAvailable, busy, pageCount = null, onChoose, onSave, onRemove, onCopy, canSetDefault, defaultBusy, onToggleDefault, canDelete, onDelete }: Props = $props();
 
 	function groupLabel(group: ReaderGroup): string {
 		switch (group) {
@@ -43,8 +47,8 @@
 				<ul class="space-y-1">
 					{#each sortFiles(group.files, sort) as file (file.id)}
 						<FileRow
-							{bookId} {file} selected={file.id === selectedFileId} {online} {offlineAvailable} {busy}
-							{onChoose} {onSave} {onRemove} {onCopy} {canDelete} {onDelete}
+							{bookId} {file} selected={file.id === selectedFileId} {online} {offlineAvailable} {busy} {pageCount}
+							{onChoose} {onSave} {onRemove} {onCopy} {canSetDefault} {defaultBusy} {onToggleDefault} {canDelete} {onDelete}
 						/>
 					{/each}
 				</ul>

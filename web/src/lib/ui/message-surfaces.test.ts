@@ -45,11 +45,6 @@ const surfaceExceptions: SurfaceException[] = [
 		file: 'routes/+layout.svelte',
 		pattern: 'border-amber-300 bg-amber-50 p-3',
 		reason: 'offline/sync state strip in the shell header, not an anchored inline message'
-	},
-	{
-		file: 'lib/bookview/files/FilePanel.svelte',
-		pattern: 'bg-emerald-50 p-3',
-		reason: 'reading-progress chip showing how far into the book the reader is'
 	}
 ];
 

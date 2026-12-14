@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Book, BookFile } from '../../catalog/types.js';
 import { pdfFixture } from '../../reader/fixtures.js';
 import type { Progress } from '../../reader/types.js';
+import { truncateFileName } from './files-model.js';
 
 // This spec needs the real service worker: the app's offline path is the subject.
 test.use({ serviceWorkers: 'allow' });
@@ -134,10 +135,10 @@ async function setup(page: Page, options: { empty?: boolean; locale?: 'en' | 'zh
 	return state;
 }
 
-const panel = (page: Page) => page.getByRole('region', { name: 'This File' });
 const group = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+const fileRow = (page: Page, name: string) => page.getByRole('button', { name: `Select ${name}` }).locator('..');
 
-async function saveFromPanel(page: Page, name: string) {
+async function saveFromRow(page: Page, name: string) {
 	await page.getByRole('button', { name: `Actions for ${name}` }).click();
 	await page.getByRole('menuitem', { name: 'Save for offline' }).click();
 	await expect(page.getByText('Book file downloaded for offline reading.', { exact: true })).toBeVisible();
@@ -166,45 +167,38 @@ async function ensureServiceWorker(page: Page) {
 	});
 }
 
-test('groups formats, selects the progress file, updates the panel, and resumes the chosen copy', async ({ page }) => {
+test('groups formats, selects the progress file, and shows size and added per row', async ({ page }) => {
 	await setup(page);
 	await page.goto('/books/21/files');
 
 	await expect(page.getByRole('heading', { name: 'Files', level: 1 })).toBeAttached();
 	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText('Family Library');
-	await expect(page.getByRole('navigation', { name: 'File location' })).toContainText('First Author');
-	await expect(page.getByRole('navigation', { name: 'File location' })).toContainText('Manual.pdf');
+	await expect(page.getByRole('heading', { name: 'Multi-format Book', exact: true })).toBeVisible();
+	await expect(page.getByText('First Author', { exact: true })).toBeVisible();
 	await expect(page.locator('[aria-labelledby^="file-group-"] h3')).toHaveText(['Ebook', 'Document', 'Comic']);
 	await expect(page.getByText('Grouped by Reader', { exact: true })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Sort Files' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Copy to Private Library', exact: true })).toBeVisible();
-	await expect(panel(page).getByRole('link')).toHaveCount(0);
-	await expect(panel(page).getByRole('button', { name: /^Actions for / })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /^(Read|Resume) / })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'This File' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Select Manual.pdf' })).toHaveAttribute('aria-pressed', 'true');
-	await expect(panel(page).getByRole('heading', { name: 'Manual.pdf' })).toBeVisible();
-	await expect(panel(page)).toContainText('Primary');
-	await expect(panel(page)).toContainText('You are 21% through this copy');
-	await expect(panel(page)).toContainText('Last read');
-	await expect(panel(page).locator('dl')).toContainText('2026-02-01');
-	await expect(panel(page).getByRole('img', { name: '21% read' })).toBeVisible();
-	await expect(group(page, 'Document').getByText('21% read')).toBeVisible();
+	const documentRow = fileRow(page, 'Manual.pdf');
+	await expect(documentRow).toContainText('21% read');
+	await expect(documentRow).toContainText('4 KB');
+	await expect(documentRow).toContainText('Added');
+	await expect(documentRow.locator('time[datetime="2026-02-01T00:00:00Z"]')).toBeVisible();
 	await expect(group(page, 'Ebook').getByText('21% read')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Actions for Manual.pdf' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Download' })).toHaveAttribute('href', `/api/v1/books/21/files/32?v=${hash}`);
 	await page.keyboard.press('Escape');
 
 	await page.getByRole('button', { name: 'Select A.epub' }).click();
-	await expect(panel(page).getByRole('heading', { name: 'A.epub' })).toBeVisible();
-	await expect(panel(page).getByRole('img', { name: '21% read' })).toHaveCount(0);
-	await expect(panel(page)).not.toContainText('Primary');
-	await expect(page.getByRole('link', { name: 'Read A.epub' })).toHaveAttribute('href', '/read/21/31');
+	await expect(page.getByRole('button', { name: 'Select A.epub' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(fileRow(page, 'A.epub')).not.toContainText('21% read');
+	await expect(page.getByRole('link', { name: /^(Read|Resume) / })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Actions for A.epub' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Download' })).toHaveAttribute('href', `/api/v1/books/21/files/31?v=${hash}`);
 	await page.keyboard.press('Escape');
-
-	await page.getByRole('button', { name: 'Select Manual.pdf' }).click();
-	await page.getByRole('link', { name: 'Resume Manual.pdf' }).click();
-	await expect(page).toHaveURL('/read/21/32');
 });
 
 test('keeps fixed format ordering and does not overflow a narrow viewport', async ({ page }) => {
@@ -224,8 +218,13 @@ test('keeps fixed format ordering and does not overflow a narrow viewport', asyn
 	await expect(page.getByLabel('Sort Files')).toHaveCount(0);
 	await expect(group(page, 'Document')).toBeVisible();
 	await expect(group(page, 'Comic')).toBeVisible();
-	await page.getByRole('button', { name: `Select ${longName}` }).click();
-	await expect(panel(page).getByRole('heading', { name: longName })).toBeVisible();
+	const longButton = page.getByRole('button', { name: `Select ${longName}` });
+	await longButton.click();
+	await expect(longButton).toHaveAttribute('aria-label', `Select ${longName}`);
+	await expect(longButton).toHaveAttribute('aria-pressed', 'true');
+	const visibleName = fileRow(page, longName).getByTitle(longName, { exact: true });
+	await expect(visibleName).toHaveText(truncateFileName(longName, 48));
+	await expect(visibleName).toHaveAttribute('title', longName);
 	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
@@ -236,17 +235,16 @@ test('refreshes per-file progress on matching events without overriding a manual
 	await page.getByRole('button', { name: 'Select Comic.cbz' }).click();
 	state.releaseProgress?.();
 	await expect(group(page, 'Document').getByText('21% read')).toBeVisible();
-	await expect(panel(page).getByRole('heading', { name: 'Comic.cbz' })).toBeVisible();
-	await expect(panel(page)).not.toContainText('21%');
+	await expect(page.getByRole('button', { name: 'Select Comic.cbz' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(fileRow(page, 'Comic.cbz').getByText(/\d+% read/)).toHaveCount(0);
 
 	state.progress = makeProgress(31, 0.66, 2);
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-book-state-changed', { detail: { bookId: 21 } })));
 	await expect(group(page, 'Ebook').getByText('66% read')).toBeVisible();
 	await expect(group(page, 'Document').getByText('21% read')).toHaveCount(0);
-	await expect(panel(page).getByRole('heading', { name: 'Comic.cbz' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Select Comic.cbz' })).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'Select A.epub' }).click();
-	await expect(panel(page)).toContainText('Primary');
-	await expect(panel(page)).toContainText('You are 66% through this copy');
+	await expect(fileRow(page, 'A.epub')).toContainText('66% read');
 });
 
 test('keeps unsupported files visible and handles missing and zero-percent progress', async ({ page }) => {
@@ -260,9 +258,10 @@ test('keeps unsupported files visible and handles missing and zero-percent progr
 	await expect(page.getByRole('button', { name: 'Select A.epub' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByText('75% read')).toHaveCount(0);
 	await expect(group(page, 'Other')).toContainText('Archive.zip');
+	await expect(page.getByRole('link', { name: /^(Read|Resume) / })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Select Archive.zip' }).click();
-	await expect(panel(page).getByRole('heading', { name: 'Archive.zip' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Read Archive.zip' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Select Archive.zip' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(fileRow(page, 'Archive.zip').getByText(/\d+% read/)).toHaveCount(0);
 	await page.getByRole('button', { name: 'Actions for Archive.zip' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Download' })).toHaveAttribute('href', `/api/v1/books/21/files/36?v=${hash}`);
 	await page.keyboard.press('Escape');
@@ -270,20 +269,16 @@ test('keeps unsupported files visible and handles missing and zero-percent progr
 	state.progress = makeProgress(31, 0, 2);
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-book-state-changed', { detail: { bookId: 21 } })));
 	await expect(group(page, 'Ebook').getByText('0% read')).toBeVisible();
+	await expect(fileRow(page, 'Z.epub').getByText(/\d+% read/)).toHaveCount(0);
 	await page.getByRole('button', { name: 'Select A.epub' }).click();
-	await expect(panel(page)).toContainText('You are 0% through this copy');
-	await expect(page.getByRole('link', { name: 'Resume A.epub' })).toHaveAttribute('href', '/read/21/31');
+	await expect(fileRow(page, 'A.epub')).toContainText('0% read');
+	await expect(page.getByRole('link', { name: /^(Read|Resume) / })).toHaveCount(0);
 });
 
 test('supports clipboard and keyboard-operated file menus', async ({ page, context }) => {
 	await setup(page);
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await page.goto('/books/21/files');
-	await expect(panel(page).getByRole('heading', { name: 'Manual.pdf' })).toBeVisible();
-	await panel(page).getByRole('button', { name: 'Copy file name: Manual.pdf' }).click();
-	await expect(page.getByText('File name copied.')).toBeVisible();
-	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Manual.pdf');
-
 	const trigger = page.getByRole('button', { name: 'Actions for Manual.pdf' });
 	await trigger.focus();
 	await page.keyboard.press('ArrowDown');
@@ -296,16 +291,17 @@ test('supports clipboard and keyboard-operated file menus', async ({ page, conte
 
 	await group(page, 'Ebook').getByRole('button', { name: 'Actions for A.epub' }).click();
 	await group(page, 'Ebook').getByRole('menuitem', { name: 'Copy file name' }).click();
+	await expect(page.getByText('File name copied.')).toBeVisible();
 	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('A.epub');
 });
 
 test('saves files, confirms removal of all downloaded copies, and preserves them on cancel', async ({ page }) => {
 	await setup(page);
 	await page.goto('/books/21/files');
-	await saveFromPanel(page, 'Manual.pdf');
-	await expect(panel(page)).toContainText('Offline');
+	await saveFromRow(page, 'Manual.pdf');
+	await expect(fileRow(page, 'Manual.pdf')).toContainText('Offline');
 	await page.getByRole('button', { name: 'Select A.epub' }).click();
-	await saveFromPanel(page, 'A.epub');
+	await saveFromRow(page, 'A.epub');
 	await expect.poll(async () => (await storedRows(page, 'files')).length).toBe(2);
 
 	await page.getByRole('button', { name: 'Actions for A.epub' }).click();
@@ -313,13 +309,13 @@ test('saves files, confirms removal of all downloaded copies, and preserves them
 		expect(message).toBe('Remove this book and its downloaded files from this device? Queued reading changes are kept.');
 	});
 	expect(await storedRows(page, 'files')).toHaveLength(2);
-	await expect(panel(page)).toContainText('Offline');
+	await expect(fileRow(page, 'A.epub')).toContainText('Offline');
 
 	await page.getByRole('button', { name: 'Actions for A.epub' }).click();
 	await confirmInApp(page, () => page.getByRole('menuitem', { name: 'Remove offline copy' }).click());
 	await expect(page.getByText('Downloaded book data removed.')).toBeVisible();
 	await expect.poll(async () => (await storedRows(page, 'files')).length).toBe(0);
-	await expect(panel(page)).not.toContainText('Offline');
+	await expect(fileRow(page, 'A.epub')).not.toContainText('Offline');
 });
 
 test('reports progress and download failures, including revoked access, and shows busy state', async ({ page }) => {
@@ -329,7 +325,7 @@ test('reports progress and download failures, including revoked access, and show
 	await expect(page.getByRole('alert').filter({ hasText: 'Could not load reading progress.' })).toBeVisible();
 	state.progressStatus = 200;
 	await page.getByRole('alert').getByRole('button', { name: 'Try again' }).click();
-	await expect(panel(page)).toContainText('You are 21% through this copy');
+	await expect(group(page, 'Document').getByText('21% read')).toBeVisible();
 
 	state.holdFile = true;
 	state.fileStatus = 503;
@@ -342,7 +338,7 @@ test('reports progress and download failures, including revoked access, and show
 	await expect(page.getByRole('alert').filter({ hasText: 'Could not download this file for offline reading.' })).toBeVisible();
 
 	state.fileStatus = 200;
-	await saveFromPanel(page, 'Manual.pdf');
+	await saveFromRow(page, 'Manual.pdf');
 	await page.getByRole('button', { name: 'Select A.epub' }).click();
 	state.fileStatus = 403;
 	await page.getByRole('button', { name: 'Actions for A.epub' }).click();
@@ -354,7 +350,7 @@ test('reports progress and download failures, including revoked access, and show
 test('loads synchronized progress and legacy metadata offline, then reloads after removal', async ({ page, context }) => {
 	const state = await setup(page);
 	await page.goto('/books/21/files');
-	await saveFromPanel(page, 'Manual.pdf');
+	await saveFromRow(page, 'Manual.pdf');
 	await ensureServiceWorker(page);
 	await page.evaluate(() => new Promise<void>((resolve, reject) => {
 		const request = indexedDB.open('pandalibrary-offline');
@@ -379,11 +375,14 @@ test('loads synchronized progress and legacy metadata offline, then reloads afte
 	state.online = false;
 	await context.setOffline(true);
 	await page.reload();
-	await expect(panel(page).getByRole('heading', { name: 'Multi-format Book.pdf' })).toBeVisible();
-	await expect(panel(page)).toContainText('Unknown');
-	await expect(panel(page)).toContainText('You are 21% through this copy');
-	await expect(panel(page)).toContainText('Offline');
-	await expect(panel(page).getByRole('link', { name: 'Download' })).toHaveCount(0);
+	const legacyRow = fileRow(page, 'Multi-format Book.pdf');
+	const legacyName = legacyRow.getByTitle('Multi-format Book.pdf', { exact: true });
+	await expect(legacyName).toHaveText('Multi-format Book.pdf');
+	await expect(legacyName).toHaveAttribute('title', 'Multi-format Book.pdf');
+	await expect(legacyRow).toContainText('Added Unknown');
+	await expect(legacyRow).toContainText('21% read');
+	await expect(legacyRow).toContainText('Offline');
+	await expect(page.getByRole('link', { name: 'Download' })).toHaveCount(0);
 	await expect(group(page, 'Ebook')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Actions for Multi-format Book.pdf' }).click();
 	await confirmInApp(page, () => page.getByRole('menuitem', { name: 'Remove offline copy' }).click());
@@ -394,20 +393,19 @@ test('loads synchronized progress and legacy metadata offline, then reloads afte
 test('refreshes the book and progress after reconnecting from an offline load', async ({ page, context }) => {
 	const state = await setup(page);
 	await page.goto('/books/21/files');
-	await saveFromPanel(page, 'Manual.pdf');
+	await saveFromRow(page, 'Manual.pdf');
 	await ensureServiceWorker(page);
 	state.online = false;
 	await context.setOffline(true);
 	await page.reload();
-	await expect(panel(page)).toContainText('You are 21% through this copy');
+	await expect(group(page, 'Document').getByText('21% read')).toBeVisible();
 	await expect(group(page, 'Ebook')).toHaveCount(0);
 
 	state.progress = makeProgress(31, 0.66, 2);
 	state.online = true;
 	await context.setOffline(false);
 	await expect(group(page, 'Ebook')).toBeVisible();
-	await expect(panel(page).getByRole('heading', { name: 'A.epub' })).toBeVisible();
-	await expect(panel(page)).toContainText('You are 66% through this copy');
+	await expect(fileRow(page, 'A.epub')).toContainText('66% read');
 	await expect(page.getByRole('button', { name: 'Actions for A.epub' })).toBeVisible();
 });
 
@@ -415,17 +413,21 @@ test('shows an empty state and localizes the files view', async ({ page }) => {
 	await setup(page, { empty: true });
 	await page.goto('/books/21/files');
 	await expect(page.getByRole('heading', { name: 'No Files' })).toBeVisible();
-	await expect(panel(page)).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'This File' })).toHaveCount(0);
 });
 
 test('shows translated file groups and progress', async ({ page }) => {
 	await setup(page, { locale: 'zh' });
 	await page.goto('/books/21/files');
-	await expect(page.getByRole('region', { name: '电子书' })).toBeVisible();
-	await expect(page.getByRole('region', { name: '此文件' })).toContainText('此副本已读 21%');
+	const ebook = group(page, '电子书');
+	await expect(ebook).toBeVisible();
+	await expect(ebook.getByText('已读 21%')).toBeVisible();
+	await expect(page.getByRole('region', { name: '此文件' })).toHaveCount(0);
+	// The fixture has no description, so the summary card shows Total (总大小).
+	await expect(page.getByText('总大小', { exact: true })).toBeVisible();
 });
 
-test('places book actions beside the cover and toggles the selected default file in the panel header', async ({ page }, testInfo) => {
+test('places book actions beside the cover and toggles the default file in the row menu', async ({ page }, testInfo) => {
 	const state = await setup(page, { admin: true });
 	let defaultStatus = 200;
 	await page.route('**/api/v1/books/21/default-file', async (route) => {
@@ -435,63 +437,49 @@ test('places book actions beside the cover and toggles the selected default file
 		await route.fulfill({ json: { book: state.book } });
 	});
 	await page.goto('/books/21/files');
-	const identity = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Multi-format Book', exact: true }) });
-	await expect(identity.getByRole('button', { name: 'Copy to Private Library', exact: true })).toBeVisible();
-	await expect(identity.getByRole('button', { name: 'Add to Collection', exact: true })).toBeVisible();
-	await expect(identity.getByRole('button', { name: 'Add File', exact: true })).toBeVisible();
-	const summary = page.locator('section.card').filter({ has: page.getByRole('region', { name: 'Library', exact: true }) });
+	const summary = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Multi-format Book', exact: true }) });
+	const filesCard = page.getByRole('region', { name: 'Files', exact: true });
+	await expect(summary.getByRole('button', { name: 'Copy to Private Library', exact: true })).toBeVisible();
+	await expect(summary.getByRole('button', { name: 'Add to Collection', exact: true })).toBeVisible();
+	await expect(summary.getByRole('button', { name: 'Add File', exact: true })).toBeVisible();
+	await expect(summary.locator('dl')).toContainText('Files');
+	await expect(summary.locator('dl')).toContainText('Total');
 	await expect(summary.locator('dl')).toContainText('Formats');
 	await expect(summary).toContainText('Family Library');
-	await expect(identity.locator('dl')).toHaveCount(0);
-	await expect(panel(page).getByRole('link')).toHaveCount(0);
-	const toggle = panel(page).getByRole('button', { name: 'Set as default', exact: true });
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-	await toggle.click();
-	await expect(panel(page).getByRole('button', { name: 'Clear default', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await expect(panel(page).getByText('Primary', { exact: true })).toHaveCount(1);
-	await expect(page.getByText('Default', { exact: true })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Select A.epub', exact: true }).click();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-	await toggle.click();
-	await expect(panel(page).getByRole('button', { name: 'Clear default', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await expect(panel(page).getByText('Primary', { exact: true })).toHaveCount(0);
-	await expect(page.getByText('Default', { exact: true })).toHaveCount(0);
+	await expect(filesCard).toBeVisible();
+	await expect(page.getByRole('region', { name: 'This File' })).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Actions for Manual.pdf' }).click();
+	await page.getByRole('menuitem', { name: 'Set as default', exact: true }).click();
+	await expect(fileRow(page, 'Manual.pdf').getByRole('img', { name: 'Default' })).toBeVisible();
+
 	await page.reload();
-	await page.getByRole('button', { name: 'Select A.epub', exact: true }).click();
-	await expect(panel(page).getByRole('button', { name: 'Clear default', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await panel(page).getByRole('button', { name: 'Clear default', exact: true }).click();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-	await expect(page.getByText('Default', { exact: true })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Select Manual.pdf', exact: true }).click();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-	await expect(panel(page).getByText('Primary', { exact: true })).toHaveCount(1);
+	await expect(fileRow(page, 'Manual.pdf').getByRole('img', { name: 'Default' })).toBeVisible();
+	await page.getByRole('button', { name: 'Actions for Manual.pdf' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Clear default', exact: true })).toBeVisible();
+	await page.getByRole('menuitem', { name: 'Clear default', exact: true }).click();
+	await expect(fileRow(page, 'Manual.pdf').getByRole('img', { name: 'Default' })).toHaveCount(0);
+
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
-		const left = await identity.boundingBox();
-		const right = await summary.boundingBox();
-		const selected = await panel(page).boundingBox();
-		const star = await toggle.boundingBox();
-		const heading = await panel(page).getByRole('heading', { name: 'This File', exact: true }).boundingBox();
-		if (!left || !right || !selected || !star || !heading) throw new Error('Missing Files card layout.');
+		const left = await summary.boundingBox();
+		const right = await filesCard.boundingBox();
+		if (!left || !right) throw new Error('Missing Files card layout.');
 		if (width >= 1024) {
 			expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
 			expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
-			expect(left.width).toBeGreaterThan(right.width);
-			expect(Math.abs(right.x - selected.x)).toBeLessThanOrEqual(1);
-			expect(Math.abs(right.width - selected.width)).toBeLessThanOrEqual(1);
+			expect(Math.abs(right.width - 2 * left.width)).toBeLessThanOrEqual(8);
 		} else {
 			expect(right.y).toBeGreaterThanOrEqual(left.y + left.height);
 		}
-		expect(Math.abs(star.y + star.height / 2 - heading.y - heading.height / 2)).toBeLessThanOrEqual(1);
-		expect(selected.x + selected.width - star.x - star.width).toBeLessThanOrEqual(25);
 		await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 		await page.screenshot({ path: testInfo.outputPath(`files-${width}.png`), fullPage: true });
 	}
 	defaultStatus = 503;
-	await toggle.click();
+	await page.getByRole('button', { name: 'Actions for Manual.pdf' }).click();
+	await page.getByRole('menuitem', { name: 'Set as default', exact: true }).click();
 	await expect(page.getByRole('alert').filter({ hasText: 'Could not change the default file.' })).toBeVisible();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-	await expect(panel(page).getByText('Primary', { exact: true })).toHaveCount(1);
+	await expect(fileRow(page, 'Manual.pdf').getByRole('img', { name: 'Default' })).toHaveCount(0);
 });
 
 test('copies a public book to the private library without choosing a destination', async ({ page }) => {
