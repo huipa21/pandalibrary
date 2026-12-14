@@ -94,6 +94,12 @@
 			mode = null;
 		} catch (cause) {
 			if (request.signal.aborted) return;
+			if (cause instanceof ApiError && cause.problem?.code === 'already_in_public_library') {
+				// The public library already holds this file, so there is nothing to report as failed.
+				pushToast({ kind: 'info', message: m['bv6.copy_library_exists']({ title: book.title }) });
+				mode = null;
+				return;
+			}
 			console.error('Could not copy the book', cause);
 			error = failureMessage(cause);
 		} finally {

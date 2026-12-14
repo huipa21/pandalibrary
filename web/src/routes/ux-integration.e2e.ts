@@ -277,7 +277,7 @@ test('book-scoped PDF and CFI bookmarks jump, rename, survive offline reload and
 	}
 	await page.goto('/');
 	await page.screenshot({ path: info.outputPath('dashboard-overview.png'), fullPage: true });
-	await expect(page.locator('[data-dashboard-section]')).toHaveCount(4);
+	await expect(page.locator('[data-dashboard-section]')).toHaveCount(3);
 	const version = await page.request.get('/api/v1/version');
 	const data = await version.json() as { commit: string; commit_date: string; version: string };
 	expect(data.commit).toBe(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());

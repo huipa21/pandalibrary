@@ -48,7 +48,7 @@ describe('collection messages', () => {
 		// Storage-page and private-shelf quota messages legitimately name the private shelf.
 		const personalShelfKey = (key: string) => key.startsWith('catalog.private_shelf.') ||
 			key.startsWith('admin.storage.') || key.startsWith('settings.storage.quota_') ||
-			key === 'upload.dialog.error_quota';
+			key === 'upload.dialog.error_quota' || key === 'ux5.library_recent_private';
 		expect(Object.entries(en).some(([key, value]) => !personalShelfKey(key) &&
 			/\bshel(?:f|ves)\b/i.test(value.replace(/\{[^}]+\}/g, '')))).toBe(false);
 		expect(Object.entries(zh).some(([key, value]) => !personalShelfKey(key) && value.includes('书架'))).toBe(false);

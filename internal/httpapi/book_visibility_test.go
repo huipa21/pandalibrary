@@ -488,6 +488,34 @@ func TestBookCopyDuplicatePublicationHTTP(t *testing.T) {
 	}
 }
 
+func TestBookCopyExistingPublicCopyHTTP(t *testing.T) {
+	f := newCatalogHTTPFixture(t)
+	ctx := context.Background()
+	f.service.SetPublicationRequester(&stubPublicationRequester{err: bookheap.ErrPublicationDuplicate})
+	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO books
+		(id, library_id, title, sort_title, owner_id, visibility, added_by, created_at, updated_at)
+		VALUES (150, ?, 'Mine', 'mine', 2, 'private', 2, 1, 1)`, personal); err != nil {
+		t.Fatal(err)
+	}
+	response := f.request(http.MethodPost, "/api/v1/books/150/copy", strings.NewReader(`{}`), f.reader,
+		map[string]string{"Content-Type": "application/json"})
+	if response.Code != http.StatusConflict {
+		t.Fatalf("existing public copy = %d, want 409: %s", response.Code, response.Body.String())
+	}
+	var problem map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if problem["code"] != "already_in_public_library" ||
+		problem["detail"] != "the book is already in the public library" {
+		t.Fatalf("problem = %v", problem)
+	}
+}
+
 func TestBookCopyQuotaHTTP(t *testing.T) {
 	for _, test := range []struct {
 		resource string

@@ -369,8 +369,9 @@ INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, 
 		t.Fatal(err)
 	}
 	viewer := catalog.Viewer{UserID: 2, IsAdmin: true}
-	if _, err := f.service.RequestPublication(ctx, viewer, 100); !errors.Is(err, catalog.ErrConflict) {
-		t.Fatalf("duplicate publication = %v, want ErrConflict", err)
+	if _, err := f.service.RequestPublication(ctx, viewer, 100); !errors.Is(err, ErrPublicationDuplicate) ||
+		!errors.Is(err, catalog.ErrConflict) {
+		t.Fatalf("duplicate publication = %v, want ErrPublicationDuplicate wrapping ErrConflict", err)
 	}
 	if _, err := f.service.RequestPublication(ctx, viewer, 101); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("public source = %v, want ErrNotFound", err)

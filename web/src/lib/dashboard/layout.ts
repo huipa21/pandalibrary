@@ -1,8 +1,8 @@
 export const DASHBOARD_SECTIONS = [
 	'continue_reading',
-	'recently_added',
 	'read',
 	'want_to_read'
 ] as const;
 
-export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
+/** The API still accepts recently_added; only the Overview row was retired. */
+export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number] | 'recently_added';

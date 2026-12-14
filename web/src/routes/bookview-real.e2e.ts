@@ -245,10 +245,11 @@ test('book view works end to end against the real server', async ({ page, browse
 	expect(data.covered.title).toBe('BV Covered');
 	expect(data.multi.title).toBe('BV Multi Format');
 
-	await test.step('covers and format badges on the dashboard', async () => {
-		await page.goto('/');
-		const recent = page.locator('[data-dashboard-section]').filter({ has: page.getByRole('heading', { name: 'Recently Added' }) });
+	await test.step('covers and format badges on the library page and dashboard', async () => {
+		await page.goto(`/library/${data.libraryID}`);
+		const recent = page.locator('[data-dashboard-section="library-recent"]');
 		await expect(card(recent, data.multi.title).getByRole('img', { name: 'Formats: EPUB, PDF' })).toContainText('EPUB +1');
+		await page.goto('/');
 		const continuing = page.locator('[data-dashboard-section]').filter({ has: page.getByRole('heading', { name: 'Continue Reading' }) });
 		await expect(card(continuing, data.covered.title).getByRole('img', { name: data.covered.title })).toBeVisible();
 	});

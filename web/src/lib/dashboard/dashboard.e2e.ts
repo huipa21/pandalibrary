@@ -166,15 +166,16 @@ async function mockApi(page: Page, server: ServerState) {
 
 test('keeps feeds independent, pages with opaque cursors, and resumes the exact saved file', async ({ page }) => {
 	const server = state();
-	server.feedFailure.add('recently_added');
+	server.feedFailure.add('want_to_read');
 	server.moreFailure.add('continue_reading');
 	await mockApi(page, server);
 	await page.goto('/');
 	const continuing = page.locator('[data-dashboard-section="continue_reading"]');
-	const recent = page.locator('[data-dashboard-section="recently_added"]');
+	const wantToRead = page.locator('[data-dashboard-section="want_to_read"]');
 	const read = page.locator('[data-dashboard-section="read"]');
 	await expect(continuing.getByTitle('First Book', { exact: true })).toBeVisible();
-	await expect(recent.getByRole('alert')).toContainText('Could not load books');
+	await wantToRead.scrollIntoViewIfNeeded();
+	await expect(wantToRead.getByRole('alert')).toContainText('Could not load books');
 	await expect(read.getByText('No books in this section yet.')).toBeVisible();
 	await continuing.getByRole('button', { name: 'Load More Books' }).click();
 	await expect(continuing.getByRole('alert')).toContainText('Could not load more books');
@@ -186,8 +187,8 @@ test('keeps feeds independent, pages with opaque cursors, and resumes the exact 
 	expect(server.feedRequests.filter((item) => item.cursor).map((item) => item.cursor))
 		.toEqual(['opaque/+cursor=', 'opaque/+cursor=']);
 	server.feedFailure.clear();
-	await recent.getByRole('button', { name: 'Retry' }).click();
-	await expect(recent.getByText('No books in this section yet.')).toBeVisible();
+	await wantToRead.getByRole('button', { name: 'Retry' }).click();
+	await expect(wantToRead.getByText('No books in this section yet.')).toBeVisible();
 
 	await expect(continuing.getByRole('button', { name: 'Resume reading' })).toHaveCount(0);
 	const first = continuing.locator('li').filter({ has: page.getByTitle('First Book', { exact: true }) });
@@ -269,16 +270,13 @@ test('refreshes status-based dashboard sections after book state changes', async
 	await mockApi(page, server);
 	await page.goto('/');
 	const continuing = page.locator('[data-dashboard-section="continue_reading"]');
-	const recent = page.locator('[data-dashboard-section="recently_added"]');
 	const read = page.locator('[data-dashboard-section="read"]');
 	await expect(continuing.getByTitle('First Book', { exact: true })).toBeVisible();
 	await read.scrollIntoViewIfNeeded();
 	await expect(read.getByText('No books in this section yet.')).toBeVisible();
-	await expect(recent.getByText('No books in this section yet.')).toBeVisible();
 	const count = (section: string) => server.feedRequests.filter((request) => request.section === section).length;
 	const before = {
 		continuing: count('continue_reading'),
-		recent: count('recently_added'),
 		read: count('read')
 	};
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-book-state-changed', {
@@ -286,7 +284,6 @@ test('refreshes status-based dashboard sections after book state changes', async
 	})));
 	await expect.poll(() => count('continue_reading')).toBe(before.continuing + 1);
 	await expect.poll(() => count('read')).toBe(before.read + 1);
-	expect(count('recently_added')).toBe(before.recent);
 });
 
 test('refreshes dashboard feeds immediately when books are added or made visible', async ({ page }) => {
@@ -294,25 +291,21 @@ test('refreshes dashboard feeds immediately when books are added or made visible
 	await mockApi(page, server);
 	await page.goto('/');
 	const continuing = page.locator('[data-dashboard-section="continue_reading"]');
-	const recent = page.locator('[data-dashboard-section="recently_added"]');
 	const read = page.locator('[data-dashboard-section="read"]');
 	await expect(continuing.getByTitle('First Book', { exact: true })).toBeVisible();
 	await read.scrollIntoViewIfNeeded();
 	await expect(read.getByText('No books in this section yet.')).toBeVisible();
-	await expect(recent.getByText('No books in this section yet.')).toBeVisible();
 	const count = (section: string) => server.feedRequests.filter((request) => request.section === section).length;
 	const before = {
 		continuing: count('continue_reading'),
-		recent: count('recently_added'),
 		read: count('read')
 	};
 	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-bookheap-changed')));
 	await expect.poll(() => count('continue_reading')).toBe(before.continuing + 1);
-	await expect.poll(() => count('recently_added')).toBe(before.recent + 1);
 	await expect.poll(() => count('read')).toBe(before.read + 1);
-	const visibleBefore = count('recently_added');
+	const visibleBefore = count('continue_reading');
 	await page.evaluate(() => window.dispatchEvent(new Event('pandalibrary-books-changed')));
-	await expect.poll(() => count('recently_added')).toBe(visibleBefore + 1);
+	await expect.poll(() => count('continue_reading')).toBe(visibleBefore + 1);
 });
 
 test('localizes controls and fits a narrow viewport', async ({ page }) => {
@@ -322,7 +315,7 @@ test('localizes controls and fits a narrow viewport', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 740 });
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: '概览', level: 1 })).toHaveClass('sr-only');
-	await expect(page.locator('[data-dashboard-section]')).toHaveCount(4);
+	await expect(page.locator('[data-dashboard-section]')).toHaveCount(3);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth))
 		.toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
 });

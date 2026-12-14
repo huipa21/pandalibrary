@@ -91,6 +91,11 @@ var _ catalog.PublicationRequester = (*Service)(nil)
 // copy skipped review and was queued for import instead.
 const PublicationImporting = "importing"
 
+// ErrPublicationDuplicate reports a publication whose file the public library
+// already holds. It wraps catalog.ErrConflict so copy callers still answer 409,
+// and lets the HTTP layer name the reason instead of answering a bare conflict.
+var ErrPublicationDuplicate = fmt.Errorf("%w: the book is already in the public library", catalog.ErrConflict)
+
 // RequestPublication copies one of the viewer's personal books into the public
 // library. Administrator copies are published immediately; every other viewer's
 // copy waits for review. The source book is never modified; the staged file and
@@ -410,7 +415,7 @@ JOIN libraries l ON l.id = b.library_id
 WHERE bf.sha256 = ? AND bf.deleted_at IS NULL AND b.deleted_at IS NULL
   AND l.kind = 'public' AND l.deleted_at IS NULL LIMIT 1`, sha).Scan(&found)
 	if err == nil {
-		return fmt.Errorf("%w: the book is already in the public library", catalog.ErrConflict)
+		return ErrPublicationDuplicate
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("check publication duplicate: %w", err)

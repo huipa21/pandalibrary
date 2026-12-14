@@ -1,7 +1,7 @@
 import en from '../../../messages/en.json';
 import zh from '../../../messages/zh.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from '#lib/api/client.js';
+import { api, ApiError } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
 import { buildBooksPath, buildPagePath, DEFAULT_PAGE_SIZE, archiveBook, archiveBooks, deleteBook, deleteBooks, getBook, getBookShelves, hideBook, listAllLibraries, lockPersonalShelf, MAX_PAGE_SIZE, copyBook, copyBooks, personalShelfInfo, personalShelfStorage, unhideBook, unarchiveBook, unlockPersonalShelf } from './api';
 import { allowsCatalogFilters, bookFiltersFromSearch, hasNextPage, normalizeReadingStatus, readingStatuses, selectedSort, setCatalogFilter } from './query';
@@ -124,6 +124,21 @@ describe('bulk book actions', () => {
 			.mockResolvedValueOnce({ status: 'published', submission: { id: 9, book_id: 8, status: 'importing', title: 'Book 8' } })
 			.mockResolvedValueOnce({ status: 'copied', book: copiedBook(17, 4) });
 		await expect(copyBooks([8, 7])).resolves.toEqual({ succeeded: [8, 7], failed: [] });
+	});
+
+	it('counts a book the public library already holds as a successful bulk copy', async () => {
+		vi.spyOn(api, 'request')
+			.mockRejectedValueOnce(
+				new ApiError(409, 'Conflict', '', {
+					type: 'about:blank',
+					title: 'Conflict',
+					status: 409,
+					detail: 'the book is already in the public library',
+					code: 'already_in_public_library'
+				})
+			)
+			.mockRejectedValueOnce(new Error('copy failed'));
+		await expect(copyBooks([9, 10])).resolves.toEqual({ succeeded: [9], failed: [10] });
 	});
 
 	it('summarizes successful and failed deletions', async () => {

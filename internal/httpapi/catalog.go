@@ -570,6 +570,12 @@ func (h *catalogHTTP) writeError(w http.ResponseWriter, r *http.Request, err err
 		WriteProblem(w, h.logger, http.StatusNotFound, "")
 	case errors.Is(err, catalog.ErrForbidden):
 		WriteProblem(w, h.logger, http.StatusForbidden, "")
+	case errors.Is(err, bookheap.ErrPublicationDuplicate):
+		// The copy is unnecessary rather than failed, so the reason travels as a
+		// code the client can translate instead of an unusable bare conflict.
+		WriteProblemWith(w, h.logger, http.StatusConflict,
+			strings.TrimPrefix(err.Error(), "conflict: "),
+			map[string]any{"code": "already_in_public_library"})
 	case errors.Is(err, catalog.ErrConflict):
 		WriteProblem(w, h.logger, http.StatusConflict, strings.TrimPrefix(err.Error(), "conflict: "))
 	case errors.Is(err, catalog.ErrTooLarge), errors.Is(err, bookheap.ErrTooLarge):

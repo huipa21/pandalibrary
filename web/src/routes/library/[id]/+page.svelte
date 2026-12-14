@@ -5,8 +5,9 @@
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { catalogErrorMessage } from '#lib/catalog/errors.js';
-	import { getLibrary, personalShelfInfo } from '#lib/catalog/api.js';
+	import { getLibrary, listBooks, personalShelfInfo } from '#lib/catalog/api.js';
 	import BookBrowser from '#lib/catalog/BookBrowser.svelte';
+	import BookStrip from '#lib/catalog/BookStrip.svelte';
 	import type { Library, LibraryBookPermissions } from '#lib/catalog/types.js';
 	import { selectedLibrary, selectLibrary } from '#lib/libraries/context.js';
 	import PersonalShelfControls from '#lib/personal/PersonalShelfControls.svelte';
@@ -28,6 +29,9 @@
 
 	const personal = $derived(library?.personal === true);
 	const displayName = $derived(personal ? m['catalog.private_shelf.title']() : library?.name ?? '');
+	const recentLabel = $derived(personal ? m['ux5.library_recent_private']() : m['ux5.library_recent_public']());
+	const recentFetcher = (cursor: string | null) =>
+		listBooks({ library_id: library?.id ?? 0 }, 'added', { cursor, limit: 12 });
 	// A private library is managed by its owner; the public library's edit/delete
 	// rights come from the viewer's administrator flag inside BookBrowser.
 	const permissions = $derived<LibraryBookPermissions | undefined>(
@@ -130,6 +134,20 @@
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['catalog.loading']()}</p>
 	{:else if library}
 		<h1 id="library-heading" class="sr-only">{displayName}</h1>
+		{#if !personal || unlocked}
+			{#key library.id}
+				<BookStrip
+					label={recentLabel}
+					headingId="library-recent-heading"
+					testId="library-recent"
+					framed={false}
+					fetcher={recentFetcher}
+					detailQuery={personal ? '?include_hidden=1' : ''}
+					browseHref={`/library/${library.id}`}
+					{refreshKey}
+				/>
+			{/key}
+		{/if}
 		<BookBrowser
 			scope={{ library_id: library.id }}
 			showHeading={false}

@@ -41,8 +41,7 @@ const shelf = {
 };
 const dashboardRows: Record<string, number[]> = {
 	continue_reading: [2, 1],
-	recently_added: [1, 2, 3],
-	read: []
+	read: [1, 2, 3]
 };
 
 async function mockApi(page: Page, role = 'user') {
@@ -157,14 +156,14 @@ test('a deep link in a fresh tab hides previous/next and goes back to the Dashbo
 	await expect(backIcon(page)).toHaveAttribute('href', '/');
 	await backIcon(page).click();
 	await expect(page).toHaveURL('/');
-	await expect(page.locator('[data-dashboard-section="recently_added"]')).toBeVisible();
+	await expect(page.locator('[data-dashboard-section="continue_reading"]')).toBeVisible();
 });
 
 test('Dashboard → book → back restores the Dashboard and its scroll position', async ({ page }) => {
 	await mockApi(page);
 	await page.setViewportSize({ width: 1024, height: 520 });
 	await page.goto('/');
-	const row = page.locator('[data-dashboard-section="recently_added"]');
+	const row = page.locator('[data-dashboard-section="continue_reading"]');
 	const tile = row.getByTitle('Shell Book 2', { exact: true });
 	await tile.scrollIntoViewIfNeeded();
 	await expect(tile).toBeVisible();
@@ -207,10 +206,18 @@ test('Dashboard rows drive previous/next and replace a stale All Books list', as
 
 	await backIcon(page).click();
 	await expect(page).toHaveURL('/');
-	await openTile(page.locator('[data-dashboard-section="recently_added"]'), 2);
+	await openTile(page.locator('[data-dashboard-section="read"]'), 2);
 	await expect(page).toHaveURL('/books/2');
-	await expect(page.getByRole('group', { name: /Recently Added/ })).toBeVisible();
+	await expect(page.getByRole('group', { name: /^Read$/ })).toBeVisible();
 	await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
+});
+
+test('library pages show their own recent books in a separate strip', async ({ page }) => {
+	await mockApi(page);
+	await page.goto('/library/1');
+	const recent = page.locator('[data-dashboard-section="library-recent"]');
+	await expect(recent).toBeVisible();
+	await expect(recent.getByTitle('Shell Book 2', { exact: true })).toBeVisible();
 });
 
 test('previous and next step through the list the book was opened from', async ({ page }) => {

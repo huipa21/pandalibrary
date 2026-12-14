@@ -558,6 +558,30 @@ test('reports a failed copy without changing the library', async ({ page }) => {
 	expect(state.book.library_id).toBe(1);
 });
 
+test('reports a book the public library already holds without a copy failure', async ({ page }) => {
+	const state = await setup(page, { admin: true });
+	const original = { ...state.book, visibility: 'private' as const, owner_id: 1, library_id: 1 };
+	state.book = original;
+	await page.route('**/api/v1/books/21/copy', (route) => route.fulfill({
+		status: 409,
+		contentType: 'application/problem+json',
+		json: {
+			type: 'about:blank',
+			title: 'Conflict',
+			status: 409,
+			detail: 'the book is already in the public library',
+			code: 'already_in_public_library'
+		}
+	}));
+	await page.goto('/books/21/files');
+	await page.getByTestId('copy-book').click();
+	const dialog = page.getByRole('dialog', { name: 'Copy to Public Library' });
+	await dialog.getByRole('button', { name: 'Copy to Public Library', exact: true }).click();
+	await expect(page.getByText('“Multi-format Book” is already in the public library. Nothing was copied.', { exact: true })).toBeVisible();
+	await expect(dialog).toHaveCount(0);
+	expect(state.book).toEqual(original);
+});
+
 test('hides the copy action while offline', async ({ page, context }) => {
 	await setup(page, { admin: true });
 	await page.goto('/books/21/files');

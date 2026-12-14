@@ -1,4 +1,4 @@
-import { api } from '#lib/api/client.js';
+import { api, ApiError } from '#lib/api/client.js';
 import type { Shelf } from '#lib/shelves/types.js';
 import type {
 	Book,
@@ -192,7 +192,12 @@ export async function copyBooks(
 			} else {
 				failed.push(id);
 			}
-		} catch {
+		} catch (cause) {
+			// A book the public library already holds reached the requested state.
+			if (cause instanceof ApiError && cause.problem?.code === 'already_in_public_library') {
+				succeeded.push(id);
+				continue;
+			}
 			failed.push(id);
 		}
 	}
