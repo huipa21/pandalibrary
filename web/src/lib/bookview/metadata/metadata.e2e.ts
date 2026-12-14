@@ -203,7 +203,7 @@ test('the metadata tab sits between Details and Files and the old edit route red
 	const tabs = page.getByRole('navigation', { name: 'Book sections' }).getByRole('link')
 		.filter({ hasText: /^\s*(Details|Metadata|Files|Activities|Annotations)\b/ });
 	await expect(tabs).toHaveText([/Details/, /Metadata/, /Files/, /Activities/, /Annotations/]);
-	await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' }).click();
+	await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Metadata' }).click();
 	await expect(page).toHaveURL(/\/books\/21\/metadata$/);
 	await expectReadOnly(page);
 	await expect(readRow(page, 'original_title')).toHaveText('The Uncommon Reader');

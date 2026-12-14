@@ -3,19 +3,25 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import IdentifierLinks from '../IdentifierLinks.svelte';
+	import Icon from '../Icon.svelte';
 	import RatingStars from '../RatingStars.svelte';
 	import ReadStatusMenu from '../ReadStatusMenu.svelte';
 	import StatusIcon from '../StatusIcon.svelte';
+	import BookShelfTags from './BookShelfTags.svelte';
+	import type { createBookShelves } from './book-shelves.svelte.js';
 	import { formatPercent } from '../format.js';
 	import { detailsVisibleIdentifiers } from '../identifiers.js';
 	import { ratingSummaries } from './metadata-display.js';
 	import { readStatusLabel, saveUserBook, statusTone } from '../user-book.js';
 	import type { DetailsState } from './details-data.js';
 
-	let { book, details, offline }: {
+	let { book, details, offline, libraryName, libraryError, shelves }: {
 		book: Book;
 		details: DetailsState | null;
 		offline: boolean;
+		libraryName: string;
+		libraryError: string;
+		shelves: ReturnType<typeof createBookShelves>;
 	} = $props();
 
 	let ratingBusy = $state(false);
@@ -123,6 +129,25 @@
 			{/each}
 		</ul>
 	{/if}
+
+	<div class="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
+		{#if libraryName}
+			<section class="flex min-w-0" aria-label={m['bv6.library']()}>
+				{#snippet libraryTag()}
+					<Icon name="book-open" class="size-3.5 shrink-0" /><span class="truncate">{libraryName}</span>
+				{/snippet}
+				{#if offline}
+					<span title={`${m['bv6.library']()}: ${libraryName}`} class="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">{@render libraryTag()}</span>
+				{:else}
+					<a href={`/library/${book.library_id}`} title={`${m['bv6.library']()}: ${libraryName}`} class="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700">{@render libraryTag()}</a>
+				{/if}
+			</section>
+		{/if}
+		{#if !offline || shelves.status !== 'error'}
+			<BookShelfTags {shelves} bookTitle={book.title} {offline} />
+		{/if}
+	</div>
+	{#if libraryError}<AppMessage kind="warning" inline message={libraryError} />{/if}
 
 	{#if visibleIdentifiers.length}
 		<div class="flex flex-wrap items-center gap-2">

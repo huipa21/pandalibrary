@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { ApiError } from '#lib/api/client.js';
-	import { deleteBook, getLibrary } from '#lib/catalog/api.js';
+	import { deleteBook } from '#lib/catalog/api.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getBookState } from '#lib/reader/api.js';
@@ -13,10 +13,10 @@
 	import { downloadedBooks, OfflineStorageError, removeBook } from '#lib/sync/db.js';
 	import { downloadForOffline } from '#lib/sync/library.js';
 	import { readerState } from '#lib/sync/state.js';
-	import { libraryDisplayName } from '#lib/libraries/display-name.js';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { readBookOrigin } from '../book-origin.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
+	import { createBookLibraryName } from '../library-name.svelte.js';
 	import FileGroupList from '../files/FileGroupList.svelte';
 	import FilePanel from '../files/FilePanel.svelte';
 	import FilesSummary from '../files/FilesSummary.svelte';
@@ -33,10 +33,9 @@
 	const online = $derived(!context.offline && $offlineStatus.online);
 	const unavailable = $derived(book?.unavailable === true);
 	const shelves = createBookShelves(() => book?.id ?? null);
+	const library = createBookLibraryName(() => book?.library_id ?? null, () => online);
 	let progress = $state<Progress | null>(null);
 	let progressError = $state('');
-	let libraryName = $state('');
-	let libraryError = $state('');
 	let selectedFileId = $state<number | null>(null);
 	let selectionChanged = $state(false);
 	let busyFileId = $state<number | null>(null);
@@ -45,7 +44,6 @@
 	let actionError = $state('');
 	let activeBookId: number | null = null;
 	let progressVersion = 0;
-	let libraryVersion = 0;
 	let reconnectRequested = false;
 	let wasSyncing = false;
 
@@ -123,26 +121,6 @@
 		const completed = wasSyncing && !syncing;
 		wasSyncing = syncing;
 		if (completed && id && connected) void loadProgress(id, false);
-	});
-
-	$effect(() => {
-		const id = book?.library_id;
-		const connected = online;
-		const request = ++libraryVersion;
-		libraryError = '';
-		libraryName = id ? m['bv7.library_fallback']({ id: String(id) }) : '';
-		if (!id || !connected) return;
-		void getLibrary(id).then(
-			(library) => {
-				if (request === libraryVersion) libraryName = libraryDisplayName(library);
-			},
-			(cause) => {
-				if (request !== libraryVersion) return;
-				console.error('Could not load the library name for the files tab', cause);
-				libraryError = m['bv7.library_failure']();
-			}
-		);
-		return () => { libraryVersion += 1; };
 	});
 
 	function chooseFile(id: number) {
@@ -265,7 +243,7 @@
 
 {#if book && model}
 	<div class="min-w-0 space-y-4">
-		<FilesSummary {book} coverSource={context.coverSource} {libraryName} {model} {online}>
+		<FilesSummary {book} coverSource={context.coverSource} libraryName={library.name} {model} {online}>
 			{#snippet collections()}
 				{#if !unavailable && (online || shelves.status !== 'error')}
 					<BookShelfTags {shelves} bookTitle={book.title} offline={!online} />
@@ -285,7 +263,7 @@
 				{/if}
 			{/snippet}
 		</FilesSummary>
-		{#if libraryError}<AppMessage kind="warning" inline message={libraryError} />{/if}
+		{#if library.error}<AppMessage kind="warning" inline message={library.error} />{/if}
 		{#if progressError}
 			<AppMessage kind="warning" inline message={progressError}
 				action={{ label: m['catalog.retry'](), onclick: () => loadProgress(book.id, !online) }} />

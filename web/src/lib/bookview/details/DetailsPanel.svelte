@@ -1,42 +1,23 @@
 <script lang="ts">
 	import type { Book } from '#lib/catalog/types.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { offlineStatus } from '#lib/sync/client.js';
 	import SectionCard from '#lib/ui/SectionCard.svelte';
-	import Icon from '../Icon.svelte';
-	import { getBookContext } from '../book-context.svelte.js';
 	import { formatPublicationDate } from '../format.js';
 	import { contentRatingLabel, formatAgeRating, formatSeriesPosition } from './metadata-display.js';
 
-	let { book, offline, canEdit }: {
-		book: Book;
-		offline: boolean;
-		canEdit?: boolean;
-	} = $props();
+	let { book }: { book: Book } = $props();
 
-	const context = getBookContext();
 	const isbn = $derived(book.identifiers.find((item) =>
 		['isbn', 'isbn10', 'isbn13'].includes(item.scheme.trim().toLowerCase())
 	)?.value ?? null);
-	const metadataSources = $derived([...new Set(book.field_sources.map((item) => item.source))]);
 	const genres = $derived(book.genres ?? []);
 	const moods = $derived(book.moods ?? []);
 	const seriesPosition = $derived(book.series ? formatSeriesPosition(book.series) : null);
 </script>
 
 <SectionCard id="book-details-heading" title={m['bv6.details']()} padding="lg">
-	{#snippet actions()}
-		{#if (canEdit ?? context.canEditMetadata) && !offline && $offlineStatus.online}
-			<a
-				class="shell-icon-button size-8"
-				href={`/books/${book.id}/metadata`}
-				aria-label={m['bd6.edit_metadata']()}
-				title={m['bd6.edit_metadata']()}
-			><Icon name="pencil" class="size-4" /></a>
-		{/if}
-	{/snippet}
 	<div class="mt-4">
-		<dl class="space-y-3 text-sm">
+		<dl class="grid gap-x-6 gap-y-3 text-sm xl:grid-cols-2">
 			<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2"><dt class="text-slate-500">{m['catalog.book.publisher']()}</dt><dd class="text-slate-800 [overflow-wrap:anywhere]">{book.publisher || '–'}</dd></div>
 			<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2"><dt class="text-slate-500">{m['catalog.book.published']()}</dt><dd class="text-slate-800 [overflow-wrap:anywhere]">{book.published_date ? formatPublicationDate(book.published_date) : '–'}</dd></div>
 			<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2"><dt class="text-slate-500">{m['catalog.book.language']()}</dt><dd class="text-slate-800 [overflow-wrap:anywhere]">{book.language || '–'}</dd></div>
@@ -68,25 +49,6 @@
 			{/if}
 			{#if book.content_rating}
 				<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2"><dt class="text-slate-500">{m['bm8.content_rating']()}</dt><dd class="text-slate-800">{contentRatingLabel(book.content_rating)}</dd></div>
-			{/if}
-			<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
-				<dt class="text-slate-500">{m['bd6.metadata_source']()}</dt>
-				<dd class="text-slate-800 [overflow-wrap:anywhere]">
-					<span>{metadataSources.length ? metadataSources.join(', ') : '–'}</span>
-					{#if metadataSources.length}
-						<details class="mt-1 text-xs text-slate-600">
-							<summary class="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-emerald-700">{m['bd6.show_fields']()}</summary>
-							<ul class="mt-2 space-y-1">
-								{#each book.field_sources as source}
-									<li>{source.field}: {source.source}{#if source.source_ref}{' · '}{source.source_ref}{/if}</li>
-								{/each}
-							</ul>
-						</details>
-					{/if}
-				</dd>
-			</div>
-			{#if book.cover_source}
-				<div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2"><dt class="text-slate-500">{m['bd6.cover_source']()}</dt><dd class="text-slate-800 [overflow-wrap:anywhere]">{book.cover_source}</dd></div>
 			{/if}
 		</dl>
 	</div>

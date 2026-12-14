@@ -276,8 +276,9 @@ test('book view works end to end against the real server', async ({ page, browse
 		await covered.getByRole('link', { name: 'Open Book Details' }).click({ position: { x: 10, y: 40 } });
 		await expect(page).toHaveURL(`/books/${data.covered.id}`);
 		await expect(page.getByRole('navigation', { name: 'Book sections' })).toBeVisible();
-		await expect(page.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 		const tabs = page.getByRole('navigation', { name: 'Book sections' });
+		await expect(tabs.getByRole('link', { name: 'Metadata' })).toBeVisible();
 		await tabs.getByRole('link', { name: 'Files' }).click();
 		await expect(page).toHaveURL(`/books/${data.covered.id}/files`);
 		await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link', { name: data.shelf })).toBeVisible();
@@ -378,7 +379,7 @@ test('book view works end to end against the real server', async ({ page, browse
 
 	await test.step('admins can still open the metadata editor', async () => {
 		await page.goto(`/books/${data.covered.id}`);
-		await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' }).click();
+		await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Metadata' }).click();
 		await expect(page).toHaveURL(`/books/${data.covered.id}/metadata`);
 		await expect(page.getByRole('form', { name: 'Book Metadata' })).toBeVisible();
 	});

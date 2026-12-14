@@ -117,7 +117,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await page.getByRole('button', { name: 'Close reader', exact: true }).click();
 			await expect(page).toHaveURL(bookPath);
 			await expect(back(page)).toHaveAttribute('href', origin);
-			await page.getByRole('region', { name: 'Details', exact: true }).getByRole('link', { name: 'Edit Metadata' }).click();
+			await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Metadata' }).click();
 			await expect(page).toHaveURL(`${bookPath}/metadata`);
 			await expect(back(page)).toHaveAttribute('href', origin);
 			await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Details' }).click();
@@ -183,13 +183,11 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 		await test.step('R3/R5-R9/R11/R13: assembled Details layout and permission gate', async () => {
 			await page.goto(bookPath);
 			const details = page.getByRole('region', { name: 'Details', exact: true });
-			await expect(details.getByRole('link', { name: 'Edit Metadata' })).toHaveAttribute('href', `${bookPath}/metadata`);
-			await expect(details.getByText('Metadata source', { exact: true })).toBeVisible();
+			await expect(details.getByRole('heading', { name: 'Details', exact: true })).toBeVisible();
+			// The Details card is read-only: metadata editing lives on the Metadata tab.
+			await expect(details.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
+			await expect(details.getByText('Metadata source', { exact: true })).toHaveCount(0);
 			expect(data.book.field_sources.length).toBeGreaterThan(0);
-			await details.getByText('Show fields', { exact: true }).click();
-			for (const source of data.book.field_sources) {
-				await expect(details.getByText(`${source.field}: ${source.source}`, { exact: false })).toBeVisible();
-			}
 			for (const name of ['Metadata sources', 'Your reading', 'Synopsis']) {
 				await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
 			}
@@ -236,9 +234,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 			await expect.poll(async () => (await state(reader.request, data.book.id)).progress).toMatchObject({ percentage: 0, locator: null });
 			await reader.reload();
 			await expect(heroStatus(reader)).toHaveAccessibleName('Reading Status: Re-reading');
-			const editions = reader.getByRole('region', { name: 'Editions', exact: true });
-			await expect(editions.getByText('0%', { exact: true })).toBeVisible();
-			await expect(editions.getByRole('progressbar')).toHaveAttribute('value', '0');
+			await expect(reader.getByRole('region', { name: 'Editions', exact: true })).toHaveCount(0);
 			await reader.getByRole('button', { name: 'Read', exact: true }).click();
 			await expect(reader).toHaveURL(`/read/${data.book.id}/${data.book.files[0].id}`);
 			await openedPdf(reader);

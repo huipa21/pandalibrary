@@ -1,9 +1,5 @@
 import { confirmInApp } from '#lib/shell/confirmation.e2e-helper.js';
 import { expect, test, type Page } from '@playwright/test';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
 import type { Book } from '#lib/catalog/types.js';
 import type { Highlight, Progress } from '#lib/reader/types.js';
 import type { Shelf } from '#lib/shelves/types.js';
@@ -106,9 +102,6 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 		failShelfDelete: boolean;
 		failShelfAdd: boolean;
 		shelfWriteWait: Promise<void> | null;
-		visibilityRequests: ('public' | 'private')[];
-		rejectVisibility: boolean;
-		visibilityWait: Promise<void> | null;
 	} = {
 		book,
 		online: true,
@@ -122,10 +115,7 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 		shelfDeletes: [],
 		failShelfDelete: false,
 		failShelfAdd: false,
-		shelfWriteWait: null,
-		visibilityRequests: [],
-		rejectVisibility: false,
-		visibilityWait: null
+		shelfWriteWait: null
 	};
 	let rev = 1;
 	await page.route('**/api/v1/**', async (route) => {
@@ -174,14 +164,6 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 			return route.fulfill({ json: { results: mutations.map((_, index) => ({ index, status: 'applied' })) } });
 		}
 		if (path === '/books/21') return route.fulfill({ json: { book: state.book } });
-		if (path === '/books/21/visibility' && route.request().method() === 'PUT') {
-			const { visibility } = route.request().postDataJSON() as { visibility: 'public' | 'private' };
-			state.visibilityRequests.push(visibility);
-			if (state.visibilityWait) await state.visibilityWait;
-			if (state.rejectVisibility) return route.fulfill({ status: 500, json: { title: 'Failed', status: 500 } });
-			state.book = { ...state.book, owner_id: state.book.owner_id ?? 1, visibility };
-			return route.fulfill({ json: { book: state.book } });
-		}
 		if (path === '/books/21/files/31') return route.fulfill({ contentType: 'application/epub+zip', body: 'book fixture' });
 		if (path === '/books') {
 			const items = url.searchParams.has('author_id') ? [state.book, authorBook]
@@ -221,175 +203,6 @@ async function setup(page: Page, role = 'user', locale: 'en' | 'zh' = 'en') {
 	return state;
 }
 
-test('visibility confirms before requests, supports cancellation and updates after success', async ({ page }) => {
-	const state = await setup(page);
-	await page.goto('/books/21');
-	const makePrivate = page.getByRole('button', { name: 'Make private', exact: true });
-	await expect(makePrivate).toHaveText('');
-	await expect(makePrivate).toHaveAccessibleDescription('Public — all signed-in users');
-	await expect(makePrivate.locator('svg path')).toHaveCount(1);
-	await expect(makePrivate).toHaveAttribute('title', 'Public — all signed-in users; Make private: only you');
-	await confirmInApp(page, () => makePrivate.click(), false, (message) => {
-		expect(message).toContain('only you');
-		expect(state.visibilityRequests).toEqual([]);
-	});
-	expect(state.visibilityRequests).toEqual([]);
-	await expect(makePrivate).toBeEnabled();
-
-	await confirmInApp(page, () => makePrivate.click(), true, (message) => {
-		expect(state.visibilityRequests).toEqual([]);
-	});
-	const makePublic = page.getByRole('button', { name: 'Make public', exact: true });
-	await expect(makePublic).toBeVisible();
-	await expect(makePublic).toHaveText('');
-	await expect(makePublic).toHaveAccessibleDescription('Private — only you');
-	await expect(makePublic.locator('svg path')).toHaveCount(2);
-	await expect(makePublic).toHaveAttribute('title', 'Private — only you; Make public: visible to all signed-in users');
-	expect(state.visibilityRequests).toEqual(['private']);
-	await expect(page.getByRole('status').filter({ hasText: 'This book is now private: only you can see it.' })).toBeAttached();
-	await confirmInApp(page, () => makePublic.click(), true, (message) => {
-		expect(message).toContain('visible to all signed-in users');
-	});
-	await expect(makePrivate).toBeVisible();
-	expect(state.visibilityRequests).toEqual(['private', 'public']);
-});
-
-for (const role of ['user', 'admin']) {
-	test(`visibility is read-only for non-owner ${role}`, async ({ page }) => {
-		const state = await setup(page, role);
-		state.book = { ...book, owner_id: 2, can_manage_visibility: false };
-		await page.goto('/books/21');
-		await expect(page.getByRole('heading', { name: book.title, exact: true })).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Make (private|public)$/ })).toHaveCount(0);
-		const indicator = page.getByRole('button', { name: 'Book visibility: Public — all signed-in users', exact: true });
-		await expect(indicator).toBeVisible();
-		await expect(indicator).toBeDisabled();
-		await expect(indicator).toHaveAccessibleDescription("Public — all signed-in users Only the book's owner can change visibility.");
-		expect(state.visibilityRequests).toEqual([]);
-	});
-}
-
-test('ownerless legacy books show a read-only indicator to readers', async ({ page }) => {
-	const state = await setup(page);
-	state.book = { ...book, owner_id: null, visibility: 'library', can_manage_visibility: false };
-	await page.goto('/books/21');
-	const indicator = page.getByRole('button', { name: 'Book visibility: Library access — based on library permissions', exact: true });
-	await expect(indicator).toBeVisible();
-	await expect(indicator).toBeDisabled();
-	await expect(indicator).toHaveAccessibleDescription('Library access — based on library permissions Only an administrator can change visibility when no owner is recorded.');
-	expect(state.visibilityRequests).toEqual([]);
-});
-
-for (const format of ['epub', 'pdf']) {
-	test(`an administrator can claim an ownerless ${format} book after confirmation`, async ({ page }) => {
-		const state = await setup(page, 'admin');
-		state.book = {
-			...book, owner_id: null, visibility: 'library', can_manage_visibility: true,
-			files: book.files.filter((file) => file.format === format)
-		};
-		await page.goto('/books/21');
-		const makePrivate = page.getByRole('button', { name: 'Make private', exact: true });
-		await expect(makePrivate).toHaveAccessibleDescription('Library access — based on library permissions');
-		await confirmInApp(page, () => makePrivate.click(), false, (message) => {
-			expect(message).toContain('You will become its owner');
-			expect(message).toContain('library-based access cannot be restored');
-		});
-		expect(state.visibilityRequests).toEqual([]);
-		await confirmInApp(page, () => makePrivate.click());
-		const makePublic = page.getByRole('button', { name: 'Make public', exact: true });
-		await expect(makePublic).toBeVisible();
-		expect(state.book.owner_id).toBe(1);
-		await page.reload();
-		await expect(makePublic).toBeVisible();
-		await confirmInApp(page, () => makePublic.click());
-		await expect(makePrivate).toBeVisible();
-		expect(state.visibilityRequests).toEqual(['private', 'public']);
-	});
-}
-
-test('an authorized legacy book can be made private', async ({ page }) => {
-	const state = await setup(page);
-	state.book = { ...book, visibility: 'library' };
-	await page.goto('/books/21');
-	await confirmInApp(page, () => page.getByRole('button', { name: 'Make private', exact: true }).click());
-	await expect(page.getByRole('button', { name: 'Make public', exact: true })).toBeVisible();
-	expect(state.visibilityRequests).toEqual(['private']);
-});
-
-test('visibility is disabled while saving or offline and preserves state on failure', async ({ page, context }) => {
-	const state = await setup(page);
-	state.rejectVisibility = true;
-	const { promise: visibilityWait, resolve } = Promise.withResolvers<void>();
-	const release: () => void = resolve;
-	state.visibilityWait = visibilityWait;
-	page.on('close', release);
-	await page.goto('/books/21');
-	const makePrivate = page.getByRole('button', { name: 'Make private', exact: true });
-	await confirmInApp(page, () => makePrivate.click());
-	await expect(makePrivate).toBeDisabled();
-	await expect(makePrivate).toHaveAttribute('aria-busy', 'true');
-	release();
-	await expect(page.getByRole('alert').filter({ hasText: 'Could not change visibility. Please try again.' })).toBeVisible();
-	await expect(makePrivate).toBeEnabled();
-	await expect(makePrivate).toHaveAccessibleDescription('Public — all signed-in users');
-	expect(state.visibilityRequests).toEqual(['private']);
-
-	await context.setOffline(true);
-	await expect(makePrivate).toBeDisabled();
-	await expect(makePrivate).toHaveAttribute('title', 'Public — all signed-in users: Connect to the internet to change visibility.');
-	await expect(makePrivate).toHaveAccessibleDescription('Public — all signed-in users Connect to the internet to change visibility.');
-	await expect(page.getByText('Connect to the internet to change visibility.', { exact: true })).toBeVisible();
-	expect(state.visibilityRequests).toEqual(['private']);
-	await context.setOffline(false);
-	await expect(makePrivate).toBeEnabled();
-});
-
-for (const label of ['Read', 'Resume']) {
-	test(`visibility is an icon alongside the cover actions below ${label}`, async ({ page }) => {
-		const state = await setup(page);
-		if (label === 'Read') state.progress = { ...state.progress, percentage: 0 };
-		await page.goto('/books/21');
-		const readButton = page.getByRole('button', { name: label, exact: true });
-		await expect(readButton).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Reading Status:/ })).toHaveCount(1);
-		for (const width of [1440, 390]) {
-			await page.setViewportSize({ width, height: 900 });
-			const cover = await page.getByRole('img', { name: book.title, exact: true }).boundingBox();
-			const read = await readButton.boundingBox();
-			expect(Math.abs(read!.width - cover!.width)).toBeLessThanOrEqual(1);
-			expect(Math.abs(read!.x - cover!.x)).toBeLessThanOrEqual(1);
-			const actions = ['Add to Favorites', 'Add to Collection', 'Make private'].map((name) =>
-				page.getByRole('button', { name, exact: true }));
-			let previousX = -1;
-			let rowY = -1;
-			for (const action of actions) {
-				await expect(action).toHaveText('');
-				await expect(action).toHaveAttribute('title', /.+/);
-				const bounds = await action.boundingBox();
-				expect(bounds!.y).toBeGreaterThanOrEqual(read!.y + read!.height);
-				if (rowY < 0) rowY = bounds!.y;
-				expect(Math.abs(bounds!.y - rowY)).toBeLessThanOrEqual(1);
-				expect(bounds!.x).toBeGreaterThan(previousX);
-				previousX = bounds!.x;
-			}
-		}
-	});
-}
-
-test('localizes the ownerless visibility control and confirmation', async ({ page }) => {
-	const state = await setup(page, 'admin', 'zh');
-	state.book = { ...book, owner_id: null, visibility: 'library', can_manage_visibility: true };
-	await page.goto('/books/21');
-	const makePrivate = page.getByRole('button', { name: '设为私密', exact: true });
-	await expect(makePrivate).toHaveAccessibleDescription('书库访问 — 根据书库权限');
-	await confirmInApp(page, () => makePrivate.click(), true, (message) => {
-		expect(message).toContain('你将成为其所有者');
-		expect(message).toContain('无法通过此控件恢复');
-	});
-	await expect(page.getByRole('button', { name: '设为公开', exact: true })).toBeVisible();
-	expect(state.visibilityRequests).toEqual(['private']);
-});
-
 test('downloads are file-specific and only available in Files', async ({ page }) => {
 	await setup(page, 'admin');
 	await page.route('**/api/v1/books/21/files/31?*', (route) => route.fulfill({
@@ -401,12 +214,12 @@ test('downloads are file-specific and only available in Files', async ({ page })
 	await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0);
 	await expect(page.getByLabel('Choose a download format')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Add File', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('region', { name: 'Library', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('list', { name: 'Collections', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link')).toHaveAttribute('href', '/library/1');
+	await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link')).toHaveText(['Other shelf', 'Owned shelf']);
 	await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Files', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Add File', exact: true })).toBeVisible();
-	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link', { name: 'Fiction', exact: true })).toHaveAttribute('href', '/library/1');
-	await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
+	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link', { name: 'Public Library', exact: true })).toHaveAttribute('href', '/library/1');
+	await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link')).toHaveText(['Other shelf', 'Owned shelf']);
 	await page.getByRole('button', { name: 'Select library.epub', exact: true }).click();
 	const requested = page.waitForRequest((request) =>
 		request.url().endsWith(book.files[0].download_url));
@@ -517,7 +330,7 @@ test('Favorites toggles once while busy, persists, and synchronizes Home and she
 	await toggle.click();
 	await expect(add).toBeEnabled();
 	await expect(add).toHaveAttribute('aria-pressed', 'false');
-	await expect(count).toHaveText('0');
+	await expect(count).toHaveCount(0);
 	await expect(page.getByRole('status').filter({ hasText: 'Removed from Favorites' })).toBeVisible();
 	expect(state.shelfDeletes).toEqual(['/shelves/44/books/21']);
 
@@ -528,7 +341,7 @@ test('Favorites toggles once while busy, persists, and synchronizes Home and she
 	await confirmInApp(page, () => tags.getByRole('button', { name: 'Remove Manual Membership in Favorites', exact: true }).click());
 	await expect(tags.getByText('Favorites', { exact: true })).toHaveCount(0);
 	await expect(page.getByRole('status').filter({ hasText: 'Removed from Favorites' })).toBeVisible();
-	await expect(count).toHaveText('0');
+	await expect(count).toHaveCount(0);
 	await page.goto('/books/21');
 	await expect(add).toBeEnabled();
 });
@@ -540,7 +353,7 @@ test('Favorites reports failed additions and rolls back failed removals for retr
 	await expect(add).toBeEnabled();
 	state.failShelfAdd = true;
 	await add.click();
-	await expect(add.locator('..').getByRole('alert')).toBeVisible();
+	await expect(page.getByRole('alert').filter({ hasText: 'The collection request failed. Please try again.' }).first()).toBeVisible();
 	await expect(add).toHaveAttribute('aria-pressed', 'false');
 	expect(state.members).not.toContain(44);
 	state.failShelfAdd = false;
@@ -549,15 +362,15 @@ test('Favorites reports failed additions and rolls back failed removals for retr
 	await expect(remove).toBeEnabled();
 	state.failShelfDelete = true;
 	await remove.click();
-	await expect(remove.locator('..').getByRole('alert')).toBeVisible();
+	await expect(page.getByRole('alert').filter({ hasText: 'The collection request failed. Please try again.' }).first()).toBeVisible();
 	await expect(remove).toHaveAttribute('aria-pressed', 'true');
 	state.failShelfDelete = false;
 	await remove.click();
 	await expect(add).toBeEnabled();
-	await expect(add.locator('..').getByRole('alert')).toHaveCount(0);
+	await expect(page.getByRole('alert').filter({ hasText: 'The collection request failed. Please try again.' })).toHaveCount(0);
 });
 
-test('cover action icons are borderless squares with the header hover and focus styles in both themes', async ({ page }, info) => {
+test('cover action icons share the shell frame with the header in both themes', async ({ page }, info) => {
 	await setup(page);
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.setViewportSize({ width: 1440, height: 1100 });
@@ -566,37 +379,41 @@ test('cover action icons are borderless squares with the header hover and focus 
 	for (const theme of ['light', 'dark']) {
 		if (theme === 'dark') await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
 		const header = page.getByRole('button', { name: theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode' });
-		await header.hover();
-		const hover = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
+		await page.mouse.move(0, 0);
+		const surface = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
 		const radius = await header.evaluate((element) => getComputedStyle(element).borderRadius);
 		await page.keyboard.press('Tab');
 		await header.focus();
 		const outline = await header.evaluate((element) => getComputedStyle(element).outlineWidth);
 		expect(outline).not.toBe('0px');
+		await header.hover();
+		const hover = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
+		expect(hover).not.toBe(surface);
 		for (const action of [
 			page.getByRole('button', { name: 'Add to Favorites', exact: true }),
 			page.getByRole('button', { name: 'Add to Collection', exact: true })
 		]) {
-			await header.hover();
-			await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+			await page.mouse.move(0, 0);
+			await expect(action).toHaveCSS('background-color', surface);
 			for (const side of ['top', 'right', 'bottom', 'left']) {
-				await expect(action).toHaveCSS(`border-${side}-width`, '0px');
+				await expect(action).toHaveCSS(`border-${side}-width`, '1px');
 			}
 			await expect(action).toHaveCSS('border-radius', radius);
 			const box = await action.boundingBox();
-			expect(box?.width).toBe(40);
-			expect(box?.height).toBe(40);
+			expect(box?.width).toBe(box?.height);
+			expect(box?.width).toBeGreaterThanOrEqual(36);
 			await action.focus();
 			await expect(action).toHaveCSS('outline-width', outline);
 			await action.evaluate((element) => { if (element instanceof HTMLElement) element.blur(); });
+			await page.mouse.move(0, 0);
 			await action.hover();
 			await expect(action).toHaveCSS('background-color', hover);
 		}
-		await page.screenshot({ path: info.outputPath(`favorites-${theme}.png`) });
+		await page.screenshot({ path: info.outputPath(`cover-actions-${theme}.png`) });
 	}
 });
 
-test('renders details, reading statistics, editions and related books responsively', async ({ page }) => {
+test('renders details, reading statistics and related books responsively', async ({ page }) => {
 	const state = await setup(page);
 	state.book = { ...book, can_edit: false };
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -623,11 +440,9 @@ test('renders details, reading statistics, editions and related books responsive
 	await expect(page.getByRole('main').getByRole('heading', { name: 'Shelves', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Shelf', exact: true })).toHaveCount(0);
 	await expect(page.locator('#book-shelf')).toHaveCount(0);
-	await expect(page.getByRole('progressbar', { name: 'Progress' })).toHaveAttribute('value', '21');
-	await expect(page.getByText('Files on disk: 2', { exact: true })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Files on disk: 2' })).toHaveCount(0);
-	await expect(page.getByRole('region', { name: 'Editions', exact: true })).toContainText('library.epub');
-	await expect(page.getByRole('region', { name: 'Editions', exact: true })).toContainText('library.pdf');
+	await expect(page.getByText('21%', { exact: true })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Editions', exact: true })).toHaveCount(0);
+	await expect(page.getByText('Files on disk: 2', { exact: true })).toHaveCount(0);
 	await expect(page.getByText('Panda Press')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Fiction', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0);
@@ -646,7 +461,10 @@ test('renders details, reading statistics, editions and related books responsive
 	await page.getByRole('button', { name: 'Similar books' }).click();
 	await expect(relatedRegion.getByTitle('Earlier in the Series', { exact: true })).toHaveAttribute('href', '/books/23');
 	await expect(relatedRegion.getByTitle('A Similar Tale', { exact: true })).toHaveAttribute('href', '/books/24');
-	await expect(page.getByRole('heading', { name: 'Identifiers' })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Details', exact: true })).toContainText('9781234567890');
+	// The library and collection chips live under the hero rating, not in a right-hand rail.
+	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link')).toHaveAttribute('href', '/library/1');
+	await expect(page.getByRole('list', { name: 'Collections', exact: true }).getByRole('link')).toHaveText(['Other shelf', 'Owned shelf']);
 	// Per-file read and offline actions live on the Files tab (BV7), not in Details.
 	await expect(page.getByRole('heading', { name: 'Available formats' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Download for offline' })).toHaveCount(0);
@@ -668,24 +486,22 @@ test('renders details, reading statistics, editions and related books responsive
 		expect(reviews.y).toBeGreaterThan(overview.y + overview.height);
 		expect(Math.abs(reviews.x - overview.x)).toBeLessThan(1);
 		expect(reviews.width).toBeGreaterThan(Math.min(width - 64, 280));
-		if (width >= 1280) {
+		if (width >= 768) {
+			// Two columns: the cover rail stays left, every content card stacks in one column.
 			expect(hero.x).toBeGreaterThan(cover.x + cover.width);
 			expect(overview.x).toBeGreaterThan(cover.x + cover.width);
-			expect(panel.x).toBeGreaterThan(hero.x);
-			expect(Math.abs(panel.y - hero.y)).toBeLessThan(80);
-		} else if (width >= 768) {
-			expect(hero.x).toBeGreaterThan(cover.x + cover.width);
-			expect(overview.x).toBeGreaterThan(cover.x + cover.width);
-			expect(panel.y).toBeGreaterThan(cover.y + cover.height);
+			expect(panel.y).toBeGreaterThan(hero.y);
+			expect(overview.y).toBeGreaterThan(panel.y + panel.height);
 		} else {
 			expect(hero.y).toBeGreaterThan(cover.y + cover.height);
 			expect(panel.y).toBeGreaterThan(hero.y);
+			expect(overview.y).toBeGreaterThan(panel.y + panel.height);
 		}
 	}
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/books/21/files');
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
-	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['Other shelf', 'Owned shelf']);
 	const trigger = page.getByRole('button', { name: 'Add to Collection', exact: true });
 	await trigger.click();
 	const picker = page.getByRole('dialog', { name: 'Add to Collection' });
@@ -698,11 +514,11 @@ test('renders details, reading statistics, editions and related books responsive
 	expect(pickerBox.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
 	await option.click();
 	await expect(picker).toHaveCount(0);
-	await expect(tags.getByRole('link')).toHaveText(['My shelf', 'Owned shelf', 'Other shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['My shelf', 'Other shelf', 'Owned shelf']);
 	expect(state.shelfAdds).toBe(1);
 });
 
-test('keeps metadata in Details and library and collection tags in Files', async ({ page }, testInfo) => {
+test('keeps metadata in Details and shows library and collection chips in the hero', async ({ page }, testInfo) => {
 	const state = await setup(page);
 	state.book = {
 		...book, published_date: '1946-11-15T05:00:00+00:00',
@@ -717,9 +533,10 @@ test('keeps metadata in Details and library and collection tags in Files', async
 	const card = page.getByRole('region', { name: 'Details', exact: true });
 	await expect(card.locator('dt')).toHaveText([
 		'Publisher', 'Publication Date', 'Language', 'Pages', 'ISBN', 'Series', 'Genres', 'Moods',
-		'Age Rating', 'Content Rating', 'Metadata source', 'Cover source'
+		'Age Rating', 'Content Rating'
 	]);
 	const fact = (label: string) => card.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+	await expect(fact('ISBN')).toHaveText('9781234567890');
 	await expect(fact('Series')).toHaveText('The Reading Series · #2 of 5');
 	await expect(fact('Series').getByRole('link')).toHaveAttribute('href', '/series/8');
 	await expect(fact('Genres').getByRole('listitem')).toHaveText(['Fantasy', 'Adventure']);
@@ -729,7 +546,7 @@ test('keeps metadata in Details and library and collection tags in Files', async
 	const publication = card.locator('dl > div').filter({
 		has: page.getByText('Publication Date', { exact: true })
 	}).locator('dd');
-	await expect(publication).toHaveText('1946-11-15');
+	await expect(publication).toHaveText('Nov 15, 1946');
 	await expect(card.getByRole('button', { name: /^Edit Date/ })).toHaveCount(0);
 	await expect(card.getByRole('link', { name: 'Fantasy', exact: true })).toHaveCount(0);
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { name: book.title, exact: true }) });
@@ -740,23 +557,20 @@ test('keeps metadata in Details and library and collection tags in Files', async
 	await expect(ratings.getByRole('listitem')).toContainText('Google Books (1,234)');
 	await expect(ratings.getByText('Google Books: 4.2 out of 5 from 1,234 ratings', { exact: true })).toBeAttached();
 	await expect(hero.getByRole('link', { name: /Open Library:/ })).toBeVisible();
-	const identifiers = page.getByRole('region', { name: 'Identifiers', exact: true });
-	await expect(identifiers).toContainText('isbn13: 9781234567890');
 	await expect(page.getByText(/6cc2ed23-59f2-4150-936a-2986ffa3e9a9/)).toHaveCount(0);
 
-	await expect(page.getByRole('region', { name: 'Library', exact: true })).toHaveCount(0);
-	await page.goto('/books/21/files');
-	const library = page.getByRole('main').getByRole('region', { name: 'Library', exact: true });
-	await expect(library.getByRole('link', { name: 'Fiction', exact: true })).toHaveAttribute('href', '/library/1');
+	const library = page.getByRole('region', { name: 'Library', exact: true });
+	await expect(library.getByRole('link')).toHaveAttribute('href', '/library/1');
+	await expect(library.getByRole('link')).toHaveText('Public Library');
 	await expect(library.locator('svg')).toHaveCount(1);
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
-	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['Other shelf', 'Owned shelf']);
 	await expect(tags.getByRole('link').first().locator('svg')).toHaveCount(1);
 	for (const width of [1440, 390, 360]) {
 		await page.setViewportSize({ width, height: 900 });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 	}
-	await page.screenshot({ path: testInfo.outputPath('files-tags.png'), fullPage: true });
+	await page.screenshot({ path: testInfo.outputPath('details-tags.png'), fullPage: true });
 });
 
 test('omits identifier displays when the book only has a UUID', async ({ page }) => {
@@ -870,7 +684,7 @@ test('reports a library load failure without the removed back-to-library link', 
 		route.fulfill({ status: 503, json: { title: 'Unavailable', status: 503 } })
 	);
 	await page.goto('/books/21/files');
-	await expect(page.getByRole('alert').filter({ hasText: 'Could not load the library name.' })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: 'Could not load the library name.' })).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Details', exact: true }).getByText('Could not load the library.')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Back to library' })).toHaveCount(0);
 });
@@ -930,23 +744,13 @@ test('uses the stored status and persists a new re-read without a finish date', 
 	await expect(page.getByRole('button', { name: 'Reading Status: Re-reading' })).toBeVisible();
 });
 
-test('opens the metadata editor from the administrator details card', async ({ page }) => {
+test('reaches the metadata editor from the tab bar instead of the details card', async ({ page }) => {
 	await setup(page, 'admin');
 	await page.goto('/books/21');
 	const card = page.getByRole('region', { name: 'Details', exact: true });
-	const edit = card.getByRole('link', { name: 'Edit Metadata', exact: true });
-	await expect(edit).toHaveAttribute('href', '/books/21/metadata');
-	await expect(edit).toHaveAttribute('title', 'Edit Metadata');
-	await expect(edit.locator('svg')).toHaveCSS('width', '16px');
-	await edit.focus();
-	await expect(edit).toHaveCSS('outline-width', '2px');
-	const headingBox = await card.getByRole('heading', { name: 'Details' }).boundingBox();
-	const editBox = await edit.boundingBox();
-	if (!headingBox || !editBox) throw new Error('Missing details heading or edit control.');
-	expect(editBox.width).toBe(32);
-	expect(editBox.height).toBe(32);
-	expect(editBox.x).toBeGreaterThan(headingBox.x + headingBox.width);
-	await edit.click();
+	await expect(card.getByRole('heading', { name: 'Details', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
+	await page.getByRole('navigation', { name: 'Book sections' }).getByRole('link', { name: 'Metadata' }).click();
 	await expect(page).toHaveURL('/books/21/metadata');
 	await expect(page.getByRole('form', { name: 'Book Metadata' })).toBeVisible();
 });
@@ -960,20 +764,11 @@ test('hides edit metadata and shows the write-review button to non-admins', asyn
 	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 });
 
-test('shows only the details-card edit link to administrators', async ({ page }) => {
-	await setup(page, 'admin');
-	await page.goto('/books/21');
-	const card = page.getByRole('region', { name: 'Details', exact: true });
-	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(1);
-	await expect(page.getByText('Metadata sources', { exact: true })).toHaveCount(0);
-});
-
 test('manages shelf tags on the real tab with permissions, confirmation, keyboard and rollback', async ({ page }) => {
 	const state = await setup(page);
 	await page.goto('/books/21/files');
 	const tags = page.getByRole('list', { name: 'Collections', exact: true });
-	await expect(tags.getByRole('link')).toHaveText(['Owned shelf', 'Other shelf']);
+	await expect(tags.getByRole('link')).toHaveText(['Other shelf', 'Owned shelf']);
 	await expect(tags.getByRole('link', { name: 'Owned shelf' })).toHaveAttribute('href', '/shelves/43');
 	await expect(page.getByRole('button', { name: 'Remove Manual Membership in Other shelf', exact: true })).toHaveCount(0);
 	const remove = page.getByRole('button', { name: 'Remove Manual Membership in Owned shelf', exact: true });
@@ -1010,68 +805,21 @@ test.describe('touch shelf tags', () => {
 	});
 });
 
-test('shows distinct metadata sources, field provenance and cover source inside the details card', async ({ page }) => {
-	const state = await setup(page);
-	const longReference = 'reference'.repeat(30);
-	state.book = {
-		...book,
-		field_sources: [
-			{ field: 'title', source: 'openlibrary', source_ref: '/works/OL1W', chosen_by: null, chosen_at: stamp },
-			{ field: 'subtitle', source: 'import', source_ref: null, chosen_by: null, chosen_at: stamp },
-			{ field: 'publisher', source: 'openlibrary', source_ref: 'fixture', chosen_by: null, chosen_at: stamp },
-			{ field: 'description', source: 'googlebooks', source_ref: longReference, chosen_by: null, chosen_at: stamp }
-		]
-	};
-	await page.setViewportSize({ width: 360, height: 900 });
-	await page.goto('/books/21');
-	const card = page.getByRole('region', { name: 'Details', exact: true });
-	const metadata = card.locator('dl > div').filter({ has: page.getByText('Metadata source', { exact: true }) });
-	const cover = card.locator('dl > div').filter({ has: page.getByText('Cover source', { exact: true }) });
-	await expect(metadata.locator('dd > span')).toHaveText('openlibrary, import, googlebooks');
-	await expect(cover.locator('dd')).toHaveText('Imported');
-
-	const disclosure = metadata.locator('details');
-	await expect(disclosure.locator('li').first()).toBeHidden();
-	await disclosure.getByText('Show fields', { exact: true }).click();
-	await expect(disclosure.locator('li')).toHaveText([
-		'title: openlibrary · /works/OL1W',
-		'subtitle: import',
-		'publisher: openlibrary · fixture',
-		`description: googlebooks · ${longReference}`
-	]);
-	await expect(disclosure.locator('li').last()).toBeVisible();
-	const dimensions = await page.evaluate(() => ({
-		viewport: document.documentElement.clientWidth,
-		content: document.documentElement.scrollWidth
-	}));
-	expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
-	await disclosure.getByText('Show fields', { exact: true }).click();
-	await expect(disclosure.locator('li').first()).toBeHidden();
-
-	state.book = { ...state.book, field_sources: [], cover_source: null };
-	await page.evaluate(() => window.dispatchEvent(new CustomEvent('pandalibrary-book-state-changed', { detail: { bookId: 21 } })));
-	await expect(metadata.locator('dd > span')).toHaveText('–');
-	await expect(metadata.locator('details')).toHaveCount(0);
-	await expect(cover).toHaveCount(0);
-});
-
-test('localizes details card metadata controls', async ({ page }) => {
+test('localizes the details card fields', async ({ page }) => {
 	await setup(page, 'admin', 'zh');
 	await page.goto('/books/21');
 	const card = page.getByRole('region', { name: '详情', exact: true });
-	const edit = card.getByRole('link', { name: '编辑元数据', exact: true });
-	await expect(edit).toHaveAttribute('title', '编辑元数据');
-	await expect(card.getByText('元数据来源', { exact: true })).toBeVisible();
-	await expect(card.getByText('封面来源', { exact: true })).toBeVisible();
-	await card.getByText('显示字段', { exact: true }).click();
-	await expect(card.getByText('title: import · fixture', { exact: true })).toBeVisible();
+	await expect(card.getByText('出版社', { exact: true })).toBeVisible();
+	await expect(card.getByText('语言', { exact: true })).toBeVisible();
+	await expect(card.getByText('Panda Press', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: '编辑元数据' })).toHaveCount(0);
 });
 
-test('keeps metadata sources but hides the admin edit control when offline', async ({ page, context }) => {
+test('keeps the details card read-only while offline', async ({ page, context }) => {
 	const state = await setup(page, 'admin');
 	await page.goto('/books/21');
 	const card = page.getByRole('region', { name: 'Details', exact: true });
-	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
+	await expect(card.getByRole('heading', { name: 'Details', exact: true })).toBeVisible();
 	await page.goto('/books/21/files');
 	const filePanel = page.getByRole('region', { name: 'Files', exact: true });
 	await filePanel.getByRole('button', { name: 'Actions for library.epub' }).click();
@@ -1085,14 +833,13 @@ test('keeps metadata sources but hides the admin edit control when offline', asy
 	});
 
 	await page.goto('/books/21');
-	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link')).toHaveAttribute('href', '/library/1');
 	state.online = false;
 	await context.setOffline(true);
-	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
-	await expect(page.getByRole('region', { name: 'Library', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link')).toHaveCount(0);
 	state.online = true;
 	await context.setOffline(false);
-	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link')).toHaveAttribute('href', '/library/1');
 
 	state.online = false;
 	await context.setOffline(true);
@@ -1112,60 +859,7 @@ test('keeps metadata sources but hides the admin edit control when offline', asy
 	await expect(status.getByRole('button')).toHaveCount(0);
 	await expect(hero.getByRole('button')).toHaveCount(0);
 	await expect(hero.getByRole('link', { name: 'Personal review', exact: true })).toHaveCount(0);
-	await expect(card.getByRole('link', { name: 'Edit Metadata' })).toHaveCount(0);
 	await expect(card.getByRole('button', { name: 'Edit Date Started' })).toHaveCount(0);
-	await expect(card.getByText('import', { exact: true })).toBeVisible();
-	await expect(card.getByText('Imported', { exact: true })).toBeVisible();
-	await card.getByText('Show fields', { exact: true }).click();
-	await expect(card.getByText('title: import · fixture', { exact: true })).toBeVisible();
-});
-
-test.describe('details card permission overrides', () => {
-	test.use({ serviceWorkers: 'block', bypassCSP: true });
-
-	test('honors explicit permissions and always hides the edit link offline', async ({ page }) => {
-		await setup(page);
-		await page.goto('/books/21');
-		const fixtureDirectory = dirname(fileURLToPath(import.meta.url));
-		const result = await build({
-			configFile: false,
-			plugins: [svelte()],
-			resolve: { alias: [{ find: '#lib', replacement: resolve(fixtureDirectory, '..', '..') }] },
-			build: {
-				write: false,
-				lib: { entry: resolve(fixtureDirectory, 'details-panel-fixture.ts'), formats: ['es'] }
-			}
-		});
-		const outputs = (Array.isArray(result) ? result : [result]).flatMap((item) => {
-			if (!('output' in item)) throw new Error('Unexpected fixture build result.');
-			return item.output;
-		});
-		const script = outputs.find((output) => output.type === 'chunk' && output.isEntry);
-		if (!script || script.type !== 'chunk') throw new Error('The details fixture did not produce JavaScript.');
-		await page.evaluate(() => {
-			const root = document.createElement('div');
-			root.id = 'bd6-test-root';
-			document.body.append(root);
-		});
-		await page.addScriptTag({ content: script.code, type: 'module' });
-		const root = page.locator('#bd6-test-root');
-		const edit = root.getByRole('link', { name: 'Edit Metadata', exact: true });
-		await expect(root.getByRole('heading', { name: 'Details', exact: true })).toBeVisible();
-		await expect(edit).toHaveCount(0);
-		await root.getByLabel('Context permission').check();
-		await expect(edit).toHaveAttribute('href', '/books/21/metadata');
-		await root.getByLabel('Edit permission override').selectOption('deny');
-		await expect(edit).toHaveCount(0);
-		await root.getByLabel('Context permission').uncheck();
-		await root.getByLabel('Edit permission override').selectOption('allow');
-		await expect(edit).toBeVisible();
-		await root.getByLabel('Offline').check();
-		await expect(edit).toHaveCount(0);
-		await root.getByLabel('Offline').uncheck();
-		await expect(edit).toBeVisible();
-		await root.getByRole('button', { name: 'Switch book' }).click();
-		await expect(edit).toHaveAttribute('href', '/books/22/metadata');
-	});
 });
 
 test('details publishes a private-book copy for review without changing the original', async ({ page }) => {
@@ -1200,7 +894,7 @@ test('details publishes a private-book copy for review without changing the orig
 test('details moves a public book to the private library without choosing a destination', async ({ page }) => {
 	const state = await setup(page);
 	state.book = { ...book, can_move: true, visibility: 'public', owner_id: 1, library_id: 1 };
-	const moved = { ...state.book, library_id: 3 };
+	const moved = { ...state.book, visibility: 'private' as const, library_id: 3 };
 	const moveBodies: unknown[] = [];
 	await page.route('**/api/v1/libraries/3', (route) => route.fulfill({ json: {
 		library: { id: 3, name: 'Private Shelf', slug: 'private', visible_book_count: 1, created_at: stamp, updated_at: stamp }
@@ -1221,5 +915,5 @@ test('details moves a public book to the private library without choosing a dest
 	await expect(page.getByText('Moved “The Emerald Library” to your private library.', { exact: true })).toBeVisible();
 	expect(moveBodies).toEqual([{}]);
 	expect(state.book.library_id).toBe(3);
-	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText('Private Shelf');
+	await expect(page.getByRole('region', { name: 'Library', exact: true }).getByRole('link')).toHaveAttribute('href', '/library/3');
 });

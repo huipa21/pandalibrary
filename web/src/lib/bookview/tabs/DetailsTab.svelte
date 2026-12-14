@@ -11,19 +11,17 @@
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { currentAccount, offlineStatus } from '#lib/sync/client.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
-	import SectionCard from '#lib/ui/SectionCard.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import BookCover from '../BookCover.svelte';
 	import Icon from '../Icon.svelte';
 	import { getBookContext } from '../book-context.svelte.js';
 	import { readBookOrigin } from '../book-origin.js';
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
-	import { detailsVisibleIdentifiers } from '../identifiers.js';
+	import { createBookLibraryName } from '../library-name.svelte.js';
 	import { readTarget } from '../read.js';
 	import MoveBookButton from '../details/MoveBookButton.svelte';
 	import DetailsHero from '../details/DetailsHero.svelte';
 	import DetailsPanel from '../details/DetailsPanel.svelte';
-	import EditionsCard from '../details/EditionsCard.svelte';
 	import FavoriteButton from '../details/FavoriteButton.svelte';
 	import OverviewCard from '../details/OverviewCard.svelte';
 	import RelatedBooks from '../details/RelatedBooks.svelte';
@@ -36,8 +34,8 @@
 	const book = $derived(context.book);
 	const bookId = $derived(book?.id ?? null);
 	const offline = $derived(context.offline || !$offlineStatus.online);
-	const visibleIdentifiers = $derived(detailsVisibleIdentifiers(book?.identifiers ?? []));
 	const shelves = createBookShelves(() => bookId);
+	const library = createBookLibraryName(() => book?.library_id ?? null, () => !offline);
 	let details = $state<DetailsState | null>(null);
 	let detailsLoading = $state(true);
 	let detailsError = $state('');
@@ -233,7 +231,7 @@
 				action={{ label: m['catalog.retry'](), onclick: () => (detailsRevision += 1) }} />
 		{/if}
 
-		<div class="grid min-w-0 gap-6 md:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_20rem]">
+		<div class="grid min-w-0 gap-6 md:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)]">
 			<aside class="min-w-0 space-y-3">
 				<BookCover id={book.id} title={book.title} subtitle={book.subtitle} series={book.series?.name} authors={book.authors.map((author) => author.name)} coverUrl={context.coverSource} files={book.files} size="lg" badge loading="eager" />
 				{#if context.coverError}<AppMessage kind="warning" inline message={context.coverError} />{/if}
@@ -316,28 +314,13 @@
 			</aside>
 
 			<div class="min-w-0 space-y-6">
-				<DetailsHero {book} details={detailsReady ? details : null} {offline} />
+				<DetailsHero {book} details={detailsReady ? details : null} {offline} libraryName={library.name} libraryError={library.error} {shelves} />
+				<DetailsPanel {book} />
 				<OverviewCard description={book.description} />
 				{#if !unavailable}
 					<ReviewsCard bookId={book.id} {offline} isAdmin={book.can_edit === true} />
 				{/if}
 			</div>
-
-			<aside class="grid min-w-0 content-start gap-6 md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
-				<DetailsPanel {book} {offline} />
-				<EditionsCard {book} progress={details?.progress ?? null} />
-				{#if visibleIdentifiers.length}
-					<SectionCard id="book-identifiers-heading" title={m['catalog.book.identifiers']()} padding="lg">
-						<div class="mt-2">
-							<ul class="space-y-1 text-sm text-slate-700 [overflow-wrap:anywhere]">
-								{#each visibleIdentifiers as identifier (`${identifier.scheme}:${identifier.value}`)}
-									<li><span class="font-medium">{identifier.scheme}:</span> {identifier.value}</li>
-								{/each}
-							</ul>
-						</div>
-					</SectionCard>
-				{/if}
-			</aside>
 		</div>
 
 		{#if related}<RelatedBooks {related} />{/if}

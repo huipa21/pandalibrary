@@ -721,7 +721,7 @@ test('uses the first readable fallback and reports failures without navigation',
 	const failed = card(page, 'Read Failure');
 	await failed.locator('div.cover-frame').hover();
 	await failed.getByRole('button', { name: 'Read Read Failure' }).click();
-	await expect(failed.getByRole('alert')).toContainText('Could not open the reader');
+	await expect(page.getByRole('alert').filter({ hasText: 'Could not open the reader' })).toBeVisible();
 	await expect(page).toHaveURL(/\/books$/);
 	await expect(card(page, 'Palette Four').getByRole('button', { name: 'Read Palette Four' })).toHaveCount(0);
 
@@ -860,7 +860,7 @@ test('exercises interactive kit primitives, safe links, and optimistic status ro
 	await trigger.click();
 	await expect(status.getByRole('menuitemradio', { name: 'Want to read' })).toHaveCount(0);
 	await status.getByRole('menuitemradio', { name: 'Skimmed' }).click();
-	await expect(status.getByRole('alert')).toContainText('Could not update reading status');
+	await expect(page.getByRole('alert').filter({ hasText: 'Could not update reading status' })).toBeVisible();
 	await expect(status.getByRole('button', { name: 'Reading status: Read' })).toBeEnabled();
 
 	state.pushStatus = 'applied';

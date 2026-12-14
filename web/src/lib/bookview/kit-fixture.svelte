@@ -7,6 +7,7 @@
 	import { formatDuration } from './format.js';
 	import RatingStars from './RatingStars.svelte';
 	import ReadStatusMenu from './ReadStatusMenu.svelte';
+	import ToastRegion from '#lib/ui/ToastRegion.svelte';
 	import type { UserBook } from './user-book.js';
 	import BookShelfTags from './details/BookShelfTags.svelte';
 	import { createBookShelves } from './details/book-shelves.svelte.js';
@@ -45,6 +46,7 @@
 </script>
 
 <ConfirmationDialog />
+<ToastRegion />
 <div class="space-y-5 bg-white p-4 text-slate-900">
 	<p data-test="duration">{formatDuration(10560)}</p>
 	<section aria-label="Editable rating"><RatingStars value={rating} editable onChange={(next) => (rating = next)} /></section>

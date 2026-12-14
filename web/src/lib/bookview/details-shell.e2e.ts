@@ -290,7 +290,7 @@ test('book → Metadata tab → back icon returns to the list', async ({ page })
 	await page.goto('/books');
 	await openTile(page, 2);
 	await expect(page).toHaveURL('/books/2');
-	await page.getByRole('link', { name: 'Edit Metadata' }).first().click();
+	await tabBar(page).getByRole('link', { name: 'Metadata' }).click();
 	await expect(page).toHaveURL('/books/2/metadata');
 	await expect(tabBar(page).getByRole('link', { name: 'Metadata' })).toHaveAttribute('aria-current', 'page');
 	await expect(page.getByRole('form', { name: 'Book Metadata' })).toBeVisible();

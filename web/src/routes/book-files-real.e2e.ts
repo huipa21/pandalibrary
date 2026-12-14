@@ -89,8 +89,8 @@ test('admins review and verify attachments in Files and choose the default file'
 	await page.getByRole('button', { name: 'Clear default', exact: true }).click();
 	expect((await getBook(page.request, bookID)).files.some((file) => file.is_default)).toBe(false);
 	await page.goto(`/books/${bookID}`);
-	await expect(page.getByText('Files on disk: 2', { exact: true })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Files on disk: 2' })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Editions', exact: true })).toHaveCount(0);
+	await expect(page.getByText('Files on disk: 2', { exact: true })).toHaveCount(0);
 
 	const privateShelfResponse = await checked(await page.request.get('/api/v1/me/private-shelf'));
 	const { library: personalLibrary } = await privateShelfResponse.json() as {
