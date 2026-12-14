@@ -18,6 +18,7 @@ LIMIT CAST(sqlc.arg(page_size) AS INTEGER);
 -- name: DashboardRecentlyAddedBooks :many
 SELECT b.id, b.created_at AS sort_time FROM active_books b
 WHERE (CAST(sqlc.arg(user_id) AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = sqlc.arg(user_id) OR b.visibility = 'library'))
+AND b.library_id IN (SELECT id FROM libraries WHERE kind = sqlc.arg(library_kind) AND deleted_at IS NULL)
 AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)

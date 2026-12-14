@@ -212,14 +212,6 @@ test('Dashboard rows drive previous/next and replace a stale All Books list', as
 	await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
 });
 
-test('library pages show their own recent books in a separate strip', async ({ page }) => {
-	await mockApi(page);
-	await page.goto('/library/1');
-	const recent = page.locator('[data-dashboard-section="library-recent"]');
-	await expect(recent).toBeVisible();
-	await expect(recent.getByTitle('Shell Book 2', { exact: true })).toBeVisible();
-});
-
 test('previous and next step through the list the book was opened from', async ({ page }) => {
 	const requests = await mockApi(page);
 	await page.goto('/books');

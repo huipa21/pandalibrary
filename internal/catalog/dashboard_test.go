@@ -142,17 +142,26 @@ func TestDashboardRecentlyAdded(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	reader := Viewer{UserID: 2}
 
-	// The reader has access to library 10 with books from the fixture.
-	// Query recently_added for library 10 - should include those fixture books
-	// This tests that visibility filtering works correctly.
+	// The reader has access to the default public library with books from the fixture.
 	ids := dashboardBookIDs(t, fixture.service, reader, "recently_added", 50)
 
-	// Should see at least the recently added books from the default fixture
+	// Should see the recently added books from the public library.
 	if len(ids) < 2 {
 		t.Errorf("recently_added count = %d, want at least 2", len(ids))
 	}
 
-	// All should be accessible by the reader (library 10 or others they have access to)
+	// Personal-library books must never appear, even when the reader owns them.
+	for _, id := range ids {
+		book, err := fixture.service.GetBook(ctx, reader, id)
+		if err != nil {
+			t.Fatalf("read book %d: %v", id, err)
+		}
+		if book.LibraryID == 201 {
+			t.Errorf("recently_added book %d is in personal library %d", id, book.LibraryID)
+		}
+	}
+
+	// All should be accessible by the reader
 	for _, id := range ids {
 		book, err := fixture.service.GetBook(ctx, reader, id)
 		if err != nil {
@@ -582,7 +591,7 @@ func TestDashboardKeysetsOrderingAndLiveChanges(t *testing.T) {
 	}
 	for section, want := range map[string][]int64{
 		"continue_reading": {302, 301},
-		"recently_added":   {302, 301, 303, 310, 309, 308, 307, 306, 304, 104, 103, 101},
+		"recently_added":   {301, 303, 310, 309, 308, 307, 306, 304, 104, 103, 101},
 		"read":             {310, 304},
 		"unread":           {301, 307, 103, 101, 104, 306},
 		"want_to_read":     {309, 308},

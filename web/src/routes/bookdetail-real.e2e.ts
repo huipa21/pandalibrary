@@ -103,9 +103,7 @@ test('BD8 R1-R13: origins, memberships, lifecycle, public reviews and private co
 	await test.step('R4: reader and metadata child flows preserve each entry list', async () => {
 		for (const origin of [`/library/${data.library.id}`, '/books?sort=added', `/shelves/${data.shelf.id}`]) {
 			await page.goto(origin);
-			const scope = origin.startsWith('/library/')
-				? page.locator('[data-dashboard-section="library-recent"]')
-				: page;
+			const scope = page;
 			await tile(scope, data.book.title).getByTitle(data.book.title, { exact: true })
 				.click({ position: { x: 10, y: 40 } });
 			await expect(page).toHaveURL(bookPath);

@@ -138,19 +138,21 @@ func (q *Queries) DashboardReadBooks(ctx context.Context, arg DashboardReadBooks
 const dashboardRecentlyAddedBooks = `-- name: DashboardRecentlyAddedBooks :many
 SELECT b.id, b.created_at AS sort_time FROM active_books b
 WHERE (CAST(?1 AS INTEGER) > 0 AND (b.visibility = 'public' OR b.owner_id = ?1 OR b.visibility = 'library'))
-AND (CAST(?2 AS INTEGER) = 1 OR NOT EXISTS (
+AND b.library_id IN (SELECT id FROM libraries WHERE kind = ?2 AND deleted_at IS NULL)
+AND (CAST(?3 AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h
     WHERE h.book_id = b.id AND h.user_id = ?1
 ))
-AND (CAST(?3 AS INTEGER) = 0
-    OR b.created_at < CAST(?4 AS INTEGER)
-    OR (b.created_at = CAST(?4 AS INTEGER) AND b.id < ?3))
+AND (CAST(?4 AS INTEGER) = 0
+    OR b.created_at < CAST(?5 AS INTEGER)
+    OR (b.created_at = CAST(?5 AS INTEGER) AND b.id < ?4))
 ORDER BY b.created_at DESC, b.id DESC
-LIMIT CAST(?5 AS INTEGER)
+LIMIT CAST(?6 AS INTEGER)
 `
 
 type DashboardRecentlyAddedBooksParams struct {
 	UserID        int64
+	LibraryKind   string
 	IncludeHidden int64
 	AfterID       int64
 	AfterTime     int64
@@ -165,6 +167,7 @@ type DashboardRecentlyAddedBooksRow struct {
 func (q *Queries) DashboardRecentlyAddedBooks(ctx context.Context, arg DashboardRecentlyAddedBooksParams) ([]DashboardRecentlyAddedBooksRow, error) {
 	rows, err := q.db.QueryContext(ctx, dashboardRecentlyAddedBooks,
 		arg.UserID,
+		arg.LibraryKind,
 		arg.IncludeHidden,
 		arg.AfterID,
 		arg.AfterTime,

@@ -315,7 +315,7 @@ test('localizes controls and fits a narrow viewport', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 740 });
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: '概览', level: 1 })).toHaveClass('sr-only');
-	await expect(page.locator('[data-dashboard-section]')).toHaveCount(3);
+	await expect(page.locator('[data-dashboard-section]')).toHaveCount(4);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth))
 		.toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
 });

@@ -50,7 +50,7 @@ func (s *Service) ListDashboardBooks(ctx context.Context, viewer Viewer, section
 			}
 
 		case "recently_added":
-			rows, err := queries.DashboardRecentlyAddedBooks(ctx, sqlc.DashboardRecentlyAddedBooksParams{UserID: viewer.UserID, IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
+			rows, err := queries.DashboardRecentlyAddedBooks(ctx, sqlc.DashboardRecentlyAddedBooksParams{UserID: viewer.UserID, LibraryKind: "public", IncludeHidden: hiddenFlag(viewer.PrivateShelfUnlocked), AfterID: after.ID,
 				AfterTime: after.Time, PageSize: int64(limit + 1),
 			})
 			if err != nil {
