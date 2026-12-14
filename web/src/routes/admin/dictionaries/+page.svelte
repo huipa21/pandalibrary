@@ -1,55 +1,25 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
 	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
-	import DictionaryProviderDialog from '#lib/admin/DictionaryProviderDialog.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
-	import {
-		clearDictionaryCache,
-		createDictionaryProvider,
-		deleteDictionaryProvider,
-		listDictionaryProviders,
-		testDictionaryProvider,
-		updateDictionaryProvider
-	} from '#lib/admin/api.js';
-	import {
-		adminErrorKey,
-		buildDictionaryProviderPatch,
-		dictionaryFieldErrorKey,
-		dictionaryProviderDraft,
-		dictionaryProviderState,
-		type DictionaryFieldFailure,
-		type DictionaryProviderDraft,
-		type DictionaryProviderState
-	} from '#lib/admin/form.js';
-	import type {
-		DictionaryProvider,
-		DictionaryProviderCatalogEntry,
-		DictionaryProviderPatch
-	} from '#lib/admin/types.js';
+	import { clearDictionaryCache, createDictionaryProvider, listDictionaryProviders } from '#lib/admin/api.js';
+	import { adminErrorKey, dictionaryProviderState, type DictionaryProviderState } from '#lib/admin/form.js';
+	import type { DictionaryProvider, DictionaryProviderCatalogEntry } from '#lib/admin/types.js';
 	import { controlIconClass, helpControlClass, iconControlClass } from '#lib/catalog/filter-styles.js';
 	import { focusRing, panelClass } from '#lib/admin/ui.js';
-	import type { DictionaryDirection, DictionaryLanguage, DictionaryStatus } from '#lib/dictionary/types.js';
+	import type { DictionaryDirection, DictionaryLanguage } from '#lib/dictionary/types.js';
 	import { translate } from '#lib/paging/translate.js';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import HelpPopover from '#lib/ui/HelpPopover.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 
-	type TestState = { kind: 'idle' } | { kind: 'testing' } | { kind: 'ok'; status: DictionaryStatus } | { kind: 'error'; message: string };
-	type FieldError = { field: DictionaryFieldFailure['field']; message: string };
-	type Row = {
-		provider: DictionaryProvider;
-		draft: DictionaryProviderDraft;
-		busy: '' | 'save' | 'toggle' | 'remove_key' | 'delete';
-		error: string;
-		fieldError: FieldError | null;
-		test: TestState;
-	};
 	type DisplayRow =
-		| { key: string; kind: 'configured'; row: Row }
+		| { key: string; kind: 'configured'; provider: DictionaryProvider }
 		| { key: string; kind: 'available'; entry: DictionaryProviderCatalogEntry };
 
 	const languageName: Record<DictionaryLanguage, () => string> = {
@@ -60,24 +30,20 @@
 
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let loadError = $state<unknown>(null);
-	let rows = $state<Row[]>([]);
+	let rows = $state<DictionaryProvider[]>([]);
 	let catalog = $state<DictionaryProviderCatalogEntry[]>([]);
 	let clearing = $state(false);
 	let cacheError = $state('');
 	let addingKind = $state('');
 	let actionError = $state('');
-	let editingID = $state<number | null>(null);
-	// Success receipts of actions that keep the dialog open are anchored inside it: the modal's
-	// top layer hides the floating toast region.
-	let dialogNotice = $state('');
 	let query = $state('');
 	let activeQuery = $state('');
 	let controller: AbortController | null = null;
 
 	const orderedRows = $derived.by(() =>
-		rows.toSorted((a, b) => stateRank(a.provider) - stateRank(b.provider) || a.provider.priority - b.provider.priority || a.provider.name.localeCompare(b.provider.name))
+		rows.toSorted((a, b) => stateRank(a) - stateRank(b) || a.priority - b.priority || a.name.localeCompare(b.name))
 	);
-	const configuredKinds = $derived(new Set(rows.map((row) => row.provider.kind)));
+	const configuredKinds = $derived(new Set(rows.map((provider) => provider.kind)));
 	// Catalog options stay visible even after a provider is removed, so the list always shows
 	// every adapter this server supports.
 	const availableEntries = $derived(
@@ -89,14 +55,13 @@
 		const needle = activeQuery.toLowerCase();
 		const matches = (values: string[]) => !needle || values.some((value) => value.toLowerCase().includes(needle));
 		const configured: DisplayRow[] = orderedRows
-			.filter((row) => matches([row.provider.name, row.provider.kind, scopeText(row.provider)]))
-			.map((row) => ({ key: `provider-${row.provider.id}`, kind: 'configured', row }));
+			.filter((provider) => matches([provider.name, provider.kind, scopeText(provider)]))
+			.map((provider) => ({ key: `provider-${provider.id}`, kind: 'configured', provider }));
 		const available: DisplayRow[] = availableEntries
 			.filter((entry) => matches([entry.name, entry.kind, catalogScopeText(entry)]))
 			.map((entry) => ({ key: `catalog-${entry.kind}`, kind: 'available', entry }));
 		return [...configured, ...available];
 	});
-	const editingRow = $derived(rows.find((row) => row.provider.id === editingID) ?? null);
 
 	onMount(() => void load());
 	onDestroy(() => controller?.abort());
@@ -113,10 +78,6 @@
 		if (state === 'enabled') return 'border-green-200 bg-green-50 text-green-800';
 		if (state === 'disabled') return 'border-slate-200 bg-slate-100 text-slate-700';
 		return 'border-amber-200 bg-amber-50 text-amber-900';
-	}
-
-	function toRow(provider: DictionaryProvider): Row {
-		return { provider, draft: dictionaryProviderDraft(provider), busy: '', error: '', fieldError: null, test: { kind: 'idle' } };
 	}
 
 	function directionText(directions: readonly DictionaryDirection[], preset: boolean): string {
@@ -157,7 +118,7 @@
 		try {
 			const loaded = await listDictionaryProviders(current.signal);
 			if (current.signal.aborted) return;
-			rows = loaded.providers.map(toRow);
+			rows = loaded.providers;
 			catalog = loaded.catalog;
 			status = 'ready';
 		} catch (cause) {
@@ -172,126 +133,15 @@
 		activeQuery = query.trim();
 	}
 
-	function edited(row: Row) {
-		row.error = '';
-		row.fieldError = null;
-		dialogNotice = '';
-	}
-
-	function fieldMessage(row: Row, field: FieldError['field']): string {
-		return row.fieldError?.field === field ? row.fieldError.message : '';
-	}
-
-	function failure(result: DictionaryFieldFailure): FieldError {
-		return { field: result.field, message: translate(dictionaryFieldErrorKey(result.error)) };
-	}
-
-	async function apply(row: Row, busy: Row['busy'], patch: DictionaryProviderPatch, keepDraft = false): Promise<boolean> {
-		row.busy = busy;
-		try {
-			const updated = await updateDictionaryProvider(row.provider.id, patch);
-			const draft = row.draft;
-			row.provider = updated;
-			row.draft = keepDraft ? { ...draft, apiKey: '' } : dictionaryProviderDraft(updated);
-			if (patch.api_key !== undefined || patch.base_url !== undefined || !updated.verified) row.test = { kind: 'idle' };
-			return true;
-		} catch (cause) {
-			row.error = translate(adminErrorKey(cause, 'save_dictionary'));
-			return false;
-		} finally {
-			row.busy = '';
-		}
-	}
-
-	async function save(row: Row): Promise<boolean> {
-		if (row.busy) return false;
-		edited(row);
-		const result = buildDictionaryProviderPatch(row.provider, row.draft);
-		if (!result.ok) {
-			row.fieldError = failure(result);
-			return false;
-		}
-		const saved = await apply(row, 'save', result.patch);
-		if (saved) pushToast({ kind: 'success', message: m['admin.dictionaries.saved']() });
-		return saved;
-	}
-
-	async function toggle(row: Row) {
-		if (row.busy) return;
-		edited(row);
-		if (!row.provider.enabled) {
-			const state = dictionaryProviderState(row.provider);
-			if (state === 'needs_key') {
-				row.error = translate(dictionaryFieldErrorKey('api_key_required'));
-				return;
-			}
-			if (state === 'needs_config') {
-				row.error = m['admin.dictionaries.error.missing_config']();
-				return;
-			}
-			if (state === 'needs_test') {
-				row.error = m['admin.dictionaries.error.enable_requires_test']();
-				return;
-			}
-		}
-		if (await apply(row, 'toggle', { enabled: !row.provider.enabled }, true)) dialogNotice = m['admin.dictionaries.saved']();
-	}
-
-	async function removeKey(row: Row) {
-		if (row.busy) return;
-		edited(row);
-		if (!await confirmAction(m['admin.dictionaries.remove_key_confirm']({ name: row.provider.name }))) return;
-		if (await apply(row, 'remove_key', { api_key: null }, true)) dialogNotice = m['admin.dictionaries.saved']();
-	}
-
-	async function remove(row: Row) {
-		if (row.busy) return;
-		edited(row);
-		if (!await confirmAction(m['admin.dictionaries.delete_confirm']({ name: row.provider.name }))) return;
-		row.busy = 'delete';
-		try {
-			await deleteDictionaryProvider(row.provider.id);
-			rows = rows.filter((candidate) => candidate.provider.id !== row.provider.id);
-			if (editingID === row.provider.id) editingID = null;
-			pushToast({ kind: 'success', message: m['admin.dictionaries.deleted']() });
-		} catch (cause) {
-			row.error = translate(adminErrorKey(cause, 'delete_dictionary'));
-			row.busy = '';
-		}
-	}
-
-	async function runTest(row: Row) {
-		if (row.test.kind === 'testing') return;
-		edited(row);
-		row.test = { kind: 'testing' };
-		try {
-			const result = await testDictionaryProvider(row.provider.id);
-			row.test = { kind: 'ok', status: result };
-			row.provider = { ...row.provider, directions: result.directions, verified: true };
-		} catch (cause) {
-			row.test = { kind: 'error', message: translate(adminErrorKey(cause, 'test_dictionary')) };
-		}
-	}
-
-	function edit(row: Row) {
-		row.error = '';
-		row.fieldError = null;
-		row.test = { kind: 'idle' };
-		dialogNotice = '';
-		editingID = row.provider.id;
-	}
-
 	async function addAvailable(entry: DictionaryProviderCatalogEntry) {
 		if (addingKind) return;
-		dialogNotice = '';
 		cacheError = '';
 		actionError = '';
 		addingKind = entry.kind;
 		try {
 			const created = await createDictionaryProvider({ kind: entry.kind, priority: entry.default_priority });
-			rows = [...rows, toRow(created)];
-			editingID = created.id;
-			dialogNotice = m['admin.dictionaries.added']();
+			pushToast({ kind: 'success', message: m['admin.dictionaries.added']() });
+			await goto(`/admin/dictionaries/${created.id}`);
 		} catch (cause) {
 			actionError = translate(adminErrorKey(cause, 'save_dictionary'));
 		} finally {
@@ -307,7 +157,7 @@
 		clearing = true;
 		try {
 			const deleted = await clearDictionaryCache();
-			rows = rows.map((row) => ({ ...row, provider: { ...row.provider, cached_words: 0 } }));
+			rows = rows.map((provider) => ({ ...provider, cached_words: 0 }));
 			pushToast({ kind: 'success', message: m['admin.dictionaries.cache_cleared']({ count: deleted }) });
 		} catch (cause) {
 			cacheError = translate(adminErrorKey(cause, 'clear_dictionary_cache'));
@@ -399,8 +249,7 @@
 					<tbody>
 						{#each visibleRows as item (item.key)}
 							{#if item.kind === 'configured'}
-								{@const row = item.row}
-								{@const provider = row.provider}
+								{@const provider = item.provider}
 								{@const state = dictionaryProviderState(provider)}
 								<tr class="border-b border-slate-100 hover:bg-slate-50">
 									<td class="py-2 pr-4">
@@ -408,7 +257,7 @@
 											type="button"
 											class={`rounded-sm text-left font-medium underline-offset-4 hover:underline disabled:opacity-60 ${focusRing}`}
 											disabled={addingKind !== ''}
-											onclick={() => edit(row)}
+											onclick={() => goto(`/admin/dictionaries/${provider.id}`)}
 										>
 											{provider.name}
 										</button>
@@ -453,21 +302,3 @@
 		{/if}
 	</section>
 </section>
-
-{#if editingRow}
-	{@const row = editingRow}
-	<DictionaryProviderDialog
-		open
-		{row}
-		scope={scopeText(row.provider)}
-		notice={dialogNotice}
-		onnoticedismiss={() => dialogNotice = ''}
-		onclose={() => (editingID = null)}
-		onsave={() => save(row)}
-		ontoggle={() => toggle(row)}
-		onremovekey={() => void removeKey(row)}
-		ondelete={() => void remove(row)}
-		ontest={() => void runTest(row)}
-		onchange={() => edited(row)}
-	/>
-{/if}

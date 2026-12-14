@@ -528,3 +528,116 @@ test('runs maintenance jobs and handles a job that is already running', async ({
 	await expect(walCard.getByText('This job is already running. Its status will refresh automatically.')).toBeVisible();
 	await expect(page.getByText('server detail that must not be shown')).toHaveCount(0);
 });
+
+test.describe('dictionary provider settings detail', () => {
+	const provider = () => ({
+		id: 1,
+		kind: 'mw-collegiate',
+		name: 'Merriam-Webster',
+		preset: true,
+		signup_url: 'https://dictionaryapi.com/register/index',
+		base_url: null as string | null,
+		has_api_key: true,
+		enabled: true,
+		verified: true,
+		priority: 10,
+		directions: [{ from: 'en', to: 'en', sources: ['mw-collegiate'] }],
+		cached_words: 4,
+		updated_at: stamp
+	});
+
+	async function stubList(page: Page, providers: ReturnType<typeof provider>[] = [provider()]) {
+		await page.route('**/api/v1/admin/dictionary/providers', (route) =>
+			route.fulfill({ json: { providers, catalog: [], cache_entries: 0 } })
+		);
+	}
+
+	test('opens dictionary settings from the provider list with the expected structure', async ({ page }) => {
+		await authenticate(page);
+		await stubList(page);
+		await page.goto('/admin/dictionaries');
+		await page.getByRole('button', { name: 'Merriam-Webster', exact: true }).click();
+
+		await expect(page).toHaveURL('/admin/dictionaries/1');
+		await expect(page.getByRole('heading', { level: 1, name: 'Dictionary Settings' })).toHaveClass('sr-only');
+		await expect(page.getByRole('heading', { level: 2, name: 'Merriam-Webster', exact: true })).toBeVisible();
+		for (const title of ['Overview', 'Connection', 'Behavior', 'Danger Zone']) {
+			await expect(page.getByRole('heading', { level: 3, name: title, exact: true })).toBeVisible();
+		}
+		await expect(page.getByRole('link', { name: 'Online Dictionaries', exact: true })).toHaveAttribute('href', '/admin/dictionaries');
+	});
+
+	test('toggles API key masking on the dictionary settings page', async ({ page }) => {
+		await authenticate(page);
+		await stubList(page);
+		await page.goto('/admin/dictionaries/1');
+
+		const key = page.getByLabel('API Key');
+		await expect(key).toHaveAttribute('type', 'password');
+		await page.getByRole('button', { name: 'Show', exact: true }).click();
+		await expect(key).toHaveAttribute('type', 'text');
+		await page.getByRole('button', { name: 'Hide', exact: true }).click();
+		await expect(key).toHaveAttribute('type', 'password');
+	});
+
+	test('enables Save only after a priority change and persists the patch', async ({ page }) => {
+		await authenticate(page);
+		await stubList(page);
+		let patchBody: unknown;
+		await page.route('**/api/v1/admin/dictionary/providers/1', (route) => {
+			if (route.request().method() !== 'PATCH') return problem(route, 405);
+			patchBody = route.request().postDataJSON();
+			return route.fulfill({ json: { provider: { ...provider(), priority: 5 } } });
+		});
+		await page.goto('/admin/dictionaries/1');
+
+		const save = page.getByRole('button', { name: 'Save', exact: true });
+		await expect(save).toBeDisabled();
+		await page.getByLabel('Priority').fill('5');
+		await expect(save).toBeEnabled();
+		await save.click();
+		await expect(page.getByTestId('toast').filter({ hasText: 'Saved.' })).toBeVisible();
+		expect(patchBody).toEqual({ priority: 5 });
+	});
+
+	test('shows a successful connection test inline in the Connection section', async ({ page }) => {
+		await authenticate(page);
+		await stubList(page);
+		await page.route('**/api/v1/admin/dictionary/providers/1/test', (route) => {
+			if (route.request().method() !== 'POST') return problem(route, 405);
+			return route.fulfill({
+				json: {
+					status: {
+						directions: [{ from: 'en', to: 'ja', sources: ['mw-collegiate'] }],
+						sources: [
+							{ id: 'mw-collegiate', name: 'Merriam-Webster', license: 'Proprietary', url: 'https://dictionaryapi.com', entries: 100, importedAt: null },
+							{ id: 'mw-thesaurus', name: 'Merriam-Webster Thesaurus', license: 'Proprietary', url: 'https://dictionaryapi.com', entries: 80, importedAt: null }
+						]
+					}
+				}
+			});
+		});
+		await page.goto('/admin/dictionaries/1');
+
+		await page.getByRole('button', { name: 'Test Connection', exact: true }).click();
+		const connection = page.getByRole('heading', { level: 3, name: 'Connection', exact: true }).locator('..');
+		await expect(connection.getByText('Connected and lookup succeeded. Sources available: 2.', { exact: false })).toBeVisible();
+	});
+
+	test('deletes a provider after confirmation and returns to the provider list', async ({ page }) => {
+		await authenticate(page);
+		await stubList(page);
+		let deleted = false;
+		await page.route('**/api/v1/admin/dictionary/providers/1', (route) => {
+			if (route.request().method() !== 'DELETE') return problem(route, 405);
+			deleted = true;
+			return route.fulfill({ status: 204 });
+		});
+		await page.goto('/admin/dictionaries/1');
+
+		await confirmInApp(page, () => page.getByRole('button', { name: 'Delete Provider', exact: true }).click());
+		await expect(page).toHaveURL('/admin/dictionaries');
+		expect(deleted).toBe(true);
+		await expect(page.getByTestId('toast').filter({ hasText: 'Provider deleted.' })).toBeVisible();
+	});
+});
