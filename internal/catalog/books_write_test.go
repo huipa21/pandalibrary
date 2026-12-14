@@ -264,7 +264,7 @@ func assertCount(t *testing.T, database *sql.DB, query string, want int) {
 	}
 }
 
-func TestMoveBookPreservesContentAndProvenance(t *testing.T) {
+func TestCopyBookPreservesProvenanceAndKeepsSource(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	admin := Viewer{UserID: 1, IsAdmin: true}
@@ -272,58 +272,42 @@ func TestMoveBookPreservesContentAndProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Public -> personal keeps the book ID, files, and metadata provenance.
-	outcome, err := fixture.service.MoveBook(ctx, admin, 101)
-	if err != nil || outcome.Status != "moved" || outcome.Submission != nil || outcome.Book == nil {
-		t.Fatalf("move to personal = %+v, %v", outcome, err)
+	// Public -> personal creates a new record and keeps the public source.
+	outcome, err := fixture.service.CopyBook(ctx, admin, 101)
+	if err != nil || outcome.Status != "copied" || outcome.Submission != nil || outcome.Book == nil {
+		t.Fatalf("copy to personal = %+v, %v", outcome, err)
 	}
 	book := outcome.Book
-	if book.LibraryID != personal || book.Visibility != "private" || book.OwnerID == nil ||
-		*book.OwnerID != admin.UserID || !book.CanMove {
-		t.Fatalf("moved book = %+v", book)
+	if book.ID == 101 || book.LibraryID != personal || book.Visibility != "private" || book.OwnerID == nil ||
+		*book.OwnerID != admin.UserID || !book.CanCopy {
+		t.Fatalf("copied book = %+v", book)
 	}
 	fields := make([]string, 0, len(book.FieldSources))
 	for _, source := range book.FieldSources {
 		fields = append(fields, source.Field)
 	}
 	if !reflect.DeepEqual(fields, []string{"title"}) {
-		t.Fatalf("field sources after move = %v", fields)
+		t.Fatalf("field sources after copy = %v", fields)
 	}
-	if _, err := fixture.service.GetBook(ctx, Viewer{UserID: 2}, 101); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("reader sees another user's private book = %v", err)
+	// Every reader keeps seeing the public source after the copy.
+	if _, err := fixture.service.GetBook(ctx, Viewer{UserID: 2}, 101); err != nil {
+		t.Fatalf("reader lost the public source = %v", err)
 	}
-	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM books WHERE id = 101 AND library_id = 10`, 0)
+	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM books WHERE id = 101 AND library_id = 10`, 1)
 	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM book_files WHERE id = 201 AND book_id = 101`, 1)
 }
 
-func TestMoveBookRejectsInvalidRequests(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		viewer      Viewer
-		bookID      int64
-		wantErr     error
-		wantLibrary int64
-	}{
-		{"anonymous", Viewer{}, 101, ErrInvalid, 10},
-		{"missing-book", Viewer{UserID: 1, IsAdmin: true}, 999, ErrNotFound, 0},
-		{"not-uploader", Viewer{UserID: 2}, 101, ErrForbidden, 10},
-		{"hidden-personal-book", Viewer{UserID: 3, PrivateShelfUnlocked: true}, 102, ErrNotFound, 40},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fixture := newCatalogFixture(t)
-			ctx := context.Background()
-			if _, err := fixture.service.MoveBook(ctx, tc.viewer, tc.bookID); !errors.Is(err, tc.wantErr) {
-				t.Fatalf("move error=%v, want %v", err, tc.wantErr)
-			}
-			if tc.wantLibrary == 0 {
-				return
-			}
-			var libraryID int64
-			if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT library_id FROM books WHERE id = ?`, tc.bookID).Scan(&libraryID); err != nil ||
-				libraryID != tc.wantLibrary {
-				t.Fatalf("rejected move changed source = %d, %v", libraryID, err)
-			}
-		})
+func TestCopyBookRejectsHiddenPersonalBook(t *testing.T) {
+	fixture := newCatalogFixture(t)
+	ctx := context.Background()
+	viewer := Viewer{UserID: 3, PrivateShelfUnlocked: true}
+	if _, err := fixture.service.CopyBook(ctx, viewer, 102); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("copy error=%v, want %v", err, ErrNotFound)
+	}
+	var libraryID int64
+	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT library_id FROM books WHERE id = ?`, 102).Scan(&libraryID); err != nil ||
+		libraryID != 40 {
+		t.Fatalf("rejected copy changed source = %d, %v", libraryID, err)
 	}
 }
 

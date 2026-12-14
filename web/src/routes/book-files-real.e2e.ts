@@ -102,15 +102,26 @@ test('admins review and verify attachments in Files and choose the default file'
 	const { shelf } = await collectionResponse.json() as { shelf: { id: number } };
 	await checked(await page.request.put(`/api/v1/shelves/${shelf.id}/books/${bookID}`, { data: {} }));
 	await page.goto(`/books/${bookID}/files`);
-	await page.getByRole('button', { name: 'Move to Personal Shelf', exact: true }).click();
-	const moveDialog = page.getByRole('dialog', { name: 'Move to Personal Shelf' });
-	await expect(moveDialog.getByRole('combobox')).toHaveCount(0);
-	await moveDialog.getByRole('button', { name: 'Move to Personal Shelf', exact: true }).click();
-	await expect(page.getByText('Moved “' + attached.title + '” to your private library.', { exact: true })).toBeVisible();
-	const moved = await getBook(page.request, bookID);
-	expect(moved.library_id).toBe(personalLibrary.id);
-	expect(moved.files.map((file) => file.id).sort()).toEqual(attached.files.map((file) => file.id).sort());
-	await page.reload();
-	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText(personalLibrary.name);
+	await page.getByRole('button', { name: 'Copy to Private Library', exact: true }).click();
+	const copyDialog = page.getByRole('dialog', { name: 'Copy to Private Library' });
+	await expect(copyDialog.getByRole('combobox')).toHaveCount(0);
+	await copyDialog.getByRole('button', { name: 'Copy to Private Library', exact: true }).click();
+	await expect(page.getByText('Copied “' + attached.title + '” to your Private Library.', { exact: true })).toBeVisible();
+	const shaOf = (file: { download_url: string }) =>
+		new URL(file.download_url, 'http://localhost').searchParams.get('v');
+	// The public source keeps its library and files.
+	const source = await getBook(page.request, bookID);
+	expect(source.library_id).not.toBe(personalLibrary.id);
+	expect(source.files.map(shaOf).sort()).toEqual(attached.files.map(shaOf).sort());
+	// The copy lives on the private shelf and reuses the same content blobs.
+	await page.getByRole('button', { name: 'Open Copy', exact: true }).click();
+	await expect(page).toHaveURL(/\/books\/\d+$/);
+	const copyID = Number(new URL(page.url()).pathname.split('/').pop());
+	expect(copyID).not.toBe(bookID);
+	const copy = await getBook(page.request, copyID);
+	expect(copy.library_id).toBe(personalLibrary.id);
+	expect(copy.files.map(shaOf).sort()).toEqual(attached.files.map(shaOf).sort());
+	await page.goto(`/books/${bookID}/files`);
+	await expect(page.getByRole('region', { name: 'Library', exact: true })).not.toContainText(personalLibrary.name);
 	await expect(page.getByRole('list', { name: 'Collections', exact: true })).toContainText(`Files collection ${suffix}`);
 });

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import DialogShell from '#lib/ui/DialogShell.svelte';
-	import { moveBook } from '#lib/catalog/api.js';
+	import { copyBook } from '#lib/catalog/api.js';
 	import { ApiError } from '#lib/api/client.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
@@ -12,11 +13,7 @@
 	import type { Book } from '#lib/catalog/types.js';
 	import Icon from '../Icon.svelte';
 
-	let { book, offline, onMoved }: {
-		book: Book;
-		offline: boolean;
-		onMoved: (updated: Book) => void;
-	} = $props();
+	let { book }: { book: Book } = $props();
 	const dialogId = $props.id();
 	let open = $state(false);
 	let busy = $state(false);
@@ -36,7 +33,7 @@
 	});
 
 	const personal = $derived(book.visibility === 'private');
-	const actionLabel = $derived(personal ? m['bv6.move_to_library']() : m['bv6.move_to_personal']());
+	const actionLabel = $derived(personal ? m['bv6.copy_to_library']() : m['bv6.copy_to_personal']());
 
 	function beginRequest(): AbortController {
 		controller?.abort();
@@ -51,32 +48,45 @@
 		controller?.abort();
 	}
 
-	async function move() {
-		if (busy || offline) return;
+	function failureMessage(cause: unknown): string {
+		if (cause instanceof ApiError && cause.problem?.code === 'quota_exceeded') {
+			return m['catalog.private_shelf.quota_exceeded']();
+		}
+		return m['bv7.copy_failure']();
+	}
+
+	async function copy(): Promise<void> {
+		if (busy) return;
 		const request = beginRequest();
 		busy = true;
 		error = '';
 		try {
-			const result = await moveBook(book.id, request.signal);
+			const result = await copyBook(book.id, request.signal);
 			if (result.status === 'pending_review') {
 				// Only a copy awaits review; the private source book is unchanged, so no refresh.
-				pushToast({ kind: 'info', message: m['bv6.move_choose']() });
+				pushToast({ kind: 'info', message: m['bv6.copy_choose']() });
 			} else if (result.status === 'published') {
 				// An administrator's copy went live; the private source book is unchanged.
-				pushToast({ kind: 'success', message: m['bv7.move_published']({ title: book.title }) });
+				pushToast({ kind: 'success', message: m['bv7.copy_published']({ title: book.title }) });
 				notifyBooksChanged();
 				window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
+			} else if (result.status === 'exists') {
+				pushToast({ kind: 'info', message: m['bv6.copy_exists']({ title: book.title }) });
 			} else if (result.book) {
-				onMoved(result.book);
-				pushToast({ kind: 'success', message: m['bv6.move_success']({ title: book.title }) });
+				const copyID = result.book.id;
+				pushToast({
+					kind: 'success',
+					message: m['bv6.copy_success']({ title: book.title }),
+					action: { label: m['bv6.copy_open'](), onclick: () => { void goto(`/books/${copyID}`); } }
+				});
 				notifyBooksChanged();
 				window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
 			}
 			open = false;
 		} catch (cause) {
 			if (request.signal.aborted) return;
-			console.error('Could not move the book', cause);
-			error = cause instanceof ApiError && cause.problem?.detail ? cause.problem.detail : m['bv7.move_failure']();
+			console.error('Could not copy the book', cause);
+			error = failureMessage(cause);
 		} finally {
 			busy = false;
 		}
@@ -86,21 +96,20 @@
 <button
 	type="button"
 	class="shell-icon-button size-9"
-	disabled={offline}
 	aria-label={actionLabel}
-	title={offline ? m['bv6.move_offline']() : actionLabel}
+	title={actionLabel}
 	onclick={() => { open = true; error = ''; }}
-	data-testid="move-book"
+	data-testid="copy-book"
 >
-	<Icon name="move" />
+	<Icon name="copy" />
 </button>
 <DialogShell {open} id={dialogId} title={actionLabel} {busy} initialFocus={`#${dialogId}-submit`} onclose={close}>
 	{#if personal}
 		<p class="mt-3 text-sm text-slate-600">
-			{isAdmin ? m['bv7.move_empty_admin']() : m['bv7.move_empty']()}
+			{isAdmin ? m['bv7.copy_empty_admin']() : m['bv7.copy_empty']()}
 		</p>
 	{:else}
-		<p class="mt-3 text-sm text-slate-600">{m['bv7.move_description']({ title: book.title })}</p>
+		<p class="mt-3 text-sm text-slate-600">{m['bv7.copy_description']({ title: book.title })}</p>
 	{/if}
 	{#if error}
 		<AppMessage kind="error" class="mt-3">
@@ -113,9 +122,9 @@
 			id={`${dialogId}-submit`}
 			type="button"
 			class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-			disabled={busy || offline}
+			disabled={busy}
 			aria-busy={busy}
-			onclick={() => void move()}
+			onclick={() => void copy()}
 		>{actionLabel}</button>
 	</div>
 </DialogShell>

@@ -1,21 +1,19 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
 	import AppMessage from '#lib/ui/AppMessage.svelte';
 	import { pushToast } from '#lib/ui/toast.svelte.js';
 	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import Icon from '../Icon.svelte';
-	import { moveBook } from '#lib/catalog/api.js';
+	import { copyBook } from '#lib/catalog/api.js';
+	import { ApiError } from '#lib/api/client.js';
 	import { notifyBooksChanged } from '#lib/catalog/events.js';
 	import { getSessionViewer } from '#lib/shelves/api.js';
 	import { isAdministrator } from '#lib/shelves/form.js';
 	import type { Book } from '#lib/catalog/types.js';
 
-	let { book, offline, onMoved }: {
-		book: Book;
-		offline: boolean;
-		onMoved: (updated: Book) => void;
-	} = $props();
+	let { book }: { book: Book } = $props();
 
 	type Mode = 'personal' | 'library';
 	let mode = $state<Mode | null>(null);
@@ -35,8 +33,8 @@
 	});
 
 	const personal = $derived(book.visibility === 'private');
-	const actionLabel = $derived(personal ? m['bv6.move_to_library']() : m['bv6.move_to_personal']());
-	const dialogID = 'book-move-dialog';
+	const actionLabel = $derived(personal ? m['bv6.copy_to_library']() : m['bv6.copy_to_personal']());
+	const dialogID = 'book-copy-dialog';
 
 	onDestroy(() => controller?.abort());
 
@@ -48,7 +46,6 @@
 	}
 
 	function open() {
-		if (offline || book.can_move !== true) return;
 		mode = personal ? 'library' : 'personal';
 		error = '';
 	}
@@ -59,6 +56,13 @@
 		controller?.abort();
 	}
 
+	function failureMessage(cause: unknown): string {
+		if (cause instanceof ApiError && cause.problem?.code === 'quota_exceeded') {
+			return m['catalog.private_shelf.quota_exceeded']();
+		}
+		return m['bv6.copy_failure']();
+	}
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy || !mode) return;
@@ -66,26 +70,32 @@
 		busy = true;
 		error = '';
 		try {
-			const result = await moveBook(book.id, request.signal);
+			const result = await copyBook(book.id, request.signal);
 			if (result.status === 'pending_review') {
-				// Only a copy awaits review; the private source book is unchanged, so no refresh.
-				pushToast({ kind: 'info', message: m['bv6.move_choose']() });
+				// Only a copy awaits review; the private source book is unchanged.
+				pushToast({ kind: 'info', message: m['bv6.copy_choose']() });
 			} else if (result.status === 'published') {
 				// An administrator's copy went live; the private source book is unchanged.
-				pushToast({ kind: 'success', message: m['bv6.move_published']({ title: book.title }) });
+				pushToast({ kind: 'success', message: m['bv6.copy_published']({ title: book.title }) });
 				notifyBooksChanged();
 				window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
+			} else if (result.status === 'exists') {
+				pushToast({ kind: 'info', message: m['bv6.copy_exists']({ title: book.title }) });
 			} else if (result.book) {
-				pushToast({ kind: 'success', message: m['bv6.move_success']({ title: book.title }) });
-				onMoved(result.book);
+				const copyID = result.book.id;
+				pushToast({
+					kind: 'success',
+					message: m['bv6.copy_success']({ title: book.title }),
+					action: { label: m['bv6.copy_open'](), onclick: () => { void goto(`/books/${copyID}`); } }
+				});
 				notifyBooksChanged();
 				window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
 			}
 			mode = null;
 		} catch (cause) {
 			if (request.signal.aborted) return;
-			console.error('Could not move the book', cause);
-			error = m['bv6.move_failure']();
+			console.error('Could not copy the book', cause);
+			error = failureMessage(cause);
 		} finally {
 			busy = false;
 		}
@@ -96,28 +106,27 @@
 	type="button"
 	class="shell-icon-button size-10"
 	aria-label={actionLabel}
-	title={offline ? m['bv6.move_offline']() : actionLabel}
-	disabled={offline || book.can_move !== true}
+	title={actionLabel}
 	onclick={open}
-	data-testid="move-book"
+	data-testid="copy-book"
 >
-	<Icon name="move" class="size-5 shrink-0" />
+	<Icon name="copy" class="size-5 shrink-0" />
 </button>
 
 <DialogShell
 	open={mode !== null}
 	id={dialogID}
-	title={mode === 'personal' ? m['bv6.move_personal_title']() : m['bv6.move_library_title']()}
+	title={mode === 'personal' ? m['bv6.copy_personal_title']() : m['bv6.copy_library_title']()}
 	{busy}
 	initialFocus={`#${dialogID}-submit`}
 	onclose={close}
 >
 	<form onsubmit={submit} novalidate>
 		{#if mode === 'personal'}
-			<p class="mt-3 text-sm text-slate-600">{m['bv6.move_personal_confirm']({ title: book.title })}</p>
+			<p class="mt-3 text-sm text-slate-600">{m['bv6.copy_personal_confirm']({ title: book.title })}</p>
 		{:else}
 			<p class="mt-3 text-sm text-slate-600">
-				{isAdmin ? m['bv6.move_library_description_admin']() : m['bv6.move_library_description']()}
+				{isAdmin ? m['bv6.copy_library_description_admin']() : m['bv6.copy_library_description']()}
 			</p>
 		{/if}
 		{#if error}

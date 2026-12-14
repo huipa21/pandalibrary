@@ -98,39 +98,46 @@ export async function getBook(
 	return response.book;
 }
 
-export interface MoveBookSubmission {
+export interface CopyBookSubmission {
 	readonly id: number;
 	readonly book_id: number;
 	readonly status: string;
 	readonly title: string;
 }
 
-export interface MoveBookResult {
-	readonly status: 'moved' | 'pending_review' | 'published';
+export interface CopyBookResult {
+	readonly status: 'copied' | 'exists' | 'pending_review' | 'published';
 	readonly book?: Book;
-	readonly submission?: MoveBookSubmission;
+	readonly book_id?: number;
+	readonly submission?: CopyBookSubmission;
 }
 
-/** Moves a public book to the personal shelf, or publishes a private-book copy. */
-export async function moveBook(bookId: number, signal?: AbortSignal): Promise<MoveBookResult> {
-	const response = await api.request<MoveBookResult>(`/books/${bookId}/move`, {
+/** Copies a public book into the private library, or offers a private-book copy. */
+export async function copyBook(bookId: number, signal?: AbortSignal): Promise<CopyBookResult> {
+	const response = await api.request<CopyBookResult>(`/books/${bookId}/copy`, {
 		method: 'POST',
 		body: {},
 		...(signal === undefined ? {} : { signal })
 	});
-	if (response?.status === 'moved') {
-		if (!response.book || response.book.id !== bookId || response.book.visibility !== 'private') {
-			throw new Error('The server returned an invalid moved book.');
+	if (response?.status === 'copied') {
+		if (!response.book || response.book.id === bookId || response.book.visibility !== 'private') {
+			throw new Error('The server returned an invalid copied book.');
+		}
+		return response;
+	}
+	if (response?.status === 'exists') {
+		if (!Number.isSafeInteger(response.book_id) || (response.book_id ?? 0) <= 0) {
+			throw new Error('The server returned an invalid existing book.');
 		}
 		return response;
 	}
 	if (response?.status === 'pending_review' || response?.status === 'published') {
 		if (!response.submission || !Number.isSafeInteger(response.submission.id) || response.submission.id <= 0) {
-			throw new Error('The server returned an invalid move submission.');
+			throw new Error('The server returned an invalid copy submission.');
 		}
 		return response;
 	}
-	throw new Error('The server returned an invalid move response.');
+	throw new Error('The server returned an invalid copy response.');
 }
 
 export async function deleteBook(bookId: number, signal?: AbortSignal): Promise<void> {
@@ -166,7 +173,7 @@ function uniqueBookIDs(bookIds: readonly number[]): number[] {
 	return [...new Set(bookIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
 }
 
-export async function moveBooks(
+export async function copyBooks(
 	bookIds: readonly number[],
 	signal?: AbortSignal
 ): Promise<BulkBookOutcome> {
@@ -179,8 +186,8 @@ export async function moveBooks(
 			break;
 		}
 		try {
-			const result = await moveBook(id, signal);
-			if (result.status === 'moved' || result.status === 'pending_review' || result.status === 'published') {
+			const result = await copyBook(id, signal);
+			if (result.status === 'copied' || result.status === 'exists' || result.status === 'pending_review' || result.status === 'published') {
 				succeeded.push(id);
 			} else {
 				failed.push(id);

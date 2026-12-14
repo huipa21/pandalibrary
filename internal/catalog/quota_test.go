@@ -37,33 +37,32 @@ func (q *recordingQuota) recorded() []quotaCall {
 	return append([]quotaCall(nil), q.calls...)
 }
 
-func TestMoveBookToPersonalEnforcesQuota(t *testing.T) {
+func TestCopyBookToPersonalEnforcesQuota(t *testing.T) {
 	fixture := newCatalogFixture(t)
 	ctx := context.Background()
 	reader := Viewer{UserID: 2}
-	if _, err := fixture.db.Writer.ExecContext(ctx, `UPDATE books SET added_by = 2 WHERE id = 101`); err != nil {
-		t.Fatal(err)
-	}
 	quota := &recordingQuota{err: &storage.QuotaError{Resource: "books", Limit: 1, Used: 1, Requested: 1}}
 	fixture.service.SetQuota(quota)
-	if _, err := fixture.service.MoveBook(ctx, reader, 101); err == nil {
-		t.Fatal("move succeeded despite quota rejection")
+	if _, err := fixture.service.CopyBook(ctx, reader, 101); err == nil {
+		t.Fatal("copy succeeded despite quota rejection")
 	} else {
 		var exceeded *storage.QuotaError
 		if !errors.As(err, &exceeded) {
-			t.Fatalf("move error = %v", err)
+			t.Fatalf("copy error = %v", err)
 		}
 	}
 	var libraryID int64
 	if err := fixture.db.Reader.QueryRowContext(ctx, `SELECT library_id FROM books WHERE id = 101`).Scan(&libraryID); err != nil || libraryID != 10 {
-		t.Fatalf("rejected move changed library = %d, %v", libraryID, err)
+		t.Fatalf("rejected copy changed source = %d, %v", libraryID, err)
 	}
+	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM books WHERE id = 101 AND library_id = 10`, 1)
 
 	quota.err = nil
-	outcome, err := fixture.service.MoveBook(ctx, reader, 101)
-	if err != nil || outcome.Status != "moved" || outcome.Book == nil || outcome.Book.LibraryID != 40 {
-		t.Fatalf("move after quota raised = %+v, %v", outcome, err)
+	outcome, err := fixture.service.CopyBook(ctx, reader, 101)
+	if err != nil || outcome.Status != "copied" || outcome.Book == nil || outcome.Book.LibraryID != 40 {
+		t.Fatalf("copy after quota raised = %+v, %v", outcome, err)
 	}
+	assertCount(t, fixture.db.Reader, `SELECT count(*) FROM books WHERE id = 101 AND library_id = 10`, 1)
 	calls := quota.recorded()
 	if len(calls) != 2 {
 		t.Fatalf("quota calls = %+v", calls)

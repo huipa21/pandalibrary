@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { archiveBook, deleteBook, hideBook, unhideBook } from '#lib/catalog/api.js';
@@ -19,7 +18,7 @@
 	import { BOOK_STATE_CHANGED_EVENT, type BookStateChangedDetail } from '../events.js';
 	import { createBookLibraryName } from '../library-name.svelte.js';
 	import { readTarget } from '../read.js';
-	import MoveBookButton from '../details/MoveBookButton.svelte';
+	import CopyBookButton from '../details/CopyBookButton.svelte';
 	import DetailsHero from '../details/DetailsHero.svelte';
 	import DetailsPanel from '../details/DetailsPanel.svelte';
 	import FavoriteButton from '../details/FavoriteButton.svelte';
@@ -252,20 +251,11 @@
 						{/key}
 						<ShelfPopover bookId={book.id} variant="plain-icon" placement="down" memberIds={shelves.memberIds} />
 					{/if}
-					{#key book.id}
-						<MoveBookButton
-							{book}
-							{offline}
-							onMoved={(updated) => {
-								context.book = updated;
-								if (page.url.searchParams.has('include_hidden')) {
-									void goto(`/books/${updated.id}`, { replaceState: true });
-								} else {
-									void context.reload();
-								}
-							}}
-						/>
-					{/key}
+					{#if book.can_copy === true && !offline}
+						{#key book.id}
+							<CopyBookButton {book} />
+						{/key}
+					{/if}
 					{#if book.can_hide === true && !offline}
 						<button
 							type="button"

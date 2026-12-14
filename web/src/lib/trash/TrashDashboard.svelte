@@ -384,7 +384,7 @@
 				<label class="grid gap-1 text-sm font-medium" for="trash-library-destination">
 					<span>{m['trash.library_destination']()}</span>
 					<select id="trash-library-destination" class={inputClass} bind:value={destination} required disabled={disabled}>
-						<option value="">{m['bv6.move_choose']()}</option>
+						<option value="">{m['trash.library_destination_placeholder']()}</option>
 						{#each destinations as target (target.id)}<option value={String(target.id)}>{target.name}</option>{/each}
 					</select>
 				</label>

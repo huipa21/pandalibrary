@@ -471,8 +471,8 @@ func unavailableBook(ctx context.Context, queries *sqlc.Queries, viewer Viewer, 
 	return book, nil
 }
 
-// applyBookPermissions fills the viewer's edit, move, hide, and hidden flags on a
-// book detail. List DTOs leave them false so a list does not pay one read per
+// applyBookPermissions fills the viewer's edit, copy, hide, and hidden flags on
+// a book detail. List DTOs leave them false so a list does not pay one read per
 // book.
 func (s *Service) applyBookPermissions(ctx context.Context, viewer Viewer, book Book, addedBy sql.NullInt64) (Book, error) {
 	identity, err := s.libraryIdentity(ctx, book.LibraryID)
@@ -483,14 +483,15 @@ func (s *Service) applyBookPermissions(ctx context.Context, viewer Viewer, book 
 		identity.PersonalOwnerID.Int64 == viewer.UserID
 	public := identity.Kind == "public"
 	// The personal owner manages their own library; administrators manage the
-	// public library. A regular user only sees their own uploaded public books
-	// as movable.
+	// public library. Copying only adds a record, so every viewer may copy a
+	// public book; a personal book is offered to the public library by its
+	// uploader or an administrator.
 	canManage := personalOwner || (public && viewer.IsAdmin)
 	book.CanEdit = canManage
 	book.CanDelete = canManage
 	book.CanHide = personalOwner
-	book.CanMove = personalOwner || viewer.IsAdmin ||
-		(public && addedBy.Valid && addedBy.Int64 == viewer.UserID)
+	book.CanCopy = public || (personalOwner &&
+		(viewer.IsAdmin || (addedBy.Valid && addedBy.Int64 == viewer.UserID)))
 	hidden, err := s.bookHidden(ctx, viewer, book.ID)
 	if err != nil {
 		return Book{}, err

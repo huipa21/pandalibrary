@@ -82,7 +82,7 @@ export interface Book {
 	/** Viewer capabilities resolved by the book detail endpoint. */
 	readonly can_edit?: boolean;
 	readonly can_delete?: boolean;
-	readonly can_move?: boolean;
+	readonly can_copy?: boolean;
 	readonly can_hide?: boolean;
 	/** Whether the viewer hid this personal-shelf book. */
 	readonly hidden?: boolean;
@@ -125,14 +125,14 @@ export interface CatalogEntity {
 
 export type EntityKind = 'authors' | 'series' | 'tags';
 export type BookSort = 'title' | 'title_desc' | 'added' | 'read' | 'series';
-export type BulkAction = 'move-library' | 'delete-library' | 'archive-library' | 'move-collection' | 'remove-collection' | 'hide';
+export type BulkAction = 'copy-library' | 'delete-library' | 'archive-library' | 'move-collection' | 'remove-collection' | 'hide';
 
 /** Viewer capabilities the library page derives from the library DTO for book browsing. */
 export interface LibraryBookPermissions {
 	readonly canSelect: boolean;
 	readonly canEdit: boolean;
 	readonly canDelete: boolean;
-	readonly canMove: boolean;
+	readonly canCopy: boolean;
 	readonly canUpload: boolean;
 	/** Hiding is only available on the viewer's own personal shelf. */
 	readonly canHide: boolean;

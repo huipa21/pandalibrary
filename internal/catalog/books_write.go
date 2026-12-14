@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 
 	"pandalibrary/internal/covers"
@@ -29,7 +28,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 		return Book{}, invalid("book ID is invalid")
 	}
 	if patch.LibraryID.Set || manual.LibraryID.Set {
-		return Book{}, invalid("use the move endpoint to change a book's library")
+		return Book{}, invalid("use the copy endpoint to copy a book into another library")
 	}
 	book, err := s.mutableBook(ctx, viewer, id)
 	if err != nil {
@@ -44,7 +43,7 @@ func (s *Service) updateBookWithManualPatch(ctx context.Context, viewer Viewer, 
 	}
 	if sources != nil {
 		if patch.LibraryID.Set || manual.LibraryID.Set {
-			return Book{}, invalid("provider metadata cannot move books")
+			return Book{}, invalid("provider metadata cannot change a book's library")
 		}
 		expected := append([]string(nil), fields...)
 		if cover != nil {
@@ -450,167 +449,4 @@ func (s *Service) DeleteBookFile(ctx context.Context, viewer Viewer, bookID, fil
 		s.invalidateFileCache()
 	}
 	return err
-}
-
-// MoveBook publishes a personal book or moves a public book into the viewer's
-// own personal shelf. A personal source is read-only here: the injected
-// PublicationRequester owns the published copy, which waits for review unless
-// the viewer is an administrator. A public source keeps the book ID, files,
-// annotations, and reading data.
-func (s *Service) MoveBook(ctx context.Context, viewer Viewer, bookID int64) (MoveOutcome, error) {
-	if err := checkViewer(viewer); err != nil {
-		return MoveOutcome{}, err
-	}
-	if bookID < 1 {
-		return MoveOutcome{}, invalid("book ID is invalid")
-	}
-	source, sourceLibrary, err := moveBookSource(ctx, s.writer, viewer, bookID)
-	if err != nil {
-		return MoveOutcome{}, err
-	}
-	if sourceLibrary.Kind == "personal" {
-		if !sourceLibrary.PersonalOwnerID.Valid || sourceLibrary.PersonalOwnerID.Int64 != viewer.UserID {
-			return MoveOutcome{}, ErrForbidden
-		}
-		if !viewer.IsAdmin && (!source.AddedBy.Valid || source.AddedBy.Int64 != viewer.UserID) {
-			return MoveOutcome{}, ErrForbidden
-		}
-		requester := s.publicationRequesterForMove()
-		if requester == nil {
-			return MoveOutcome{}, errors.New("publication requester is not configured")
-		}
-		book, err := s.mutableBook(ctx, viewer, bookID)
-		if err != nil {
-			return MoveOutcome{}, err
-		}
-		request, err := requester.RequestPublication(ctx, viewer, bookID)
-		if err != nil {
-			return MoveOutcome{}, err
-		}
-		status := "pending_review"
-		if viewer.IsAdmin {
-			// Administrators publish without review, so the copy goes live now.
-			status = "published"
-		}
-		return MoveOutcome{
-			Status:     status,
-			Book:       &book,
-			Submission: &request,
-		}, nil
-	}
-	if sourceLibrary.Kind != "public" {
-		return MoveOutcome{}, invalid("books can only be moved from a personal shelf or a public library")
-	}
-	if !viewer.IsAdmin && (!source.AddedBy.Valid || source.AddedBy.Int64 != viewer.UserID) {
-		return MoveOutcome{}, ErrForbidden
-	}
-	destinationLibraryID, err := s.EnsurePersonalLibrary(ctx, viewer.UserID)
-	if err != nil {
-		return MoveOutcome{}, err
-	}
-	err = db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
-		queries := sqlc.New(tx)
-		row, identity, err := moveBookSourceInTx(ctx, queries, viewer, bookID)
-		if err != nil {
-			return err
-		}
-		if identity.Kind != "public" {
-			return invalid("book is no longer in a public library")
-		}
-		if !viewer.IsAdmin && (!row.AddedBy.Valid || row.AddedBy.Int64 != viewer.UserID) {
-			return ErrForbidden
-		}
-		target, err := libraryIdentityInTx(ctx, queries, destinationLibraryID)
-		if err != nil {
-			return err
-		}
-		if target.Kind != "personal" || !target.PersonalOwnerID.Valid || target.PersonalOwnerID.Int64 != viewer.UserID {
-			return invalid("public books can only move to your own personal shelf")
-		}
-		if row.LibraryID == destinationLibraryID {
-			return invalid("book is already in the destination library")
-		}
-		if err := checkMoveConflict(ctx, queries, bookID, destinationLibraryID); err != nil {
-			return err
-		}
-		if s.quota == nil {
-			return errors.New("private shelf quota is not configured")
-		}
-		var files, bytes int64
-		if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(size_bytes), 0) FROM book_files WHERE book_id = ?`, bookID).
-			Scan(&files, &bytes); err != nil {
-			return fmt.Errorf("measure moving book: %w", err)
-		}
-		if err := s.quota.CheckPersonal(ctx, tx, viewer.UserID, destinationLibraryID, 1, files, bytes); err != nil {
-			return err
-		}
-		now := s.now().UnixMilli()
-		if err := queries.CatalogMoveBookToPersonal(ctx, sqlc.CatalogMoveBookToPersonalParams{
-			LibraryID: destinationLibraryID, OwnerID: sql.NullInt64{Int64: viewer.UserID, Valid: true},
-			UpdatedAt: now, BookID: bookID,
-		}); err != nil {
-			return fmt.Errorf("move book to personal shelf: %w", err)
-		}
-		if err := queries.CatalogDeleteBookHidden(ctx, bookID); err != nil {
-			return fmt.Errorf("clear hidden state: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return MoveOutcome{}, err
-	}
-	s.invalidateFileCache()
-	updated, err := s.GetBook(ctx, viewer, bookID)
-	if err != nil {
-		return MoveOutcome{}, err
-	}
-	return MoveOutcome{Status: "moved", Book: &updated}, nil
-}
-
-func moveBookSource(ctx context.Context, database *sql.DB, viewer Viewer, bookID int64) (sqlc.ActiveBook, sqlc.CatalogLibraryIdentityRow, error) {
-	type sourceData struct {
-		row      sqlc.ActiveBook
-		identity sqlc.CatalogLibraryIdentityRow
-	}
-	result, err := readSnapshot(ctx, database, func(queries *sqlc.Queries) (sourceData, error) {
-		row, identity, err := moveBookSourceInTx(ctx, queries, viewer, bookID)
-		return sourceData{row: row, identity: identity}, err
-	})
-	return result.row, result.identity, err
-}
-
-func moveBookSourceInTx(ctx context.Context, queries *sqlc.Queries, viewer Viewer, bookID int64) (sqlc.ActiveBook, sqlc.CatalogLibraryIdentityRow, error) {
-	row, err := viewerBook(ctx, queries, viewer, bookID)
-	if err != nil {
-		return sqlc.ActiveBook{}, sqlc.CatalogLibraryIdentityRow{}, notFound(fmt.Errorf("get book for move: %w", err))
-	}
-	identity, err := libraryIdentityInTx(ctx, queries, row.LibraryID)
-	if err != nil {
-		return sqlc.ActiveBook{}, sqlc.CatalogLibraryIdentityRow{}, err
-	}
-	return row, identity, nil
-}
-
-func libraryIdentityInTx(ctx context.Context, queries *sqlc.Queries, libraryID int64) (sqlc.CatalogLibraryIdentityRow, error) {
-	identity, err := queries.CatalogLibraryIdentity(ctx, libraryID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return sqlc.CatalogLibraryIdentityRow{}, ErrNotFound
-	}
-	if err != nil {
-		return sqlc.CatalogLibraryIdentityRow{}, fmt.Errorf("read library identity: %w", err)
-	}
-	return identity, nil
-}
-
-func checkMoveConflict(ctx context.Context, queries *sqlc.Queries, bookID, destinationLibraryID int64) error {
-	duplicate, err := queries.CatalogMoveFileConflict(ctx, sqlc.CatalogMoveFileConflictParams{
-		BookID: bookID, LibraryID: destinationLibraryID,
-	})
-	if err != nil {
-		return fmt.Errorf("check destination files: %w", err)
-	}
-	if duplicate {
-		return conflict("destination library already contains this book's file")
-	}
-	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 	"pandalibrary/internal/catalog"
 )
 
-// allowQuota permits every move so HTTP tests can focus on authorization.
+// allowQuota permits every copy so HTTP tests can focus on authorization.
 type allowQuota struct{}
 
 func (allowQuota) CheckPersonal(context.Context, *sql.Tx, int64, int64, int64, int64, int64) error {
@@ -343,7 +344,7 @@ func TestBookFileUploadPermissionHTTP(t *testing.T) {
 	}
 }
 
-func TestBookMoveHTTP(t *testing.T) {
+func TestBookCopyHTTP(t *testing.T) {
 	f := newCatalogHTTPFixture(t)
 	ctx := context.Background()
 	f.service.SetQuota(allowQuota{})
@@ -353,9 +354,6 @@ func TestBookMoveHTTP(t *testing.T) {
 	f.service.SetPublicationRequester(requester)
 	personal, err := f.service.EnsurePersonalLibrary(ctx, 2)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET added_by = 2 WHERE id = 101`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.db.Writer.ExecContext(ctx, `INSERT INTO books
@@ -368,20 +366,20 @@ func TestBookMoveHTTP(t *testing.T) {
 		VALUES (160, 10, 'Uploaded by admin', 'uploaded by admin', 1, 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	move := func(bookID string, cookie *http.Cookie, body string, headers map[string]string) *httptest.ResponseRecorder {
+	copyBook := func(bookID string, cookie *http.Cookie, body string, headers map[string]string) *httptest.ResponseRecorder {
 		all := map[string]string{"Content-Type": "application/json"}
 		for name, value := range headers {
 			all[name] = value
 		}
-		return f.request(http.MethodPost, "/api/v1/books/"+bookID+"/move", strings.NewReader(body), cookie, all)
+		return f.request(http.MethodPost, "/api/v1/books/"+bookID+"/copy", strings.NewReader(body), cookie, all)
 	}
 
 	// A personal source submits for review and stays in the personal shelf.
-	response := move("150", f.reader, `{}`, nil)
+	response := copyBook("150", f.reader, `{}`, nil)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("pending publication = %d %s", response.Code, response.Body.String())
 	}
-	var outcome catalog.MoveOutcome
+	var outcome catalog.CopyOutcome
 	if err := json.Unmarshal(response.Body.Bytes(), &outcome); err != nil || outcome.Status != "pending_review" ||
 		outcome.Submission == nil || outcome.Submission.ID != 9 || outcome.Submission.BookID != 150 ||
 		outcome.Book == nil || outcome.Book.LibraryID != personal {
@@ -392,34 +390,60 @@ func TestBookMoveHTTP(t *testing.T) {
 		t.Fatalf("source library = %d, %v", libraryID, err)
 	}
 
-	// A public source moves into the caller's own personal shelf.
-	response = move("101", f.reader, `{}`, nil)
+	// Any signed-in reader copies a public book onto their own shelf; the public
+	// source stays in place.
+	response = copyBook("101", f.reader, `{}`, nil)
 	if response.Code != http.StatusOK {
-		t.Fatalf("move to personal = %d %s", response.Code, response.Body.String())
+		t.Fatalf("copy to personal = %d %s", response.Code, response.Body.String())
 	}
-	outcome = catalog.MoveOutcome{}
-	if err := json.Unmarshal(response.Body.Bytes(), &outcome); err != nil || outcome.Status != "moved" ||
-		outcome.Book == nil || outcome.Book.LibraryID != personal || outcome.Submission != nil {
-		t.Fatalf("moved body=%s err=%v", response.Body.String(), err)
+	outcome = catalog.CopyOutcome{}
+	if err := json.Unmarshal(response.Body.Bytes(), &outcome); err != nil || outcome.Status != "copied" ||
+		outcome.Book == nil || outcome.Book.ID == 101 || outcome.Book.LibraryID != personal ||
+		outcome.Submission != nil {
+		t.Fatalf("copied body=%s err=%v", response.Body.String(), err)
 	}
-	// The same personal book now requests publication instead of repeating a move.
-	response = move("101", f.reader, `{}`, nil)
+	copyID := outcome.Book.ID
+	var sourceLibrary int64
+	if err := f.db.Reader.QueryRow(`SELECT library_id FROM books WHERE id = 101`).Scan(&sourceLibrary); err != nil || sourceLibrary != 10 {
+		t.Fatalf("public source library = %d, %v", sourceLibrary, err)
+	}
+
+	// Repeating the copy reports the existing record instead of duplicating it.
+	response = copyBook("101", f.reader, `{}`, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("duplicate copy = %d %s", response.Code, response.Body.String())
+	}
+	outcome = catalog.CopyOutcome{}
+	if err := json.Unmarshal(response.Body.Bytes(), &outcome); err != nil || outcome.Status != "exists" ||
+		outcome.BookID != copyID || outcome.Book != nil {
+		t.Fatalf("exists body=%s err=%v", response.Body.String(), err)
+	}
+	if requester.calls != 1 {
+		t.Fatalf("requester calls = %d, want 1", requester.calls)
+	}
+
+	// The private copy can itself be offered to the public library.
+	response = copyBook(strconv.FormatInt(copyID, 10), f.reader, `{}`, nil)
 	if response.Code != http.StatusAccepted {
-		t.Fatalf("second move = %d %s", response.Code, response.Body.String())
+		t.Fatalf("copied book publication = %d %s", response.Code, response.Body.String())
 	}
 	if requester.calls != 2 {
 		t.Fatalf("requester calls = %d, want 2", requester.calls)
 	}
 
-	requireProblem(t, move("160", f.reader, `{}`, nil), http.StatusForbidden)
-	requireProblem(t, move("101", nil, `{}`, nil), http.StatusUnauthorized)
-	requireProblem(t, move("0", f.reader, `{}`, nil), http.StatusBadRequest)
-	requireProblem(t, move("160", f.reader, `{"library_id":10}`, nil), http.StatusBadRequest)
-	requireProblem(t, move("160", f.reader, `{} {}`, nil), http.StatusBadRequest)
-	requireProblem(t, move("160", f.reader, `{}`, map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
+	// A public book added by someone else is copyable too.
+	if response := copyBook("160", f.reader, `{}`, nil); response.Code != http.StatusOK {
+		t.Fatalf("copy book added by another user = %d %s", response.Code, response.Body.String())
+	}
+	requireProblem(t, copyBook("101", nil, `{}`, nil), http.StatusUnauthorized)
+	requireProblem(t, copyBook("0", f.reader, `{}`, nil), http.StatusBadRequest)
+	requireProblem(t, copyBook("999", f.reader, `{}`, nil), http.StatusNotFound)
+	requireProblem(t, copyBook("160", f.reader, `{"library_id":10}`, nil), http.StatusBadRequest)
+	requireProblem(t, copyBook("160", f.reader, `{} {}`, nil), http.StatusBadRequest)
+	requireProblem(t, copyBook("160", f.reader, `{}`, map[string]string{"Sec-Fetch-Site": "cross-site"}), http.StatusForbidden)
 }
 
-func TestBookMoveDuplicatePublicationHTTP(t *testing.T) {
+func TestBookCopyDuplicatePublicationHTTP(t *testing.T) {
 	f := newCatalogHTTPFixture(t)
 	ctx := context.Background()
 	requester := &repeatingPublicationRequester{}
@@ -433,14 +457,14 @@ func TestBookMoveDuplicatePublicationHTTP(t *testing.T) {
 		VALUES (150, ?, 'Mine', 'mine', 2, 'private', 2, 1, 1)`, personal); err != nil {
 		t.Fatal(err)
 	}
-	move := func() *httptest.ResponseRecorder {
-		return f.request(http.MethodPost, "/api/v1/books/150/move", strings.NewReader(`{}`), f.reader,
+	copyBook := func() *httptest.ResponseRecorder {
+		return f.request(http.MethodPost, "/api/v1/books/150/copy", strings.NewReader(`{}`), f.reader,
 			map[string]string{"Content-Type": "application/json"})
 	}
-	if response := move(); response.Code != http.StatusAccepted {
+	if response := copyBook(); response.Code != http.StatusAccepted {
 		t.Fatalf("first publication = %d %s", response.Code, response.Body.String())
 	}
-	response := move()
+	response := copyBook()
 	if response.Code != http.StatusConflict {
 		t.Fatalf("duplicate publication = %d, want 409: %s", response.Code, response.Body.String())
 	}
@@ -464,7 +488,7 @@ func TestBookMoveDuplicatePublicationHTTP(t *testing.T) {
 	}
 }
 
-func TestBookMoveQuotaHTTP(t *testing.T) {
+func TestBookCopyQuotaHTTP(t *testing.T) {
 	for _, test := range []struct {
 		resource string
 		status   int
@@ -475,16 +499,12 @@ func TestBookMoveQuotaHTTP(t *testing.T) {
 	} {
 		t.Run(test.resource, func(t *testing.T) {
 			f := newCatalogHTTPFixture(t)
-			ctx := context.Background()
 			f.service.SetQuota(denyQuota{resource: test.resource})
-			if _, err := f.db.Writer.ExecContext(ctx, `UPDATE books SET added_by = 2 WHERE id = 101`); err != nil {
-				t.Fatal(err)
-			}
-			response := f.request(http.MethodPost, "/api/v1/books/101/move",
+			response := f.request(http.MethodPost, "/api/v1/books/101/copy",
 				strings.NewReader(`{}`), f.reader,
 				map[string]string{"Content-Type": "application/json"})
 			if response.Code != test.status {
-				t.Fatalf("move = %d %s", response.Code, response.Body.String())
+				t.Fatalf("copy = %d %s", response.Code, response.Body.String())
 			}
 			var problem map[string]any
 			if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {

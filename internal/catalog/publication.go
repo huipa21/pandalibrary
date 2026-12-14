@@ -17,12 +17,14 @@ type PublicationRequester interface {
 	RequestPublication(ctx context.Context, viewer Viewer, bookID int64) (PublicationRequest, error)
 }
 
-// MoveOutcome is the result of the move endpoint. Status is "moved" for a
-// public-to-personal move, "published" for an administrator's immediate
-// publication, and "pending_review" for a review submission.
-type MoveOutcome struct {
+// CopyOutcome is the result of the copy endpoint. Status is "copied" for a new
+// private copy, "exists" when the destination library already holds a book with
+// the same file, "published" for an administrator's immediate publication, and
+// "pending_review" for a review submission.
+type CopyOutcome struct {
 	Status     string              `json:"status"`
 	Book       *Book               `json:"book,omitempty"`
+	BookID     int64               `json:"book_id,omitempty"`
 	Submission *PublicationRequest `json:"submission,omitempty"`
 }
 
@@ -34,7 +36,7 @@ func (s *Service) SetPublicationRequester(requester PublicationRequester) {
 	s.publicationRequester = requester
 }
 
-func (s *Service) publicationRequesterForMove() PublicationRequester {
+func (s *Service) publicationRequesterForCopy() PublicationRequester {
 	s.publicationMu.RLock()
 	defer s.publicationMu.RUnlock()
 	return s.publicationRequester

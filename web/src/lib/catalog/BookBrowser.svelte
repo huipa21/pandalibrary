@@ -38,7 +38,7 @@
 		refreshKey = 0,
 		selectionEnabled = false,
 		bulkShelf,
-		bulkMove,
+		bulkCopy,
 		showCoverSize = false,
 		permissions,
 		includeHidden = false,
@@ -58,8 +58,8 @@
 		selectionEnabled?: boolean;
 		/** Collection context: id is used for bulk move/remove; canManage reflects the viewer's collection permission. */
 		bulkShelf?: { id: number; canManage: boolean };
-		/** Restricts library-scope Move: 'none' hides it, 'submit' renders the review-submission copy. */
-		bulkMove?: 'none' | 'submit';
+		/** Restricts library-scope Copy: 'none' hides it, 'submit' renders the review-submission copy. */
+		bulkCopy?: 'none' | 'submit';
 		/** Shows the one-button cover-size cycle control. */
 		showCoverSize?: boolean;
 		/** Parent-resolved library permissions; omitted for admin/system pages that keep the viewer fallback. */
@@ -99,8 +99,8 @@
 	let bulkError = $state('');
 	const fallbackManage = $derived(bulkShelf ? bulkShelf.canManage : adminCanManage);
 	const canSelect = $derived(selectionEnabled && (permissions ? permissions.canSelect : fallbackManage));
-	const canMove = $derived(bulkMove === 'none' ? false : permissions ? permissions.canMove : fallbackManage);
-	const moveIntent = $derived<'move' | 'submit'>(bulkMove === 'submit' ? 'submit' : 'move');
+	const canCopy = $derived(bulkCopy === 'none' ? false : permissions ? permissions.canCopy : fallbackManage);
+	const copyIntent = $derived<'copy' | 'submit'>(bulkCopy === 'submit' ? 'submit' : 'copy');
 	const canDelete = $derived(permissions ? permissions.canDelete : bulkShelf ? false : adminCanManage);
 	const canArchive = $derived(!bulkShelf && !permissions && adminCanManage);
 	const canRemove = $derived(bulkShelf?.canManage ?? false);
@@ -369,21 +369,21 @@
 		const succeededCount = outcome.succeeded.length;
 		const failed = outcome.failed.length;
 
-		if (action === 'move-library' || action === 'delete-library') {
+		if (action === 'copy-library' || action === 'delete-library') {
 			if (failed > 0) {
-				bulkError = action === 'move-library'
-					? moveIntent === 'submit'
+				bulkError = action === 'copy-library'
+					? copyIntent === 'submit'
 						? m['catalog.selection.submit_partial']({ moved: succeededCount, failed })
-						: m['catalog.selection.move_partial']({ moved: succeededCount, failed })
+						: m['catalog.selection.copy_partial']({ moved: succeededCount, failed })
 					: m['catalog.selection.delete_partial']({ deleted: succeededCount, failed });
 			} else {
 				clearBulkError();
 				pushToast({
 					kind: 'success',
-					message: action === 'move-library'
-						? moveIntent === 'submit'
+					message: action === 'copy-library'
+						? copyIntent === 'submit'
 							? m['catalog.selection.submit_success']({ count: succeededCount })
-							: m['catalog.selection.move_success']({ count: succeededCount })
+							: m['catalog.selection.copy_success']({ count: succeededCount })
 						: m['catalog.selection.delete_success']({ count: succeededCount })
 				});
 			}
@@ -479,12 +479,13 @@
 							excludeLibraryId={bulkShelf ? undefined : scope.library_id}
 							shelfID={bulkShelf?.id}
 							disabled={loading || loadingMore}
-							{canMove}
+							{canCopy}
+							canMove={fallbackManage}
 							{canDelete}
 							{canArchive}
 							{canRemove}
 							{canHide}
-							{moveIntent}
+							{copyIntent}
 							onexit={exitSelection}
 							onfinished={finishBulk}
 						/>

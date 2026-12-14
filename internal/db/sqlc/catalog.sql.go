@@ -988,15 +988,6 @@ func (q *Queries) CatalogDeleteBook(ctx context.Context, id int64) (int64, error
 	return result.RowsAffected()
 }
 
-const catalogDeleteBookHidden = `-- name: CatalogDeleteBookHidden :exec
-DELETE FROM book_hidden WHERE book_id = ?1
-`
-
-func (q *Queries) CatalogDeleteBookHidden(ctx context.Context, bookID int64) error {
-	_, err := q.db.ExecContext(ctx, catalogDeleteBookHidden, bookID)
-	return err
-}
-
 const catalogDeleteOrphanAuthor = `-- name: CatalogDeleteOrphanAuthor :exec
 DELETE FROM authors WHERE id = ? AND NOT EXISTS (
     SELECT 1 FROM book_authors WHERE author_id = authors.id
@@ -2325,29 +2316,6 @@ func (q *Queries) CatalogListTags(ctx context.Context, arg CatalogListTagsParams
 	return items, nil
 }
 
-const catalogMoveBookToPersonal = `-- name: CatalogMoveBookToPersonal :exec
-UPDATE books SET library_id = ?1, visibility = 'private', owner_id = ?2,
-    updated_at = ?3
-WHERE id = ?4
-`
-
-type CatalogMoveBookToPersonalParams struct {
-	LibraryID int64
-	OwnerID   sql.NullInt64
-	UpdatedAt int64
-	BookID    int64
-}
-
-func (q *Queries) CatalogMoveBookToPersonal(ctx context.Context, arg CatalogMoveBookToPersonalParams) error {
-	_, err := q.db.ExecContext(ctx, catalogMoveBookToPersonal,
-		arg.LibraryID,
-		arg.OwnerID,
-		arg.UpdatedAt,
-		arg.BookID,
-	)
-	return err
-}
-
 const catalogMoveBookToPublic = `-- name: CatalogMoveBookToPublic :exec
 UPDATE books SET library_id = ?1, visibility = 'library', owner_id = NULL,
     updated_at = ?2
@@ -2363,29 +2331,6 @@ type CatalogMoveBookToPublicParams struct {
 func (q *Queries) CatalogMoveBookToPublic(ctx context.Context, arg CatalogMoveBookToPublicParams) error {
 	_, err := q.db.ExecContext(ctx, catalogMoveBookToPublic, arg.LibraryID, arg.UpdatedAt, arg.BookID)
 	return err
-}
-
-const catalogMoveFileConflict = `-- name: CatalogMoveFileConflict :one
-SELECT EXISTS (
-    SELECT 1 FROM book_files source
-    JOIN book_files destination ON destination.sha256 = source.sha256
-    JOIN active_books b ON b.id = destination.book_id
-    WHERE source.book_id = ?1
-      AND source.deleted_at IS NULL AND destination.deleted_at IS NULL
-      AND b.library_id = ?2 AND b.id != ?1
-)
-`
-
-type CatalogMoveFileConflictParams struct {
-	BookID    int64
-	LibraryID int64
-}
-
-func (q *Queries) CatalogMoveFileConflict(ctx context.Context, arg CatalogMoveFileConflictParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, catalogMoveFileConflict, arg.BookID, arg.LibraryID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const catalogMoveLibraryBooks = `-- name: CatalogMoveLibraryBooks :exec

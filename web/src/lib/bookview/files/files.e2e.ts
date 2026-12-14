@@ -18,7 +18,7 @@ function file(id: number, format: string, name: string, size: number, added: str
 
 function makeBook(): Book {
 	return {
-		owner_id: null, visibility: 'library', can_manage_visibility: false,
+		owner_id: null, visibility: 'library', can_manage_visibility: false, can_copy: true,
 		id: 21, library_id: 1, title: 'Multi-format Book', sort_title: 'Multi-format Book',
 		subtitle: null, description: null, language: 'en', publisher: null, published_date: null,
 		page_count: null, cover_url: null, cover_source: null,
@@ -177,7 +177,7 @@ test('groups formats, selects the progress file, updates the panel, and resumes 
 	await expect(page.locator('[aria-labelledby^="file-group-"] h3')).toHaveText(['Ebook', 'Document', 'Comic']);
 	await expect(page.getByText('Grouped by Reader', { exact: true })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Sort Files' })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Move to Personal Shelf', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Copy to Private Library', exact: true })).toBeVisible();
 	await expect(panel(page).getByRole('link')).toHaveCount(0);
 	await expect(panel(page).getByRole('button', { name: /^Actions for / })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Select Manual.pdf' })).toHaveAttribute('aria-pressed', 'true');
@@ -436,7 +436,7 @@ test('places book actions beside the cover and toggles the selected default file
 	});
 	await page.goto('/books/21/files');
 	const identity = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Multi-format Book', exact: true }) });
-	await expect(identity.getByRole('button', { name: 'Move to Personal Shelf', exact: true })).toBeVisible();
+	await expect(identity.getByRole('button', { name: 'Copy to Private Library', exact: true })).toBeVisible();
 	await expect(identity.getByRole('button', { name: 'Add to Collection', exact: true })).toBeVisible();
 	await expect(identity.getByRole('button', { name: 'Add File', exact: true })).toBeVisible();
 	const summary = page.locator('section.card').filter({ has: page.getByRole('region', { name: 'Library', exact: true }) });
@@ -494,27 +494,26 @@ test('places book actions beside the cover and toggles the selected default file
 	await expect(panel(page).getByText('Primary', { exact: true })).toHaveCount(1);
 });
 
-test('moves a public book to the private library without choosing a destination', async ({ page }) => {
+test('copies a public book to the private library without choosing a destination', async ({ page }) => {
 	const state = await setup(page, { admin: true });
 	state.book = { ...state.book, visibility: 'public', owner_id: 1, library_id: 1 };
-	const privateLibrary = { id: 3, name: 'Private Shelf' };
-	const moveBodies: unknown[] = [];
-	await page.route('**/api/v1/libraries/3', (route) => route.fulfill({ json: { library: privateLibrary } }));
-	await page.route('**/api/v1/books/21/move', async (route) => {
-		moveBodies.push(route.request().postDataJSON());
-		state.book = { ...state.book, library_id: privateLibrary.id };
-		await route.fulfill({ status: 200, json: { status: 'moved', book: state.book } });
+	const copy = { ...state.book, id: 22, visibility: 'private' as const, library_id: 3 };
+	const copyBodies: unknown[] = [];
+	await page.route('**/api/v1/books/21/copy', async (route) => {
+		copyBodies.push(route.request().postDataJSON());
+		await route.fulfill({ status: 200, json: { status: 'copied', book: copy } });
 	});
 	await page.goto('/books/21/files');
-	await page.getByTestId('move-book').click();
-	const dialog = page.getByRole('dialog', { name: 'Move to Personal Shelf' });
-	await expect(dialog).toContainText('Move “Multi-format Book” to your private library? It will be visible only to you.');
+	await page.getByTestId('copy-book').click();
+	const dialog = page.getByRole('dialog', { name: 'Copy to Private Library' });
+	await expect(dialog).toContainText('Copy “Multi-format Book” to your Private Library? The public copy stays in the Public Library. Reading progress, bookmarks, and annotations are not copied.');
 	await expect(dialog.getByRole('combobox')).toHaveCount(0);
-	await dialog.getByRole('button', { name: 'Move to Personal Shelf', exact: true }).click();
-	await expect(page.getByText('Moved “Multi-format Book” to your private library.', { exact: true })).toBeVisible();
-	expect(moveBodies).toEqual([{}]);
-	expect(state.book.library_id).toBe(privateLibrary.id);
-	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText(privateLibrary.name);
+	await dialog.getByRole('button', { name: 'Copy to Private Library', exact: true }).click();
+	await expect(page.getByText('Copied “Multi-format Book” to your Private Library.', { exact: true })).toBeVisible();
+	expect(copyBodies).toEqual([{}]);
+	// The public source book keeps its library, files and reading data.
+	expect(state.book.library_id).toBe(1);
+	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText('Family Library');
 	expect(state.book.files).toHaveLength(5);
 	await expect(page.locator('button[aria-label^="Select "]')).toHaveCount(5);
 });
@@ -523,46 +522,46 @@ test('submits a private-book copy for review without changing the private book',
 	const state = await setup(page, { admin: true });
 	const original = { ...state.book, visibility: 'private' as const, owner_id: 1, library_id: 1 };
 	state.book = original;
-	const moveBodies: unknown[] = [];
-	await page.route('**/api/v1/books/21/move', async (route) => {
-		moveBodies.push(route.request().postDataJSON());
+	const copyBodies: unknown[] = [];
+	await page.route('**/api/v1/books/21/copy', async (route) => {
+		copyBodies.push(route.request().postDataJSON());
 		await route.fulfill({ status: 202, json: {
 			status: 'pending_review', book: original,
 			submission: { id: 77, book_id: 21, status: 'pending_review', title: original.title }
 		} });
 	});
 	await page.goto('/books/21/files');
-	await page.getByTestId('move-book').click();
-	const dialog = page.getByRole('dialog', { name: 'Publish to Public Library' });
+	await page.getByTestId('copy-book').click();
+	const dialog = page.getByRole('dialog', { name: 'Copy to Public Library' });
 	await expect(dialog).toContainText('copy');
 	await expect(dialog).toContainText('administrator review');
 	await expect(dialog).toContainText('Personal reading data is not copied');
 	await expect(dialog).toContainText('public metadata');
 	await expect(dialog.getByRole('combobox')).toHaveCount(0);
-	await dialog.getByRole('button', { name: 'Publish to Public Library', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Copy to Public Library', exact: true }).click();
 	await expect(page.getByText('A copy was submitted for administrator review. Your private book is unchanged.', { exact: true })).toBeVisible();
-	expect(moveBodies).toEqual([{}]);
+	expect(copyBodies).toEqual([{}]);
 	expect(state.book).toEqual(original);
 	await expect(page.getByRole('region', { name: 'Library', exact: true })).toContainText('Family Library');
 });
 
-test('reports a failed move without changing the library', async ({ page }) => {
+test('reports a failed copy without changing the library', async ({ page }) => {
 	const state = await setup(page, { admin: true });
-	await page.route('**/api/v1/books/21/move', (route) => route.fulfill({
-		status: 409, contentType: 'application/problem+json', json: { detail: 'Move unavailable' }
+	await page.route('**/api/v1/books/21/copy', (route) => route.fulfill({
+		status: 409, contentType: 'application/problem+json', json: { detail: 'Copy unavailable' }
 	}));
 	await page.goto('/books/21/files');
-	await page.getByTestId('move-book').click();
-	const dialog = page.getByRole('dialog', { name: 'Move to Personal Shelf' });
-	await dialog.getByRole('button', { name: 'Move to Personal Shelf', exact: true }).click();
-	await expect(dialog.getByRole('alert')).toHaveText('Could not move or publish the book. Please try again.');
+	await page.getByTestId('copy-book').click();
+	const dialog = page.getByRole('dialog', { name: 'Copy to Private Library' });
+	await dialog.getByRole('button', { name: 'Copy to Private Library', exact: true }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Could not copy the book. Please try again.');
 	expect(state.book.library_id).toBe(1);
 });
 
-test('disables moving while offline', async ({ page, context }) => {
+test('hides the copy action while offline', async ({ page, context }) => {
 	await setup(page, { admin: true });
 	await page.goto('/books/21/files');
-	await expect(page.getByTestId('move-book')).toBeEnabled();
+	await expect(page.getByTestId('copy-book')).toBeVisible();
 	await context.setOffline(true);
-	await expect(page.getByTestId('move-book')).toBeDisabled();
+	await expect(page.getByTestId('copy-book')).toHaveCount(0);
 });

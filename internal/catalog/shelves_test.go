@@ -296,6 +296,11 @@ func TestShelfVisibilityOrderingAndCounts(t *testing.T) {
 		t.Fatalf("first page = %+v, %v", first, err)
 	}
 	detail, err := fixture.service.GetBook(ctx, reader, 101)
+	if err == nil {
+		// List DTOs leave viewer-scoped permissions false, so clear the detail's
+		// copy flag before comparing the hydrated metadata.
+		detail.CanCopy = false
+	}
 	if err != nil || !reflect.DeepEqual(first.Items[0], detail) {
 		t.Fatalf("shelf book was not hydrated like catalog detail: %+v, %+v, %v", first.Items[0], detail, err)
 	}

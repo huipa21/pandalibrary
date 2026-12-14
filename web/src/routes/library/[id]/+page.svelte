@@ -32,7 +32,7 @@
 	// rights come from the viewer's administrator flag inside BookBrowser.
 	const permissions = $derived<LibraryBookPermissions | undefined>(
 		personal
-			? { canSelect: true, canEdit: true, canDelete: true, canMove: true, canUpload: true, canHide: true }
+			? { canSelect: true, canEdit: true, canDelete: true, canCopy: true, canUpload: true, canHide: true }
 			: undefined
 	);
 
@@ -141,7 +141,7 @@
 			{refreshKey}
 			toolbarActions={shelfControls}
 			toolbarTrailingActions={shelfTrailing}
-			bulkMove={personal ? 'submit' : 'none'}
+			bulkCopy={personal ? 'submit' : 'none'}
 		/>
 	{/if}
 </section>

@@ -43,7 +43,7 @@ func CatalogMount(service *catalog.Service, authentication *auth.Service, logger
 			secured.With(cookieProtection).Delete("/api/v1/books/{id}/files/{fileID}", handler.withViewer(handler.deleteBookFile))
 			secured.With(cookieProtection).Put("/api/v1/books/{id}/cover", handler.withViewer(handler.updateCover))
 			secured.With(cookieProtection).Put("/api/v1/books/{id}/default-file", handler.withViewer(handler.setDefaultFile))
-			secured.With(cookieProtection).Post("/api/v1/books/{id}/move", handler.withViewer(handler.moveBook))
+			secured.With(cookieProtection).Post("/api/v1/books/{id}/copy", handler.withViewer(handler.copyBook))
 			secured.Get("/api/v1/me/private-shelf", handler.withViewer(handler.privateShelf))
 			secured.Get("/api/v1/me/capabilities", handler.withViewer(handler.capabilities))
 			secured.With(cookieProtection).Put("/api/v1/books/{id}/hidden", handler.withViewer(handler.setHidden(true)))
@@ -252,7 +252,7 @@ func (h *catalogHTTP) capabilities(w http.ResponseWriter, r *http.Request, viewe
 	h.writeJSON(w, http.StatusOK, result)
 }
 
-func (h *catalogHTTP) moveBook(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
+func (h *catalogHTTP) copyBook(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -261,13 +261,13 @@ func (h *catalogHTTP) moveBook(w http.ResponseWriter, r *http.Request, viewer ca
 	if !h.decodeJSON(w, r, &body) {
 		return
 	}
-	outcome, err := h.service.MoveBook(r.Context(), viewer, id)
+	outcome, err := h.service.CopyBook(r.Context(), viewer, id)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
 	}
 	status := http.StatusOK
-	if outcome.Status != "moved" {
+	if outcome.Status != "copied" && outcome.Status != "exists" {
 		status = http.StatusAccepted
 	}
 	h.writeJSON(w, status, outcome)

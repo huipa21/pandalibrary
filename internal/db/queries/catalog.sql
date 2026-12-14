@@ -526,28 +526,10 @@ AND (CAST(sqlc.arg(include_hidden) AS INTEGER) = 1 OR NOT EXISTS (
     SELECT 1 FROM book_hidden h WHERE h.book_id = b.id AND h.user_id = sqlc.arg(user_id)
 ));
 
--- name: CatalogMoveFileConflict :one
-SELECT EXISTS (
-    SELECT 1 FROM book_files source
-    JOIN book_files destination ON destination.sha256 = source.sha256
-    JOIN active_books b ON b.id = destination.book_id
-    WHERE source.book_id = sqlc.arg(book_id)
-      AND source.deleted_at IS NULL AND destination.deleted_at IS NULL
-      AND b.library_id = sqlc.arg(library_id) AND b.id != sqlc.arg(book_id)
-);
-
 -- name: CatalogMoveBookToPublic :exec
 UPDATE books SET library_id = sqlc.arg(library_id), visibility = 'library', owner_id = NULL,
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(book_id);
-
--- name: CatalogMoveBookToPersonal :exec
-UPDATE books SET library_id = sqlc.arg(library_id), visibility = 'private', owner_id = sqlc.arg(owner_id),
-    updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(book_id);
-
--- name: CatalogDeleteBookHidden :exec
-DELETE FROM book_hidden WHERE book_id = sqlc.arg(book_id);
 
 -- name: BookBySHA256 :one
 SELECT b.id AS book_id, f.id AS book_file_id, b.title, b.library_id, l.name AS library_name,

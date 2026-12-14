@@ -109,7 +109,7 @@ func TestArchiveHTTPLifecycle(t *testing.T) {
 		t.Fatalf("archived detail = %d %s", res.Code, res.Body.String())
 	}
 	book := decodeArchiveBook(t, res.Body.Bytes())
-	if !book.Unavailable || len(book.Files) != 0 || book.CanEdit || book.CanDelete || book.CanMove {
+	if !book.Unavailable || len(book.Files) != 0 || book.CanEdit || book.CanDelete || book.CanCopy {
 		t.Fatalf("archived detail = %+v", book)
 	}
 

@@ -23,7 +23,7 @@
 	import { buildFilesModel, type FileItem } from '../files/files-model.js';
 	import { setDefaultFile, deleteBookFile } from '../files/files-api.js';
 	import AddFileButton from '../files/AddFileButton.svelte';
-	import MoveBookButton from '../files/MoveBookButton.svelte';
+	import CopyBookButton from '../files/CopyBookButton.svelte';
 	import BookShelfTags from '../details/BookShelfTags.svelte';
 	import { createBookShelves } from '../details/book-shelves.svelte.js';
 	import ShelfPopover from '../ShelfPopover.svelte';
@@ -250,9 +250,9 @@
 				{/if}
 			{/snippet}
 			{#snippet actions()}
-				{#if context.canEditMetadata}
+				{#if book.can_copy === true && online}
 					{#key book.id}
-						<MoveBookButton {book} offline={!online} onMoved={(updated) => { context.book = updated; }} />
+						<CopyBookButton {book} />
 					{/key}
 				{/if}
 				{#if online}<ShelfPopover bookId={book.id} variant="plain-icon" placement="down" memberIds={shelves.memberIds} />{/if}

@@ -8,7 +8,7 @@
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { dangerButton, primaryButton, secondaryButton } from '#lib/admin/ui.js';
 	import { controlButtonClass, controlIconClass, filterControlClass, iconControlClass } from './filter-styles.js';
-	import { deleteBooks, archiveBooks, hideBooks, moveBooks, type BulkBookOutcome } from './api.js';
+	import { deleteBooks, archiveBooks, hideBooks, copyBooks, type BulkBookOutcome } from './api.js';
 	import { loadCollectionTargets } from '#lib/shelves/addable.js';
 	import { moveBooksToShelf, removeBooksFromShelf } from '#lib/shelves/api.js';
 	import { shelfErrorKey } from '#lib/shelves/form.js';
@@ -16,7 +16,7 @@
 	import type { Book, BulkAction } from './types.js';
 	import { notifyBooksChanged } from './events.js';
 
-	type Dialog = 'move' | 'remove' | 'delete' | 'archive' | 'hide';
+	type Dialog = 'copy' | 'move' | 'remove' | 'delete' | 'archive' | 'hide';
 	type Target = { id: number; name: string };
 
 	let {
@@ -24,13 +24,14 @@
 		shelfID,
 		onexit,
 		disabled = false,
+		canCopy = false,
 		canMove = false,
 		canDelete = false,
 		canArchive = false,
 		canRemove = false,
 		canHide = false,
-		/** 'submit' renders the review-submission copy for library-scope moves. */
-		moveIntent = 'move',
+		/** 'submit' renders the review-submission copy for library-scope copies. */
+		copyIntent = 'copy',
 		onfinished
 	}: {
 		selected: readonly Book[];
@@ -38,7 +39,9 @@
 		shelfID?: number;
 		onexit: () => void;
 		disabled?: boolean;
-		/** Library move permission (library scope) or collection move permission (collection scope). */
+		/** Library-scope copy permission; copying never removes the source book. */
+		canCopy?: boolean;
+		/** Collection-scope move permission; never offered in library scope. */
 		canMove?: boolean;
 		/** Library delete permission; never offered in collection scope. */
 		canDelete?: boolean;
@@ -48,13 +51,13 @@
 		canRemove?: boolean;
 		/** Hiding is a personal-shelf feature; access to it is decided by the page. */
 		canHide?: boolean;
-		/** 'submit' renders the review-submission copy for library-scope moves. */
-		moveIntent?: 'move' | 'submit';
+		/** 'submit' renders the review-submission copy for library-scope copies. */
+		copyIntent?: 'copy' | 'submit';
 		onfinished: (action: BulkAction, outcome: BulkBookOutcome) => void;
 	} = $props();
 
 	const mode = $derived(shelfID === undefined ? 'library' : 'collection');
-	const moveDialogId = $derived(mode === 'library' ? 'catalog-bulk-move' : 'collection-bulk-move');
+	const copyDialogId = $derived(mode === 'library' ? 'catalog-bulk-copy' : 'collection-bulk-move');
 	let dialog = $state<Dialog | null>(null);
 	let targets = $state<Target[]>([]);
 	let destination = $state('');
@@ -64,9 +67,9 @@
 	let controller: AbortController | null = null;
 	const ids = $derived([...new Set(selected.map((book) => book.id))]);
 	const count = $derived(ids.length);
-	const moveLabel = $derived(moveIntent === 'submit' ? m['catalog.selection.submit']() : m['catalog.selection.move']());
-	const moveTitle = $derived(moveIntent === 'submit' ? m['catalog.selection.submit_title']() : m['catalog.selection.move_title']());
-	const moveDescription = $derived(moveIntent === 'submit' ? m['catalog.selection.submit_description']({ count }) : m['catalog.selection.move_description']({ count }));
+	const copyLabel = $derived(copyIntent === 'submit' ? m['catalog.selection.submit']() : m['catalog.selection.copy']());
+	const copyTitle = $derived(copyIntent === 'submit' ? m['catalog.selection.submit_title']() : m['catalog.selection.copy_title']());
+	const copyDescription = $derived(copyIntent === 'submit' ? m['catalog.selection.submit_description']({ count }) : m['catalog.selection.copy_description']({ count }));
 
 	onDestroy(() => controller?.abort());
 
@@ -97,9 +100,9 @@
 		}
 	}
 
-	function openMove() {
+	function openCopy() {
 		if (disabled || count === 0) return;
-		dialog = 'move';
+		dialog = mode === 'library' ? 'copy' : 'move';
 		destination = '';
 		error = '';
 		if (mode === 'collection') {
@@ -146,7 +149,7 @@
 			if (action === 'hide' || mode === 'library') notifyBooksChanged();
 			if (mode === 'collection') {
 				window.dispatchEvent(new Event('pandalibrary-shelves-changed'));
-			} else if (action === 'move-library') {
+			} else if (action === 'copy-library') {
 				window.dispatchEvent(new Event('pandalibrary-libraries-changed'));
 			}
 		}
@@ -154,7 +157,7 @@
 		onfinished(action, outcome);
 	}
 
-	async function submitMove(event: SubmitEvent) {
+	async function submitCopy(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy || loading || count === 0) return;
 		let targetID = 0;
@@ -170,9 +173,9 @@
 		error = '';
 		try {
 			const outcome = mode === 'library'
-				? await moveBooks(ids, request.signal)
+				? await copyBooks(ids, request.signal)
 				: await moveBooksToShelf(ids, shelfID!, targetID, request.signal);
-			finish(mode === 'library' ? 'move-library' : 'move-collection', outcome);
+			finish(mode === 'library' ? 'copy-library' : 'move-collection', outcome);
 		} catch (cause) {
 			if (request.signal.aborted) return;
 			error = translate(shelfErrorKey(cause, 'bulk'));
@@ -235,10 +238,10 @@
 
 <div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={mode === 'library' ? m['catalog.selection.actions']() : m['shelves.bulk.actions']()} data-testid="selection-bulk-bar">
 	<span class="text-sm text-slate-600" aria-live="polite" data-testid="selection-count">{m['catalog.books.selected']({ count })}</span>
-	{#if mode === 'library' && canMove}
-		<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
-			<Icon name="move" class={controlIconClass} />
-			<span>{moveLabel}</span>
+	{#if mode === 'library' && canCopy}
+		<button type="button" class={controlButtonClass} {disabled} onclick={openCopy} data-testid="selection-copy">
+			<Icon name="copy" class={controlIconClass} />
+			<span>{copyLabel}</span>
 		</button>
 	{/if}
 	{#if mode === 'library' && canArchive}
@@ -253,7 +256,7 @@
 			<span>{m['catalog.selection.delete']()}</span>
 		</button>
 	{:else if mode === 'collection' && canMove}
-		<button type="button" class={controlButtonClass} {disabled} onclick={openMove} data-testid="selection-move">
+		<button type="button" class={controlButtonClass} {disabled} onclick={openCopy} data-testid="selection-move">
 			<Icon name="move" class={controlIconClass} />
 			<span>{m['shelves.bulk.move']()}</span>
 		</button>
@@ -282,23 +285,23 @@
 </div>
 
 {#if mode === 'library'}
-	<DialogShell open={dialog === 'move'} id={moveDialogId} title={moveTitle} busy={busy} initialFocus={`#${moveDialogId}-submit`} onclose={close}>
-		<form onsubmit={submitMove} novalidate>
-			<p class="mt-3 text-sm text-slate-600">{moveDescription}</p>
+	<DialogShell open={dialog === 'copy'} id={copyDialogId} title={copyTitle} busy={busy} initialFocus={`#${copyDialogId}-submit`} onclose={close}>
+		<form onsubmit={submitCopy} novalidate>
+			<p class="mt-3 text-sm text-slate-600">{copyDescription}</p>
 			{#if error}
 				<AppMessage kind="error" class="mt-3" message={error} />
 			{/if}
 			<div class="mt-5 flex justify-end gap-3 border-t border-slate-200 pt-4">
 				<button type="button" class={secondaryButton} disabled={busy} onclick={close}>{m['upload.dialog.close']()}</button>
-				<button id={`${moveDialogId}-submit`} type="submit" class={primaryButton} disabled={busy}>
-					{moveLabel}
+				<button id={`${copyDialogId}-submit`} type="submit" class={primaryButton} disabled={busy}>
+					{copyLabel}
 				</button>
 			</div>
 		</form>
 	</DialogShell>
 {:else}
-	<DialogShell open={dialog === 'move'} id={moveDialogId} title={m['shelves.bulk.move_title']()} busy={busy} initialFocus={`#${moveDialogId}-destination`} onclose={close}>
-		<form onsubmit={submitMove} novalidate>
+	<DialogShell open={dialog === 'move'} id={copyDialogId} title={m['shelves.bulk.move_title']()} busy={busy} initialFocus={`#${copyDialogId}-destination`} onclose={close}>
+		<form onsubmit={submitCopy} novalidate>
 			<p class="mt-3 text-sm text-slate-600">{m['shelves.bulk.move_description']({ count })}</p>
 			{#if loading}
 				<p use:showLoadingAfterDelay role="status" class="mt-3 text-sm text-slate-600">{m['catalog.loading']()}</p>
@@ -307,7 +310,7 @@
 			{/if}
 			<label class="mt-4 grid gap-2 text-sm font-medium">
 				<span>{m['shelves.bulk.destination']()}</span>
-				<select id={`${moveDialogId}-destination`} class={filterControlClass} bind:value={destination} disabled={loading || busy}>
+				<select id={`${copyDialogId}-destination`} class={filterControlClass} bind:value={destination} disabled={loading || busy}>
 					<option value="">{m['shelves.bulk.move_choose']()}</option>
 					{#each targets as target (target.id)}
 						<option value={String(target.id)}>{target.name}</option>

@@ -108,7 +108,7 @@ type Book struct {
 	CanManageVisibility bool   `json:"can_manage_visibility"`
 	CanEdit             bool   `json:"can_edit"`
 	CanDelete           bool   `json:"can_delete"`
-	CanMove             bool   `json:"can_move"`
+	CanCopy             bool   `json:"can_copy"`
 	CanHide             bool   `json:"can_hide"`
 	// Unavailable means the book is archived or purged: metadata is readable, content is not.
 	Unavailable   bool             `json:"unavailable,omitempty"`
