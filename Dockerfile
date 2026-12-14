@@ -23,10 +23,19 @@ ENV GOPROXY=${GOPROXY} \
     GOSUMDB=${GOSUMDB}
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    for attempt in 1 2 3 4 5; do \
+      if go mod download; then exit 0; fi; \
+      echo "go mod download failed (attempt ${attempt}/5); retrying in 3s..." >&2; \
+      sleep 3; \
+    done; \
+    echo "go mod download failed after 5 attempts" >&2; \
+    exit 1
 COPY . .
 COPY --from=web /src/web/build ./web/build
-RUN CGO_ENABLED=0 go run ./internal/buildinfo/cmd/checkstamp \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go run ./internal/buildinfo/cmd/checkstamp \
       -commit "${COMMIT}" -date "${COMMIT_DATE}" -dirty "${DIRTY}" -release "${RELEASE}" \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false \
       -ldflags="-s -w -X pandalibrary/internal/buildinfo.stampCommit=${COMMIT} -X pandalibrary/internal/buildinfo.stampCommitDate=${COMMIT_DATE} -X pandalibrary/internal/buildinfo.stampDirty=${DIRTY} -X pandalibrary/internal/buildinfo.stampRelease=${RELEASE}" \
