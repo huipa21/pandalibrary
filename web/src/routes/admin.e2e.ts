@@ -512,7 +512,10 @@ test('runs maintenance jobs and handles a job that is already running', async ({
 	const backupCard = page.getByRole('listitem').filter({ hasText: 'Database backup' });
 	await expect(backupCard.getByText('Every 24 h')).toBeVisible();
 	await expect(backupCard.getByText('Not since the server started')).toBeVisible();
+	await page.getByRole('button', { name: 'Maintenance' }).click();
+	await expect(page.getByText('Scheduled jobs keep the database and storage healthy. You can also run one now.')).toBeVisible();
 	await expect(page.getByText('resets when the server restarts')).toBeVisible();
+	await page.keyboard.press('Escape');
 
 	await confirmInApp(page, () => page.getByRole('button', { name: 'Run Database backup now' }).click());
 	await expect(backupCard.getByText('“Database backup” was started.')).toBeVisible();

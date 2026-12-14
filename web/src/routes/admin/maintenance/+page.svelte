@@ -11,8 +11,11 @@
 	import { formatTimestamp, isMaintenanceActive, scheduleParts } from '#lib/admin/jobs.js';
 	import { BoundedPoller } from '#lib/admin/poller.js';
 	import type { MaintenanceJob } from '#lib/admin/types.js';
-	import { panelClass, primaryButton, secondaryButton } from '#lib/admin/ui.js';
+	import { panelClass, primaryButton } from '#lib/admin/ui.js';
+	import Icon from '#lib/bookview/Icon.svelte';
+	import { controlIconClass, helpControlClass, iconControlClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
+	import HelpPopover from '#lib/ui/HelpPopover.svelte';
 
 	const POLL_INTERVAL_MS = 2000;
 	const POLL_MAX_TICKS = 90;
@@ -204,61 +207,86 @@
 
 <section class="space-y-8" aria-labelledby="maintenance-heading">
 	<h1 id="maintenance-heading" class="sr-only">{m['admin.maintenance.title']()}</h1>
-	<p class="text-sm text-slate-500">{m['admin.maintenance.restart_note']()}</p>
 
-	{#if status === 'error'}
-		<AdminAlert message={translate(adminErrorKey(loadError, 'load'))} error={loadError} onretry={load} />
-	{:else if status === 'loading'}
-		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.maintenance.loading']()}</p>
-	{:else}
+	<section class={panelClass} aria-labelledby="maintenance-jobs-heading" aria-busy={status === 'loading' || refreshing}>
 		<div class="flex flex-wrap items-center justify-between gap-3">
+			<h2 id="maintenance-jobs-heading" class="text-xl font-semibold">{m['admin.maintenance.title']()}</h2>
+			<div class="ml-auto flex items-center gap-2">
+				<HelpPopover popoverId="maintenance-help" label={m['admin.maintenance.title']()}>
+					{#snippet trigger({ expanded, controls, toggle })}
+						<button
+							type="button"
+							class={helpControlClass}
+							aria-label={m['admin.maintenance.title']()}
+							title={m['admin.maintenance.title']()}
+							aria-expanded={expanded}
+							aria-controls={controls}
+							onclick={toggle}
+						>
+							<Icon name="info" class={controlIconClass} />
+						</button>
+					{/snippet}
+					<p>{m['admin.maintenance.description']()}</p>
+					<p class="text-slate-500">{m['admin.maintenance.restart_note']()}</p>
+				</HelpPopover>
+				<button
+					type="button"
+					class={iconControlClass}
+					aria-label={m['admin.maintenance.refresh']()}
+					title={m['admin.maintenance.refresh']()}
+					disabled={refreshing || status !== 'ready'}
+					onclick={manualRefresh}
+				>
+					<Icon name="refresh" class={controlIconClass} />
+				</button>
+			</div>
+		</div>
+
+		{#if status === 'error'}
+			<AdminAlert message={translate(adminErrorKey(loadError, 'load'))} error={loadError} onretry={load} />
+		{:else if status === 'loading'}
+			<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['admin.maintenance.loading']()}</p>
+		{:else}
 			{#if jobs.some(isMaintenanceActive)}
 				<p class="text-sm text-slate-600" role="status">{m['admin.maintenance.auto_refresh']()}</p>
-			{:else}
-				<span></span>
 			{/if}
-			<button type="button" class={secondaryButton} disabled={refreshing} onclick={manualRefresh}>
-				{refreshing ? m['admin.maintenance.refreshing']() : m['admin.maintenance.refresh']()}
-			</button>
-		</div>
-		{#if refreshError}
-			<AdminAlert message={translate(adminErrorKey(refreshError, 'load'))} error={refreshError} onretry={manualRefresh} />
-		{/if}
-		{#if jobs.length === 0}
-			<p class="card p-6 text-slate-600">{m['admin.maintenance.empty']()}</p>
-		{:else}
-			<ul class="grid gap-4 md:grid-cols-2">
-				{#each jobs as job (job.name)}
-					{@const active = isMaintenanceActive(job)}
-					<li class={panelClass} aria-labelledby={`job-${job.name}`}>
-						<div class="flex flex-wrap items-start justify-between gap-2">
-							<div class="space-y-1">
-								<h2 id={`job-${job.name}`} class="text-lg font-semibold">{jobName(job.name)}</h2>
+			{#if refreshError}
+				<AdminAlert message={translate(adminErrorKey(refreshError, 'load'))} error={refreshError} onretry={manualRefresh} />
+			{/if}
+			{#if jobs.length === 0}
+				<p class="text-slate-600">{m['admin.maintenance.empty']()}</p>
+			{:else}
+				<ul class="divide-y divide-slate-200">
+					{#each jobs as job (job.name)}
+						{@const active = isMaintenanceActive(job)}
+						<li class="flex flex-wrap items-center gap-x-6 gap-y-3 py-4 first:pt-0 last:pb-0" aria-labelledby={`job-${job.name}`}>
+							<div class="min-w-0 flex-1 space-y-2">
+								<div class="flex flex-wrap items-center gap-2">
+									<h3 id={`job-${job.name}`} class="text-base font-semibold">{jobName(job.name)}</h3>
+									<span class={`rounded-full border px-2 py-0.5 text-xs ${statusClass(job.status)}`}>{statusLabel(job.status)}</span>
+								</div>
 								<p class="font-mono text-xs text-slate-500">{job.name}</p>
-							</div>
-							<span class={`rounded-full border px-2 py-0.5 text-xs ${statusClass(job.status)}`}>{statusLabel(job.status)}</span>
-						</div>
-						{#if jobDescription(job.name)}<p class="text-sm text-slate-600">{jobDescription(job.name)}</p>{/if}
-						<dl class="grid gap-1 text-sm text-slate-600">
-							<div class="flex gap-2"><dt>{m['admin.maintenance.schedule']()}</dt><dd>{scheduleLabel(job.schedule)}</dd></div>
-							<div class="flex gap-2">
-								<dt>{m['admin.maintenance.last_run']()}</dt>
-								<dd>
+								{#if jobDescription(job.name)}<p class="text-sm text-slate-600">{jobDescription(job.name)}</p>{/if}
+								<dl class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-600">
+									<div class="flex gap-2"><dt>{m['admin.maintenance.schedule']()}</dt><dd>{scheduleLabel(job.schedule)}</dd></div>
+									<div class="flex gap-2">
+										<dt>{m['admin.maintenance.last_run']()}</dt>
+										<dd>
+											{#if job.last_run}
+												{formatTimestamp(job.last_run.completed_at ?? job.last_run.started_at ?? job.last_run.accepted_at)}
+											{:else}
+												{m['admin.maintenance.never']()}
+											{/if}
+										</dd>
+									</div>
 									{#if job.last_run}
-										{formatTimestamp(job.last_run.completed_at ?? job.last_run.started_at ?? job.last_run.accepted_at)}
-									{:else}
-										{m['admin.maintenance.never']()}
+										<div class="flex gap-2"><dt>{m['admin.maintenance.last_status']()}</dt><dd>{statusLabel(job.last_run.status)}</dd></div>
 									{/if}
-								</dd>
+								</dl>
+								{#if messages[job.name]}
+									<AppMessage kind={messages[job.name].error ? 'error' : 'success'} message={messages[job.name].text} />
+								{/if}
 							</div>
-							{#if job.last_run}
-								<div class="flex gap-2"><dt>{m['admin.maintenance.last_status']()}</dt><dd>{statusLabel(job.last_run.status)}</dd></div>
-							{/if}
-						</dl>
-						{#if messages[job.name]}
-							<AppMessage kind={messages[job.name].error ? 'error' : 'success'} message={messages[job.name].text} />
-						{/if}
-						<div>
 							<button
 								type="button"
 								class={primaryButton}
@@ -268,10 +296,10 @@
 							>
 								{running[job.name] ? m['admin.maintenance.starting']() : active ? m['admin.maintenance.in_progress']() : m['admin.maintenance.run']()}
 							</button>
-						</div>
-					</li>
-				{/each}
-			</ul>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		{/if}
-	{/if}
+	</section>
 </section>
