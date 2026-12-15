@@ -55,6 +55,52 @@ describe('reading session lifecycle', () => {
 		expect(completed.mock.calls.map(([mutation]) => mutation.data.active_seconds)).toEqual([40, 35]);
 	});
 
+	it('keeps one session across a short window switch without counting hidden time', () => {
+		const completed = vi.fn();
+		const clock = new ReadingSessions(7, () => 0.4, completed);
+		clock.start();
+		vi.advanceTimersByTime(60000);
+		clock.activity();
+		clock.pause();
+		vi.advanceTimersByTime(120000);
+		clock.resume();
+		vi.advanceTimersByTime(60000);
+		clock.activity();
+		clock.stop();
+		expect(completed).toHaveBeenCalledOnce();
+		expect(completed.mock.calls[0][0].data.active_seconds).toBe(120);
+	});
+
+	it('starts a separate session when the window was hidden past the idle threshold', () => {
+		const completed = vi.fn();
+		const clock = new ReadingSessions(7, () => 0.2, completed);
+		clock.start();
+		vi.advanceTimersByTime(60000);
+		clock.activity();
+		clock.pause();
+		vi.advanceTimersByTime(IDLE_MS + 1000);
+		clock.resume();
+		vi.advanceTimersByTime(45000);
+		clock.activity();
+		clock.stop();
+		expect(completed).toHaveBeenCalledTimes(2);
+		expect(completed.mock.calls[0][0].data.active_seconds).toBe(60);
+		expect(completed.mock.calls[1][0].data.active_seconds).toBe(45);
+	});
+
+	it('records only foreground time when stopped while still hidden', () => {
+		const completed = vi.fn();
+		const clock = new ReadingSessions(7, () => 0.4, completed);
+		clock.start();
+		vi.advanceTimersByTime(180000);
+		clock.activity();
+		clock.pause();
+		vi.advanceTimersByTime(600000);
+		clock.stop();
+		expect(completed).toHaveBeenCalledOnce();
+		expect(completed.mock.calls[0][0].data.active_seconds).toBe(180);
+	});
+
 	it('retains failed session writes and retries with the same id', async () => {
 		const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
 		const onError = vi.fn();

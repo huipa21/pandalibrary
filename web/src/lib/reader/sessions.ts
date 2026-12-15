@@ -9,6 +9,8 @@ interface ActiveSession {
 	startedAt: number;
 	lastActivity: number;
 	startPercentage: number;
+	hiddenMs: number;
+	pausedAt: number | null;
 }
 
 export class ReadingSessions {
@@ -25,11 +27,18 @@ export class ReadingSessions {
 	start(): void {
 		if (this.active) return;
 		const now = this.now();
-		this.active = { startedAt: now, lastActivity: now, startPercentage: fraction(this.currentFraction()) };
+		this.active = {
+			startedAt: now,
+			lastActivity: now,
+			startPercentage: fraction(this.currentFraction()),
+			hiddenMs: 0,
+			pausedAt: null
+		};
 		this.scheduleIdle();
 	}
 
 	activity(): void {
+		if (this.active && this.active.pausedAt !== null) return;
 		const now = this.now();
 		if (this.active && now >= this.active.lastActivity + IDLE_MS) this.stop();
 		if (!this.active) {
@@ -40,14 +49,48 @@ export class ReadingSessions {
 		this.scheduleIdle();
 	}
 
+	pause(): void {
+		const active = this.active;
+		if (!active || active.pausedAt !== null) return;
+		active.pausedAt = this.now();
+		if (this.timer !== null) clearTimeout(this.timer);
+		this.timer = null;
+	}
+
+	resume(): void {
+		const active = this.active;
+		if (!active) {
+			this.start();
+			return;
+		}
+		if (active.pausedAt === null) {
+			this.activity();
+			return;
+		}
+		const now = this.now();
+		if (now - active.pausedAt >= IDLE_MS) {
+			this.stop();
+			this.start();
+			return;
+		}
+		active.hiddenMs += now - active.pausedAt;
+		active.pausedAt = null;
+		active.lastActivity = now;
+		this.scheduleIdle();
+	}
+
 	stop(): void {
 		if (this.timer !== null) clearTimeout(this.timer);
 		this.timer = null;
 		const active = this.active;
 		this.active = null;
 		if (!active) return;
-		const endedAt = Math.max(active.startedAt, Math.min(this.now(), active.lastActivity + IDLE_MS));
-		if (endedAt - active.startedAt < MIN_SESSION_MS) return;
+		const now = this.now();
+		const endedAt = Math.max(active.startedAt, Math.min(now, active.lastActivity + IDLE_MS));
+		const hiddenMs = active.hiddenMs +
+			(active.pausedAt === null ? 0 : Math.max(0, endedAt - active.pausedAt));
+		const activeMs = Math.max(0, endedAt - active.startedAt - hiddenMs);
+		if (activeMs < MIN_SESSION_MS) return;
 		this.completed({
 			entity: 'reading_sessions',
 			id: uuidv7(),
@@ -59,7 +102,7 @@ export class ReadingSessions {
 				device: DEVICE_NAME,
 				started_at: active.startedAt,
 				ended_at: endedAt,
-				active_seconds: Math.floor((endedAt - active.startedAt) / 1000),
+				active_seconds: Math.floor(activeMs / 1000),
 				start_percentage: active.startPercentage,
 				end_percentage: fraction(this.currentFraction())
 			}

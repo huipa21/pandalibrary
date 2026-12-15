@@ -162,11 +162,11 @@ export function createReaderController(params: () => { bookId: string; fileId: s
 		const visibility = () => {
 			if (!ready) return;
 			if (document.hidden) {
-				sessionClock?.stop();
+				sessionClock?.pause();
 				if (!closing) void saveView().catch(reportPendingError);
 				flushInBackground();
 			} else {
-				sessionClock?.start();
+				sessionClock?.resume();
 			}
 		};
 		window.addEventListener('keydown', onKeydown);
