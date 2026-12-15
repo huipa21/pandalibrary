@@ -101,11 +101,15 @@
 		{/if}
 		{#if context.book && summary && loadedBookId === context.book.id}
 			{#key context.book.id}
-				<div class="min-w-0 space-y-5">
-					<LogSummary bookId={context.book.id} {summary} {userBook} />
-					<ProgressChart {summary} />
-					<SessionsTable bookId={context.book.id} {timezone} {refreshVersion}
-						cycleCount={summary.attempts.length} />
+				<div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+					<div class="min-w-0">
+						<LogSummary bookId={context.book.id} {summary} {userBook} />
+					</div>
+					<div class="min-w-0 space-y-4">
+						<ProgressChart {summary} />
+						<SessionsTable bookId={context.book.id} {timezone} {refreshVersion}
+							cycleCount={summary.attempts.length} />
+					</div>
 				</div>
 			{/key}
 		{:else if loading && !error}
