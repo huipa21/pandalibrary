@@ -76,7 +76,7 @@ func (p *passwordManager) verify(ctx context.Context, password, encoded string) 
 	}
 	defer p.release()
 
-	key := argon2.IDKey([]byte(password), parsed.salt, parsed.time, parsed.memory, parsed.threads, uint32(len(parsed.key)))
+	key := argon2.IDKey([]byte(password), parsed.salt, parsed.time, parsed.memory, parsed.threads, uint32(len(parsed.key))) // #nosec G115 -- len(parsed.key) is validated to 16..64 by parsePasswordHash
 	return subtle.ConstantTimeCompare(key, parsed.key) == 1, nil
 }
 

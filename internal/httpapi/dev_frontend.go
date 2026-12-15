@@ -18,7 +18,7 @@ func devFrontendHandler(port string, fallback http.Handler) http.Handler {
 			acceptsHTML(r) && !reservedPath(r.URL.Path) {
 			target := devFrontendURL(r, port)
 			w.Header().Set("Cache-Control", "no-store")
-			http.Redirect(w, r, target.String(), http.StatusTemporaryRedirect)
+			http.Redirect(w, r, target.String(), http.StatusTemporaryRedirect) // #nosec G710 -- target is built from r.Host, the current path/query and a configured dev port; dev-only
 			return
 		}
 		fallback.ServeHTTP(w, r)

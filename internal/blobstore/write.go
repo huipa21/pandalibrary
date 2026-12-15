@@ -2,7 +2,7 @@ package blobstore
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- MD5 is only the KOReader partial fingerprint; SHA-256 handles addressing and integrity
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -61,7 +61,7 @@ func (s *Store) StageBook(ctx context.Context, reader io.Reader) (staged StagedB
 		}
 	}()
 	sha := sha256.New()
-	partial := md5.New()
+	partial := md5.New() // #nosec G401 -- non-security KOReader compatibility fingerprint; SHA-256 verifies content
 	buffer := make([]byte, 64*1024)
 	for {
 		if err := ctx.Err(); err != nil {

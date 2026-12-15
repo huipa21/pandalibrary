@@ -404,14 +404,14 @@ func writeAuthError(w http.ResponseWriter, r *http.Request, logger *slog.Logger,
 }
 
 func setSessionCookie(w http.ResponseWriter, session auth.Session, secure bool) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure comes from SecureCookie() (true for https); HttpOnly and SameSite=Lax are always set
 		Name: sessionCookieName, Value: session.Token, Path: "/", HttpOnly: true,
 		Secure: secure, SameSite: http.SameSiteLaxMode, Expires: session.ExpiresAt,
 	})
 }
 
 func clearSessionCookie(w http.ResponseWriter, secure bool) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- clearing cookie carries the same Secure/HttpOnly/SameSite attributes
 		Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true, Secure: secure,
 		SameSite: http.SameSiteLaxMode, Expires: time.Unix(1, 0), MaxAge: -1,
 	})

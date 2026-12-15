@@ -88,7 +88,7 @@ func decryptReader(src io.Reader, passphrase string) (io.Reader, bool, error) {
 // IsEncryptedFile reports whether filename starts with the age file header.
 // It is used by the CLI to decide whether to prompt for a passphrase.
 func IsEncryptedFile(filename string) (bool, error) {
-	file, err := os.Open(filename)
+	file, err := os.Open(filename) // #nosec G304 -- filename is the operator-supplied restore --file path; only a fixed-size age header is read
 	if err != nil {
 		return false, err
 	}

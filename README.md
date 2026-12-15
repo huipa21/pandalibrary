@@ -148,6 +148,19 @@ variables.
 | `PANDA_AUTO_MIGRATE` | `true` | Apply pending migrations during startup |
 | `PANDA_MIGRATE_BACKUP` | `true` | Create a database backup before a migration |
 | `PANDA_DEV_FRONTEND_PORT` | unset | Development-only frontend port for browser redirects; leave unset in production |
+| `PANDA_CLOUD_ENABLED` | `false` | Mirror book files, covers, comment images, and database snapshots into the configured WebDAV bridge targets |
+| `PANDA_CLOUD_ONEDRIVE_URL` | unset | OneDrive target base URL, e.g. `http://openlist:5244/dav/onedrive` |
+| `PANDA_CLOUD_ONEDRIVE_USER` / `PANDA_CLOUD_ONEDRIVE_PASS` | unset | OneDrive bridge credentials (environment only, never stored) |
+| `PANDA_CLOUD_BAIDU_URL` / `PANDA_CLOUD_BAIDU_USER` / `PANDA_CLOUD_BAIDU_PASS` | unset | Same for the Baidu Netdisk target |
+| `PANDA_CLOUD_BAIDU_MAX_BYTES` | `4294967296` | Per-object limit for the target; the public Baidu API rejects larger files |
+| `PANDA_CLOUD_ONEDRIVE_MAX_BYTES` | unset | Optional per-object limit for the OneDrive target |
+| `PANDA_CLOUD_CONCURRENCY` | `1` | Concurrent uploads per target (1-8); keep `1` for Baidu |
+| `PANDA_CLOUD_DB_SNAPSHOTS` | `5` | Database snapshots kept in cloud storage |
+| `PANDA_TIER_ENABLED` | `false` | Evict cold book blobs once every enabled target holds a verified copy |
+| `PANDA_TIER_HOT_DAYS` | `7` | Days after the last read a book stays hot |
+| `PANDA_TIER_EVICT_DAYS` | `30` | Days after the last read a local blob may be evicted |
+| `PANDA_TIER_CACHE_BYTES` | `0` | Local book byte budget; over budget the oldest warm blobs are evicted (`0` disables the budget) |
+| `PANDA_TIER_FETCH_BLOCK` | `5m` | Longest a read waits for a cold fetch before the client retries |
 
 Metadata provider options, including the **Auto-Complete** switch, are not
 environment variables. Set them on the `/admin/providers` page instead, where
@@ -200,6 +213,102 @@ exact API, limits, lifecycle, disk-space requirements and failure recovery.
 Version-1 archives require a binary with the same database schema. Never start an older
 binary against a database already upgraded by a newer release. Pre-migration
 database-only backups remain the separate migration rollback path.
+
+### Cloud backup and tiered storage
+
+`PANDA_CLOUD_*` mirrors `files/`, `covers/`, `assets/`, and the newest
+`PANDA_CLOUD_DB_SNAPSHOTS` database snapshots into a WebDAV bridge that fronts
+OneDrive and/or Baidu Netdisk. OpenList, Alist, and `rclone serve webdav` all
+work as the bridge. The server never calls a provider API directly, so no
+provider SDK, OAuth flow, or token refresh lives in the application.
+
+The bridge is entirely optional. With `PANDA_CLOUD_ENABLED=false` (the default)
+no target client, no maintenance job, and no admin route is created, so a server
+without OpenList running behaves exactly like a build without this feature —
+startup, reads, and imports never touch the network. Setting the master switch
+without a target URL is a startup error rather than a silent no-op.
+
+Authentication is per target and one-directional: the app sends
+`PANDA_CLOUD_<TARGET>_USER` / `_PASS` as an HTTP Basic header on every request.
+Those values live only in the process environment — never in the database, the
+URL, a log line, or an API response — and the admin API reports counts only. Run
+the bridge on a private network or a loopback port; never expose it publicly.
+
+Sync is a background trickle: the `cloud-sync` maintenance job reconciles the
+local tree into a per-target queue every five minutes and uploads what is
+missing. Objects are content-addressed, so repeated runs are idempotent and an
+interrupted upload is retried with exponential backoff. Each target has its own
+queue, so enabling both mirrors every object.
+
+Tiered storage is opt-in. With `PANDA_TIER_ENABLED=true` the hourly `tier-sweep`
+job deletes a local book blob only when the file has not been read for
+`PANDA_TIER_EVICT_DAYS` **and** every enabled target that can hold the object
+reports a copy answering a fresh `HEAD` with the recorded size. Catalog rows,
+covers, metadata, progress, and annotations stay. Opening an evicted book
+fetches it back once, verifies the SHA-256, publishes it atomically, and serves
+it normally; the reader retries behind a `503` while that happens. Nothing is
+evicted while no target is enabled or while the first full sync is still
+running. `PANDA_TIER_CACHE_BYTES` adds a hard local budget that evicts the
+oldest warm blobs first; without it, eviction only follows the age rule.
+
+After a disaster, restore the database snapshot first, then pull the blobs back
+with the server stopped:
+
+```
+pandalibrary cloud restore --target onedrive --data-dir /data
+```
+
+The command re-downloads every object recorded as backed up, verifies each
+SHA-256, and writes it through the blob root. `cloud-verify` probes a sample of
+recorded objects daily and requeues any that disappeared.
+
+Baidu Netdisk's public API caps a single file at 4 GiB and throttles non-members,
+so large books are only mirrored to OneDrive. Objects beyond a target's
+`PANDA_CLOUD_*_MAX_BYTES` are marked `unsupported` instead of retrying forever.
+Both drives are personal-use targets: do not publish a server that treats them
+as backend storage.
+
+#### Testing the pipeline locally
+
+The bundle ships an opt-in bridge container, bound to loopback so it is
+reachable from a native `go run` but never from the internet:
+
+```
+cp deploy/.env.example deploy/.env          # compose template
+docker compose -f deploy/docker-compose.yml --profile cloud up -d openlist
+```
+
+Open `http://127.0.0.1:5244`, add a storage mount named `onedrive` (any local
+folder works for a smoke test), then start the dev server with the same switch:
+
+```
+cp deploy/.env.dev.example deploy/.env.dev  # git-ignored dev overrides
+# edit: PANDA_CLOUD_ENABLED=true
+#       PANDA_CLOUD_ONEDRIVE_URL=http://127.0.0.1:5244/dav/onedrive
+#       PANDA_CLOUD_ONEDRIVE_USER=admin
+#       PANDA_CLOUD_ONEDRIVE_PASS=<the password from the OpenList web UI>
+./deploy/dev.sh start
+```
+
+Import one book, wait for `cloud-sync` (or press **Sync Now** on
+**Admin → Cloud Backup**), then confirm the object appears in the mount. To
+exercise eviction and fetch-back, point `PANDA_TIER_ENABLED=true` at a throwaway
+data directory and set `PANDA_TIER_EVICT_DAYS=1` after backdating
+`book_files.last_access_at`.
+
+The pipeline also has a repeatable integration test that talks to any real
+WebDAV bridge and cleans up after itself:
+
+```
+PANDA_CLOUD_E2E_URL=http://127.0.0.1:5244/dav/onedrive \
+PANDA_CLOUD_E2E_USER=admin PANDA_CLOUD_E2E_PASS=secret \
+go test ./internal/cloud -run TestBridgeEndToEnd -v
+```
+
+It is skipped when `PANDA_CLOUD_E2E_URL` is unset, so the normal suite stays
+hermetic. `internal/cloud/webdav_test.go` covers the same lifecycle in-process
+against `golang.org/x/net/webdav`, including the parent-collection rules a
+strict server enforces.
 
 In a container the default Bookheap folder (`PANDA_BOOKHEAP_DIR`) is inside the `/data`
 volume, owned by UID/GID `65532:65532`. When mounting a separate folder, make it writable
@@ -410,6 +519,28 @@ data, and checks that the heap, import jobs, library, shelf and heap folder agre
 `web/test-results/`. `PANDA_E2E_PORT` can override the allocated port. Container checks use
 Docker by default; set `CONTAINER_ENGINE=podman` for Podman (the checker explicitly builds
 Docker-format metadata to preserve the healthcheck).
+
+### Security checks
+
+The baseline scan is three commands, all runnable without a global install:
+
+```
+go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -quiet -conf .gosec.json ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+pnpm --dir web audit
+```
+
+`.gosec.json` excludes only `G101` in `internal/db/sqlc`: sqlc-generated SQL
+constants mention `password_hash` in column names, which the credential heuristic
+misreads. Keeping that exclusion in config (instead of editing the generated
+files) preserves `sqlc diff`. All three checks must report zero findings.
+Suppressions are line-scoped and carry a reason: placeholder-list SQL (`G201`/`G202`), bounded
+archive extraction (`G110`), operator-supplied CLI paths (`G304`), KOReader
+protocol MD5 (`G401`/`G501`), and narrowing whose bound is checked immediately
+before (`G115`). Actual findings were fixed in code: the database directory uses
+mode `0750`, restore copies are root-scoped, row `Close` errors are checked, the
+archive read limit has an `int64` guard, and UUIDv7 timestamps are clamped
+non-negative.
 
 SQL migrations are under [internal/db/migrations](internal/db/migrations/). Useful
 operator commands are `pandalibrary migrate status`, `pandalibrary migrate up`, and

@@ -184,16 +184,18 @@ func (s *Service) createForRole(ctx context.Context, tx *sql.Tx, input CreateInp
 	for rows.Next() {
 		var userID int64
 		if err := rows.Scan(&userID); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return fmt.Errorf("scan %s recipient: %w", role, err)
 		}
 		recipients = append(recipients, userID)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		return fmt.Errorf("list %s recipients: %w", role, err)
 	}
-	rows.Close()
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close %s recipients: %w", role, err)
+	}
 	if len(recipients) == 0 {
 		return nil
 	}
@@ -405,7 +407,7 @@ func (s *Service) DeleteMany(ctx context.Context, viewer catalog.Viewer, ids []i
 	var deleted int64
 	err := db.WithTx(ctx, s.writer, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx,
-			`DELETE FROM message_recipients WHERE user_id = ? AND message_id IN (`+placeholders+`)`, args...)
+			`DELETE FROM message_recipients WHERE user_id = ? AND message_id IN (`+placeholders+`)`, args...) // #nosec G202 -- placeholders emits only ? characters; both user_id and message_id are bound
 		if err != nil {
 			return fmt.Errorf("delete messages: %w", err)
 		}

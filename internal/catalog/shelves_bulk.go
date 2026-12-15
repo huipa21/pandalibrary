@@ -57,7 +57,7 @@ func bulkDeleteShelfBooks(ctx context.Context, tx *sql.Tx, shelfID int64, ids []
 		args = append(args, id)
 	}
 	result, err := tx.ExecContext(ctx,
-		`DELETE FROM shelf_books WHERE shelf_id = ? AND book_id IN (`+bulkPlaceholders(len(ids))+`)`, args...)
+		`DELETE FROM shelf_books WHERE shelf_id = ? AND book_id IN (`+bulkPlaceholders(len(ids))+`)`, args...) // #nosec G202 -- bulkPlaceholders emits only ? placeholders; all values are bound
 	if err != nil {
 		return 0, fmt.Errorf("bulk remove shelf books: %w", err)
 	}
@@ -74,6 +74,7 @@ func bulkInsertShelfBooks(ctx context.Context, tx *sql.Tx, shelfID int64, member
 	for _, member := range members {
 		args = append(args, shelfID, member.BookID, member.Position, addedBy, addedAt)
 	}
+	// #nosec G202 -- tuples emits only (?,?,?,?,?) groups; all values are bound
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO shelf_books (shelf_id, book_id, position, added_by, added_at) VALUES `+tuples+
 			` ON CONFLICT(shelf_id, book_id) DO NOTHING`, args...); err != nil {

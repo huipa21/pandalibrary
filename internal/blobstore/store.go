@@ -131,6 +131,49 @@ func (s *Store) OpenCover(hash string, thumbnail bool) (*os.File, error) {
 	return s.open(name)
 }
 
+// HasBook reports whether a published book blob exists, without opening it.
+func (s *Store) HasBook(hash, format string) (bool, error) {
+	name, err := BookPath(hash, format)
+	if err != nil {
+		return false, err
+	}
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		return false, fmt.Errorf("open blob root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("inspect blob: %w", err)
+	}
+	return info.Mode().IsRegular(), nil
+}
+
+// RemoveBook deletes a published book blob. Callers must hold the publication
+// lock (WithPublicationLock) so removal cannot race a concurrent publish.
+func (s *Store) RemoveBook(hash, format string) (returnErr error) {
+	name, err := BookPath(hash, format)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		return fmt.Errorf("open blob root: %w", err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			returnErr = errors.Join(returnErr, fmt.Errorf("close blob root: %w", err))
+		}
+	}()
+	if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove blob: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) open(name string) (*os.File, error) {
 	file, err := os.OpenInRoot(s.root, name)
 	if err != nil {

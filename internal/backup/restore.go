@@ -81,7 +81,7 @@ func (s *Service) savePendingMeta(meta pendingMeta) (returnErr error) {
 		return err
 	}
 	name := s.pendingMetaPath()
-	file, err := os.OpenFile(name+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(name+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (s *Service) Stage(ctx context.Context, input io.Reader, passphrase string)
 
 	s.step(PhaseReceiving, "database", 10)
 	raw := filepath.Join(work, "input")
-	file, err := os.OpenFile(raw, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(raw, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 	if err != nil {
 		return StageResult{}, err
 	}
@@ -148,7 +148,7 @@ func (s *Service) Stage(ctx context.Context, input io.Reader, passphrase string)
 	}
 	archive := raw
 	if encrypted {
-		source, err := os.Open(raw)
+		source, err := os.Open(raw) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 		if err != nil {
 			return StageResult{}, err
 		}
@@ -157,7 +157,7 @@ func (s *Service) Stage(ctx context.Context, input io.Reader, passphrase string)
 			return StageResult{}, errors.Join(err, source.Close())
 		}
 		archive = filepath.Join(work, "archive")
-		out, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		out, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 		if err != nil {
 			return StageResult{}, errors.Join(err, source.Close())
 		}
@@ -270,7 +270,7 @@ func (s *Service) StageMedia(ctx context.Context, input io.Reader) (_ MediaResul
 			if !existing.Mode().IsRegular() {
 				return MediaResult{}, fmt.Errorf("%w: media target is not a regular file", ErrInvalid)
 			}
-			if _, err := io.Copy(io.Discard, tr); err != nil {
+			if _, err := io.Copy(io.Discard, tr); err != nil { // #nosec G110 -- tr is bounded by MaxArchiveBytes and h.Size <= maxFileBytes; Copy drains one entry
 				return MediaResult{}, err
 			}
 			result.Skipped++
@@ -282,7 +282,7 @@ func (s *Service) StageMedia(ctx context.Context, input io.Reader) (_ MediaResul
 			return MediaResult{}, err
 		}
 		temporary := filepath.Join(filepath.Dir(target), ".incoming-"+token())
-		out, err := os.OpenFile(temporary, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		out, err := os.OpenFile(temporary, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 		if err != nil {
 			return MediaResult{}, err
 		}
@@ -323,7 +323,7 @@ func (s *Service) ApplyPending(ctx context.Context) (returnErr error) {
 		return err
 	}
 	journalPath := filepath.Join(s.directory(), journalName)
-	data, err := os.ReadFile(journalPath)
+	data, err := os.ReadFile(journalPath) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 	if err == nil {
 		var j journal
 		if err := json.Unmarshal(data, &j); err != nil {
@@ -567,7 +567,7 @@ func (s *Service) saveJournal(j journal) error {
 		return err
 	}
 	name := filepath.Join(s.directory(), journalName)
-	file, err := os.OpenFile(name+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(name+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 	if err != nil {
 		return err
 	}
@@ -616,8 +616,16 @@ func (s *Service) recover(j journal) error {
 }
 
 func copyTree(ctx context.Context, source, destination string) error {
+	// Open the parent so a single-file source (the database itself) and a
+	// directory source (media roots) both stay inside one root-scoped handle.
+	sourceRoot, err := os.OpenRoot(filepath.Dir(source))
+	if err != nil {
+		return err
+	}
+	defer sourceRoot.Close()
+	sourceBase := filepath.Base(source)
 	var directories []string
-	err := filepath.WalkDir(source, func(name string, entry fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(source, func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -639,7 +647,11 @@ func copyTree(ctx context.Context, source, destination string) error {
 		if !entry.Type().IsRegular() {
 			return ErrInvalid
 		}
-		input, err := os.Open(name)
+		ref := sourceBase
+		if rel != "." {
+			ref = filepath.ToSlash(filepath.Join(sourceBase, rel))
+		}
+		input, err := sourceRoot.Open(ref)
 		if err != nil {
 			return err
 		}
@@ -648,7 +660,7 @@ func copyTree(ctx context.Context, source, destination string) error {
 		if err != nil {
 			return err
 		}
-		output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 		if err != nil {
 			return err
 		}

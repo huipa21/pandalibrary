@@ -18,7 +18,9 @@ import (
 	"pandalibrary/internal/app"
 	"pandalibrary/internal/auth"
 	"pandalibrary/internal/backup"
+	"pandalibrary/internal/blobstore"
 	"pandalibrary/internal/buildinfo"
+	"pandalibrary/internal/cloud"
 	"pandalibrary/internal/config"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
@@ -53,6 +55,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runMigrate(args[1:], stdout)
 	case "restore":
 		return runRestore(args[1:], stdout, stderr)
+	case "cloud":
+		return runCloud(args[1:], stdout, stderr)
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
@@ -191,7 +195,7 @@ func runUserWithPrompt(args []string, stdout, stderr io.Writer, prompt passwordP
 }
 
 func readPassphraseFile(name string) (string, error) {
-	file, err := os.Open(name)
+	file, err := os.Open(name) // #nosec G304 -- path is the operator-supplied --passphrase-file flag; read bounded by MaxPassphraseBytes
 	if err != nil {
 		return "", fmt.Errorf("read passphrase file: %w", err)
 	}
@@ -414,7 +418,7 @@ func runRestoreWithPrompt(args []string, stdout, stderr io.Writer, prompt passwo
 }
 
 func restoreFile(service *backup.Service, name, passphrase string, stdout io.Writer) (returnErr error) {
-	file, err := os.Open(name)
+	file, err := os.Open(name) // #nosec G304 -- path is the operator-supplied restore --file flag, not remote input
 	if err != nil {
 		return err
 	}
@@ -430,6 +434,78 @@ func restoreFile(service *backup.Service, name, passphrase string, stdout io.Wri
 	}
 	if _, err := service.Stage(context.Background(), file, passphrase); err != nil {
 		return err
+	}
+	return nil
+}
+
+// runCloud restores cloud-backed blobs into a stopped data directory.
+func runCloud(args []string, stdout, stderr io.Writer) error {
+	usage := "usage: pandalibrary cloud restore --target <onedrive|baidu> [--data-dir <directory>] (server must be stopped)"
+	if len(args) == 0 || args[0] != "restore" {
+		return errors.New(usage)
+	}
+	flags := flag.NewFlagSet("cloud restore", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	target := flags.String("target", "", "cloud target to restore from")
+	dataDir := flags.String("data-dir", filepath.Dir(databasePath()), "data directory")
+	if err := flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if *target == "" || flags.NArg() != 0 {
+		return errors.New(usage)
+	}
+	cfg, err := config.Parse([]string{"--data-dir", *dataDir}, stderr)
+	if err != nil {
+		return err
+	}
+	if !cfg.CloudEnabled {
+		return errors.New("cloud backup is not enabled: set PANDA_CLOUD_ENABLED and the target credentials")
+	}
+	lock, err := backup.Acquire(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	databases, err := db.Open(ctx, filepath.Join(cfg.DataDir, "pandalibrary.db"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = databases.Close() }()
+	blobs, err := blobstore.New(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	targets := make([]cloud.Target, 0, len(cfg.CloudTargets))
+	for _, configured := range cfg.CloudTargets {
+		targets = append(targets, cloud.Target{
+			Name: configured.Name, BaseURL: configured.BaseURL, User: configured.User,
+			Password: configured.Password, MaxBytes: configured.MaxBytes,
+		})
+	}
+	service, err := cloud.New(cloud.Options{
+		Writer: databases.Writer, Reader: databases.Reader, Blobs: blobs, DataDir: cfg.DataDir,
+		Targets: targets, Concurrency: cfg.CloudConcurrency, DBSnapshots: cfg.CloudDBSnapshots,
+		HotWindow: cfg.TierHotWindow, EvictAfter: cfg.TierEvictAfter,
+		FetchBlock: cfg.TierFetchBlock, CacheBytes: cfg.TierCacheBytes,
+		TierEnabled: cfg.TierEnabled, Logger: logger,
+	})
+	if err != nil {
+		return err
+	}
+	report, err := service.RestoreTarget(ctx, *target)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "restored %d objects, skipped %d already present, %d failed\n",
+		report.Restored, report.Skipped, report.Failed)
+	if report.Failed > 0 {
+		return errors.New("some cloud objects could not be restored")
 	}
 	return nil
 }

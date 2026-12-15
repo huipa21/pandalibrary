@@ -505,6 +505,7 @@ func loadEntries(ctx context.Context, database *sql.DB, ids []int64) (map[int64]
 	for i, id := range ids {
 		args[i] = id
 	}
+	// #nosec G202 -- placeholders emits only ? characters; all word IDs are bound through args
 	rows, err := database.QueryContext(ctx, `
 		SELECT word_id, from_lang, to_lang, source, source_name, headword, reading, part_of_speech,
 			definitions, hidden_definitions, audio_url, match_kind, last_seen_at
@@ -621,7 +622,7 @@ func (s *Service) List(ctx context.Context, viewer catalog.Viewer, bookID int64,
 	for rows.Next() {
 		word, key, err := scanWord(rows)
 		if err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return Page{}, err
 		}
 		items = append(items, word)

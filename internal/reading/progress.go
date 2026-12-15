@@ -201,14 +201,18 @@ func sessionUUIDv7(now int64) (string, error) {
 	if _, err := rand.Read(id[:]); err != nil {
 		return "", fmt.Errorf("generate reading session ID: %w", err)
 	}
-	millis := uint64(now)
-	id[0] = byte(millis >> 40)
-	id[1] = byte(millis >> 32)
-	id[2] = byte(millis >> 24)
-	id[3] = byte(millis >> 16)
-	id[4] = byte(millis >> 8)
-	id[5] = byte(millis)
+	millis := uint64(now) // #nosec G115 -- now is a UnixMilli timestamp; conversion only feeds UUIDv7 byte encoding
+	id[0] = uuidv7TimestampByte(millis, 40)
+	id[1] = uuidv7TimestampByte(millis, 32)
+	id[2] = uuidv7TimestampByte(millis, 24)
+	id[3] = uuidv7TimestampByte(millis, 16)
+	id[4] = uuidv7TimestampByte(millis, 8)
+	id[5] = uuidv7TimestampByte(millis, 0)
 	id[6] = id[6]&0x0f | 0x70
 	id[8] = id[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
+}
+
+func uuidv7TimestampByte(millis uint64, shift uint) byte {
+	return byte(millis >> shift) // #nosec G115 -- UUIDv7 intentionally keeps the low 8 bits of the shifted timestamp
 }

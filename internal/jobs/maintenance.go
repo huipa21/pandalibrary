@@ -21,6 +21,7 @@ import (
 
 	"pandalibrary/internal/annotations"
 	"pandalibrary/internal/blobstore"
+	"pandalibrary/internal/cloud"
 )
 
 const (
@@ -28,6 +29,9 @@ const (
 	dailyInterval        = 24 * time.Hour
 	checkpointInterval   = 5 * time.Minute
 	maintenanceTimeout   = 5 * time.Minute
+	cloudSyncInterval    = 5 * time.Minute
+	cloudSyncTimeout     = 30 * time.Minute
+	tierSweepInterval    = time.Hour
 	tombstoneRetention   = 180 * 24 * time.Hour
 	importRetention      = 30 * 24 * time.Hour
 	messageReadRetention = 30 * 24 * time.Hour
@@ -38,13 +42,22 @@ const (
 	maxOrphanScanEntries = 100000
 )
 
+// Job names for the cloud backup pipeline.
+const (
+	cloudSyncJobName   = "cloud-sync"
+	cloudVerifyJobName = "cloud-verify"
+	tierSweepJobName   = "tier-sweep"
+)
+
 // backupJobName identifies the scheduled database backup in the job registry.
 const backupJobName = "backup"
 
 type maintenanceJob struct {
 	name     string
 	interval time.Duration
-	run      func(context.Context) error
+	// timeout overrides maintenanceTimeout for jobs that move large files.
+	timeout time.Duration
+	run     func(context.Context) error
 }
 
 // RunStatus describes the most recent run of one maintenance job.
@@ -87,6 +100,7 @@ type Maintenance struct {
 	blobs    *blobstore.Store
 	logger   *slog.Logger
 	notifier BackupNotifier
+	cloud    *cloud.Service
 
 	mu         sync.Mutex
 	jobs       map[string]*jobState
@@ -105,6 +119,28 @@ func (m *Maintenance) SetSnapshotGate(gate *sync.RWMutex) { m.snapshotGate = gat
 // SetNotifier records scheduled backup failures for administrators.
 // Configure it before registering or running jobs.
 func (m *Maintenance) SetNotifier(n BackupNotifier) { m.notifier = n }
+
+// SetCloud registers the cloud backup maintenance tasks. Call it before
+// Register; without configured targets nothing is added.
+func (m *Maintenance) SetCloud(service *cloud.Service) {
+	if service == nil || !service.Configured() {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cloud = service
+	m.jobs[cloudSyncJobName] = &jobState{job: maintenanceJob{
+		name: cloudSyncJobName, interval: cloudSyncInterval, timeout: cloudSyncTimeout, run: service.Sync,
+	}}
+	m.jobs[cloudVerifyJobName] = &jobState{job: maintenanceJob{
+		name: cloudVerifyJobName, interval: dailyInterval, run: service.Verify,
+	}}
+	if service.TierEnabled() {
+		m.jobs[tierSweepJobName] = &jobState{job: maintenanceJob{
+			name: tierSweepJobName, interval: tierSweepInterval, timeout: cloudSyncTimeout, run: service.Sweep,
+		}}
+	}
+}
 
 // NewMaintenance constructs the maintenance service without starting any work.
 func NewMaintenance(parent context.Context, writer, reader *sql.DB, blobs *blobstore.Store, dataDir, dropDir string, logger *slog.Logger) (*Maintenance, error) {
@@ -299,7 +335,11 @@ func (m *Maintenance) execute(name string, parent context.Context, runID string)
 	job := state.job
 	m.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(parent, maintenanceTimeout)
+	timeout := job.timeout
+	if timeout <= 0 {
+		timeout = maintenanceTimeout
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	stopCancellation := context.AfterFunc(m.ctx, cancel)
 	if m.ctx.Err() != nil {
 		cancel()
@@ -489,7 +529,7 @@ func (m *Maintenance) checkFTS(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		statement := fmt.Sprintf(`INSERT INTO %s(%s) VALUES('integrity-check')`, table, table)
+		statement := fmt.Sprintf(`INSERT INTO %s(%s) VALUES('integrity-check')`, table, table) // #nosec G201 -- table comes only from the two-element literal allowlist above
 		if _, err := m.writer.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("FTS consistency check failed for %s: %w", table, err)
 		}

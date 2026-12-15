@@ -24,6 +24,7 @@ import type {
 	UserPatch
 } from './types.js';
 import type { StorageLimits, StorageReport } from './storage.js';
+import type { CloudStatus, CloudTargetStatus } from './cloud.js';
 
 type RequestOptions = PageOptions & { signal?: AbortSignal };
 export type UserSearchCategory = 'all' | 'username' | 'display_name' | 'role' | 'locale';
@@ -337,4 +338,19 @@ export async function saveStorageSettings(limits: StorageLimits): Promise<Storag
 		max_bytes: limits.max_bytes
 	};
 	return (await api.request<{ settings: StorageLimits }>('/admin/storage/settings', { method: 'PUT', body })).settings;
+}
+
+/** Loads cloud backup status; `enabled: false` means no target is configured. */
+export async function fetchCloudStatus(signal?: AbortSignal): Promise<CloudStatus> {
+	return api.request<CloudStatus>('/admin/cloud', { signal });
+}
+
+export async function saveCloudTargets(targets: Record<string, boolean>): Promise<CloudTargetStatus[]> {
+	const body: { [key: string]: JsonValue } = { targets };
+	return (await api.request<{ targets: CloudTargetStatus[] }>('/admin/cloud', { method: 'PUT', body })).targets;
+}
+
+export async function retryCloudFailures(target: string): Promise<CloudTargetStatus[]> {
+	const body: { [key: string]: JsonValue } = { target };
+	return (await api.request<{ targets: CloudTargetStatus[] }>('/admin/cloud/retry', { method: 'POST', body })).targets;
 }

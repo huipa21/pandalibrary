@@ -20,6 +20,7 @@ import (
 	"pandalibrary/internal/blobstore"
 	"pandalibrary/internal/bookheap"
 	"pandalibrary/internal/catalog"
+	"pandalibrary/internal/cloud"
 	"pandalibrary/internal/config"
 	"pandalibrary/internal/db"
 	"pandalibrary/internal/db/migrations"
@@ -177,6 +178,23 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure blob storage: %w", err)
 	}
+	var cloudService *cloud.Service
+	if cfg.CloudEnabled {
+		cloudService, err = cloud.New(cloud.Options{
+			Writer: databases.Writer, Reader: databases.Reader, Blobs: blobs, DataDir: cfg.DataDir,
+			Targets:     cloudTargets(cfg.CloudTargets),
+			Concurrency: cfg.CloudConcurrency, DBSnapshots: cfg.CloudDBSnapshots,
+			HotWindow: cfg.TierHotWindow, EvictAfter: cfg.TierEvictAfter,
+			FetchBlock: cfg.TierFetchBlock, CacheBytes: cfg.TierCacheBytes,
+			TierEnabled: cfg.TierEnabled, Logger: logger,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("configure cloud backup: %w", err)
+		}
+		if err := cloudService.Resume(ctx); err != nil {
+			return nil, fmt.Errorf("resume cloud backup: %w", err)
+		}
+	}
 	storageService, err := storage.NewService(databases.Writer, databases.Reader, cfg.DataDir)
 	if err != nil {
 		return nil, fmt.Errorf("configure storage reporting: %w", err)
@@ -187,6 +205,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	}
 	maintenance.SetSnapshotGate(snapshotGate)
 	maintenance.SetNotifier(messagesService)
+	maintenance.SetCloud(cloudService)
 	if err := maintenance.Register(scheduler); err != nil {
 		return nil, fmt.Errorf("register maintenance jobs: %w", err)
 	}
@@ -198,6 +217,9 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		return nil, fmt.Errorf("configure catalog: %w", err)
 	}
 	catalogService.SetQuota(storageService)
+	if cloudService != nil {
+		catalogService.SetFileFetcher(cloudService)
+	}
 	if err := catalogService.EnsurePublicLibrary(ctx); err != nil {
 		return nil, fmt.Errorf("ensure public library: %w", err)
 	}
@@ -303,6 +325,7 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 			httpapi.WordsMount(wordLookupService, authentication, logger),
 			httpapi.TrashMount(trash.NewService(databases.Writer), authentication, logger),
 			httpapi.StorageMount(storageService, authentication, logger),
+			httpapi.CloudMount(cloudService, authentication, logger),
 			httpapi.ImportMount(importService, catalogService, authentication, logger),
 			httpapi.UploadsMount(bookheapService, uploadsService, catalogService, authentication, logger),
 			httpapi.MessagesMount(messagesService, catalogService, authentication, logger),
@@ -436,4 +459,16 @@ func (a *application) serve(ctx context.Context, listener net.Listener) error {
 		stopErr = errors.Join(stopErr, fmt.Errorf("serve HTTP: %w", serveErr))
 	}
 	return stopErr
+}
+
+// cloudTargets maps configured targets into the cloud service types.
+func cloudTargets(configured []config.CloudTarget) []cloud.Target {
+	targets := make([]cloud.Target, 0, len(configured))
+	for _, target := range configured {
+		targets = append(targets, cloud.Target{
+			Name: target.Name, BaseURL: target.BaseURL, User: target.User,
+			Password: target.Password, MaxBytes: target.MaxBytes,
+		})
+	}
+	return targets
 }

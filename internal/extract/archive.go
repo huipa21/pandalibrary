@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"strings"
@@ -104,6 +105,9 @@ func (a *Archive) ReadFile(name string, maxSize uint64) ([]byte, error) {
 	reader, err := file.Open()
 	if err != nil {
 		return nil, fmt.Errorf("%w: open entry %q: %v", ErrInvalidInput, name, err)
+	}
+	if maxSize >= math.MaxInt64 {
+		return nil, fmt.Errorf("%w: read limit out of range", ErrInvalidInput)
 	}
 	data, readErr := io.ReadAll(io.LimitReader(reader, int64(maxSize)+1))
 	closeErr := reader.Close()

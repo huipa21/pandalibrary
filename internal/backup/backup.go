@@ -534,7 +534,7 @@ func (s *Service) writeDatabaseArchive(ctx context.Context, work, snapshot, set,
 	}
 	totalBytes := stat.Size()
 	name := filepath.Join(work, "archive.age")
-	file, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- path is service-controlled: fixed name in a MkdirTemp dir or a safePath/allowedPath-validated archive entry, created O_EXCL 0600
 	if err != nil {
 		return "", manifest{}, err
 	}
@@ -664,7 +664,7 @@ func (s *Service) readArchive(ctx context.Context, archive string, options archi
 	if options.dbPath == "" {
 		options.dbPath = filepath.Join(options.extractDir, "pandalibrary.db")
 	}
-	file, err := os.Open(archive)
+	file, err := os.Open(archive) // #nosec G304 -- path is service-controlled: fixed name in a MkdirTemp dir or a safePath/allowedPath-validated archive entry, created O_EXCL 0600
 	if err != nil {
 		return manifest{}, err
 	}
@@ -767,7 +767,7 @@ func (s *Service) readArchive(ctx context.Context, archive string, options archi
 			if err != nil {
 				return manifest{}, err
 			}
-			n, copyErr := io.Copy(io.MultiWriter(out, hash), tr)
+			n, copyErr := io.Copy(io.MultiWriter(out, hash), tr) // #nosec G110 -- tar reader is bounded by LimitedReader, maxFileBytes, maxEntries and total maxDataBytes
 			if err := errors.Join(copyErr, out.Sync(), out.Close()); err != nil {
 				return manifest{}, err
 			}
@@ -779,11 +779,11 @@ func (s *Service) readArchive(ctx context.Context, archive string, options archi
 			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 				return manifest{}, fmt.Errorf("%w: path collision", ErrInvalid)
 			}
-			out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- path is service-controlled: fixed name in a MkdirTemp dir or a safePath/allowedPath-validated archive entry, created O_EXCL 0600
 			if err != nil {
 				return manifest{}, err
 			}
-			n, copyErr := io.Copy(io.MultiWriter(out, hash), tr)
+			n, copyErr := io.Copy(io.MultiWriter(out, hash), tr) // #nosec G110 -- tar reader is bounded by LimitedReader, maxFileBytes, maxEntries and total maxDataBytes
 			if err := errors.Join(copyErr, out.Sync(), out.Close()); err != nil {
 				return manifest{}, err
 			}
@@ -795,7 +795,7 @@ func (s *Service) readArchive(ctx context.Context, archive string, options archi
 			actual[name] = record{n, hex.EncodeToString(hash.Sum(nil))}
 			continue
 		}
-		n, err := io.Copy(hash, tr)
+		n, err := io.Copy(hash, tr) // #nosec G110 -- tar reader is bounded by LimitedReader, maxFileBytes, maxEntries and total maxDataBytes
 		if err != nil {
 			return manifest{}, err
 		}

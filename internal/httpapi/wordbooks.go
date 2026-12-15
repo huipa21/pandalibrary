@@ -167,7 +167,7 @@ func (h *wordbookHTTP) cover(w http.ResponseWriter, r *http.Request, viewer cata
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write(image); err != nil {
+	if _, err := w.Write(image); err != nil { // #nosec G705 -- forced image/jpeg with nosniff; bytes are validated JPEG when stored
 		h.logger.Warn("write wordbook cover", "request_id", RequestID(r), "error", err)
 	}
 }

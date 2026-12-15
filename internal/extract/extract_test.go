@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -235,6 +236,17 @@ func TestArchiveRejectsTooManyEntries(t *testing.T) {
 	}
 	if _, err := OpenArchive(bytes.NewReader(buffer.Bytes()), int64(buffer.Len())); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("OpenArchive() error = %v, want too many entries", err)
+	}
+}
+
+func TestArchiveRejectsUnrepresentableReadLimit(t *testing.T) {
+	data := zipBytes(t, map[string][]byte{"book.txt": []byte("fixture")})
+	archive, err := OpenArchive(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := archive.ReadFile("book.txt", math.MaxUint64); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("ReadFile() error = %v, want invalid input", err)
 	}
 }
 

@@ -109,7 +109,7 @@ func (s *Service) SubmissionFile(ctx context.Context, viewer catalog.Viewer, id 
 	}
 	info, err := file.Stat()
 	if err != nil {
-		file.Close()
+		_ = file.Close()
 		return nil, nil, "", fmt.Errorf("stat submission file: %w", err)
 	}
 	return file, info, row.FileName, nil
@@ -395,7 +395,7 @@ func (s *Service) attachSubmitters(ctx context.Context, items []Item) {
 	for index, id := range ids {
 		args[index] = id
 	}
-	rows, err := s.reader.QueryContext(ctx, `SELECT id, username FROM users WHERE id IN (`+placeholders+`)`, args...)
+	rows, err := s.reader.QueryContext(ctx, `SELECT id, username FROM users WHERE id IN (`+placeholders+`)`, args...) // #nosec G202 -- only a ? placeholder list is concatenated; every ID is bound through args
 	if err != nil {
 		s.logger.Warn("load submission submitters", "error", s.safeError(err))
 		return
@@ -486,6 +486,7 @@ ORDER BY id`, ApprovalPending)
 	}
 	// A failed label lookup leaves the partner IDs in place; naming the partner
 	// must never break the review queue.
+	// #nosec G202 -- only a ? placeholder list is concatenated; every ID is bound through args
 	rows, err = s.reader.QueryContext(ctx, `
 SELECT i.id, CASE WHEN trim(i.title) = '' THEN i.file_name ELSE i.title END, COALESCE(u.username, '')
 FROM bookheap_items i

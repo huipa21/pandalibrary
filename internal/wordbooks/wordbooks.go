@@ -225,13 +225,13 @@ func (s *Service) List(ctx context.Context, userID int64) ([]Wordbook, error) {
 	for rows.Next() {
 		b, err := scanBook(rows)
 		if err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, err
 		}
 		books = append(books, b)
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return nil, err
 	}
@@ -679,13 +679,13 @@ func (s *Service) Export(ctx context.Context, userID, id int64) (Export, error) 
 	for rows.Next() {
 		e, err := scanEntry(rows)
 		if err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return Export{}, err
 		}
 		result.Entries = append(result.Entries, e)
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return Export{}, err
 	}

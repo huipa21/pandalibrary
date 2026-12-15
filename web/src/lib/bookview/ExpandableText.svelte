@@ -18,7 +18,7 @@
 	}
 
 	$effect(() => {
-		clean = DOMPurify.sanitize(text, { ALLOWED_TAGS: [], RETURN_DOM_FRAGMENT: true }).textContent ?? '';
+		clean = DOMPurify.sanitize(text, { ALLOWED_TAGS: [], RETURN_DOM_FRAGMENT: true })?.textContent ?? '';
 		expanded = false;
 	});
 

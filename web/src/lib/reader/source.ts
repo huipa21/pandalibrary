@@ -14,6 +14,39 @@ export const MAX_RANGE_CACHE_BYTES = 256 * 1024 * 1024;
 /** Default sliding-window lookahead in chunks (4 * 2 MiB = 8 MiB ahead). */
 export const DEFAULT_PREFETCH_WINDOW_CHUNKS = 4;
 const MAX_CONCURRENT_PREFETCH = 2;
+/** Longest a read waits for a cold book to come back from cloud storage. */
+const CLOUD_RESTORE_WAIT_MS = 30 * 60 * 1000;
+/** Retry delay when the server omits Retry-After. */
+const CLOUD_RETRY_FALLBACK_MS = 3000;
+/** Upper bound for one Retry-After delay. */
+const CLOUD_RETRY_MAX_MS = 30000;
+
+/** retryDelay turns a Retry-After header into a bounded millisecond delay. */
+function retryDelay(header: string | null): number {
+	if (header === null) return CLOUD_RETRY_FALLBACK_MS;
+	const seconds = Number(header);
+	if (!Number.isFinite(seconds) || seconds < 0) return CLOUD_RETRY_FALLBACK_MS;
+	return Math.min(CLOUD_RETRY_MAX_MS, Math.max(1000, Math.round(seconds * 1000)));
+}
+
+/** waitForRetry sleeps before the next attempt and aborts with the reader. */
+function waitForRetry(header: string | null, signal: AbortSignal): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const onAbort = () => {
+			clearTimeout(timer);
+			reject(new ReaderSourceError('The book file was closed.'));
+		};
+		const timer = setTimeout(() => {
+			signal.removeEventListener('abort', onAbort);
+			resolve();
+		}, retryDelay(header));
+		if (signal.aborted) {
+			onAbort();
+			return;
+		}
+		signal.addEventListener('abort', onAbort, { once: true });
+	});
+}
 
 export interface HttpRangeSourceOptions extends ReaderCacheBookMeta {
 	prefetchWindowChunks?: number;
@@ -359,23 +392,7 @@ export class HttpRangeSource implements ReaderSource {
 		if (start >= this.size) return new Uint8Array();
 		const end = Math.min(this.size, start + RANGE_CHUNK_SIZE) - 1;
 		const requestSignal = combineSignals([this.controller.signal, signal]);
-		let response: Response;
-		try {
-			response = await this.fetcher(this.url.href, {
-				method: 'GET',
-				headers: { Range: `bytes=${start}-${end}` },
-				credentials: 'same-origin',
-				redirect: 'error',
-				// Book URLs are content-hash versioned and the server marks them immutable.
-				// Letting the browser cache ranges avoids re-downloading the same pages on
-				// every open; `no-store` forced a full re-fetch each time.
-				cache: 'default',
-				signal: requestSignal
-			});
-		} catch (error) {
-			if (requestSignal.aborted) throw error;
-			throw new ReaderSourceError('Could not read the book file.', undefined, { cause: error });
-		}
+		const response = await this.requestChunk(start, end, requestSignal);
 
 		if (response.status === 200) {
 			if (this.size > MAX_RANGE_FALLBACK_BYTES) {
@@ -407,8 +424,38 @@ export class HttpRangeSource implements ReaderSource {
 		throw new ReaderSourceError('Could not read the book file.', response.status);
 	}
 
-	private chunkFromFull(index: number): Uint8Array {
-		const full = this.fullFallback;
+	/**
+	 * Fetches one range, waiting out the 503 the server returns while it pulls an
+	 * evicted blob back from cloud storage. The reader keeps its loading state
+	 * instead of failing the open.
+	 */
+	private async requestChunk(start: number, end: number, signal: AbortSignal): Promise<Response> {
+		const deadline = Date.now() + CLOUD_RESTORE_WAIT_MS;
+		for (;;) {
+			let response: Response;
+			try {
+				response = await this.fetcher(this.url.href, {
+					method: 'GET',
+					headers: { Range: `bytes=${start}-${end}` },
+					credentials: 'same-origin',
+					redirect: 'error',
+					// Book URLs are content-hash versioned and the server marks them immutable.
+					// Letting the browser cache ranges avoids re-downloading the same pages on
+					// every open; `no-store` forced a full re-fetch each time.
+					cache: 'default',
+					signal
+				});
+			} catch (error) {
+				if (signal.aborted) throw error;
+				throw new ReaderSourceError('Could not read the book file.', undefined, { cause: error });
+			}
+			if (response.status !== 503 || Date.now() >= deadline) return response;
+			await response.body?.cancel().catch(() => undefined);
+			await waitForRetry(response.headers.get('Retry-After'), signal);
+		}
+	}
+
+	private chunkFromFull(index: number): Uint8Array {		const full = this.fullFallback;
 		if (!full) throw new ReaderSourceError('The book file is unavailable.');
 		const start = index * RANGE_CHUNK_SIZE;
 		return full.subarray(start, Math.min(full.length, start + RANGE_CHUNK_SIZE));

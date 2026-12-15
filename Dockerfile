@@ -1,5 +1,5 @@
 ARG NODE_VERSION=24.15.0
-ARG GO_VERSION=1.27.0
+ARG GO_VERSION=1.27.5
 
 FROM node:${NODE_VERSION}-alpine AS web
 ARG NPM_REGISTRY=https://registry.npmjs.org

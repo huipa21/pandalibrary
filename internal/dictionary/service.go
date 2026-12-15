@@ -942,7 +942,7 @@ func (s *Service) customGet(ctx context.Context, p storedProvider, endpoint stri
 		s.logger.ErrorContext(ctx, "stored dictionary provider base URL is invalid", "provider", p.id)
 		return nil, fmt.Errorf("%w: the configured base URL is invalid", ErrUnavailable)
 	}
-	endpointURL := base.JoinPath(endpoint)
+	endpointURL := base.JoinPath(endpoint) // #nosec G125 -- endpoint is an internal literal (lookup/status), never user-controlled
 	endpointURL.RawQuery = params.Encode()
 	bearer := ""
 	if p.apiKey.Valid {

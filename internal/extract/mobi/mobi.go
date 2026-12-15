@@ -111,10 +111,10 @@ func parse(ctx context.Context, input io.ReaderAt, size int64, filename string) 
 		return extract.Metadata{}, fmt.Errorf("%w: truncated or invalid MOBI header", extract.ErrInvalidInput)
 	}
 	headerLength := uint64(binary.BigEndian.Uint32(record[20:24]))
-	if headerLength < 24 || headerLength > uint64(len(record)-palmDocSize) {
+	if headerLength < 24 || headerLength > uint64(len(record)-palmDocSize) { // #nosec G115 -- len(record) >= palmDocSize+24 checked above, so the difference is non-negative
 		return extract.Metadata{}, fmt.Errorf("%w: invalid MOBI header length", extract.ErrInvalidInput)
 	}
-	headerEnd := palmDocSize + int(headerLength)
+	headerEnd := palmDocSize + int(headerLength) // #nosec G115 -- headerLength bounded by len(record)-palmDocSize in the check above
 	codepage := binary.BigEndian.Uint32(record[28:32])
 	result := extract.Metadata{}
 	var coverOffset *uint32
@@ -133,7 +133,7 @@ func parse(ctx context.Context, input io.ReaderAt, size int64, filename string) 
 				return extract.Metadata{}, fmt.Errorf("%w: invalid MOBI title range", extract.ErrInvalidInput)
 			}
 			if result.Title == "" {
-				result.Title, err = decodeText(record[int(nameOffset):int(nameOffset+nameLength)], codepage)
+				result.Title, err = decodeText(record[int(nameOffset):int(nameOffset+nameLength)], codepage) // #nosec G115 -- nameOffset+nameLength <= len(record) checked above
 				if err != nil {
 					return extract.Metadata{}, fmt.Errorf("decode MOBI title: %w", err)
 				}
@@ -153,7 +153,7 @@ func parse(ctx context.Context, input io.ReaderAt, size int64, filename string) 
 		if firstImage == ^uint32(0) || index == 0 || index >= uint64(count) {
 			return extract.Metadata{}, fmt.Errorf("%w: invalid MOBI cover record index", extract.ErrInvalidInput)
 		}
-		cover, err := db.readRecord(uint32(index), extract.MaxCoverEntrySize)
+		cover, err := db.readRecord(uint32(index), extract.MaxCoverEntrySize) // #nosec G115 -- index < count and count is a 16-bit record count
 		if err != nil {
 			return extract.Metadata{}, fmt.Errorf("read MOBI cover: %w", err)
 		}
@@ -266,7 +266,7 @@ func parseEXTH(ctx context.Context, data []byte, codepage uint32, result *extrac
 	if length < 12 || length > uint64(len(data)) || count > (length-12)/8 {
 		return nil, fmt.Errorf("%w: invalid EXTH length or record count", extract.ErrInvalidInput)
 	}
-	exth := data[:int(length)]
+	exth := data[:int(length)] // #nosec G115 -- length <= len(data) checked above
 	position := 12
 	var coverOffset *uint32
 	for i := uint64(0); i < count; i++ {
@@ -278,11 +278,11 @@ func parseEXTH(ctx context.Context, data []byte, codepage uint32, result *extrac
 		}
 		kind := binary.BigEndian.Uint32(exth[position : position+4])
 		recordLength := uint64(binary.BigEndian.Uint32(exth[position+4 : position+8]))
-		if recordLength < 8 || recordLength > uint64(len(exth)-position) {
+		if recordLength < 8 || recordLength > uint64(len(exth)-position) { // #nosec G115 -- len(exth)-position >= 8 checked above
 			return nil, fmt.Errorf("%w: invalid EXTH record length", extract.ErrInvalidInput)
 		}
-		payload := exth[position+8 : position+int(recordLength)]
-		position += int(recordLength)
+		payload := exth[position+8 : position+int(recordLength)] // #nosec G115 -- recordLength <= len(exth)-position checked above
+		position += int(recordLength)                            // #nosec G115 -- recordLength <= len(exth)-position checked above
 		if kind == 201 {
 			if len(payload) != 4 || coverOffset != nil {
 				return nil, fmt.Errorf("%w: invalid EXTH cover offset", extract.ErrInvalidInput)

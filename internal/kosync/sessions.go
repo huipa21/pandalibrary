@@ -18,8 +18,11 @@ func sessionID(userID int64, target file, record Record, now int64) string {
 		identity = record.Device
 	}
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%d:%d:%s:%s", userID, target.id, record.Document, identity)))
+	if now < 0 {
+		now = 0
+	}
 	var id [16]byte
-	binary.BigEndian.PutUint64(id[:8], uint64(now)<<16)
+	binary.BigEndian.PutUint64(id[:8], uint64(now)<<16) // #nosec G115 -- now is clamped non-negative and is a millisecond timestamp below 2^48
 	copy(id[6:], sum[:10])
 	id[6] = id[6]&0x0f | 0x70
 	id[8] = id[8]&0x3f | 0x80

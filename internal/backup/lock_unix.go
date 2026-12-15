@@ -14,7 +14,7 @@ func lockFile(file *os.File) error {
 }
 
 func syncDirectory(dir string) error {
-	file, err := os.Open(dir)
+	file, err := os.Open(dir) // #nosec G304 -- service-owned directory opened only for fsync; no file content is read
 	if err != nil {
 		return err
 	}

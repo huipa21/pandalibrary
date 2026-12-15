@@ -564,6 +564,10 @@ func (h *catalogHTTP) writeError(w http.ResponseWriter, r *http.Request, err err
 		return
 	}
 	switch {
+	case errors.Is(err, catalog.ErrColdPending):
+		w.Header().Set("Retry-After", "3")
+		w.Header().Set("X-Tier", "cold-fetching")
+		WriteProblem(w, h.logger, http.StatusServiceUnavailable, "The file is being restored from cloud storage. Retry shortly.")
 	case errors.Is(err, catalog.ErrInvalid):
 		WriteProblem(w, h.logger, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid request: "))
 	case errors.Is(err, catalog.ErrNotFound):

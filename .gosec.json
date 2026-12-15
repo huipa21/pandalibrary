@@ -1,0 +1,5 @@
+{
+  "exclude-rules": [
+    {"path": "internal/db/sqlc/.*\\.go", "rules": ["G101"]}
+  ]
+}

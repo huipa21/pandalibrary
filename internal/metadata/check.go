@@ -107,7 +107,7 @@ func metadataDefaultProbe(ctx context.Context, s *Service, name string, row sqlc
 		if err != nil {
 			return metadataStageResult(start, err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return metadataStageResult(start, nil)
 	}()
 

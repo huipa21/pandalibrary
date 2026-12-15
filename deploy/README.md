@@ -111,6 +111,21 @@ PANDA_DEV_BASE_URL=http://192.0.2.10:8080 \
 To restrict the published port to loopback instead, set
 `PANDA_DEV_BIND=127.0.0.1`.
 
+### Optional cloud bridge
+
+`docker-compose.yml` includes an `openlist` service behind the `cloud` profile,
+so a normal `up` never starts it. The service publishes
+`127.0.0.1:5244` and keeps its state in `./openlist` (git-ignored); create a
+storage mount named `onedrive` (or `baidu`) in its web UI, then set
+`PANDA_CLOUD_<TARGET>_URL=http://openlist:5244/dav/<mount>` together with the
+credentials in `.env`. Copy `.env.example` for the full list of variables.
+
+Leaving the profile down changes nothing: with `PANDA_CLOUD_ENABLED=false` the
+server creates no client and no maintenance job, so startup and reads never
+touch the network. For a native `go run` or `./dev.sh` session, put the same
+values in `deploy/.env.dev` (see `.env.dev.example`); that file is sourced by
+`dev.sh` and also git-ignored.
+
 This publishes plain HTTP with no TLS. Do not expose it to the public internet.
 If the host user is not UID/GID `1000`, set `PANDA_DEV_UID` and `PANDA_DEV_GID`
 to match, or make `data` writable by the selected IDs.

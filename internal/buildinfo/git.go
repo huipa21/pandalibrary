@@ -67,7 +67,7 @@ func sameDirectory(first, second string) bool {
 	if err != nil {
 		return false
 	}
-	secondInfo, err := os.Stat(second)
+	secondInfo, err := os.Stat(second) // #nosec G703 -- only os.Stat + os.SameFile against a trusted absolute directory; no file is read from the derived path
 	return err == nil && os.SameFile(firstInfo, secondInfo)
 }
 
@@ -108,7 +108,7 @@ func checkoutStamp(root string) (Stamp, error) {
 func git(root string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root, "--no-pager"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root, "--no-pager"}, args...)...) // #nosec G204 -- root derives from a compile-time runtime.Caller path and all args are literals; dev go-run binary only
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	output, err := cmd.Output()
 	if err != nil {

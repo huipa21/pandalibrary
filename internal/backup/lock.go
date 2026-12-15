@@ -24,7 +24,7 @@ func Acquire(dataDir string) (*Lock, error) {
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	file, err := os.OpenFile(filename, os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := os.OpenFile(filename, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- path is the backup directory plus a fixed .application.lock name, validated by realDirectory/Lstat
 	if err != nil {
 		return nil, err
 	}

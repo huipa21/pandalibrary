@@ -1,7 +1,7 @@
 package extract
 
 import (
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- KOReader partial-MD5 fingerprint is protocol-defined and non-security
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -16,7 +16,7 @@ func PartialMD5(r io.ReaderAt, size int64) (string, error) {
 	if r == nil || size < 0 {
 		return "", fmt.Errorf("%w: invalid reader or size", ErrInvalidInput)
 	}
-	hash := md5.New()
+	hash := md5.New() // #nosec G401 -- content-sampling fingerprint for KOReader lookup, not authentication
 	for sample := 0; sample < PartialMD5MaxSamples; sample++ {
 		offset := int64(0)
 		if sample > 0 {

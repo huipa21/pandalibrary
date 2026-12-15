@@ -612,6 +612,10 @@ func (h *handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		httpapi.WriteProblem(w, h.logger, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid search request: "))
 	case errors.Is(err, catalog.ErrNotFound), errors.Is(err, catalog.ErrForbidden):
 		httpapi.WriteProblem(w, h.logger, http.StatusNotFound, "")
+	case errors.Is(err, catalog.ErrColdPending):
+		// The bytes are being fetched back from cloud storage; e-readers may retry.
+		w.Header().Set("Retry-After", "30")
+		httpapi.WriteProblem(w, h.logger, http.StatusServiceUnavailable, "")
 	default:
 		h.logger.Error("OPDS request failed", "request_id", httpapi.RequestID(r), "path", r.URL.Path, "error", err)
 		httpapi.WriteProblem(w, h.logger, http.StatusInternalServerError, "")

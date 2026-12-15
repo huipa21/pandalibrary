@@ -17,7 +17,7 @@ func shelfOrderSignature(ids []int64) string {
 	hash := sha256.New()
 	var encoded [8]byte
 	for _, id := range ids {
-		binary.BigEndian.PutUint64(encoded[:], uint64(id))
+		binary.BigEndian.PutUint64(encoded[:], uint64(id)) // #nosec G115 -- positive database row ID converted only as input to a hash signature
 		_, _ = hash.Write(encoded[:])
 	}
 	return base64.RawURLEncoding.EncodeToString(hash.Sum(nil))

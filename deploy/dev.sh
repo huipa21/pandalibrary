@@ -28,6 +28,9 @@
 #   PANDA_DEV_FRONTEND_PORT=5173            port used for 8080 browser redirects; empty disables
 #   PANDA_DEV_TRUSTED_ORIGINS=http://...    extra cookie-protection origins; empty disables (default: localhost + LAN)
 #   PANDA_DEV_READY_TIMEOUT=60              seconds to wait for readiness
+#
+# Any PANDA_* variable can also live in deploy/.env.dev (git-ignored), which is
+# sourced before the defaults below. Copy .env.dev.example to start.
 
 set -euo pipefail
 
@@ -37,6 +40,15 @@ RUN_DIR="$ROOT_DIR/deploy/.dev"
 LOG_DIR="$RUN_DIR/logs"
 BIN="$RUN_DIR/pandalibrary"
 DEPS_STAMP="$WEB_DIR/node_modules/.panda-dev-install"
+
+# Optional local overrides. Copy .env.dev.example to .env.dev to point the dev
+# server at a cloud bridge; the file is git-ignored and only read by this script.
+if [[ -f "$ROOT_DIR/deploy/.env.dev" ]]; then
+	set -a
+	# shellcheck disable=SC1091
+	. "$ROOT_DIR/deploy/.env.dev"
+	set +a
+fi
 
 LISTEN=${PANDA_DEV_LISTEN:-127.0.0.1:8080}
 BASE_URL=${PANDA_DEV_BASE_URL:-}

@@ -18,7 +18,16 @@ var (
 	ErrForbidden = errors.New("administrator access required")
 	ErrConflict  = errors.New("conflict")
 	ErrTooLarge  = errors.New("cover is too large")
+	// ErrColdPending reports a file whose bytes were evicted and are being
+	// fetched back from cloud storage. Callers should retry shortly.
+	ErrColdPending = errors.New("book file is being restored from cloud storage")
 )
+
+// FileFetcher makes an evicted book blob local again. It returns ready=false
+// while the fetch is still running, and cloud.ErrNoCopy when no target holds it.
+type FileFetcher interface {
+	Ensure(ctx context.Context, sha256, format string, sizeBytes int64) (ready bool, err error)
+}
 
 type bookFileCacheKey struct {
 	userID               int64
@@ -46,6 +55,7 @@ type Service struct {
 	reader      *sql.DB
 	blobs       *blobstore.Store
 	quota       Quota
+	fetcher     FileFetcher
 	now         func() time.Time
 	fileCacheMu sync.RWMutex
 	fileCache   map[bookFileCacheKey]cachedBookFile
@@ -67,6 +77,9 @@ func NewService(writer, reader *sql.DB, blobs *blobstore.Store) (*Service, error
 		fileCache: make(map[bookFileCacheKey]cachedBookFile),
 	}, nil
 }
+
+// SetFileFetcher enables recovery of evicted book blobs from cloud storage.
+func (s *Service) SetFileFetcher(fetcher FileFetcher) { s.fetcher = fetcher }
 
 func (s *Service) invalidateFileCache() {
 	s.fileCacheMu.Lock()

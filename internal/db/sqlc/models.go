@@ -119,6 +119,7 @@ type BookFile struct {
 	DeletedAt        sql.NullInt64
 	BlankPageCount   sql.NullInt64
 	BlobPurgedAt     sql.NullInt64
+	LastAccessAt     sql.NullInt64
 }
 
 type BookHidden struct {
@@ -227,6 +228,19 @@ type BooksFt struct {
 	Publisher   string
 	Identifiers string
 	Description string
+}
+
+type CloudObject struct {
+	Target     string
+	RelPath    string
+	Kind       string
+	Sha256     string
+	SizeBytes  int64
+	Status     string
+	Attempts   int64
+	Error      sql.NullString
+	UpdatedAt  int64
+	UploadedAt sql.NullInt64
 }
 
 type DictionaryProvider struct {

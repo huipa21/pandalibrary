@@ -9,11 +9,52 @@ services:
     environment:
       PANDA_BASE_URL: ${PANDA_BASE_URL:?Set PANDA_BASE_URL to the public HTTPS origin}
       PANDA_TRUSTED_PROXIES: ${PANDA_TRUSTED_PROXIES:-}
+      # Cloud backup. Every value defaults to "off", so a stack without a
+      # bridge behaves exactly like a build without the feature.
+      PANDA_CLOUD_ENABLED: ${PANDA_CLOUD_ENABLED:-false}
+      PANDA_CLOUD_CONCURRENCY: ${PANDA_CLOUD_CONCURRENCY:-1}
+      PANDA_CLOUD_DB_SNAPSHOTS: ${PANDA_CLOUD_DB_SNAPSHOTS:-5}
+      PANDA_CLOUD_ONEDRIVE_URL: ${PANDA_CLOUD_ONEDRIVE_URL:-}
+      PANDA_CLOUD_ONEDRIVE_USER: ${PANDA_CLOUD_ONEDRIVE_USER:-}
+      PANDA_CLOUD_ONEDRIVE_PASS: ${PANDA_CLOUD_ONEDRIVE_PASS:-}
+      PANDA_CLOUD_ONEDRIVE_MAX_BYTES: ${PANDA_CLOUD_ONEDRIVE_MAX_BYTES:-}
+      PANDA_CLOUD_BAIDU_URL: ${PANDA_CLOUD_BAIDU_URL:-}
+      PANDA_CLOUD_BAIDU_USER: ${PANDA_CLOUD_BAIDU_USER:-}
+      PANDA_CLOUD_BAIDU_PASS: ${PANDA_CLOUD_BAIDU_PASS:-}
+      PANDA_CLOUD_BAIDU_MAX_BYTES: ${PANDA_CLOUD_BAIDU_MAX_BYTES:-}
+      PANDA_TIER_ENABLED: ${PANDA_TIER_ENABLED:-false}
+      PANDA_TIER_HOT_DAYS: ${PANDA_TIER_HOT_DAYS:-7}
+      PANDA_TIER_EVICT_DAYS: ${PANDA_TIER_EVICT_DAYS:-30}
+      PANDA_TIER_CACHE_BYTES: ${PANDA_TIER_CACHE_BYTES:-0}
+      PANDA_TIER_FETCH_BLOCK: ${PANDA_TIER_FETCH_BLOCK:-5m}
     volumes:
       - ./data:/data
     networks:
       - proxy
+      - cloud
+
+  # Optional WebDAV bridge for cloud backup. It stays out of a normal
+  # `docker compose up`; start it with `docker compose --profile cloud up -d`.
+  # Then open http://127.0.0.1:5244, add a storage mount (named `onedrive` or
+  # `baidu`), and point PANDA_CLOUD_<TARGET>_URL at
+  # http://openlist:5244/dav/<mount>. The published port is bound to loopback
+  # only, so the bridge is reachable for `go run` on the host but never from
+  # the internet.
+  openlist:
+    image: openlistteam/openlist:latest
+    profiles: ["cloud"]
+    restart: unless-stopped
+    volumes:
+      - ./openlist:/opt/openlist/data
+    ports:
+      - "127.0.0.1:5244:5244"
+    networks:
+      - cloud
 
 networks:
   proxy:
     name: pandalibrary-proxy
+  # A plain bridge network, not `internal`, because the bridge needs outbound
+  # access to reach OneDrive or Baidu.
+  cloud:
+    name: pandalibrary-cloud

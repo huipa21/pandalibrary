@@ -158,7 +158,7 @@ func (s *Service) linkMedia(ctx context.Context, tree string, files []mediaFile,
 }
 
 func copyFile(source, target string) (returnErr error) {
-	input, err := os.Open(source)
+	input, err := os.Open(source) // #nosec G304 -- source is an existing file found by WalkDir in a configured media directory
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func copyFile(source, target string) (returnErr error) {
 	if err != nil {
 		return err
 	}
-	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- target is built from a validated file.path inside a service-created snapshot tree (O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func writeMediaSummary(tree string, summary mediaSummary) (returnErr error) {
 		return err
 	}
 	name := filepath.Join(tree, mediaSummaryName)
-	file, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- service-created snapshot tree plus the fixed mediaSummaryName
 	if err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func writeMediaSummary(tree string, summary mediaSummary) (returnErr error) {
 }
 
 func readMediaSummary(set string, dir string) (*mediaSummary, error) {
-	data, err := os.ReadFile(filepath.Join(dir, mediaSummaryName))
+	data, err := os.ReadFile(filepath.Join(dir, mediaSummaryName)) // #nosec G304 -- configured set directory plus fixed mediaSummaryName; Version/Kind/Set revalidated after read
 	if err != nil {
 		return nil, err
 	}

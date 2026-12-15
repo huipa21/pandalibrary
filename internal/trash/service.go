@@ -526,7 +526,7 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		var cover coverColumns
 		if err := highlights.Scan(&id, &bookID, &text, &style, &body, &asset, &color, &deleted, &updated, &subtitle, &restoreTo,
 			&cover.kind, &cover.id, &cover.title, &cover.hasImage, &cover.color, &cover.hash); err != nil {
-			highlights.Close()
+			_ = highlights.Close()
 			return nil, err
 		}
 		typ := style
@@ -543,10 +543,12 @@ func (s *Service) annotationRows(ctx context.Context, v catalog.Viewer) ([]annot
 		})
 	}
 	if err := highlights.Err(); err != nil {
-		highlights.Close()
+		_ = highlights.Close()
 		return nil, err
 	}
-	highlights.Close()
+	if err := highlights.Close(); err != nil {
+		return nil, fmt.Errorf("close highlights: %w", err)
+	}
 	return rows, nil
 }
 
@@ -678,6 +680,7 @@ func pendingLibraryChoices(ctx context.Context, tx *sql.Tx, v catalog.Viewer, re
 	if len(books) == 0 {
 		return []Ref{}, nil
 	}
+	// #nosec G202 -- only ? placeholders and the fixed visibleBook SQL fragment are concatenated; values are bound
 	rows, err := tx.QueryContext(ctx, `SELECT CAST(b.id AS TEXT) FROM books b
 		JOIN libraries l ON l.id = b.library_id
 		WHERE b.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
@@ -1091,6 +1094,7 @@ func purgeAnnotationDuplicates(ctx context.Context, tx *sql.Tx, v catalog.Viewer
 			SELECT seq FROM highlights WHERE id = ?)`, row.id); err != nil {
 			return 0, err
 		}
+		// #nosec G202 -- table is from the annotationTables allowlist and scrub SQL is a fixed map; IDs are bound
 		result, err := tx.ExecContext(ctx, `UPDATE `+row.table+` SET purged=1, `+annotationScrub[row.table]+`
 			WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL AND purged = 0`, row.id, v.UserID)
 		if err != nil {

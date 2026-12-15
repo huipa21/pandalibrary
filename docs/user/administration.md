@@ -186,6 +186,73 @@ permanently. The quota card keeps **Save** and **Discard** for unsaved changes.
 **Refresh** reloads the storage report and the saved limits; confirm the current
 values before saving.
 
+## Cloud backup
+
+**Admin → Cloud Backup** (`/admin/cloud`) shows one card per configured target.
+Each card reports **Backed Up**, **Queued**, **Failed** and **Too Large** object
+counts plus the uploaded bytes, and offers an **Enabled** switch and **Retry
+Failed**. **Sync Now** starts the `cloud-sync` maintenance job, which otherwise
+runs every five minutes in the background. The panel is only available when a
+target URL is configured; otherwise it explains which environment variable is
+missing.
+
+Targets are WebDAV bridges, one slot each for `onedrive` and `baidu`. The bridge
+owns provider OAuth and token refresh, so the application only needs a base URL
+and optional Basic credentials. Uploads are per-object and content-addressed:
+re-running sync never duplicates data, and a cut-off upload resumes on the next
+run with exponential backoff.
+
+The bridge is optional. With `PANDA_CLOUD_ENABLED=false` the server creates no
+client and no maintenance job, so leaving OpenList or Alist stopped changes
+nothing: startup, reading and importing never contact the network. Credentials
+come from the process environment and are sent as a Basic auth header; they are
+never written to the database, embedded in a URL, logged, or returned by this
+page, which reports counts only. Keep the bridge on a private network or a
+loopback port.
+
+Objects above a target's maximum size are marked **Too Large** instead of
+retrying forever. Baidu Netdisk's public API caps a single file at 4 GiB
+regardless of membership, so a large book can only be mirrored to OneDrive.
+
+### Tiered storage
+
+With `PANDA_TIER_ENABLED=true`, the hourly `tier-sweep` job removes local book
+bytes that have not been read for `PANDA_TIER_EVICT_DAYS` **and** are confirmed
+on every enabled target that can hold them. The confirmation is a fresh `HEAD`
+whose size must match the catalog; when it fails the object is requeued and the
+local file stays. Catalog rows, covers, metadata, reading progress, annotations
+and the book's place in every shelf are untouched, so an evicted book still
+appears in the catalog.
+
+Opening an evicted book fetches it back once, verifies the SHA-256, and publishes
+it atomically before serving. The reading client retries while that runs, so the
+first open shows a loading state rather than an error. `PANDA_TIER_CACHE_BYTES`
+adds a hard local budget: when `files/` exceeds it, the oldest warm blobs are
+evicted first. Nothing is ever evicted while no target is enabled, or before the
+first full sync has a verified copy.
+
+### Restoring cloud copies
+
+Cloud targets hold the blob tree and the newest database snapshots, not the full
+`.tar.gz.age` archive. After restoring a database snapshot, run with the server
+stopped:
+
+```
+pandalibrary cloud restore --target onedrive --data-dir /data
+```
+
+The command re-downloads every object recorded as backed up, verifies each
+SHA-256 and writes it through the blob root, then reports restored, skipped and
+failed counts. A non-zero failure count exits non-zero so a script can retry.
+The daily `cloud-verify` job samples recorded objects and requeues any that
+disappeared from the target.
+
+A full archive only contains blobs that were on disk when it was created, so an
+evicted book is absent from it. Restore the database first and then run the
+cloud restore above to bring those books back. Keep at least one cloud target
+reachable whenever tiered storage is enabled, because an evicted book's only
+copy lives there.
+
 ## Admin pages
 
 | Page | What it does |
@@ -195,8 +262,9 @@ values before saving.
 | **Uploads** | Three tabs: **Uploads History** lists every accepted upload with its status; **Pending Review** previews, approves and rejects reader submissions; **Upload Limits** sets the per-scope sliding windows and the pending-review cap |
 | **Metadata Providers** | Configure the nine built-in online sources, which are defined in server code; the page only offers enabled-state, priority and credential settings, with no controls to add or remove sources. Amazon, Open Library, Goodreads and Google Books are enabled by default; Crossref, OpenBD and Douban are off by default; NeoDB and Hardcover need an API token and start disabled. Select a source to enable or disable it, change its priority or API token, and set its base URL (NeoDB only). See [Metadata providers](#metadata-providers) |
 | **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
-| **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization, search index checks and database checkpoint |
+| **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization, search index checks, database checkpoint, cloud sync, cold-file eviction and cloud verification |
 | **Storage** | See site and per-library storage totals and format distribution, and set the private-shelf quota; see [Storage](#storage) |
+| **Cloud Backup** | See per-target backup counts, enable a target, retry failed uploads and start a sync; see [Cloud backup](#cloud-backup) |
 | **Backup** | Save an encrypted database `.tar.gz.age` archive plus a hardlink media snapshot; download media as resumable `.tar` volumes; stage a database for restoration on restart |
 
 Hiding books is personal, not an admin task: each reader hides personal-shelf

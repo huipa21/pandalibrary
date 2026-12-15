@@ -2,7 +2,7 @@ package auth
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- KOReader kosync protocol requires MD5(password); the stored credential is SHA-256
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -764,7 +764,7 @@ func generateAppPassword() (string, error) {
 
 func appPasswordHash(kind, secret string) []byte {
 	if kind == "kosync" {
-		digest := md5.Sum([]byte(secret))
+		digest := md5.Sum([]byte(secret)) // #nosec G401 -- protocol-mandated MD5 transform of the client password; stored hash is SHA-256
 		secret = hex.EncodeToString(digest[:])
 	}
 	sum := sha256.Sum256([]byte(secret))

@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"testing"
 	"time"
-
 )
 
 func percent(value float64) *float64 { return &value }

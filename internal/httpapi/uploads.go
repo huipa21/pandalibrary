@@ -69,7 +69,7 @@ func UploadsMount(bookheapService *bookheap.Service, uploadsService *uploads.Ser
 // the mode: readers who upload into the public library create a pending
 // submission, while administrators and private-shelf owners import immediately.
 func (h *uploadsHTTP) submit(w http.ResponseWriter, r *http.Request, viewer catalog.Viewer) {
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil { // #nosec G120 -- body already capped by bodyLimitMiddleware/MaxBytesReader; 32 MiB is only the in-memory threshold
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			WriteProblem(w, h.logger, http.StatusRequestEntityTooLarge, "")

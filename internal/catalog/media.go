@@ -64,17 +64,20 @@ func (s *Service) OpenBookFile(ctx context.Context, viewer Viewer, bookID, fileI
 	if version != "" {
 		if cached, ok := s.getCachedBookFile(cacheKey); ok {
 			file, err := s.blobs.OpenBook(cached.row.Sha256, cached.row.Format)
-			if errors.Is(err, fs.ErrNotExist) {
+			switch {
+			case err == nil:
+				s.touchBookFile(ctx, cached.row.ID)
+				return Content{
+					File: file, Filename: cached.row.OriginalFilename, ContentType: cached.contentType,
+					ETag: cached.row.Sha256, ModTime: utcMillis(cached.row.CreatedAt), Immutable: true,
+				}, nil
+			case errors.Is(err, fs.ErrNotExist):
+				// The blob may have been evicted since it was cached; fall
+				// through so the catalog path can fetch it back.
 				s.invalidateFileCache()
-				return Content{}, ErrNotFound
-			}
-			if err != nil {
+			default:
 				return Content{}, fmt.Errorf("open book file: %w", err)
 			}
-			return Content{
-				File: file, Filename: cached.row.OriginalFilename, ContentType: cached.contentType,
-				ETag: cached.row.Sha256, ModTime: utcMillis(cached.row.CreatedAt), Immutable: true,
-			}, nil
 		}
 	}
 	row, err := sqlc.New(s.reader).CatalogBookFile(ctx, sqlc.CatalogBookFileParams{
@@ -93,9 +96,11 @@ func (s *Service) OpenBookFile(ctx context.Context, viewer Viewer, bookID, fileI
 	}
 	file, err := s.blobs.OpenBook(row.Sha256, row.Format)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Content{}, ErrNotFound
-	}
-	if err != nil {
+		file, err = s.recoverBookFile(ctx, row)
+		if err != nil {
+			return Content{}, err
+		}
+	} else if err != nil {
 		return Content{}, fmt.Errorf("open book file: %w", err)
 	}
 	info, err := file.Stat()
@@ -105,6 +110,7 @@ func (s *Service) OpenBookFile(ctx context.Context, viewer Viewer, bookID, fileI
 	if info.Size() != row.SizeBytes {
 		return Content{}, errors.Join(errors.New("stored book file size does not match the catalog"), file.Close())
 	}
+	s.touchBookFile(ctx, row.ID)
 	if version != "" {
 		s.putCachedBookFile(cacheKey, row, contentType)
 	}
