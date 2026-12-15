@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -322,15 +321,9 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		return nil, fmt.Errorf("configure HTTP router: %w", err)
 	}
 	handler := app.handler
-	app.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Backup routes operate only on archives; Create acquires the exclusive
-		// gate itself. Every other request drains before a snapshot starts.
-		if r.URL.Path != "/api/v1/admin/backups" && !strings.HasPrefix(r.URL.Path, "/api/v1/admin/backups/") {
-			snapshotGate.RLock()
-			defer snapshotGate.RUnlock()
-		}
-		handler.ServeHTTP(w, r)
-	})
+	// Reads keep working during a backup; mutations either fail fast with 503
+	// or serialize through the snapshot gate.
+	app.handler = writeGate(handler, snapshotGate, backups.Creating, logger)
 	app.ready.Store(true)
 	return app, nil
 }

@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"archive/tar"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,9 +10,40 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 const journalName = ".restore-journal.json"
+
+// StageResult reports what Stage queued for the next restart.
+type StageResult struct {
+	Set     string `json:"set,omitempty"`
+	Kind    string `json:"kind"`
+	Missing int    `json:"missing"`
+	Total   int    `json:"total"`
+}
+
+// MediaResult reports one applied media volume.
+type MediaResult struct {
+	Added   int `json:"added"`
+	Skipped int `json:"skipped"`
+}
+
+type pendingMeta struct {
+	Version  int       `json:"version"`
+	Set      string    `json:"set,omitempty"`
+	StagedAt time.Time `json:"staged_at"`
+	Error    string    `json:"error,omitempty"`
+}
+
+// Kind reports which restore strategy the staged archive needs.
+func (m pendingMeta) Kind() string {
+	if m.Version == 2 {
+		return "database"
+	}
+	return "full"
+}
 
 type replacement struct {
 	Target string `json:"target"`
@@ -23,6 +55,265 @@ type replacement struct {
 type journal struct {
 	Committed bool          `json:"committed"`
 	Entries   []replacement `json:"entries"`
+}
+
+func (s *Service) pendingMetaPath() string { return filepath.Join(s.directory(), pendingMetaName) }
+
+// PendingMeta returns the staged restore description, if any.
+func (s *Service) PendingMeta() (pendingMeta, bool, error) {
+	data, err := os.ReadFile(s.pendingMetaPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return pendingMeta{}, false, nil
+	}
+	if err != nil {
+		return pendingMeta{}, false, err
+	}
+	var meta pendingMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return pendingMeta{}, false, err
+	}
+	return meta, true, nil
+}
+
+func (s *Service) savePendingMeta(meta pendingMeta) (returnErr error) {
+	data, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	name := s.pendingMetaPath()
+	file, err := os.OpenFile(name+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(name+".new", name); err != nil {
+		return err
+	}
+	return syncDirectory(s.directory())
+}
+
+func removeIfExists(name string) error {
+	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Stage validates and durably queues an archive; it never replaces live data.
+// A version 2 database archive keeps only the verified snapshot database, so
+// startup never needs the passphrase again.
+func (s *Service) Stage(ctx context.Context, input io.Reader, passphrase string) (_ StageResult, returnErr error) {
+	if err := s.begin("restore"); err != nil {
+		return StageResult{}, err
+	}
+	defer func() { s.finish(Info{}, returnErr) }()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.prepare(); err != nil {
+		return StageResult{}, err
+	}
+	pending, err := s.PendingStatus()
+	if err != nil {
+		return StageResult{}, err
+	}
+	if pending {
+		return StageResult{}, ErrPending
+	}
+	work, err := os.MkdirTemp(s.directory(), ".stage-")
+	if err != nil {
+		return StageResult{}, err
+	}
+	defer func() { returnErr = errors.Join(returnErr, os.RemoveAll(work)) }()
+
+	s.step(PhaseReceiving, "database", 10)
+	raw := filepath.Join(work, "input")
+	file, err := os.OpenFile(raw, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return StageResult{}, err
+	}
+	n, copyErr := io.Copy(file, io.LimitReader(contextReader{ctx, input}, MaxArchiveBytes+1))
+	if err := errors.Join(copyErr, file.Sync(), file.Close()); err != nil {
+		return StageResult{}, err
+	}
+	if n > MaxArchiveBytes {
+		return StageResult{}, fmt.Errorf("%w: compressed size limit", ErrInvalid)
+	}
+	s.step(PhaseVerifying, "database", 35)
+	encrypted, err := IsEncryptedFile(raw)
+	if err != nil {
+		return StageResult{}, err
+	}
+	archive := raw
+	if encrypted {
+		source, err := os.Open(raw)
+		if err != nil {
+			return StageResult{}, err
+		}
+		decrypted, _, err := decryptReader(source, passphrase)
+		if err != nil {
+			return StageResult{}, errors.Join(err, source.Close())
+		}
+		archive = filepath.Join(work, "archive")
+		out, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return StageResult{}, errors.Join(err, source.Close())
+		}
+		plainBytes, copyErr := io.Copy(out, io.LimitReader(contextReader{ctx, decrypted}, MaxArchiveBytes+1))
+		if copyErr != nil && !errors.Is(copyErr, context.Canceled) && !errors.Is(copyErr, context.DeadlineExceeded) {
+			copyErr = fmt.Errorf("%w: decrypt payload: %v", ErrInvalid, copyErr)
+		}
+		if err := errors.Join(copyErr, out.Sync(), out.Close(), source.Close()); err != nil {
+			return StageResult{}, err
+		}
+		if plainBytes > MaxArchiveBytes {
+			return StageResult{}, fmt.Errorf("%w: expanded archive size limit", ErrInvalid)
+		}
+		if err := os.Remove(raw); err != nil {
+			return StageResult{}, err
+		}
+	}
+
+	m, dbPath, err := s.verifyStream(ctx, archive, work, "", func(read, total int64) {
+		s.step(PhaseVerifying, "database", scale(read, total, 35, 85))
+	})
+	if err != nil {
+		return StageResult{}, err
+	}
+	meta := pendingMeta{Version: 1, StagedAt: time.Now().UTC()}
+	result := StageResult{Kind: "full"}
+	if m.Version == 2 {
+		missing, total, err := validateDatabase(ctx, dbPath, s.liveLookup)
+		if err != nil {
+			return StageResult{}, fmt.Errorf("%w: database: %v", ErrInvalid, err)
+		}
+		if missing > 0 {
+			// A server-local set can relink blobs it still holds; an uploaded
+			// archive with no local tree keeps the missing count for the UI.
+			if err := s.fillMedia(ctx, dbPath, m.Set); err != nil {
+				return StageResult{}, err
+			}
+			missing, total, err = validateDatabase(ctx, dbPath, s.liveLookup)
+			if err != nil {
+				return StageResult{}, fmt.Errorf("%w: database: %v", ErrInvalid, err)
+			}
+		}
+		meta = pendingMeta{Version: 2, Set: m.Set, StagedAt: time.Now().UTC()}
+		result = StageResult{Set: m.Set, Kind: "database", Missing: missing, Total: total}
+		s.step(PhaseRestoring, "database", 92)
+		if err := os.Rename(dbPath, filepath.Join(s.directory(), pendingDatabaseName)); err != nil {
+			return StageResult{}, err
+		}
+	} else {
+		missing, total, err := validateDatabase(ctx, dbPath, manifestLookup(m.Files))
+		if err != nil {
+			return StageResult{}, fmt.Errorf("%w: database: %v", ErrInvalid, err)
+		}
+		if missing > 0 {
+			return StageResult{}, fmt.Errorf("%w: archive media is missing", ErrInvalid)
+		}
+		result.Total = total
+		s.step(PhaseRestoring, "database", 92)
+		if err := os.Rename(archive, filepath.Join(s.directory(), pendingArchiveName)); err != nil {
+			return StageResult{}, err
+		}
+	}
+	if err := s.savePendingMeta(meta); err != nil {
+		return StageResult{}, err
+	}
+	s.step(PhaseRestoring, "database", 100)
+	return result, nil
+}
+
+// StageMedia merges one media volume into the live store. Blobs are immutable
+// and content addressed, so an existing file is skipped instead of replaced and
+// re-uploading a volume is harmless.
+func (s *Service) StageMedia(ctx context.Context, input io.Reader) (_ MediaResult, returnErr error) {
+	if err := s.begin("restore"); err != nil {
+		return MediaResult{}, err
+	}
+	defer func() { s.finish(Info{}, returnErr) }()
+	if s.Gate != nil {
+		s.Gate.RLock()
+		defer s.Gate.RUnlock()
+	}
+	if err := s.prepare(); err != nil {
+		return MediaResult{}, err
+	}
+	s.step(PhaseReceiving, "media", 5)
+	tr := tar.NewReader(io.LimitReader(contextReader{ctx, input}, MaxArchiveBytes+1))
+	var result MediaResult
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return MediaResult{}, fmt.Errorf("%w: tar: %v", ErrInvalid, err)
+		}
+		if h.Typeflag == tar.TypeDir {
+			continue
+		}
+		name := h.Name
+		if h.Typeflag != tar.TypeReg || !safePath(name) || !mediaPath(name) || h.Size < 0 || h.Size > maxFileBytes {
+			return MediaResult{}, fmt.Errorf("%w: unsupported media entry", ErrInvalid)
+		}
+		root, rest, _ := strings.Cut(name, "/")
+		dir, known := s.Dirs[root]
+		if !known {
+			return MediaResult{}, fmt.Errorf("%w: unsupported media root", ErrInvalid)
+		}
+		target := filepath.Join(dir, filepath.FromSlash(rest))
+		if existing, err := os.Lstat(target); err == nil {
+			if !existing.Mode().IsRegular() {
+				return MediaResult{}, fmt.Errorf("%w: media target is not a regular file", ErrInvalid)
+			}
+			if _, err := io.Copy(io.Discard, tr); err != nil {
+				return MediaResult{}, err
+			}
+			result.Skipped++
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return MediaResult{}, err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return MediaResult{}, err
+		}
+		temporary := filepath.Join(filepath.Dir(target), ".incoming-"+token())
+		out, err := os.OpenFile(temporary, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return MediaResult{}, err
+		}
+		written, copyErr := io.CopyN(out, contextReader{ctx, tr}, h.Size)
+		if err := errors.Join(copyErr, out.Sync(), out.Close()); err != nil {
+			return MediaResult{}, errors.Join(err, os.Remove(temporary))
+		}
+		if written != h.Size {
+			return MediaResult{}, errors.Join(ErrInvalid, os.Remove(temporary))
+		}
+		if err := os.Rename(temporary, target); err != nil {
+			return MediaResult{}, errors.Join(err, os.Remove(temporary))
+		}
+		result.Added++
+		s.count(result.Added+result.Skipped, 0, written, 0, name)
+	}
+	s.step(PhaseRestoring, "media", 100)
+	return result, nil
+}
+
+func mediaPath(name string) bool {
+	top, _, ok := strings.Cut(name, "/")
+	if !ok {
+		return false
+	}
+	for _, root := range mediaRoots {
+		if top == root {
+			return true
+		}
+	}
+	return false
 }
 
 // ApplyPending must run with the process data lock held, before SQLite or any
@@ -44,10 +335,121 @@ func (s *Service) ApplyPending(ctx context.Context) (returnErr error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	pending := filepath.Join(s.directory(), pendingName)
+	meta, present, err := s.PendingMeta()
+	if err != nil {
+		return err
+	}
+	if !present {
+		// Archives staged by an older build have no metadata file.
+		if _, err := os.Lstat(filepath.Join(s.directory(), pendingArchiveName)); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		meta = pendingMeta{Version: 1}
+	}
+	if meta.Version == 2 {
+		return s.applyDatabase(ctx, meta)
+	}
+	return s.applyLegacyArchive(ctx)
+}
+
+// applyDatabase replaces the live database with the staged snapshot. Media was
+// merged while the server was running, so only the database needs the restart.
+func (s *Service) applyDatabase(ctx context.Context, meta pendingMeta) error {
+	pending := filepath.Join(s.directory(), pendingDatabaseName)
 	info, err := os.Lstat(pending)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return errors.New("staged restore database is missing")
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("staged restore database must be a regular file")
+	}
+	missing, total, err := validateDatabase(ctx, pending, s.liveLookup)
+	if err != nil {
+		return fmt.Errorf("staged restore rejected; live data unchanged: %w", err)
+	}
+	if missing > 0 {
+		// Keep the staged restore so the administrator can upload the missing
+		// media volumes, and start on the current data in the meantime.
+		meta.Error = fmt.Sprintf("%d of %d referenced media files are missing", missing, total)
+		return s.savePendingMeta(meta)
+	}
+	if err := s.replaceDatabase(pending); err != nil {
+		return err
+	}
+	return errors.Join(removeIfExists(filepath.Join(s.directory(), pendingDatabaseName)), removeIfExists(s.pendingMetaPath()))
+}
+
+func (s *Service) replaceDatabase(source string) error {
+	targets := []string{"pandalibrary.db", "pandalibrary.db-wal", "pandalibrary.db-shm", "pandalibrary.db-journal"}
+	j := journal{}
+	id := token()
+	for _, name := range targets {
+		target := filepath.Join(s.DataDir, name)
+		parent := filepath.Dir(target)
+		if err := os.MkdirAll(parent, 0o700); err != nil {
+			return err
+		}
+		if err := realDirectory(parent); err != nil {
+			return err
+		}
+		info, err := os.Lstat(target)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("restore refuses a symlink target")
+		}
+		j.Entries = append(j.Entries, replacement{
+			Target: target,
+			New:    filepath.Join(parent, ".panda-new-"+id+"-"+name),
+			Old:    filepath.Join(parent, ".panda-old-"+id+"-"+name),
+			HadOld: err == nil,
+		})
+	}
+	if err := s.saveJournal(j); err != nil {
+		return err
+	}
+	fail := func(cause error) error { return errors.Join(cause, s.recover(j)) }
+	if err := copyFile(source, j.Entries[0].New); err != nil {
+		return fail(err)
+	}
+	for _, entry := range j.Entries {
+		if entry.HadOld {
+			if err := os.Rename(entry.Target, entry.Old); err != nil {
+				return fail(err)
+			}
+			if err := syncDirectory(filepath.Dir(entry.Target)); err != nil {
+				return fail(err)
+			}
+		}
+		if _, err := os.Lstat(entry.New); err == nil {
+			if err := os.Rename(entry.New, entry.Target); err != nil {
+				return fail(err)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fail(err)
+		}
+		if err := syncDirectory(filepath.Dir(entry.Target)); err != nil {
+			return fail(err)
+		}
+	}
+	j.Committed = true
+	if err := s.saveJournal(j); err != nil {
+		return fmt.Errorf("commit restore journal; startup recovery required: %w", err)
+	}
+	return s.recover(j)
+}
+
+// applyLegacyArchive keeps the version 1 behaviour: extract and replace the
+// database together with every managed media directory.
+func (s *Service) applyLegacyArchive(ctx context.Context) (returnErr error) {
+	pending := filepath.Join(s.directory(), pendingArchiveName)
+	info, err := os.Lstat(pending)
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.New("staged restore archive is missing")
 	}
 	if err != nil {
 		return err
@@ -60,8 +462,20 @@ func (s *Service) ApplyPending(ctx context.Context) (returnErr error) {
 		return err
 	}
 	defer func() { returnErr = errors.Join(returnErr, os.RemoveAll(work)) }()
-	if err := s.validate(ctx, pending, filepath.Join(work, "data"), ""); err != nil {
+	dataDir := filepath.Join(work, "data")
+	if err := os.Mkdir(dataDir, 0o700); err != nil {
+		return err
+	}
+	m, err := s.readArchive(ctx, pending, archiveRead{extractDir: dataDir})
+	if err != nil {
 		return fmt.Errorf("pending restore rejected; live data unchanged: %w", err)
+	}
+	missing, _, err := validateDatabase(ctx, filepath.Join(dataDir, "pandalibrary.db"), manifestLookup(m.Files))
+	if err != nil {
+		return fmt.Errorf("%w: database: %v", ErrInvalid, err)
+	}
+	if missing > 0 {
+		return fmt.Errorf("%w: archive media is missing", ErrInvalid)
 	}
 	j := journal{}
 	targets := []string{"pandalibrary.db", "pandalibrary.db-wal", "pandalibrary.db-shm", "pandalibrary.db-journal"}
@@ -88,30 +502,27 @@ func (s *Service) ApplyPending(ctx context.Context) (returnErr error) {
 		if err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return errors.New("restore refuses a symlink target")
 		}
-		entry := replacement{
+		j.Entries = append(j.Entries, replacement{
 			Target: target,
 			New:    filepath.Join(parent, ".panda-new-"+id+"-"+filepath.Base(target)),
 			Old:    filepath.Join(parent, ".panda-old-"+id+"-"+filepath.Base(target)),
 			HadOld: err == nil,
-		}
-		j.Entries = append(j.Entries, entry)
+		})
 	}
 	// All preparations are recorded before any live path is moved. Failed
 	// preparations are also recoverable and do not leave unknown sibling files.
 	if err := s.saveJournal(j); err != nil {
 		return err
 	}
-	fail := func(cause error) error {
-		return errors.Join(cause, s.recover(j))
-	}
-	for i, name := range targets {
-		source := filepath.Join(work, "data", name)
+	fail := func(cause error) error { return errors.Join(cause, s.recover(j)) }
+	for index, name := range targets {
+		source := filepath.Join(dataDir, name)
 		if _, err := os.Stat(source); errors.Is(err, os.ErrNotExist) {
 			continue // WAL/SHM/journal must not survive the database replacement.
 		} else if err != nil {
 			return fail(err)
 		}
-		if err := copyTree(ctx, source, j.Entries[i].New); err != nil {
+		if err := copyTree(ctx, source, j.Entries[index].New); err != nil {
 			return fail(fmt.Errorf("prepare restore %s: %w", name, err))
 		}
 	}
@@ -144,7 +555,10 @@ func (s *Service) ApplyPending(ctx context.Context) (returnErr error) {
 		// roll back using an in-memory state that might disagree with disk.
 		return fmt.Errorf("commit restore journal; startup recovery required: %w", err)
 	}
-	return s.recover(j)
+	if err := s.recover(j); err != nil {
+		return err
+	}
+	return removeIfExists(s.pendingMetaPath())
 }
 
 func (s *Service) saveJournal(j journal) error {
@@ -169,7 +583,7 @@ func (s *Service) saveJournal(j journal) error {
 
 func (s *Service) recover(j journal) error {
 	if j.Committed {
-		if err := os.Remove(filepath.Join(s.directory(), pendingName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(filepath.Join(s.directory(), pendingArchiveName)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}

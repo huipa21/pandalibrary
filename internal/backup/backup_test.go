@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"pandalibrary/internal/config"
 	"pandalibrary/internal/db"
@@ -94,15 +93,32 @@ func TestFullBackupRoundTripAndOfflineReplacement(t *testing.T) {
 	if _, err := databases.Writer.Exec(`INSERT INTO users (username,password_hash,role,locale,created_at,updated_at) VALUES ('original','hash','admin','en',1,1)`); err != nil {
 		t.Fatal(err)
 	}
+	book := []byte("original book bytes")
+	bookSum := sha256.Sum256(book)
+	bookHash := hex.EncodeToString(bookSum[:])
+	bookRel := "files/" + bookHash[:2] + "/" + bookHash + ".epub"
+	write(t, filepath.Join(s.DataDir, filepath.FromSlash(bookRel)), string(book))
+	cover := []byte("original cover bytes")
+	coverSum := sha256.Sum256(cover)
+	coverHash := hex.EncodeToString(coverSum[:])
+	coverRel := "covers/" + coverHash[:2] + "/" + coverHash + ".jpg"
+	write(t, filepath.Join(s.DataDir, filepath.FromSlash(coverRel)), string(cover))
+	if _, err := databases.Writer.Exec(`
+		INSERT INTO libraries (id, name, slug, created_at, updated_at) VALUES (1, 'Main', 'main', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := databases.Writer.Exec(`
+		INSERT INTO books (id, library_id, title, sort_title, cover_sha256, created_at, updated_at)
+			VALUES (1, 1, 'Book', 'Book', ?, 1, 1)`, coverHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := databases.Writer.Exec(`
+		INSERT INTO book_files (book_id, sha256, format, size_bytes, original_filename, created_at, is_default)
+			VALUES (1, ?, 'epub', ?, 'book.epub', 1, 1)`, bookHash, len(book)); err != nil {
+		t.Fatal(err)
+	}
 	for _, root := range roots {
 		write(t, filepath.Join(s.Dirs[root], "nested", "content"), "original-"+root)
-	}
-	originalTime := time.Unix(1700000000, 123456700)
-	for _, root := range []string{"drop", "bookheap", "tmp"} {
-		name := filepath.Join(s.Dirs[root], "nested", "content")
-		if err := os.Chtimes(name, originalTime, originalTime); err != nil {
-			t.Fatal(err)
-		}
 	}
 	write(t, filepath.Join(s.directory(), "keep.txt"), "preserve backups")
 	write(t, filepath.Join(s.directory(), ".create-stale", "pandalibrary.db"), "abandoned backup snapshot")
@@ -110,71 +126,61 @@ func TestFullBackupRoundTripAndOfflineReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !info.Encrypted || !strings.HasSuffix(info.Name, EncryptedSuffix) {
-		t.Fatalf("backup is not marked encrypted: %+v", info)
+	if !info.Encrypted || !strings.HasSuffix(info.Name, EncryptedSuffix) || info.Set == "" {
+		t.Fatalf("backup identity is wrong: %+v", info)
 	}
-	if encrypted, err := IsEncryptedFile(filepath.Join(s.directory(), info.Name)); err != nil || !encrypted {
-		t.Fatalf("backup is not an age file: %v, %v", encrypted, err)
+	if info.Media == nil || info.Media.Entries == 0 || info.Media.Bytes == 0 || info.Media.Parts < 1 {
+		t.Fatalf("media summary missing: %+v", info.Media)
 	}
-	archiveFile, err := s.Open(info.Name)
+	// The encrypted archive carries the database only; media lives in the tree.
+	seen := archiveEntries(t, s, info.Name, testPassphrase)
+	if len(seen) != 2 || !seen["pandalibrary.db"] || !seen["manifest.json"] {
+		t.Fatalf("archive entries = %v", seen)
+	}
+	liveBook, err := os.Stat(filepath.Join(s.DataDir, filepath.FromSlash(bookRel)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	decrypted, encrypted, err := decryptReader(archiveFile, testPassphrase)
-	if err != nil || !encrypted {
-		archiveFile.Close()
-		t.Fatalf("decrypt backup: %v, %v", encrypted, err)
-	}
-	gz, err := gzip.NewReader(decrypted)
+	treeBook, err := os.Stat(filepath.Join(s.setDirectory(info.Set), filepath.FromSlash(bookRel)))
 	if err != nil {
-		archiveFile.Close()
 		t.Fatal(err)
 	}
-	tr := tar.NewReader(gz)
-	seen := map[string]bool{}
-	for {
-		header, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		seen[header.Name] = true
-		if strings.Contains(header.Name, ".create-") || strings.HasPrefix(header.Name, "backups") ||
-			strings.Contains(header.Name, "pandalibrary.db-") {
-			t.Fatalf("archive includes backup work or SQLite sidecars: %s", header.Name)
-		}
-	}
-	if err := errors.Join(gz.Close(), archiveFile.Close()); err != nil {
-		t.Fatal(err)
-	}
-	if !seen["tmp/nested/content"] {
-		t.Fatal("live import staging was excluded along with backup work")
+	if !os.SameFile(liveBook, treeBook) {
+		t.Fatal("snapshot media is not hardlinked to the live blob")
 	}
 	if _, err := databases.Writer.Exec(`UPDATE users SET username='changed'`); err != nil {
 		t.Fatal(err)
 	}
-	for _, root := range roots {
-		write(t, filepath.Join(s.Dirs[root], "nested", "content"), "changed")
-		write(t, filepath.Join(s.Dirs[root], "extra"), "must disappear")
+	if err := os.Remove(filepath.Join(s.DataDir, filepath.FromSlash(bookRel))); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Remove(filepath.Join(s.DataDir, filepath.FromSlash(coverRel))); err != nil {
+		t.Fatal(err)
+	}
+	extra := filepath.Join(s.Dirs["files"], "extra")
+	write(t, extra, "survives merge restore")
 	saved, err := s.Open(info.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Stage(ctx, saved, testPassphrase); err != nil {
+	result, err := s.Stage(ctx, saved, testPassphrase)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := saved.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Stage(ctx, bytes.NewReader(nil), testPassphrase); !errors.Is(err, ErrPending) {
-		t.Fatalf("second restore = %v", err)
+	if result.Kind != "database" || result.Set != info.Set || result.Missing != 0 || result.Total != 2 {
+		t.Fatalf("stage result = %+v", result)
 	}
-	content, err := os.ReadFile(filepath.Join(s.Dirs["files"], "nested", "content"))
-	if err != nil || string(content) != "changed" {
-		t.Fatalf("staging changed live files: %q, %v", content, err)
+	if content, err := os.ReadFile(extra); err != nil || string(content) != "survives merge restore" {
+		t.Fatalf("staging touched live media: %q, %v", content, err)
+	}
+	if content, err := os.ReadFile(filepath.Join(s.DataDir, filepath.FromSlash(bookRel))); err != nil || !bytes.Equal(content, book) {
+		t.Fatalf("staging did not relink the snapshot book: %q, %v", content, err)
+	}
+	if _, err := s.Stage(ctx, bytes.NewReader(nil), testPassphrase); !errors.Is(err, ErrPending) {
+		t.Fatalf("second restore = %v", err)
 	}
 	if err := databases.Close(); err != nil {
 		t.Fatal(err)
@@ -193,20 +199,9 @@ func TestFullBackupRoundTripAndOfflineReplacement(t *testing.T) {
 	if s.Pending() {
 		t.Fatal("restore is still pending")
 	}
-	for _, root := range roots {
-		content, err := os.ReadFile(filepath.Join(s.Dirs[root], "nested", "content"))
-		if err != nil || string(content) != "original-"+root {
-			t.Fatalf("%s not restored: %q, %v", root, content, err)
-		}
-		if _, err := os.Stat(filepath.Join(s.Dirs[root], "extra")); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("extra file survived in %s: %v", root, err)
-		}
-	}
-	for _, root := range []string{"drop", "bookheap", "tmp"} {
-		info, err := os.Stat(filepath.Join(s.Dirs[root], "nested", "content"))
-		if err != nil || !info.ModTime().Equal(originalTime) {
-			t.Fatalf("%s file mtime was not preserved: %v, %v", root, info, err)
-		}
+	// Media is merged, not replaced: an extra blob survives the restore.
+	if _, err := os.Stat(extra); err != nil {
+		t.Fatalf("merge restore removed an extra blob: %v", err)
 	}
 	restored, err := db.Open(ctx, filepath.Join(s.DataDir, "pandalibrary.db"))
 	if err != nil {
@@ -223,9 +218,47 @@ func TestFullBackupRoundTripAndOfflineReplacement(t *testing.T) {
 		}
 	}
 	list, err := s.List()
-	if err != nil || len(list) != 1 || list[0].Name != info.Name || !list[0].Encrypted {
+	if err != nil || len(list) != 1 || list[0].Name != info.Name || !list[0].Encrypted || list[0].Media == nil {
 		t.Fatalf("saved archive list = %+v, %v", list, err)
 	}
+	// Deleting the set removes only its snapshot links, never the live blob.
+	if err := s.Delete(info.Name); err != nil {
+		t.Fatal(err)
+	}
+	if content, err := os.ReadFile(filepath.Join(s.DataDir, filepath.FromSlash(bookRel))); err != nil || !bytes.Equal(content, book) {
+		t.Fatalf("deleting the set damaged live media: %q, %v", content, err)
+	}
+}
+
+func archiveEntries(t *testing.T, s *Service, name, passphrase string) map[string]bool {
+	t.Helper()
+	file, err := s.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	decrypted, _, err := decryptReader(file, passphrase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz, err := gzip.NewReader(decrypted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	seen := map[string]bool{}
+	for {
+		header, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[header.Name] = true
+	}
+	return seen
 }
 
 func archive(t *testing.T, headers []*tar.Header, contents [][]byte) []byte {
@@ -274,7 +307,7 @@ func TestRejectInvalidArchivesWithoutModifyingData(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			data := archive(t, []*tar.Header{h}, nil)
-			if err := s.Stage(context.Background(), bytes.NewReader(data), testPassphrase); !errors.Is(err, ErrInvalid) {
+			if _, err := s.Stage(context.Background(), bytes.NewReader(data), testPassphrase); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("accepted archive: %v", err)
 			}
 		})
@@ -309,7 +342,7 @@ func TestRejectInvalidArchivesWithoutModifyingData(t *testing.T) {
 	cases["trailing junk"] = append(append([]byte{}, valid...), []byte("junk")...)
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
-			if err := s.Stage(context.Background(), bytes.NewReader(data), testPassphrase); !errors.Is(err, ErrInvalid) {
+			if _, err := s.Stage(context.Background(), bytes.NewReader(data), testPassphrase); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("accepted archive: %v", err)
 			}
 		})
@@ -354,7 +387,7 @@ func TestPlainTarCaseAliasesAreRejectedBeforeDatabaseValidation(t *testing.T) {
 		{Name: "files/Sub/a", Typeflag: tar.TypeReg},
 		{Name: "files/sub/b", Typeflag: tar.TypeReg},
 	}, nil)
-	err := s.Stage(context.Background(), bytes.NewReader(data), "")
+	_, err := s.Stage(context.Background(), bytes.NewReader(data), "")
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "case-colliding paths") {
 		t.Fatalf("case alias was not rejected by path validation: %v", err)
 	}
@@ -432,7 +465,7 @@ func TestCommittedRestoreRecoveryKeepsNewDataAndFinishesCleanup(t *testing.T) {
 	target := filepath.Join(s.Dirs["files"], "example")
 	write(t, target, "restored")
 	write(t, target+".old", "original")
-	write(t, filepath.Join(s.directory(), pendingName), "already applied archive")
+	write(t, filepath.Join(s.directory(), pendingArchiveName), "already applied archive")
 	write(t, filepath.Join(s.directory(), "keep.txt"), "preserve")
 	j := journal{Committed: true, Entries: []replacement{
 		{Target: target, New: target + ".new", Old: target + ".old", HadOld: true},
@@ -447,7 +480,7 @@ func TestCommittedRestoreRecoveryKeepsNewDataAndFinishesCleanup(t *testing.T) {
 	if err != nil || string(content) != "restored" {
 		t.Fatalf("committed data rolled back: %q, %v", content, err)
 	}
-	for _, name := range []string{target + ".old", filepath.Join(s.directory(), pendingName), filepath.Join(s.directory(), journalName)} {
+	for _, name := range []string{target + ".old", filepath.Join(s.directory(), pendingArchiveName), filepath.Join(s.directory(), journalName)} {
 		if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("committed cleanup incomplete: %s, %v", name, err)
 		}
@@ -502,7 +535,7 @@ func TestDeleteBackupArchive(t *testing.T) {
 	if err := service.Delete(name); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete = %v", err)
 	}
-	for _, invalid := range []string{"../escape", pendingName, "full-test.tar.gz/../x", ""} {
+	for _, invalid := range []string{"../escape", pendingArchiveName, "full-test.tar.gz/../x", ""} {
 		if err := service.Delete(invalid); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("delete %q = %v", invalid, err)
 		}

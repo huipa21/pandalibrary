@@ -43,12 +43,12 @@ func TestStartupAppliesRestoreOnlyAfterPreviousApplicationStops(t *testing.T) {
 		first.close()
 		t.Fatal(err)
 	}
-	err = service.Stage(ctx, file, passphrase)
-	file.Close()
-	if err != nil {
+	if _, err := service.Stage(ctx, file, passphrase); err != nil {
+		file.Close()
 		first.close()
 		t.Fatal(err)
 	}
+	file.Close()
 	if _, err := first.databases.Writer.Exec(`UPDATE users SET username='changed'`); err != nil {
 		first.close()
 		t.Fatal(err)
@@ -78,8 +78,10 @@ func TestStartupAppliesRestoreOnlyAfterPreviousApplicationStops(t *testing.T) {
 	if err := second.databases.Reader.QueryRow("SELECT username FROM users").Scan(&username); err != nil || username != "original" {
 		t.Fatalf("restored database = %s, %v", username, err)
 	}
+	// A database restore replaces only the database; media is merged, so an
+	// unreferenced file that changed after the snapshot stays as it is.
 	content, err := os.ReadFile(media)
-	if err != nil || string(content) != "original image" {
+	if err != nil || string(content) != "changed" {
 		t.Fatalf("restored assets = %s, %v", content, err)
 	}
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/admin/backups", nil)

@@ -11,13 +11,15 @@
 		error?: string;
 		/** Archive name or uploaded file name shown while restoring. */
 		source?: string;
+		/** Optional server-side progress or upload status shown while busy. */
+		status?: string;
 		/** False only for legacy .tar.gz archives that have no passphrase. */
 		requiresPassphrase?: boolean;
 		onclose: () => void;
 		onsubmit: (passphrase: string) => void;
 	}
 
-	let { open, mode, busy = false, error = '', source = '', requiresPassphrase = true, onclose, onsubmit }: Props = $props();
+	let { open, mode, busy = false, error = '', source = '', status = '', requiresPassphrase = true, onclose, onsubmit }: Props = $props();
 	let passphrase = $state('');
 	let confirmation = $state('');
 	let localError = $state('');
@@ -93,6 +95,9 @@
 					required
 				/>
 			</label>
+		{/if}
+		{#if status}
+			<p class="text-sm text-slate-600" role="status">{status}</p>
 		{/if}
 		{#if localError || error}
 			<AppMessage kind="error" message={localError || error} />

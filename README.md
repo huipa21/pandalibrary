@@ -164,13 +164,17 @@ administrator setup plan. `PANDA_DEV_FRONTEND_PORT` is for local development onl
 
 Persist `/data` across container replacement. The application stores the SQLite database,
 content-addressed book files, covers and comment images, import drop folder, Bookheap folder, and backups
-there. The admin full-data backup API creates server-saved encrypted `.tar.gz.age` archives with a
-consistent SQLite snapshot and all managed media, Bookheap, drop and import-staging
-files, including configured external folders. Download an off-site copy: archives
-contain private data and credentials. Each new archive is encrypted with a
-passphrase supplied at creation, which is not stored by the server; without it
-the archive cannot be recovered. Keep the passphrase separate and store
-downloaded archives securely.
+there. The admin full-data backup API saves the database as a server-side encrypted
+`.tar.gz.age` archive built from a consistent SQLite snapshot, and keeps books, covers,
+comment images, Bookheap and drop files as a hardlink snapshot under
+`backups/sets/<set>/`. Unchanged media is shared inode-for-inode, so a new backup adds
+mostly directory entries; deleting a backup unlinks only the snapshot and never touches
+live files. The media snapshot is **not encrypted**; the database archive needs the
+passphrase supplied at creation, which the server does not store. Download an off-site
+copy: media downloads stream resumable `.tar` volumes of at most 512 MiB each. Media
+volumes are not encrypted, so store them securely.
+Creating a backup makes the site read-only until it finishes: reads keep working, writes
+answer `503` with `Retry-After: 3`.
 Archives are not automatically pruned. Legacy `.tar.gz` archives remain restorable.
 The separate automatic maintenance job retains seven database-only backups.
 
@@ -182,12 +186,14 @@ be restored. The mounted directory and its files must be writable by the configu
 container UID/GID (default `65532:65532`). Do not replace a database while the
 server is running.
 
-Full-data restore validates and stages an uploaded or server-saved archive; **restart
-is required**, and the next startup applies it before opening SQLite or starting workers.
-Encrypted archives require their passphrase. An offline alternative is
+Full-data restore validates and stages a database archive; media merges into the live
+store as volumes are uploaded, and **restart is required** so the next startup replaces
+the database before opening SQLite or starting workers. Encrypted archives require their
+passphrase. An offline alternative is
 `pandalibrary restore --data-dir /data --file full-backup.tar.gz.age
---passphrase-file /secure/backup-passphrase --confirm`, or omit `--passphrase-file`
-to be prompted, followed by normal startup with the same storage configuration.
+--passphrase-file /secure/backup-passphrase --confirm` (repeat `--file` for media
+volumes), or omit `--passphrase-file` to be prompted, followed by normal startup with the
+same storage configuration.
 Legacy `.tar.gz` archives can be restored without a passphrase. Existing backups are
 preserved. See [administration: backups](docs/user/administration.md#backups) for the
 exact API, limits, lifecycle, disk-space requirements and failure recovery.

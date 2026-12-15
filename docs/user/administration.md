@@ -197,7 +197,7 @@ values before saving.
 | **Dicts** | Manage the dictionary providers used by **Look up** (Merriam-Webster presets), their priority and the lookup cache; see [Dictionaries](#dictionaries) |
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization, search index checks and database checkpoint |
 | **Storage** | See site and per-library storage totals and format distribution, and set the private-shelf quota; see [Storage](#storage) |
-| **Backup** | Create and download encrypted full database-and-media `.tar.gz.age` backups with a passphrase; stage a server-saved or uploaded backup for restoration on restart |
+| **Backup** | Save an encrypted database `.tar.gz.age` archive plus a hardlink media snapshot; download media as resumable `.tar` volumes; stage a database for restoration on restart |
 
 Hiding books is personal, not an admin task: each reader hides personal-shelf
 books and unlocks the private shelf with the eye icon and their account password
@@ -380,46 +380,31 @@ safely; it is rebuilt as readers look up words.
 
 ## Backups
 
-Full-data backups are single encrypted `.tar.gz.age` files saved in
-`<data-dir>/backups/`. They contain a consistent SQLite snapshot (including
-accounts, reading state, settings and credentials), all `files/`, `covers/`,
-`assets/`, import staging (`tmp/`), Bookheap and drop-folder contents. Configured
-external Bookheap/drop folders are included and restored to the directories
-configured on the target server. Managed directories must not overlap each other
-or the backups/database directory, and must not be symlinks. Do not copy into or
-otherwise externally change managed folders while a backup is running.
+A full-data backup is a set: an encrypted database archive plus a media snapshot.
 
-Each new archive is encrypted with `age` using a passphrase supplied when the
-backup is created. The passphrase is not stored by the server and is required
-to restore the archive. **If the passphrase is lost, the backup cannot be
-recovered.** Use a strong passphrase (at least 12 characters; a passphrase
-manager and an offline copy are recommended) and store it separately from the
-archive. Downloaded archives are ciphertext, but they still contain private
-data and credentials once decrypted: protect the passphrase and the archive
-together as sensitive material.
+- `full-<timestamp>-<set>.tar.gz.age` in `<data-dir>/backups/` holds a consistent
+  SQLite snapshot (accounts, reading state, settings and credentials) and its
+  manifest. It is encrypted with `age` using a passphrase supplied at creation;
+  the server never stores it, and **if the passphrase is lost the database archive
+  cannot be recovered**.
+- `sets/<set>/` in the same directory mirrors `files/`, `covers/`, `assets/`,
+  Bookheap and drop contents with hardlinks, copying only when a configured
+  external folder lives on another filesystem. Unchanged media shares inodes, so a
+  new backup adds mostly directory entries; deleting a backup unlinks only the
+  snapshot and never touches live files. **The media snapshot is not encrypted.**
+- `tmp/` (import staging) is not part of a backup: it is transient and rebuilt from
+  the database.
 
-Legacy `.tar.gz` archives created before encryption was added remain restorable
-without a passphrase; the API reports them as unencrypted, and the UI accepts
-them without a passphrase. Archives do not
-include the application binary, environment configuration, TLS/proxy setup,
-client-side browser/PWA data, the dictionary lookup cache, or the backups
-directory itself. Full archives are not automatically pruned: administrators can
-delete an archive from the Backup page or through the API, which removes that
-file permanently. The separate
-daily maintenance job still retains seven database-only backups; those cannot
-be uploaded to the full-data restore API.
+Configured external Bookheap/drop folders are included and restored to the
+directories configured on the target server. Managed directories must not overlap
+each other or the backups/database directory, and must not be symlinks. Do not copy
+into or otherwise externally change managed folders while a backup is running; the
+snapshot would fail validation.
 
-The Backup page lists every saved archive in one card. Its toolbar creates a new
-encrypted backup (+), uploads a local archive for restore (upload) and refreshes
-the list; the info control shows the archive format and security notes. Each row
-offers download, restore and delete. Restore and delete both ask for
-confirmation, and restoring then requires the archive passphrase.
-
-Encryption happens after compression, and `age` uses its recommended scrypt
-work factor. Creation and restore therefore use additional CPU and memory, but
-compression remains the dominant cost for large libraries. Age's scrypt
-parameters are stored in the encrypted file; no server-side key management is
-required.
+A hardlink snapshot protects against accidental deletion and supports rollback, but
+it is not a second physical copy: it does not survive disk failure. Download the
+media volumes for an off-site copy, and store them securely because they are not
+encrypted.
 
 ### Full-data API
 
@@ -429,16 +414,20 @@ JSON response.
 
 | Request | Successful response |
 |---|---|
-| `GET /api/v1/admin/backups` | `200 {"backups":[{"name":"full-….tar.gz.age","size_bytes":123,"created_at":"RFC3339","encrypted":true}],"restore_pending":false,"restart_required":false,"max_archive_bytes":17179869184}` |
-| `POST /api/v1/admin/backups` | `201 {"backup":{"name":"full-….tar.gz.age","size_bytes":123,"created_at":"RFC3339","encrypted":true}}` |
+| `GET /api/v1/admin/backups` | `200 {"backups":[{"name":"full-….tar.gz.age","set":"…","size_bytes":123,"created_at":"RFC3339","encrypted":true,"media":{"entries":1,"bytes":2,"linked":true,"parts":1,"part_size":536870912}}],"restore_pending":false,"restart_required":false,"progress":{"state":"idle",…},"max_archive_bytes":17179869184}` |
+| `POST /api/v1/admin/backups` | `202 {"status":"accepted"}`; poll the list for `progress` and the new row |
 | `GET /api/v1/admin/backups/{name}` | `200` encrypted age attachment (supports range downloads) |
-| `DELETE /api/v1/admin/backups/{name}` | `204` with no body; unknown or invalid archive names return `404` or `400` |
-| `POST /api/v1/admin/backups/restore` | `202 {"status":"staged","restore_pending":true,"restart_required":true,"message":"…","staged_at":"RFC3339"}` |
+| `GET /api/v1/admin/backups/media/{set}[?part=N]` | `200 application/x-tar` attachment; supports `Range`, `ETag` and `If-Range`. Each volume is at most 512 MiB |
+| `DELETE /api/v1/admin/backups/{name}` | `204` with no body; deleting a database archive also removes its media snapshot; unknown or invalid names return `404` or `400` |
+| `POST /api/v1/admin/backups/restore` | `202 {"status":"staged","kind":"database","set":"…","missing":0,"total":42,"restore_pending":true,"restart_required":true,"message":"…","staged_at":"RFC3339"}` |
+| `POST /api/v1/admin/backups/restore` (media volume) | `202 {"status":"media_staged","added":7,"skipped":1,"restore_pending":true}` |
 
-Creation is synchronous and briefly pauses other app requests and background
-data writers while capturing, encrypting and verifying the complete archive.
-Large libraries can take a long time: configure proxy/client timeouts
-appropriately.
+Creation is asynchronous. While it runs the site is **read-only**: `GET`/`HEAD`
+keep working, other mutations answer `503` with `Retry-After: 3`, and the Backup
+page shows a progress bar with the current file, entry counts and byte counts.
+The exclusive window covers the database snapshot, the media hardlink pass and the
+database archive verification — seconds for the media pass, plus compression and
+encryption of the database.
 
 Create an encrypted backup with a JSON passphrase:
 
@@ -454,30 +443,35 @@ logged. It is not stored by the server.
 Restore accepts either `application/json` with
 `{"name":"full-….tar.gz.age","confirm":true,"passphrase":"…"}` for a
 server-saved archive, or a `multipart/form-data` upload with
-**`confirm=true` first, optionally `passphrase`, then `file`**. For a legacy
-unencrypted `.tar.gz` archive, omit the passphrase or send an empty string. For
-example:
+**`confirm=true` first, then `kind` (`database` or `media`), optionally
+`passphrase` (database only), then `file`**. For a legacy unencrypted `.tar.gz`
+archive, omit the passphrase or send an empty string. For example:
 
 ```sh
 curl --fail -b cookies.txt -H 'Content-Type: application/json' \
   -d '{"name":"full-….tar.gz.age","confirm":true,"passphrase":"correct horse battery staple"}' \
   https://books.example.org/api/v1/admin/backups/restore
 
-curl --fail -b cookies.txt -F confirm=true \
+curl --fail -b cookies.txt -F confirm=true -F kind=database \
   -F 'passphrase=correct horse battery staple' -F file=@full-backup.tar.gz.age \
+  https://books.example.org/api/v1/admin/backups/restore
+
+curl --fail -b cookies.txt -F confirm=true -F kind=media \
+  -F file=@full-20261215-055447-<set>-media-part001-of002.tar \
   https://books.example.org/api/v1/admin/backups/restore
 ```
 
-Archives are bounded to 16 GiB encrypted, 64 GiB expanded, 16 GiB per file,
-100,000 entries and 32 nested path separators. Decryption happens during
-staging, before validation. The existing `PANDA_MAX_UPLOAD_MB` request limit
-(default 1024 MiB) and reverse proxy limits also apply to uploads; increase them
-for larger archives or use the CLI. Validation checks the archive format/version,
+The database archive is bounded to 16 GiB encrypted, 64 GiB expanded, 16 GiB per
+file, 100,000 entries and 32 nested path separators. Media volumes are limited to
+512 MiB of entries each so they fit the default `PANDA_MAX_UPLOAD_MB` request cap;
+an entry larger than that occupies its own oversized volume. Decryption happens
+during staging, before validation. Validation checks the archive format/version,
 safe paths, regular files and directories only, duplicate entries, file
-sizes/checksums, SQLite integrity, foreign keys, matching binary schema version
-and presence of referenced managed blobs. Symlinks, hard links and special files
-are rejected. Use the same schema version of PandaLibrary to restore a version-1
-archive.
+sizes/checksums, the gzip footer, SQLite integrity, foreign keys, the binary schema
+version and that every referenced managed blob exists in the live store or the set
+snapshot. Media volumes accept only regular files under a managed media root and
+skip blobs that already exist. Symlinks, hard links and special files are rejected.
+Use the same schema version of PandaLibrary to restore a database archive.
 
 A missing, too short, or incorrect passphrase returns `400` and does not stage
 anything. An invalid archive also returns `400` without changing live data.
@@ -491,25 +485,26 @@ continues serving its current data until stopped; any changes after the backup
 point, including changes while a restore is pending, will be discarded. Tell
 readers to stop syncing, stop external folder writers, and restart promptly.
 
-The server decrypts an uploaded encrypted archive while staging and writes the
-pending archive as plaintext (`.pending-restore.tar.gz`, mode `0600`) so startup
-can restore without keeping or re-prompting for the passphrase. Protect the data
-directory accordingly; the passphrase itself is not persisted. On the next
-startup, before SQLite is opened or workers/listeners start, the archive is
-validated again and replacements are prepared. The old database, SQLite
-sidecars and managed folders are replaced; the entire backups directory is
-preserved. A recovery journal and same-filesystem sibling renames permit
-rollback after replacement errors or an interrupted process. A failed restore
-aborts startup and reports the error in logs; it does not quietly start against
-partially replaced data. Correct the problem (for example insufficient disk
-space or permissions) and retry startup.
+The server decrypts an uploaded database archive while staging and keeps only the
+verified SQLite snapshot (`backups/.pending-restore.db`, mode `0600`) plus a
+`.pending-restore.json` marker, so startup never needs the passphrase again.
+Protect the data directory accordingly; the passphrase itself is not persisted.
+Media volumes merge into the live store as they are uploaded: blobs are immutable
+and content addressed, so an existing file is skipped and re-uploading a volume is
+harmless. On the next startup, before SQLite is opened or workers/listeners start,
+the database is validated once more and replaced. A recovery journal and
+same-filesystem sibling renames permit rollback after replacement errors or an
+interrupted process. If referenced media is still missing, startup keeps the
+pending restore, starts on the current data and reports the missing count so the
+administrator can upload the remaining volumes and restart. Legacy version-1
+archives still replace the database and every managed directory, and a failed
+restore aborts startup and reports the error in logs.
 
-Allow substantial free disk space: creation and validation use an extracted
-verification copy; encrypted uploads also keep a temporary encrypted copy while
-decrypting. Restore temporarily retains old data and both extracted and prepared
-new data, as well as the pending plaintext archive. Ordinary process
-interruption is recoverable; filesystem/device failure and sudden power loss
-still require off-site backups (Windows does not support directory fsync here).
+Allow free disk space for the snapshot database, the encrypted upload while it is
+decrypted, and the old database kept during the rename. Media volumes only write
+files that are absent. Ordinary process interruption is recoverable;
+filesystem/device failure and sudden power loss still require off-site backups
+(Windows does not support directory fsync here).
 
 For an offline recovery when the UI is unavailable:
 
@@ -517,6 +512,12 @@ For an offline recovery when the UI is unavailable:
 # Stop every PandaLibrary process using this data directory first.
 PANDA_DROP_DIR=/media/drop PANDA_BOOKHEAP_DIR=/media/heap \
   ./pandalibrary restore --data-dir /data --file full-backup.tar.gz.age \
+  --passphrase-file /secure/backup-passphrase --confirm
+
+# With off-site media volumes, repeat --file for each volume:
+PANDA_DROP_DIR=/media/drop PANDA_BOOKHEAP_DIR=/media/heap \
+  ./pandalibrary restore --data-dir /data --file full-backup.tar.gz.age \
+  --file full-…-media-part001-of002.tar --file full-…-media-part002-of002.tar \
   --passphrase-file /secure/backup-passphrase --confirm
 
 # Legacy unencrypted archive:
@@ -533,9 +534,11 @@ cannot replace a database still open by another cooperating PandaLibrary process
 Do not run older binaries or external SQLite tools against the same directory.
 Keep the configured external folders exclusive to this application.
 
-To cancel a staged restore, stop the server and remove only
-`backups/.pending-restore.tar.gz`, **provided no `.restore-journal.json` exists**.
-The pending archive is plaintext; keep the data directory private. Never delete
+To cancel a staged restore, stop the server and remove
+`backups/.pending-restore.json` together with `backups/.pending-restore.db`
+(version 2), or `backups/.pending-restore.tar.gz` for a legacy archive,
+**provided no `.restore-journal.json` exists**.
+The pending database is plaintext; keep the data directory private. Never delete
 or edit the recovery journal or `.panda-old-*` siblings during an interrupted
 restore; let startup recover them first. Restoring also restores
 sessions, app passwords, setup state and account credentials from the backup.

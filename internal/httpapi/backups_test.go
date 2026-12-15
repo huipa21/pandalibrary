@@ -104,48 +104,85 @@ func TestBackupsAdminAPIAndStagedRestore(t *testing.T) {
 	created := authRequest(t, router, http.MethodPost, base, map[string]string{
 		"passphrase": testBackupPassphrase,
 	}, cookies["admin"])
-	if created.Code != http.StatusCreated {
+	if created.Code != http.StatusAccepted || !strings.Contains(created.Body.String(), `"accepted"`) {
 		t.Fatalf("create = %d %s", created.Code, created.Body.String())
 	}
-	var body struct {
-		Backup backup.Info `json:"backup"`
+	var info backup.Info
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		list := authRequest(t, router, http.MethodGet, base, nil, cookies["admin"])
+		if list.Code != http.StatusOK {
+			t.Fatalf("list = %d %s", list.Code, list.Body.String())
+		}
+		var payload struct {
+			Backups  []backup.Info   `json:"backups"`
+			Progress backup.Progress `json:"progress"`
+		}
+		if err := json.Unmarshal(list.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("list body = %s, %v", list.Body.String(), err)
+		}
+		if len(payload.Backups) == 1 && payload.Progress.State == backup.StateCompleted {
+			info = payload.Backups[0]
+			break
+		}
+		if payload.Progress.State == backup.StateFailed {
+			t.Fatalf("create failed: %+v", payload.Progress)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("create did not finish: %+v", payload.Progress)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil || body.Backup.SizeBytes <= 0 ||
-		!body.Backup.Encrypted || !strings.HasSuffix(body.Backup.Name, backup.EncryptedSuffix) {
-		t.Fatalf("create response = %s, %v", created.Body.String(), err)
+	if info.SizeBytes <= 0 || !info.Encrypted || !strings.HasSuffix(info.Name, backup.EncryptedSuffix) || info.Set == "" {
+		t.Fatalf("created backup = %+v", info)
 	}
 	list := authRequest(t, router, http.MethodGet, base, nil, cookies["admin"])
-	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), body.Backup.Name) ||
+	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), info.Name) ||
 		!strings.Contains(list.Body.String(), `"restore_pending":false`) {
 		t.Fatalf("list = %d %s", list.Code, list.Body.String())
 	}
-	download := authRequest(t, router, http.MethodGet, base+"/"+body.Backup.Name, nil, cookies["admin"])
+	media := authRequest(t, router, http.MethodGet, base+"/media/"+info.Set, nil, cookies["admin"])
+	if media.Code != http.StatusOK || media.Header().Get("Content-Type") != "application/x-tar" ||
+		media.Header().Get("Accept-Ranges") != "bytes" {
+		t.Fatalf("media = %d %s", media.Code, media.Header())
+	}
+	ranged := httptest.NewRequest(http.MethodGet, base+"/media/"+info.Set, nil)
+	ranged.Header.Set("Range", "bytes=0-99")
+	ranged.AddCookie(cookies["admin"])
+	rangedResponse := httptest.NewRecorder()
+	router.ServeHTTP(rangedResponse, ranged)
+	if rangedResponse.Code != http.StatusPartialContent || rangedResponse.Body.Len() != 100 {
+		t.Fatalf("media range = %d %d bytes", rangedResponse.Code, rangedResponse.Body.Len())
+	}
+	requireProblem(t, authRequest(t, router, http.MethodGet, base+"/media/0123456789abcdef0123456789abcdef?part=2", nil, cookies["admin"]), http.StatusNotFound)
+	download := authRequest(t, router, http.MethodGet, base+"/"+info.Name, nil, cookies["admin"])
 	if download.Code != http.StatusOK || download.Header().Get("Content-Type") != "application/octet-stream" ||
 		!strings.Contains(download.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("download = %d %s", download.Code, download.Body.String())
 	}
 	requireProblem(t, authRequest(t, router, http.MethodGet, base+"/full-missing.tar.gz", nil, cookies["admin"]), http.StatusNotFound)
 	requireProblem(t, authRequest(t, router, http.MethodPost, base+"/restore", map[string]any{
-		"name": body.Backup.Name, "confirm": true, "passphrase": "wrong passphrase value",
+		"name": info.Name, "confirm": true, "passphrase": "wrong passphrase value",
 	}, cookies["admin"]), http.StatusBadRequest)
 	requireProblem(t, authRequest(t, router, http.MethodPost, base+"/restore", map[string]any{
-		"name": body.Backup.Name, "confirm": false, "passphrase": testBackupPassphrase,
+		"name": info.Name, "confirm": false, "passphrase": testBackupPassphrase,
 	}, cookies["admin"]), http.StatusBadRequest)
 	requireProblem(t, authRequest(t, router, http.MethodPost, base+"/restore", map[string]any{
-		"name": body.Backup.Name, "confirm": true,
+		"name": info.Name, "confirm": true,
 	}, cookies["admin"]), http.StatusBadRequest)
 	restored := authRequest(t, router, http.MethodPost, base+"/restore", map[string]any{
-		"name": body.Backup.Name, "confirm": true, "passphrase": testBackupPassphrase,
+		"name": info.Name, "confirm": true, "passphrase": testBackupPassphrase,
 	}, cookies["admin"])
 	if restored.Code != http.StatusAccepted || !strings.Contains(restored.Body.String(), `"restart_required":true`) ||
 		!strings.Contains(restored.Body.String(), `"status":"staged"`) {
 		t.Fatalf("restore = %d %s", restored.Code, restored.Body.String())
 	}
 	requireProblem(t, authRequest(t, router, http.MethodPost, base+"/restore", map[string]any{
-		"name": body.Backup.Name, "confirm": true, "passphrase": testBackupPassphrase,
+		"name": info.Name, "confirm": true, "passphrase": testBackupPassphrase,
 	}, cookies["admin"]), http.StatusConflict)
-	pending := filepath.Join(service.DataDir, "backups", ".pending-restore.tar.gz")
-	if err := os.Remove(pending); err != nil {
+	pendingMeta := filepath.Join(service.DataDir, "backups", ".pending-restore.json")
+	pendingDB := filepath.Join(service.DataDir, "backups", ".pending-restore.db")
+	if err := errors.Join(os.Remove(pendingMeta), os.Remove(pendingDB)); err != nil {
 		t.Fatal(err)
 	}
 	for _, valid := range []bool{false, true} {
@@ -188,12 +225,12 @@ func TestBackupsAdminAPIAndStagedRestore(t *testing.T) {
 	}
 	requireProblem(t, authRequest(t, router, http.MethodDelete, base+"/full-missing.tar.gz", nil, cookies["admin"]), http.StatusNotFound)
 	requireProblem(t, authRequest(t, router, http.MethodDelete, base+"/.pending-restore.tar.gz", nil, cookies["admin"]), http.StatusBadRequest)
-	if _, err := os.Lstat(pending); err != nil {
+	if _, err := os.Lstat(pendingDB); err != nil {
 		t.Fatalf("invalid delete touched the staged restore: %v", err)
 	}
-	deleted := authRequest(t, router, http.MethodDelete, base+"/"+body.Backup.Name, nil, cookies["admin"])
+	deleted := authRequest(t, router, http.MethodDelete, base+"/"+info.Name, nil, cookies["admin"])
 	if deleted.Code != http.StatusNoContent || deleted.Body.Len() != 0 {
 		t.Fatalf("delete = %d %s", deleted.Code, deleted.Body.String())
 	}
-	requireProblem(t, authRequest(t, router, http.MethodGet, base+"/"+body.Backup.Name, nil, cookies["admin"]), http.StatusNotFound)
+	requireProblem(t, authRequest(t, router, http.MethodGet, base+"/"+info.Name, nil, cookies["admin"]), http.StatusNotFound)
 }

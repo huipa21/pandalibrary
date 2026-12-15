@@ -50,13 +50,13 @@ func TestEncryptedBackupRequiresCorrectPassphrase(t *testing.T) {
 	if err := errors.Join(readErr, closeErr); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Stage(ctx, bytes.NewReader(data), "this is the wrong passphrase"); !errors.Is(err, ErrPassphrase) {
+	if _, err := s.Stage(ctx, bytes.NewReader(data), "this is the wrong passphrase"); !errors.Is(err, ErrPassphrase) {
 		t.Fatalf("wrong passphrase error = %v, want ErrPassphrase", err)
 	}
 	if s.Pending() {
 		t.Fatal("wrong passphrase staged a restore")
 	}
-	if err := s.Stage(ctx, bytes.NewReader(data), testPassphrase); err != nil {
+	if _, err := s.Stage(ctx, bytes.NewReader(data), testPassphrase); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Pending() {
@@ -89,7 +89,7 @@ func TestLegacyPlaintextBackupStages(t *testing.T) {
 	if err := errors.Join(readErr, closeErr); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Stage(ctx, bytes.NewReader(plain), ""); err != nil {
+	if _, err := s.Stage(ctx, bytes.NewReader(plain), ""); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Pending() {

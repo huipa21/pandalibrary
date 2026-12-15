@@ -338,7 +338,11 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 func runRestoreWithPrompt(args []string, stdout, stderr io.Writer, prompt passwordPrompt) (returnErr error) {
 	flags := flag.NewFlagSet("restore", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	filename := flags.String("file", "", "full-data .tar.gz.age archive, or legacy .tar.gz archive")
+	var files []string
+	flags.Func("file", "database archive (.tar.gz.age) or media volume (.tar); repeatable", func(value string) error {
+		files = append(files, value)
+		return nil
+	})
 	dataDir := flags.String("data-dir", filepath.Dir(databasePath()), "target data directory")
 	passphraseFile := flags.String("passphrase-file", "", "read the backup passphrase from this file")
 	confirm := flags.Bool("confirm", false, "confirm replacement of all app data on next startup")
@@ -347,24 +351,30 @@ func runRestoreWithPrompt(args []string, stdout, stderr io.Writer, prompt passwo
 	} else if err != nil {
 		return err
 	}
-	if *filename == "" || !*confirm || flags.NArg() != 0 {
-		return errors.New("usage: pandalibrary restore --file <archive.tar.gz.age> --data-dir <directory> --confirm [--passphrase-file <file>] (server must be stopped)")
+	if len(files) == 0 || !*confirm || flags.NArg() != 0 {
+		return errors.New("usage: pandalibrary restore --file <archive.tar.gz.age> [--file <media.tar>…] --data-dir <directory> --confirm [--passphrase-file <file>] (server must be stopped)")
 	}
-	encrypted, err := backup.IsEncryptedFile(*filename)
-	if err != nil {
-		return err
+	encrypted := false
+	for _, name := range files {
+		value, err := backup.IsEncryptedFile(name)
+		if err != nil {
+			return err
+		}
+		encrypted = encrypted || value
 	}
 	var passphrase string
 	if *passphraseFile != "" {
-		passphrase, err = readPassphraseFile(*passphraseFile)
+		value, err := readPassphraseFile(*passphraseFile)
 		if err != nil {
 			return err
 		}
+		passphrase = value
 	} else if encrypted {
-		passphrase, err = prompt("Backup passphrase")
+		value, err := prompt("Backup passphrase")
 		if err != nil {
 			return err
 		}
+		passphrase = value
 	}
 	cfg, err := config.Parse([]string{"--data-dir", *dataDir}, stderr)
 	if err != nil {
@@ -379,14 +389,47 @@ func runRestoreWithPrompt(args []string, stdout, stderr io.Writer, prompt passwo
 	if err != nil {
 		return err
 	}
-	file, err := os.Open(*filename)
+	// Database archives first so the restore is queued before media volumes.
+	ordered := make([]string, 0, len(files))
+	for _, name := range files {
+		base := strings.ToLower(filepath.Base(name))
+		if strings.HasSuffix(base, ".tar") && !strings.HasSuffix(base, ".tar.gz") {
+			continue
+		}
+		ordered = append(ordered, name)
+	}
+	for _, name := range files {
+		base := strings.ToLower(filepath.Base(name))
+		if strings.HasSuffix(base, ".tar") && !strings.HasSuffix(base, ".tar.gz") {
+			ordered = append(ordered, name)
+		}
+	}
+	for _, name := range ordered {
+		if err := restoreFile(service, name, passphrase, stdout); err != nil {
+			return err
+		}
+	}
+	_, err = fmt.Fprintln(stdout, "Restore validated and staged. Restart required: start PandaLibrary with the same data/drop/bookheap configuration to apply it.")
+	return err
+}
+
+func restoreFile(service *backup.Service, name, passphrase string, stdout io.Writer) (returnErr error) {
+	file, err := os.Open(name)
 	if err != nil {
 		return err
 	}
 	defer func() { returnErr = errors.Join(returnErr, file.Close()) }()
-	if err := service.Stage(context.Background(), file, passphrase); err != nil {
+	base := strings.ToLower(filepath.Base(name))
+	if strings.HasSuffix(base, ".tar") && !strings.HasSuffix(base, ".tar.gz") {
+		result, err := service.StageMedia(context.Background(), file)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "Media volume merged: %d added, %d already present.\n", result.Added, result.Skipped)
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, "Restore validated and staged. Restart required: start PandaLibrary with the same data/drop/bookheap configuration to apply it.")
-	return err
+	if _, err := service.Stage(context.Background(), file, passphrase); err != nil {
+		return err
+	}
+	return nil
 }

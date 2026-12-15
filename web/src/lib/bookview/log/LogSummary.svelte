@@ -51,14 +51,14 @@
 	]);
 </script>
 
-<SectionCard id="bv8-summary-heading" title={m['bv8.summary']()} padding="lg">
+<SectionCard id="bv8-summary-heading" title={m['bv8.summary']()} padding="lg" class="@container">
 	{#snippet actions()}
 		<button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
 			aria-haspopup="dialog" onclick={() => (dialogOpen = true)}>
 			<Icon name="plus" class="size-4" /> {m['bv8.add_session']()}
 		</button>
 	{/snippet}
-	<div class="mt-5 grid gap-5 lg:grid-cols-[9rem_minmax(0,1fr)]">
+	<div class="mt-5 grid gap-5 @md:grid-cols-[9rem_minmax(0,1fr)]">
 		<div class="flex flex-col items-center gap-3 text-center">
 			<ProgressRing fraction={progress} size="lg" {locale} label={m['bv8.progress']({ percent: formatPercent(progress, locale) })} />
 			<span class="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700" aria-label={m['bv3.status_menu_current']({ status: readStatusLabel(status) })}>
@@ -71,7 +71,7 @@
 				<p class="text-sm text-slate-500">{m['bv8.estimate']({ duration: formatDuration(summary.estimated_seconds_left) })}</p>
 			{/if}
 		</div>
-		<dl class="grid content-start gap-4 grid-cols-2 lg:grid-cols-4">
+		<dl class="grid content-start gap-4 grid-cols-2 @3xl:grid-cols-4">
 			{#each stats as stat (stat.label)}
 				<div class="min-w-0">
 					<dt class="text-xs text-slate-500">{stat.label}</dt>
@@ -82,7 +82,7 @@
 	</div>
 	<div class="mt-6 border-t border-slate-100 pt-5">
 		<h3 id="bv8-records-heading" class={sectionHeadingClass}>{m['bv8.records']()}</h3>
-		<dl class="mt-4 grid gap-4 sm:grid-cols-3">
+		<dl class="mt-4 grid gap-4 @md:grid-cols-3">
 			{#each records as row (row.label)}
 				<div class="min-w-0">
 					<dt class="text-xs text-slate-500">{row.label}</dt>

@@ -152,23 +152,46 @@ test('Users searches all pages and exposes selection-aware actions above numbere
 test('creates an encrypted server backup and stages a confirmed replacement restore', async ({ page }) => {
 	await authenticate(page);
 	const passphrase = 'correct horse battery staple';
-	const backup = { name: 'pandalibrary-test.tar.gz.age', size_bytes: 1048576, created_at: stamp, encrypted: true };
-	let created = false;
+	const set = '0123456789abcdef0123456789abcdef';
+	const backup = {
+		name: `full-20261215-055447-${set}.tar.gz.age`, set, size_bytes: 1048576, created_at: stamp, encrypted: true,
+		media: { entries: 3, bytes: 2097152, linked: true, parts: 2, part_size: 1073741824 }
+	};
+	const idle = { state: 'idle', percent: 0, entries_done: 0, entries_total: 0, bytes_done: 0, bytes_total: 0 };
+	let phase: 'idle' | 'running' | 'completed' = 'idle';
+	let runningSeen = false;
 	let pending = false;
 	let createBody: unknown;
 	let restoreBody: unknown;
 	await page.route('**/api/v1/admin/backups', (route) => {
 		if (route.request().method() === 'POST') {
 			createBody = route.request().postDataJSON();
-			created = true;
-			return route.fulfill({ status: 201, json: { backup } });
+			phase = 'running';
+			runningSeen = false;
+			return route.fulfill({ status: 202, json: { status: 'accepted' } });
 		}
-		return route.fulfill({ json: { backups: created ? [backup] : [], restore_pending: pending } });
+		const running = phase === 'running';
+		const progress = running
+			? {
+				state: 'running', operation: 'create', phase: 'linking', package: 'media', percent: 42,
+				entries_done: 2, entries_total: 5, bytes_done: 1024, bytes_total: 2048,
+				current: 'files/ab/example.epub'
+			}
+			: phase === 'completed'
+				? { ...idle, state: 'completed', operation: 'create', percent: 100, backup }
+				: idle;
+		const backups = phase === 'completed' ? [backup] : [];
+		if (running && runningSeen) phase = 'completed';
+		if (running) runningSeen = true;
+		return route.fulfill({ json: { backups, restore_pending: pending, progress } });
 	});
 	await page.route('**/api/v1/admin/backups/restore', (route) => {
 		restoreBody = route.request().postDataJSON();
 		pending = true;
-		return route.fulfill({ status: 202, json: { status: 'staged', restore_pending: true, restart_required: true } });
+		return route.fulfill({
+			status: 202,
+			json: { status: 'staged', kind: 'database', missing: 0, total: 3, restore_pending: true, restart_required: true }
+		});
 	});
 	await page.goto('/admin/backup');
 	await expect(page.getByText('No backups saved on this server.')).toBeVisible();
@@ -177,11 +200,25 @@ test('creates an encrypted server backup and stages a confirmed replacement rest
 	await createDialog.getByLabel('Backup Passphrase').fill(passphrase);
 	await createDialog.getByLabel('Confirm passphrase').fill(passphrase);
 	await createDialog.getByRole('button', { name: 'Create Encrypted Backup' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'Snapshotting media' })).toBeVisible();
 	await expect(page.getByText(`Encrypted backup saved on the server: ${backup.name}`)).toBeVisible();
 	expect(createBody).toEqual({ passphrase });
-	const item = page.getByRole('listitem').filter({ hasText: backup.name });
-	await expect(item).toContainText('1.00 MiB');
+	const item = page.getByRole('row').filter({ hasText: 'full-20261215-055447' });
+	await expect(item).toContainText('1 MB');
+	await expect(item).toContainText('2 MB');
+	await expect(item).toContainText('Encrypted');
+	await expect(item).toContainText('Media');
 	await expect(item.getByRole('link', { name: `Download ${backup.name}` })).toHaveAttribute('href', `/api/v1/admin/backups/${backup.name}`);
+	const mediaButton = item.getByRole('button', { name: `Media ${backup.name}` });
+	await expect(mediaButton).toBeEnabled();
+	await mediaButton.click();
+	const mediaDialog = page.getByRole('dialog', { name: 'Media Volumes' });
+	await expect(mediaDialog.getByText('Part 1 of 2')).toBeVisible();
+	await expect(mediaDialog.getByRole('link', { name: /Part 1 of 2/ })).toHaveAttribute(
+		'href', `/api/v1/admin/backups/media/${set}?part=1`
+	);
+	await mediaDialog.getByTestId('dialog-close').click();
+	await expect(mediaDialog).toHaveCount(0);
 	const restoreButton = item.getByRole('button', { name: `Restore ${backup.name}` });
 	await confirmInApp(page, () => restoreButton.click(), false);
 	await expect(page.getByRole('dialog', { name: 'Restore Backup' })).toHaveCount(0);
@@ -202,9 +239,10 @@ test('creates an encrypted server backup and stages a confirmed replacement rest
 test('deletes a server backup after confirmation', async ({ page }) => {
 	await authenticate(page);
 	const backup = { name: 'pandalibrary-test.tar.gz.age', size_bytes: 1048576, created_at: stamp, encrypted: true };
+	const idle = { state: 'idle', percent: 0, entries_done: 0, entries_total: 0, bytes_done: 0, bytes_total: 0 };
 	let deleted = '';
 	await page.route('**/api/v1/admin/backups', (route) =>
-		route.fulfill({ json: { backups: [backup], restore_pending: false } }));
+		route.fulfill({ json: { backups: [backup], restore_pending: false, progress: idle } }));
 	await page.route(`**/api/v1/admin/backups/${backup.name}`, (route) => {
 		if (route.request().method() === 'DELETE') {
 			deleted = backup.name;
@@ -213,7 +251,7 @@ test('deletes a server backup after confirmation', async ({ page }) => {
 		return problem(route, 404);
 	});
 	await page.goto('/admin/backup');
-	const item = page.getByRole('listitem').filter({ hasText: backup.name });
+	const item = page.getByRole('row').filter({ hasText: backup.name });
 	await confirmInApp(page, () => item.getByRole('button', { name: `Delete ${backup.name}` }).click(), true, (message) =>
 		expect(message).toContain(backup.name));
 	await expect(page.getByTestId('toast').filter({ hasText: `Backup deleted: ${backup.name}` })).toBeVisible();
@@ -223,8 +261,9 @@ test('deletes a server backup after confirmation', async ({ page }) => {
 
 test('uploads an encrypted backup for restore and reports invalid archives without staging', async ({ page }) => {
 	await authenticate(page);
+	const idle = { state: 'idle', percent: 0, entries_done: 0, entries_total: 0, bytes_done: 0, bytes_total: 0 };
 	await page.route('**/api/v1/admin/backups', (route) =>
-		route.fulfill({ json: { backups: [], restore_pending: false } }));
+		route.fulfill({ json: { backups: [], restore_pending: false, progress: idle } }));
 	const passphrase = 'correct horse battery staple';
 	let multipart = '';
 	await page.route('**/api/v1/admin/backups/restore', (route) => {
@@ -242,6 +281,7 @@ test('uploads an encrypted backup for restore and reports invalid archives witho
 	await expect(page.getByRole('alert')).toContainText('This backup is invalid, damaged, incompatible, or cannot be restored safely.');
 	expect(multipart).toContain('name="file"; filename="saved.tar.gz.age"');
 	expect(multipart).toContain('name="confirm"\r\n\r\ntrue');
+	expect(multipart).toContain('name="kind"\r\n\r\ndatabase');
 	expect(multipart).toContain('name="passphrase"\r\n\r\n' + passphrase);
 	await expect(page.getByRole('button', { name: 'Create Backup', exact: true })).toBeEnabled();
 	await expect(page.getByText('Restore is staged.', { exact: false })).toHaveCount(0);

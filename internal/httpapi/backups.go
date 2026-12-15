@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ func BackupMount(service *backup.Service, authentication *auth.Service, logger *
 			admin.Use(SessionMiddleware(authentication, logger))
 			admin.Use(RequireRole("admin", logger))
 			admin.Get("/api/v1/admin/backups", h.list)
+			admin.Get("/api/v1/admin/backups/media/{set}", h.media)
 			admin.Get("/api/v1/admin/backups/{name}", h.download)
 			admin.With(cookieProtection).Delete("/api/v1/admin/backups/{name}", h.remove)
 			admin.With(cookieProtection).Post("/api/v1/admin/backups", h.create)
@@ -53,6 +55,8 @@ func (h *backupHTTP) failure(w http.ResponseWriter, r *http.Request, err error) 
 		WriteProblem(w, h.logger, http.StatusRequestEntityTooLarge, "The backup exceeds the request size limit.")
 	case errors.Is(err, backup.ErrPending):
 		WriteProblem(w, h.logger, http.StatusConflict, "A restore is already staged. Restart the server to apply it.")
+	case errors.Is(err, backup.ErrBusy):
+		WriteProblem(w, h.logger, http.StatusConflict, "Another backup or restore operation is already running.")
 	case errors.Is(err, backup.ErrPassphrase):
 		WriteProblem(w, h.logger, http.StatusBadRequest, "Backup passphrase is missing, too short, or incorrect.")
 	case errors.Is(err, backup.ErrInvalid):
@@ -77,11 +81,22 @@ func (h *backupHTTP) list(w http.ResponseWriter, r *http.Request) {
 		h.failure(w, r, err)
 		return
 	}
-	h.respond(w, http.StatusOK, map[string]any{
+	meta, staged, err := h.service.PendingMeta()
+	if err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	payload := map[string]any{
 		"backups": items, "restore_pending": pending,
 		"restart_required":  pending,
 		"max_archive_bytes": backup.MaxArchiveBytes,
-	})
+		"progress":          h.service.Progress(),
+	}
+	if staged {
+		payload["restore_kind"] = meta.Kind()
+		payload["restore_error"] = meta.Error
+	}
+	h.respond(w, http.StatusOK, payload)
 }
 
 func (h *backupHTTP) create(w http.ResponseWriter, r *http.Request) {
@@ -98,12 +113,11 @@ func (h *backupHTTP) create(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, h.logger, http.StatusBadRequest, "Expected one JSON object.")
 		return
 	}
-	info, err := h.service.Create(r.Context(), body.Passphrase)
-	if err != nil {
+	if err := h.service.CreateAsync(r.Context(), body.Passphrase); err != nil {
 		h.failure(w, r, err)
 		return
 	}
-	h.respond(w, http.StatusCreated, map[string]any{"backup": info})
+	h.respond(w, http.StatusAccepted, map[string]any{"status": "accepted"})
 }
 
 func (h *backupHTTP) download(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +147,36 @@ func (h *backupHTTP) download(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, name, stat.ModTime(), file)
 }
 
+// media serves the snapshot tar, optionally one volume. ServeContent turns the
+// deterministic layout into byte ranges, so downloads can be resumed.
+func (h *backupHTTP) media(w http.ResponseWriter, r *http.Request) {
+	set := chi.URLParam(r, "set")
+	part := 0
+	if raw := r.URL.Query().Get("part"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "Part must be a positive whole number.")
+			return
+		}
+		part = value
+	}
+	download, err := h.service.OpenMedia(set, part)
+	if err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	defer func() {
+		if err := download.Close(); err != nil {
+			h.logger.Error("close media download", "error", err)
+		}
+	}()
+	w.Header().Set("Content-Type", "application/x-tar")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("ETag", download.ETag)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": download.Name}))
+	http.ServeContent(w, r, download.Name, download.Created, download)
+}
+
 func (h *backupHTTP) remove(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.Delete(chi.URLParam(r, "name")); err != nil {
 		h.failure(w, r, err)
@@ -143,101 +187,148 @@ func (h *backupHTTP) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *backupHTTP) restore(w http.ResponseWriter, r *http.Request) {
-	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		WriteProblem(w, h.logger, http.StatusBadRequest, "Expected application/json or multipart/form-data.")
 		return
 	}
-	var input io.Reader
-	var passphrase string
-	var closeInput func()
-	switch kind {
+	switch contentType {
 	case "application/json":
-		var body struct {
-			Name       string `json:"name"`
-			Confirm    bool   `json:"confirm"`
-			Passphrase string `json:"passphrase"`
-		}
-		decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&body); err != nil || !body.Confirm || body.Name == "" {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Supply {\"name\":\"full-…tar.gz.age\",\"confirm\":true,\"passphrase\":\"…\"}.")
-			return
-		}
-		if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Expected one JSON object.")
-			return
-		}
-		passphrase = body.Passphrase
-		file, err := h.service.Open(body.Name)
-		if err != nil {
-			h.failure(w, r, err)
-			return
-		}
-		input = file
-		closeInput = func() {
-			if err := file.Close(); err != nil {
-				h.logger.Error("close restore source", "error", err)
-			}
-		}
+		h.restoreSaved(w, r)
 	case "multipart/form-data":
-		// Stream parts: ParseMultipartForm could spool private archives into the
-		// host's temporary directory. Confirmation and passphrase precede the file.
-		reader, err := r.MultipartReader()
-		if err != nil {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Invalid multipart upload.")
-			return
-		}
-		confirm, err := reader.NextPart()
-		if err != nil {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Send confirm=true before file.")
-			return
-		}
-		value, readErr := io.ReadAll(io.LimitReader(confirm, 6))
-		if confirm.FormName() != "confirm" || readErr != nil || strings.TrimSpace(string(value)) != "true" {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Send confirm=true before file.")
-			return
-		}
-		part, err := reader.NextPart()
-		if err != nil {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Expected a passphrase or file part.")
-			return
-		}
-		if part.FormName() == "passphrase" {
-			value, readErr := io.ReadAll(io.LimitReader(part, backup.MaxPassphraseBytes+1))
-			if readErr != nil || len(value) > backup.MaxPassphraseBytes {
-				WriteProblem(w, h.logger, http.StatusBadRequest, "Backup passphrase is too large.")
-				return
-			}
-			passphrase = string(value)
-			part, err = reader.NextPart()
-			if err != nil {
-				WriteProblem(w, h.logger, http.StatusBadRequest, "Expected a file part.")
-				return
-			}
-		}
-		if part.FormName() != "file" || part.FileName() == "" {
-			WriteProblem(w, h.logger, http.StatusBadRequest, "Expected a file part.")
-			return
-		}
-		input = part
-		closeInput = func() {
-			if err := part.Close(); err != nil {
-				h.logger.Error("close restore upload", "error", err)
-			}
-		}
+		h.restoreUpload(w, r)
 	default:
 		WriteProblem(w, h.logger, http.StatusUnsupportedMediaType, "Expected application/json or multipart/form-data.")
+	}
+}
+
+func (h *backupHTTP) restoreSaved(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name       string `json:"name"`
+		Confirm    bool   `json:"confirm"`
+		Passphrase string `json:"passphrase"`
+	}
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil || !body.Confirm || body.Name == "" {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Supply {\"name\":\"full-…tar.gz.age\",\"confirm\":true,\"passphrase\":\"…\"}.")
 		return
 	}
-	defer closeInput()
-	if err := h.service.Stage(r.Context(), input, passphrase); err != nil {
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Expected one JSON object.")
+		return
+	}
+	file, err := h.service.Open(body.Name)
+	if err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	defer func() {
+		if err := file.Close(); err != nil {
+			h.logger.Error("close restore source", "error", err)
+		}
+	}()
+	result, err := h.service.Stage(r.Context(), file, body.Passphrase)
+	if err != nil {
 		h.failure(w, r, err)
 		return
 	}
 	h.respond(w, http.StatusAccepted, map[string]any{
 		"status": "staged", "restart_required": true, "restore_pending": true,
-		"message":   "Archive validated and staged. Restart PandaLibrary to replace all app data. Changes made before restart will be discarded.",
+		"kind": result.Kind, "set": result.Set, "missing": result.Missing, "total": result.Total,
+		"message":   "Archive validated and staged. Restart PandaLibrary to replace the database. Changes made before restart will be discarded.",
+		"staged_at": time.Now().UTC(),
+	})
+}
+
+func (h *backupHTTP) restoreUpload(w http.ResponseWriter, r *http.Request) {
+	// Stream parts: ParseMultipartForm could spool private archives into the
+	// host's temporary directory. Confirm, kind and passphrase precede the file.
+	reader, err := r.MultipartReader()
+	if err != nil {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Invalid multipart upload.")
+		return
+	}
+	confirm, err := reader.NextPart()
+	if err != nil {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Send confirm=true before file.")
+		return
+	}
+	value, readErr := io.ReadAll(io.LimitReader(confirm, 6))
+	if confirm.FormName() != "confirm" || readErr != nil || strings.TrimSpace(string(value)) != "true" {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Send confirm=true before file.")
+		return
+	}
+	var passphrase string
+	kind := "database"
+	part, err := reader.NextPart()
+	if err != nil {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Expected a kind, passphrase, or file part.")
+		return
+	}
+	if part.FormName() == "kind" {
+		raw, readErr := io.ReadAll(io.LimitReader(part, 32))
+		if readErr != nil {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "Invalid upload kind.")
+			return
+		}
+		kind = strings.TrimSpace(string(raw))
+		if kind != "database" && kind != "media" {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "Upload kind must be database or media.")
+			return
+		}
+		if part, err = reader.NextPart(); err != nil {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "Expected a passphrase or file part.")
+			return
+		}
+	}
+	if part.FormName() == "passphrase" {
+		raw, readErr := io.ReadAll(io.LimitReader(part, backup.MaxPassphraseBytes+1))
+		if readErr != nil || len(raw) > backup.MaxPassphraseBytes {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "Backup passphrase is too large.")
+			return
+		}
+		passphrase = string(raw)
+		if part, err = reader.NextPart(); err != nil {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "Expected a file part.")
+			return
+		}
+	}
+	if part.FormName() != "file" || part.FileName() == "" {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Expected a file part.")
+		return
+	}
+	defer func() {
+		if err := part.Close(); err != nil {
+			h.logger.Error("close restore upload", "error", err)
+		}
+	}()
+	if kind == "media" {
+		result, err := h.service.StageMedia(r.Context(), part)
+		if err != nil {
+			h.failure(w, r, err)
+			return
+		}
+		pending, err := h.service.PendingStatus()
+		if err != nil {
+			h.failure(w, r, err)
+			return
+		}
+		h.respond(w, http.StatusAccepted, map[string]any{
+			"status": "media_staged", "added": result.Added, "skipped": result.Skipped,
+			"restore_pending": pending,
+		})
+		return
+	}
+	result, err := h.service.Stage(r.Context(), part, passphrase)
+	if err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	h.respond(w, http.StatusAccepted, map[string]any{
+		"status": "staged", "restart_required": true, "restore_pending": true,
+		"kind": result.Kind, "set": result.Set, "missing": result.Missing, "total": result.Total,
+		"message":   "Archive validated and staged. Restart PandaLibrary to replace the database. Changes made before restart will be discarded.",
 		"staged_at": time.Now().UTC(),
 	})
 }

@@ -501,7 +501,7 @@ export function adminErrorKey(error: unknown, action: AdminAction): string {
 		case 503:
 			if (action === 'upload') return 'admin.error.importer_stopped';
 			if (action === 'run_job') return 'admin.error.maintenance_stopped';
-			return 'admin.error.unavailable';
+			return 'admin.error.read_only';
 		default:
 			return 'admin.error.api';
 	}
