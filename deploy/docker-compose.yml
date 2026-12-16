@@ -44,6 +44,11 @@ services:
     image: openlistteam/openlist:latest
     profiles: ["cloud"]
     restart: unless-stopped
+    environment:
+      # OpenList v4 only creates the admin user when this is set. Without it a
+      # first-run init that fails partway can leave only a disabled guest, and
+      # later starts never re-create admin, leaving the web UI unloggable.
+      OPENLIST_ADMIN_PASSWORD: ${PANDA_OPENLIST_ADMIN_PASSWORD:-pandalibrary-dev}
     volumes:
       - ./openlist:/opt/openlist/data
     ports:
