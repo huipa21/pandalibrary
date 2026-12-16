@@ -274,6 +274,8 @@
 			restartTotalSeconds = Math.max(1, result.restart_in_seconds);
 			restartSeconds = result.restart_in_seconds;
 			restartDeadline = Date.now() + result.restart_in_seconds * 1000;
+			// Publish the maintenance banner now instead of waiting for the ten-second site poll.
+			await refreshSiteStatus();
 		} catch (cause) {
 			applying = false;
 			restartSeconds = 0;

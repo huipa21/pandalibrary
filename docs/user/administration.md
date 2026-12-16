@@ -585,7 +585,8 @@ restart, and before SQLite is opened or workers and listeners start, the
 snapshot is validated once more and the database is replaced. The maintenance
 window stays on after the restart, so review the restored accounts, libraries
 and reading state before turning the lock switch off. Readers see the
-site-wide maintenance banner within about 10 seconds, including the restart
+site-wide maintenance banner within about 10 seconds — the administrator who
+started the restore sees it immediately — including the restart
 countdown and a warning that records made during the window will not be kept.
 If the restart does not come back, the server log says so and the process or
 container must be started by hand.

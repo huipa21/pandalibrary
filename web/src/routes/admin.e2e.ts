@@ -257,8 +257,9 @@ test('reports the finished restore without a manual refresh', async ({ page }) =
 	};
 	const passphrase = 'correct horse battery staple';
 	let pending = false;
+	let maintenance = false;
 	await page.route('**/api/v1/site', (route) =>
-		route.fulfill({ json: { maintenance: pending ? { enabled: true, reason: 'restore' } : { enabled: false } } }));
+		route.fulfill({ json: { maintenance: maintenance ? { enabled: true, reason: 'restore' } : { enabled: false } } }));
 	await page.route('**/api/v1/admin/backups', (route) =>
 		route.fulfill({ json: { backups: [backup], restore_pending: pending, progress: idle } }));
 	await page.route('**/api/v1/admin/backups/restore', (route) => {
@@ -270,9 +271,10 @@ test('reports the finished restore without a manual refresh', async ({ page }) =
 	});
 	await page.route('**/api/v1/admin/backups/apply', (route) => {
 		pending = false;
+		maintenance = true;
 		return route.fulfill({
 			status: 202,
-			json: { status: 'restarting', restart_in_seconds: 1, restart_at: stamp }
+			json: { status: 'restarting', restart_in_seconds: 5, restart_at: stamp }
 		});
 	});
 	await page.goto('/admin/backup');
@@ -281,6 +283,8 @@ test('reports the finished restore without a manual refresh', async ({ page }) =
 	const dialog = page.getByRole('dialog', { name: 'Restore Backup' });
 	await dialog.getByLabel('Backup Passphrase').fill(passphrase);
 	await dialog.getByRole('button', { name: 'Restore Backup' }).click();
+	// The banner must appear right away instead of waiting for the ten-second site poll.
+	await expect(page.getByText('Maintenance Mode', { exact: true })).toBeVisible({ timeout: 3_000 });
 	await expect(page.getByRole('progressbar')).toBeVisible();
 	await expect(page.getByTestId('toast').filter({
 		hasText: 'Backup restored. Turn off maintenance mode when you have verified the data.'
