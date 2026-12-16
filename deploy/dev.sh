@@ -253,6 +253,33 @@ wait_http() { # url label [name]
 	die "$label: not ready after ${READY_TIMEOUT}s, see $(log_file "${name:-$label}")"
 }
 
+align_toolchain() {
+	# One-time alignment: honor .nvmrc for Node and web/package.json's
+	# packageManager for pnpm, so version drift is handled once, not every
+	# session. Missing tooling degrades to a warning; it never blocks startup.
+	local want_node
+	if [[ -f $ROOT_DIR/.nvmrc ]]; then
+		want_node=$(tr -d '[:space:]' <"$ROOT_DIR/.nvmrc")
+		if [[ -n $want_node ]]; then
+			export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
+			# shellcheck disable=SC1090
+			if [[ -s $NVM_DIR/nvm.sh ]] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 &&
+				nvm use "$want_node" >/dev/null 2>&1; then
+				log "toolchain: node $(node -v 2>/dev/null) (.nvmrc)"
+			else
+				log "toolchain: node $want_node from .nvmrc unavailable; run 'nvm install $want_node' (continuing)"
+			fi
+		fi
+	fi
+	if command -v corepack >/dev/null 2>&1; then
+		if corepack enable >/dev/null 2>&1; then
+			log "toolchain: corepack enabled (pnpm pinned by web/package.json)"
+		else
+			log "toolchain: corepack enable failed; using existing pnpm (continuing)"
+		fi
+	fi
+}
+
 ensure_web_deps() {
 	command -v pnpm >/dev/null || die "pnpm not found in PATH"
 	if [[ ! -d "$WEB_DIR/node_modules" || ! -f $DEPS_STAMP ||
@@ -323,6 +350,7 @@ print_embedded_status() {
 
 cmd_start() {
 	cmd_stop_services
+	align_toolchain
 	ensure_web_deps
 	if web_build_stale; then
 		build_web
@@ -369,6 +397,7 @@ print_status() {
 		log "$BACKEND_PORT UI redirects browser navigations to http://<same-host>:$DEV_FRONTEND_PORT"
 	fi
 	log "trusted origins  $TRUSTED_ORIGINS"
+	log "toolchain        node $(node -v 2>/dev/null || echo '?')  pnpm $(cd "$WEB_DIR" && pnpm -v 2>/dev/null || echo '?')"
 	print_embedded_status
 	log "logs             $(log_file backend) , $(log_file frontend)"
 }
