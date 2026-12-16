@@ -311,7 +311,14 @@ describe('upload helpers', () => {
 		expect(classifyUploadError(problem(409, { duplicate_of_book_id: 'x' })).kind).toBe('duplicate');
 		expect(classifyUploadError(problem(400)).kind).toBe('invalid');
 		expect(classifyUploadError(problem(403))).toMatchObject({ kind: 'forbidden', stop: true });
+		expect(classifyUploadError(problem(503))).toEqual({ kind: 'server', duplicateOf: null, stop: false });
 		expect(classifyUploadError(new Error('boom')).kind).toBe('unknown');
+	});
+
+	it('stops the queue when the site is in maintenance mode', () => {
+		expect(classifyUploadError(problem(503, { maintenance: true, retry_after: 3, reason: 'restore' })))
+			.toEqual({ kind: 'maintenance', duplicateOf: null, stop: true });
+		expect(classifyUploadError(problem(503, { maintenance: false })).kind).toBe('server');
 	});
 
 	it('reads dropped files and ignores directories and non-file items', () => {

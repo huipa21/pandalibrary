@@ -22,7 +22,8 @@ Accounts have a global role: **Administrator** or **Reader**. Administrators
 manage server-wide settings and are implicit owners of every public library.
 Administrators open **Sidebar → Admin Panel** to reach the admin tabs
 (**Appearance**, **Users**, **Uploads**, **Metadata Providers**, **Dicts**,
-**Maintenance**, **Storage**, **Backup**); **Exit Admin** returns to the library.
+**Maintenance**, **Storage**, **Backup Restore**); **Exit Admin** returns to
+the library.
 Server CLI account commands are listed at the bottom of Users.
 
 Choose a search category, enter text, and select **Search accounts** to search
@@ -38,17 +39,23 @@ Disable apply only to accounts that need the change. Destructive operations
 require confirmation. Bulk operations stop on the first failure and report
 how many accounts were changed; completed changes are not rolled back.
 
-**Uploads** handles book uploads and their processing history. **Backup**
-creates and saves a single encrypted database-and-media `.tar.gz.age` archive on
-the server. Enter a passphrase when creating it; the passphrase is not stored.
-Download archives for safekeeping, or restore from a saved or uploaded archive,
-entering the passphrase when prompted. Legacy `.tar.gz` backups remain
-restorable. If you lose the passphrase, that backup cannot be recovered.
-Restores are validated and staged first: restart the server to replace all
-application data. The executable and deployment configuration are not replaced.
-Before reconnecting, clear offline data on every client so old queued changes
-cannot overwrite the restored state. Backup-era passwords, sessions and device
-credentials return, including credentials revoked after the backup was created.
+**Uploads** handles book uploads and their processing history. The **Backup
+Restore** page creates and saves a single encrypted database-and-media
+`.tar.gz.age` archive on the server. Enter a passphrase when creating it; the
+passphrase is not stored. Download archives for safekeeping, or restore from a
+saved or uploaded archive, entering the passphrase when prompted. Legacy
+`.tar.gz` backups remain restorable. If you lose the passphrase, that backup
+cannot be recovered. Restores are validated and staged first, then the site
+closes for maintenance and restarts automatically after about 30 seconds to
+replace all application data. Maintenance stays on until you review the
+restored data and switch it off; you can cancel a staged restore before the
+countdown ends. The executable and deployment configuration are not replaced,
+and a backup that fails validation after the restart leaves the current data
+in place and reports the reason on this page. The lock switch in the page
+header closes the whole site for maintenance at any time. Before reconnecting,
+clear offline data on every client so old queued changes cannot overwrite the
+restored state. Backup-era passwords, sessions and device credentials return,
+including credentials revoked after the backup was created.
 
 ## Dashboard
 
@@ -702,7 +709,9 @@ items and restore or permanently delete them together. Deleted books are
 available to administrators; private wordbooks and annotations are available
 to their owners. Reviews removed by a moderator are available only to
 administrators. A review cannot be restored while a newer review by the same
-author exists for that book.
+author exists for that book. To undo a deletion, prefer Trash, which takes
+effect immediately; restoring from a backup rolls the whole database back to
+the backup time and loses every change made after it.
 
 ## Statistics
 

@@ -364,6 +364,7 @@ var routeInventoryExclusions = map[string]string{
 	"POST /api/v1/auth/login":  "creates the session",
 	"POST /api/v1/auth/logout": "must stay reachable while a reset is pending",
 	"GET /api/v1/version":      "public build provenance",
+	"GET /api/v1/site":         "public site status",
 	"GET /api/v1/book-cover":   "public cover defaults",
 	"GET /api/v1/auth/me":      "pending-gate allowlist",
 	"GET /api/v1/me/profile":   "pending-gate allowlist",
@@ -388,7 +389,8 @@ func TestPendingGateCoversEverySecuredRoute(t *testing.T) {
 	// its routes reach SessionMiddleware. Services are nil because every secured request
 	// below is rejected by the gate before its handler runs.
 	mounts := []Mount{
-		BackupMount(nil, service, logger),
+		BackupMount(nil, nil, service, logger),
+		SiteMount(nil, service, logger),
 		AuthMount(service, logger),
 		AdminUsersMount(service, logger),
 		BookCoverMount(nil, service, logger),

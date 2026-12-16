@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -75,12 +76,17 @@ func (s *Service) PendingMeta() (pendingMeta, bool, error) {
 	return meta, true, nil
 }
 
-func (s *Service) savePendingMeta(meta pendingMeta) (returnErr error) {
-	data, err := json.Marshal(meta)
+func (s *Service) savePendingMeta(meta pendingMeta) error {
+	return s.writeJSON(s.pendingMetaPath(), meta)
+}
+
+// writeJSON durably replaces name with the encoded value: temp file, fsync,
+// rename, and directory fsync.
+func (s *Service) writeJSON(name string, value any) error {
+	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	name := s.pendingMetaPath()
 	file, err := os.OpenFile(name+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- service-owned path: fixed name, own MkdirTemp stage, or an allowlisted archive entry; opened O_EXCL 0600
 	if err != nil {
 		return err
@@ -100,6 +106,153 @@ func removeIfExists(name string) error {
 		return err
 	}
 	return nil
+}
+
+// Failure describes a staged restore that failed validation and was quarantined.
+type Failure struct {
+	At    time.Time `json:"at"`
+	Error string    `json:"error"`
+}
+
+func (s *Service) failurePath() string { return filepath.Join(s.directory(), failureName) }
+
+// Failure returns the recorded rejection of a staged restore, if any.
+func (s *Service) Failure() (Failure, bool, error) {
+	data, err := os.ReadFile(s.failurePath())
+	if errors.Is(err, os.ErrNotExist) {
+		return Failure{}, false, nil
+	}
+	if err != nil {
+		return Failure{}, false, err
+	}
+	var failure Failure
+	if err := json.Unmarshal(data, &failure); err != nil {
+		return Failure{}, false, err
+	}
+	return failure, true, nil
+}
+
+// ClearFailure removes the rejection marker. A missing marker is not an error.
+func (s *Service) ClearFailure() error {
+	if err := removeIfExists(s.failurePath()); err != nil {
+		return err
+	}
+	return syncDirectory(s.directory())
+}
+
+// Quarantine moves an unusable staged restore aside, records why it was
+// rejected, and leaves the live data untouched. Moving every staged file is a
+// precondition: when one rename fails nothing is removed and no failure is
+// recorded, so the rejection stays diagnosable and startup aborts instead of
+// silently dropping the evidence.
+func (s *Service) Quarantine(reason error) error {
+	if reason == nil {
+		reason = ErrRejected
+	}
+	if err := s.prepare(); err != nil {
+		return err
+	}
+	stamp := time.Now().UTC().Unix()
+	var moveErr error
+	for _, target := range []struct{ staged, failed string }{
+		{pendingDatabaseName, fmt.Sprintf(".failed-restore-%d.db", stamp)},
+		{pendingArchiveName, fmt.Sprintf(".failed-restore-%d.tar.gz", stamp)},
+	} {
+		source := filepath.Join(s.directory(), target.staged)
+		if _, err := os.Lstat(source); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				moveErr = errors.Join(moveErr, err)
+			}
+			continue
+		}
+		if err := os.Rename(source, filepath.Join(s.directory(), target.failed)); err != nil {
+			moveErr = errors.Join(moveErr, fmt.Errorf("quarantine %s: %w", target.staged, err))
+		}
+	}
+	if moveErr != nil {
+		return moveErr
+	}
+	if err := removeIfExists(s.pendingMetaPath()); err != nil {
+		return err
+	}
+	marker := Failure{At: time.Now().UTC(), Error: reason.Error()}
+	if err := s.writeJSON(s.failurePath(), marker); err != nil {
+		return err
+	}
+	return s.pruneQuarantine(stamp)
+}
+
+// quarantineStamp parses the unix second of a .failed-restore-<unix>.<ext>
+// artifact name.
+func quarantineStamp(name string) (int64, bool) {
+	const prefix = ".failed-restore-"
+	if !strings.HasPrefix(name, prefix) {
+		return 0, false
+	}
+	digits, _, ok := strings.Cut(strings.TrimPrefix(name, prefix), ".")
+	if !ok {
+		return 0, false
+	}
+	stamp, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return stamp, true
+}
+
+// pruneQuarantine keeps the newest quarantine on disk (the one written by this
+// call, or a newer copy if the clock moved backwards) and removes the rest.
+// Removal failures are reported but never undo a recorded rejection.
+func (s *Service) pruneQuarantine(stamp int64) error {
+	entries, err := os.ReadDir(s.directory())
+	if err != nil {
+		return err
+	}
+	newest := stamp
+	for _, entry := range entries {
+		if value, ok := quarantineStamp(entry.Name()); ok && value > newest {
+			newest = value
+		}
+	}
+	var returnErr error
+	pruned := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if value, ok := quarantineStamp(name); !ok || value == newest {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.directory(), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			returnErr = errors.Join(returnErr, err)
+			continue
+		}
+		pruned = true
+	}
+	if pruned {
+		returnErr = errors.Join(returnErr, syncDirectory(s.directory()))
+	}
+	return returnErr
+}
+
+// Discard deletes the staged restore and its metadata without touching live
+// data or an interrupted-replacement journal. It serializes with Stage on mu,
+// so a stage can never publish files into a restore that is being discarded;
+// Busy is read inside that lock for the same reason. Holding mu while taking
+// the progress lock matches Stage, which already nests them in that order.
+func (s *Service) Discard() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Busy() {
+		return ErrBusy
+	}
+	if err := s.prepare(); err != nil {
+		return err
+	}
+	returnErr := errors.Join(
+		removeIfExists(filepath.Join(s.directory(), pendingDatabaseName)),
+		removeIfExists(filepath.Join(s.directory(), pendingArchiveName)),
+		removeIfExists(s.pendingMetaPath()),
+	)
+	return errors.Join(returnErr, syncDirectory(s.directory()))
 }
 
 // Stage validates and durably queues an archive; it never replaces live data.
@@ -224,7 +377,8 @@ func (s *Service) Stage(ctx context.Context, input io.Reader, passphrase string)
 		return StageResult{}, err
 	}
 	s.step(PhaseRestoring, "database", 100)
-	return result, nil
+	// A fresh, verified stage replaces any previous rejection marker.
+	return result, s.ClearFailure()
 }
 
 // StageMedia merges one media volume into the live store. Blobs are immutable
@@ -358,17 +512,17 @@ func (s *Service) applyDatabase(ctx context.Context, meta pendingMeta) error {
 	pending := filepath.Join(s.directory(), pendingDatabaseName)
 	info, err := os.Lstat(pending)
 	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("staged restore database is missing")
+		return fmt.Errorf("%w: staged restore database is missing", ErrRejected)
 	}
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("staged restore database must be a regular file")
+		return fmt.Errorf("%w: staged restore database must be a regular file", ErrRejected)
 	}
 	missing, total, err := validateDatabase(ctx, pending, s.liveLookup)
 	if err != nil {
-		return fmt.Errorf("staged restore rejected; live data unchanged: %w", err)
+		return fmt.Errorf("%w: live data unchanged: %v", ErrRejected, err)
 	}
 	if missing > 0 {
 		// Keep the staged restore so the administrator can upload the missing
@@ -449,13 +603,13 @@ func (s *Service) applyLegacyArchive(ctx context.Context) (returnErr error) {
 	pending := filepath.Join(s.directory(), pendingArchiveName)
 	info, err := os.Lstat(pending)
 	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("staged restore archive is missing")
+		return fmt.Errorf("%w: staged restore archive is missing", ErrRejected)
 	}
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("pending restore must be a regular archive")
+		return fmt.Errorf("%w: pending restore must be a regular archive", ErrRejected)
 	}
 	work, err := os.MkdirTemp(s.directory(), ".apply-")
 	if err != nil {
@@ -468,14 +622,14 @@ func (s *Service) applyLegacyArchive(ctx context.Context) (returnErr error) {
 	}
 	m, err := s.readArchive(ctx, pending, archiveRead{extractDir: dataDir})
 	if err != nil {
-		return fmt.Errorf("pending restore rejected; live data unchanged: %w", err)
+		return fmt.Errorf("%w: pending restore rejected; live data unchanged: %w", ErrRejected, err)
 	}
 	missing, _, err := validateDatabase(ctx, filepath.Join(dataDir, "pandalibrary.db"), manifestLookup(m.Files))
 	if err != nil {
-		return fmt.Errorf("%w: database: %v", ErrInvalid, err)
+		return fmt.Errorf("%w: %w: database: %v", ErrRejected, ErrInvalid, err)
 	}
 	if missing > 0 {
-		return fmt.Errorf("%w: archive media is missing", ErrInvalid)
+		return fmt.Errorf("%w: %w: archive media is missing", ErrRejected, ErrInvalid)
 	}
 	j := journal{}
 	targets := []string{"pandalibrary.db", "pandalibrary.db-wal", "pandalibrary.db-shm", "pandalibrary.db-journal"}

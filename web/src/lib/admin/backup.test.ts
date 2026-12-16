@@ -1,13 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, ApiError } from '#lib/api/client.js';
 import {
+	applyRestore,
 	backupDisplayName,
 	backupDownloadPath,
+	cancelRestore,
 	deleteBackup,
 	isMediaFile,
 	listBackups,
 	mediaDownloadPath,
 	restoreBackup,
+	setMaintenance,
 	startBackup
 } from './backup.js';
 
@@ -60,6 +63,26 @@ it('restores a saved archive with JSON and a volume as multipart', async () => {
 	await expect(restoreBackup(backup.name, passphrase)).resolves.toMatchObject({ status: 'staged' });
 	expect(request).toHaveBeenLastCalledWith('/admin/backups/restore', {
 		method: 'POST', body: { name: backup.name, confirm: true, passphrase }
+	});
+});
+
+it('applies and cancels the staged restore and toggles maintenance mode', async () => {
+	const request = vi.spyOn(api, 'request').mockResolvedValue({
+		status: 'restarting', restart_in_seconds: 30, restart_at: '2026-12-16T00:00:00Z'
+	});
+	await expect(applyRestore()).resolves.toMatchObject({ status: 'restarting', restart_in_seconds: 30 });
+	expect(request).toHaveBeenLastCalledWith('/admin/backups/apply', { method: 'POST', body: {} });
+	await applyRestore(45);
+	expect(request).toHaveBeenLastCalledWith('/admin/backups/apply', {
+		method: 'POST', body: { restart_in_seconds: 45 }
+	});
+	request.mockResolvedValue(undefined);
+	await expect(cancelRestore()).resolves.toBeUndefined();
+	expect(request).toHaveBeenLastCalledWith('/admin/backups/restore', { method: 'DELETE' });
+	request.mockResolvedValue({ maintenance: { enabled: true } });
+	await expect(setMaintenance(true)).resolves.toEqual({ maintenance: { enabled: true } });
+	expect(request).toHaveBeenLastCalledWith('/admin/site/maintenance', {
+		method: 'PUT', body: { enabled: true }
 	});
 });
 

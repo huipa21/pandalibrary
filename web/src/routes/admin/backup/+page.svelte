@@ -1,19 +1,22 @@
 <script lang="ts">
 	import { showLoadingAfterDelay } from '#lib/ui/deferred.js';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { ApiError } from '#lib/api/client.js';
 	import AdminAlert from '#lib/admin/AdminAlert.svelte';
 	import BackupPassphraseDialog from '#lib/admin/BackupPassphraseDialog.svelte';
 	import {
+		applyRestore,
 		backupDisplayName,
 		backupDownloadPath,
+		cancelRestore,
 		deleteBackup,
 		isMediaFile,
 		listBackups,
 		mediaDownloadPath,
 		restoreBackup,
+		setMaintenance,
 		startBackup,
 		type Backup,
 		type BackupList,
@@ -23,11 +26,12 @@
 	import { adminErrorKey } from '#lib/admin/form.js';
 	import { formatTimestamp } from '#lib/admin/jobs.js';
 	import { BoundedPoller } from '#lib/admin/poller.js';
-	import { panelClass, primaryButton, warningBox } from '#lib/admin/ui.js';
+	import { panelClass, primaryButton, secondaryButton, warningBox } from '#lib/admin/ui.js';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { controlIconClass, helpControlClass, iconControlClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
 	import { translate } from '#lib/paging/translate.js';
 	import { confirmAction } from '#lib/shell/confirmation.js';
+	import { refreshSiteStatus, siteStatus } from '#lib/shell/site-status.svelte.js';
 	import DialogShell from '#lib/ui/DialogShell.svelte';
 	import HelpPopover from '#lib/ui/HelpPopover.svelte';
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
@@ -42,6 +46,15 @@
 	let error = $state('');
 	let pending = $state(false);
 	let restoreError = $state('');
+	let restoreFailedAt = $state('');
+	/** True from the moment the restart is scheduled until the server is back. */
+	let applying = $state(false);
+	let restartSeconds = $state(0);
+	const RESTART_TIMEOUT_MS = 120_000;
+	let restartDeadline = 0; // epoch ms; 0 means no restart is scheduled
+	let restartTotalSeconds = $state(30);
+	let settling = false; // a probe request is in flight
+	let settled = false; // this restart has been handled (success or timeout)
 	let progress = $state<BackupProgress>({
 		state: 'idle', percent: 0, entries_done: 0, entries_total: 0, bytes_done: 0, bytes_total: 0
 	});
@@ -56,7 +69,17 @@
 
 	const creating = $derived(progress.state === 'running' && progress.operation === 'create');
 	const blocked = $derived(busy || creating || pending || status !== 'ready');
+	/** Maintenance and cancellation stay reachable while a restore is staged. */
+	const controlsBusy = $derived(busy || creating);
+	const maintenanceLabel = $derived(
+		siteStatus.maintenance.enabled ? m['admin.backup.maintenance_off']() : m['admin.backup.maintenance_on']()
+	);
 	const phaseText = $derived(phaseLabel(progress.phase));
+	const restartPercent = $derived(
+		restartTotalSeconds > 0
+			? Math.min(100, Math.max(0, ((restartTotalSeconds - restartSeconds) / restartTotalSeconds) * 100))
+			: 0
+	);
 	const restoreLabel = $derived.by(() => {
 		if (restoreTarget) return restoreTarget;
 		if (!restoreFiles?.length) return '';
@@ -81,6 +104,9 @@
 	});
 
 	let lastState: ProgressState | null = null;
+	/** Dedupes the restore-failure toast; the poller re-reads the same error every 1.5 seconds. */
+	let lastReportedError = '';
+	let countdown: ReturnType<typeof setInterval> | null = null;
 
 	const poller = new BoundedPoller(
 		async () => {
@@ -96,11 +122,76 @@
 	onMount(() => {
 		const controller = new AbortController();
 		void load(controller.signal);
+		countdown = setInterval(tick, 1000);
 		return () => {
 			controller.abort();
 			poller.stop();
 		};
 	});
+
+	onDestroy(() => {
+		if (countdown !== null) clearInterval(countdown);
+		countdown = null;
+	});
+
+	/** Second-by-second restart countdown, derived from an absolute deadline. */
+	function tick() {
+		if (!applying) {
+			resumeCountdown();
+			return;
+		}
+		if (restartDeadline === 0) return;
+		restartSeconds = Math.max(0, Math.ceil((restartDeadline - Date.now()) / 1000));
+		if (restartSeconds === 0) void settleRestart();
+	}
+
+	/** Picks the countdown back up after a reload while a restart is still pending. */
+	function resumeCountdown() {
+		if (!pending) return;
+		const remaining = siteStatus.maintenance.restarts_in_seconds;
+		if (typeof remaining !== 'number' || remaining <= 0) return;
+		restartTotalSeconds = Math.ceil(remaining);
+		restartSeconds = Math.ceil(remaining);
+		restartDeadline = Date.now() + restartSeconds * 1000;
+		applying = true;
+		settled = false;
+	}
+
+	/** Probes the backup list every second until the restarted server answers again. */
+	async function settleRestart() {
+		if (settling || settled) return;
+		settling = true;
+		let result: BackupList | null = null;
+		try {
+			result = await listBackups(AbortSignal.timeout(5000));
+		} catch {
+			// The server is still shutting down or starting; the next tick probes again.
+		} finally {
+			settling = false;
+		}
+		if (result) {
+			apply(result);
+			status = 'ready';
+			if (!result.restore_pending) {
+				settled = true;
+				applying = false;
+				restartSeconds = 0;
+				restartDeadline = 0;
+				error = '';
+				await refreshSiteStatus();
+				if (!result.restore_error) pushToast({ kind: 'success', message: m['admin.backup.restored']() });
+				return;
+			}
+		}
+		if (applying && Date.now() > restartDeadline + RESTART_TIMEOUT_MS) {
+			settled = true;
+			applying = false;
+			restartSeconds = 0;
+			const message = m['admin.backup.restart_timeout']();
+			error = message;
+			pushToast({ kind: 'error', message });
+		}
+	}
 
 	function phaseLabel(phase: string | undefined): string {
 		switch (phase) {
@@ -127,7 +218,95 @@
 		backups = result.backups;
 		pending = result.restore_pending;
 		restoreError = result.restore_error ?? '';
+		restoreFailedAt = result.restore_failed_at ?? '';
 		progress = result.progress;
+		reportRestoreError();
+	}
+
+	/** Toasts a staging failure once per distinct message; the poller repeats it every 1.5 seconds. */
+	function reportRestoreError() {
+		if (!restoreError) {
+			lastReportedError = '';
+			return;
+		}
+		if (restoreError === lastReportedError) return;
+		lastReportedError = restoreError;
+		pushToast({
+			kind: 'error',
+			message: restoreFailedAt ? m['admin.backup.restore_failed']() : restoreError
+		});
+	}
+
+	function reportAdminError(cause: unknown) {
+		pushToast({ kind: 'error', message: translate(adminErrorKey(cause, 'load')) });
+	}
+
+	async function toggleMaintenance() {
+		if (controlsBusy) return;
+		const enabled = !siteStatus.maintenance.enabled;
+		if (enabled && !(await confirmAction(m['admin.backup.maintenance_confirm']()))) return;
+		if (controlsBusy) return;
+		busy = true;
+		error = '';
+		try {
+			await setMaintenance(enabled);
+			await refreshSiteStatus();
+			pushToast({
+				kind: 'success',
+				message: enabled ? m['admin.backup.maintenance_enabled']() : m['admin.backup.maintenance_disabled']()
+			});
+		} catch (cause) {
+			reportAdminError(cause);
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** Schedules the restart that applies the staged restore; the countdown shows 30 s by default. */
+	async function scheduleRestart() {
+		applying = true;
+		settled = false;
+		restartTotalSeconds = 30;
+		restartSeconds = 30;
+		restartDeadline = Date.now() + 30_000;
+		try {
+			const result = await applyRestore();
+			restartTotalSeconds = Math.max(1, result.restart_in_seconds);
+			restartSeconds = result.restart_in_seconds;
+			restartDeadline = Date.now() + result.restart_in_seconds * 1000;
+		} catch (cause) {
+			applying = false;
+			restartSeconds = 0;
+			restartDeadline = 0;
+			const message = `${m['admin.backup.apply_failed']()} ${failure(cause)}`;
+			error = message;
+			pushToast({ kind: 'error', message });
+		}
+	}
+
+	async function cancelStagedRestore() {
+		if (controlsBusy) return;
+		busy = true;
+		error = '';
+		try {
+			await cancelRestore();
+			pending = false;
+			restoreError = '';
+			restoreFailedAt = '';
+			lastReportedError = '';
+			applying = false;
+			restartSeconds = 0;
+			restartDeadline = 0;
+			settled = false;
+			settling = false;
+			restartTotalSeconds = 30;
+			await refreshSiteStatus();
+			pushToast({ kind: 'success', message: m['admin.backup.restore_cancelled']() });
+		} catch (cause) {
+			reportAdminError(cause);
+		} finally {
+			busy = false;
+		}
 	}
 
 	async function load(signal?: AbortSignal) {
@@ -314,6 +493,8 @@
 			}
 			restoreStatus = '';
 			await load();
+			// A staged database restore is applied by an automatic restart; missing media keeps the dialog open.
+			if (pending && !dialogError && !restoreError) await scheduleRestart();
 		} catch (cause) {
 			dialogError = failure(cause);
 		} finally {
@@ -368,6 +549,17 @@
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 id="saved-backups-heading" class="text-xl font-semibold">{m['admin.backup.saved']()}</h2>
 			<div class="ml-auto flex items-center gap-2">
+				<button
+					type="button"
+					class={iconControlClass}
+					aria-pressed={siteStatus.maintenance.enabled}
+					aria-label={maintenanceLabel}
+					title={maintenanceLabel}
+					disabled={controlsBusy}
+					onclick={toggleMaintenance}
+				>
+					<Icon name="lock" class={controlIconClass} />
+				</button>
 				<HelpPopover popoverId="backup-help" label={m['admin.backup.saved']()}>
 					{#snippet trigger({ expanded, controls, toggle })}
 						<button
@@ -432,11 +624,40 @@
 		</div>
 
 		{#if error}<AdminAlert message={error} />{/if}
+		{#if restoreError && !pending}
+			<div>
+				<AdminAlert
+					message={restoreFailedAt ? m['admin.backup.restore_failed']() : restoreError}
+					onretry={() => load()}
+				/>
+				{#if restoreFailedAt}
+					<p class="mt-1 text-xs text-slate-600">{formatTimestamp(restoreFailedAt)} · {restoreError}</p>
+				{/if}
+			</div>
+		{/if}
 		{#if pending}
-			<p class={warningBox} role="status">
-				{m['admin.backup.staged']()}
-				{#if restoreError}<span class="mt-1 block">{restoreError}</span>{/if}
-			</p>
+			<div class={warningBox} role="status">
+				<p>{m['admin.backup.staged']()}</p>
+				{#if restartSeconds > 0}
+					<p class="mt-1 tabular-nums">{m['admin.backup.restart_countdown']({ seconds: restartSeconds })}</p>
+					<ProgressBar class="mt-2" value={restartPercent} label={m['admin.backup.restart_countdown']({ seconds: restartSeconds })} />
+				{:else if applying}
+					<p class="mt-1">{m['admin.backup.restarting']()}</p>
+					<ProgressBar class="mt-2" value={100} label={m['admin.backup.restarting']()} />
+				{/if}
+				{#if restoreError}
+					<p class="mt-1">{restoreFailedAt ? m['admin.backup.restore_failed']() : restoreError}</p>
+					{#if restoreFailedAt}
+						<p class="mt-1 text-xs">{formatTimestamp(restoreFailedAt)}</p>
+					{/if}
+				{/if}
+				<button
+					type="button"
+					class={`mt-2 ${secondaryButton}`}
+					disabled={controlsBusy || (applying && restartSeconds === 0)}
+					onclick={cancelStagedRestore}
+				>{m['admin.backup.cancel_restore']()}</button>
+			</div>
 		{/if}
 
 		{#if progress.state === 'running'}

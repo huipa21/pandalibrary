@@ -168,6 +168,7 @@
 
 	function statusText(row: UploadRow): string {
 		if (row.error === 'decision_failed') return m['upload.decision.decision_failed']();
+		if (row.error === 'maintenance') return m['upload.dialog.error_maintenance']();
 		if (row.outcome === 'decision') return m['upload.decision.pending']();
 		switch (row.status) {
 			case 'pending':
@@ -291,7 +292,11 @@
 
 			{#if queue.stopped}
 				<AppMessage kind="error"
-					message={queue.stopped === 'unauthorized' ? m['upload.dialog.stopped_unauthorized']() : m['upload.dialog.stopped_forbidden']()} />
+					message={queue.stopped === 'unauthorized'
+						? m['upload.dialog.stopped_unauthorized']()
+						: queue.stopped === 'forbidden'
+							? m['upload.dialog.stopped_forbidden']()
+							: m['upload.dialog.stopped_maintenance']()} />
 			{/if}
 
 			{#if queue.rows.length === 0}

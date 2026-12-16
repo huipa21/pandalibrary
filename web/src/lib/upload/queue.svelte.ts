@@ -22,6 +22,7 @@ export type UploadErrorKind =
 	| 'invalid'
 	| 'unauthorized'
 	| 'forbidden'
+	| 'maintenance'
 	| 'network'
 	| 'server'
 	| 'decision_failed'
@@ -121,6 +122,10 @@ export function classifyUploadError(error: unknown): { kind: UploadErrorKind; du
 		if (error.problem?.code === 'quota_exceeded' && (error.status === 409 || error.status === 413)) {
 			return { kind: 'quota', duplicateOf: null, stop: false };
 		}
+		// Maintenance-mode 503s hit every queued file, so stop instead of hammering the server.
+		if (error.problem?.maintenance === true) {
+			return { kind: 'maintenance', duplicateOf: null, stop: true };
+		}
 		switch (error.status) {
 			case 409: {
 				const book = positiveId(error.problem?.duplicate_of_book_id);
@@ -209,8 +214,8 @@ export class UploadQueue {
 	rows = $state<UploadRow[]>([]);
 	running = $state(false);
 	notice = $state<UploadNotice | null>(null);
-	/** Set when a 401/403 halted the last run; pending rows are kept. */
-	stopped = $state<'unauthorized' | 'forbidden' | null>(null);
+	/** Set when a 401/403/maintenance response halted the last run; pending rows are kept. */
+	stopped = $state<'unauthorized' | 'forbidden' | 'maintenance' | null>(null);
 
 	readonly #upload: Uploader;
 	readonly #notify: () => void;
@@ -487,7 +492,7 @@ export class UploadQueue {
 				row.limit = failure.kind === 'limit' ? uploadLimitFromError(error) : null;
 				if (failure.stop) {
 					run.halted = true;
-					this.stopped = failure.kind as 'unauthorized' | 'forbidden';
+					this.stopped = failure.kind as 'unauthorized' | 'forbidden' | 'maintenance';
 				}
 			}
 		} finally {

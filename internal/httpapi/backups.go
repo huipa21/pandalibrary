@@ -13,18 +13,20 @@ import (
 
 	"pandalibrary/internal/auth"
 	"pandalibrary/internal/backup"
+	"pandalibrary/internal/maintenance"
 
 	"github.com/go-chi/chi/v5"
 )
 
 type backupHTTP struct {
 	service *backup.Service
+	mode    *maintenance.Mode
 	logger  *slog.Logger
 }
 
 // BackupMount registers the full-data archive API (separate from DB maintenance).
-func BackupMount(service *backup.Service, authentication *auth.Service, logger *slog.Logger) Mount {
-	h := &backupHTTP{service, logger}
+func BackupMount(service *backup.Service, mode *maintenance.Mode, authentication *auth.Service, logger *slog.Logger) Mount {
+	h := &backupHTTP{service: service, mode: mode, logger: logger}
 	return func(router chi.Router, cookieProtection Middleware) {
 		router.Group(func(admin chi.Router) {
 			admin.Use(SessionMiddleware(authentication, logger))
@@ -33,7 +35,9 @@ func BackupMount(service *backup.Service, authentication *auth.Service, logger *
 			admin.Get("/api/v1/admin/backups/media/{set}", h.media)
 			admin.Get("/api/v1/admin/backups/{name}", h.download)
 			admin.With(cookieProtection).Delete("/api/v1/admin/backups/{name}", h.remove)
+			admin.With(cookieProtection).Delete("/api/v1/admin/backups/restore", h.discard)
 			admin.With(cookieProtection).Post("/api/v1/admin/backups", h.create)
+			admin.With(cookieProtection).Post("/api/v1/admin/backups/apply", h.apply)
 			admin.With(cookieProtection).Post("/api/v1/admin/backups/restore", h.restore)
 		})
 	}
@@ -95,6 +99,17 @@ func (h *backupHTTP) list(w http.ResponseWriter, r *http.Request) {
 	if staged {
 		payload["restore_kind"] = meta.Kind()
 		payload["restore_error"] = meta.Error
+	}
+	// A recorded rejection is the outcome of the last startup and therefore
+	// overrides a staged archive's error, which only exists while it is queued.
+	failure, failed, err := h.service.Failure()
+	if err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	if failed {
+		payload["restore_error"] = failure.Error
+		payload["restore_failed_at"] = failure.At
 	}
 	h.respond(w, http.StatusOK, payload)
 }
@@ -331,4 +346,109 @@ func (h *backupHTTP) restoreUpload(w http.ResponseWriter, r *http.Request) {
 		"message":   "Archive validated and staged. Restart PandaLibrary to replace the database. Changes made before restart will be discarded.",
 		"staged_at": time.Now().UTC(),
 	})
+}
+
+const (
+	defaultRestartSeconds = 30
+	maxRestartSeconds     = 300
+)
+
+// apply closes the site for the staged restore and schedules the restart. The
+// process itself is restarted by the application's restart watcher; this
+// handler never waits for or triggers it.
+func (h *backupHTTP) apply(w http.ResponseWriter, r *http.Request) {
+	restartIn := defaultRestartSeconds
+	var body struct {
+		RestartInSeconds *int `json:"restart_in_seconds"`
+	}
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Supply {\"restart_in_seconds\":0-300} or an empty body.")
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		WriteProblem(w, h.logger, http.StatusBadRequest, "Expected one JSON object.")
+		return
+	}
+	if body.RestartInSeconds != nil {
+		if *body.RestartInSeconds < 0 || *body.RestartInSeconds > maxRestartSeconds {
+			WriteProblem(w, h.logger, http.StatusBadRequest, "Restart delay must be between 0 and 300 seconds.")
+			return
+		}
+		restartIn = *body.RestartInSeconds
+	}
+	pending, err := h.service.PendingStatus()
+	if err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	if !pending {
+		WriteProblem(w, h.logger, http.StatusConflict, "No restore is staged.")
+		return
+	}
+	if err := h.mode.Enable(maintenance.ReasonRestore); err != nil {
+		h.logger.Error("close site for staged restore", "request_id", RequestID(r), "error", err)
+		WriteProblem(w, h.logger, http.StatusInternalServerError, "Could not schedule the restart.")
+		return
+	}
+	restartAt := time.Now().UTC().Add(time.Duration(restartIn) * time.Second)
+	if err := h.mode.ScheduleRestart(restartAt); err != nil {
+		h.logger.Error("schedule restore restart", "request_id", RequestID(r), "error", err)
+		// The maintenance window was opened for a restart that never got
+		// scheduled, so reopen the site instead of leaving it closed.
+		if disableErr := h.mode.Disable(); disableErr != nil {
+			h.logger.Error("reopen site after failed restart schedule", "request_id", RequestID(r), "error", disableErr)
+		}
+		WriteProblem(w, h.logger, http.StatusInternalServerError, "Could not schedule the restart.")
+		return
+	}
+	// A concurrent discard may have removed the staged restore after the first
+	// check; then the scheduled restart has nothing to apply.
+	pending, err = h.service.PendingStatus()
+	if err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	if !pending {
+		if err := h.mode.Disable(); err != nil {
+			h.logger.Error("reopen site after discarded restore", "request_id", RequestID(r), "error", err)
+			WriteProblem(w, h.logger, http.StatusInternalServerError, "Could not reopen the site.")
+			return
+		}
+		WriteProblem(w, h.logger, http.StatusConflict, "No restore is staged.")
+		return
+	}
+	h.respond(w, http.StatusAccepted, map[string]any{
+		"status": "restarting", "restart_in_seconds": restartIn, "restart_at": restartAt.Format(time.RFC3339),
+	})
+}
+
+// discard drops a staged restore. A restore-driven maintenance window is
+// closed with it, while a window an operator opened by hand stays open. A
+// restore window first cancels the ticker so the scheduled restart cannot fire
+// while the staged files are being removed; a busy Discard then leaves the site
+// closed without a pending restart, which an operator can reopen by hand.
+func (h *backupHTTP) discard(w http.ResponseWriter, r *http.Request) {
+	restoreWindow := h.mode.State().Reason == maintenance.ReasonRestore
+	if restoreWindow {
+		if err := h.mode.CancelRestart(); err != nil {
+			h.logger.Error("cancel restore restart", "request_id", RequestID(r), "error", err)
+			WriteProblem(w, h.logger, http.StatusInternalServerError, "Could not cancel the scheduled restart.")
+			return
+		}
+	}
+	if err := h.service.Discard(); err != nil {
+		h.failure(w, r, err)
+		return
+	}
+	if restoreWindow {
+		if err := h.mode.Disable(); err != nil {
+			h.logger.Error("reopen site after discarding restore", "request_id", RequestID(r), "error", err)
+			WriteProblem(w, h.logger, http.StatusInternalServerError, "Could not reopen the site.")
+			return
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }

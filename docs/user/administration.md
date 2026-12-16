@@ -265,7 +265,7 @@ copy lives there.
 | **Maintenance** | See scheduled jobs and run one now: database backup, cleanup, unused annotation images, orphaned file removal, database optimization, search index checks, database checkpoint, cloud sync, cold-file eviction and cloud verification |
 | **Storage** | See site and per-library storage totals and format distribution, and set the private-shelf quota; see [Storage](#storage) |
 | **Cloud Backup** | See per-target backup counts, enable a target, retry failed uploads and start a sync; see [Cloud backup](#cloud-backup) |
-| **Backup** | Save an encrypted database `.tar.gz.age` archive plus a hardlink media snapshot; download media as resumable `.tar` volumes; stage a database for restoration on restart |
+| **Backup Restore** | Save an encrypted database `.tar.gz.age` archive plus a hardlink media snapshot; download media as resumable `.tar` volumes; restore a backup, which closes the site, restarts the server automatically and replaces the database; the header lock switch closes the whole site for maintenance |
 
 Hiding books is personal, not an admin task: each reader hides personal-shelf
 books and unlocks the private shelf with the eye icon and their account password
@@ -474,6 +474,26 @@ it is not a second physical copy: it does not survive disk failure. Download the
 media volumes for an off-site copy, and store them securely because they are not
 encrypted.
 
+### Maintenance mode
+
+The lock switch in the **Backup Restore** page header closes the whole site
+immediately. While it is on, every write is refused with `503`: uploads,
+drag-and-drop imports, reading-progress sync and metadata edits all pause, while
+`GET`/`HEAD` reads, restore and cancel, the switch itself, sign-in and sign-out,
+the health check and the version endpoint keep working. Turning the switch off
+reopens the site at once.
+
+The state is persisted in `<data-dir>/maintenance.json`, so it survives a
+restart and is **not** rolled back when a database backup is restored. A
+restore-driven window stays on after the restart so you can check the restored
+data before reopening the site.
+
+Maintenance mode does not pause background work. The drop folder and Bookheap
+importers keep running and keep writing; with a manual window those rows stay,
+but a restore-driven window discards them together with the old database. The
+files they import are content-addressed shared blobs, so some may remain as
+orphans until the scheduled orphan sweep removes them.
+
 ### Full-data API
 
 All routes require an administrator session cookie. POST and DELETE routes enforce the same
@@ -489,10 +509,13 @@ JSON response.
 | `DELETE /api/v1/admin/backups/{name}` | `204` with no body; deleting a database archive also removes its media snapshot; unknown or invalid names return `404` or `400` |
 | `POST /api/v1/admin/backups/restore` | `202 {"status":"staged","kind":"database","set":"…","missing":0,"total":42,"restore_pending":true,"restart_required":true,"message":"…","staged_at":"RFC3339"}` |
 | `POST /api/v1/admin/backups/restore` (media volume) | `202 {"status":"media_staged","added":7,"skipped":1,"restore_pending":true}` |
+| `POST /api/v1/admin/backups/apply` | `202 {"status":"restarting","restart_in_seconds":30,"restart_at":"RFC3339"}`; closes the site and schedules the automatic restart (0–300 seconds) |
+| `DELETE /api/v1/admin/backups/restore` | `204` with no body; discards a staged restore and closes a maintenance window opened by it |
 
 Creation is asynchronous. While it runs the site is **read-only**: `GET`/`HEAD`
 keep working, other mutations answer `503` with `Retry-After: 3`, and the Backup
-page shows a progress bar with the current file, entry counts and byte counts.
+Restore page shows a progress bar with the current file, entry counts and byte
+counts.
 The exclusive window covers the database snapshot, the media hardlink pass and the
 database archive verification — seconds for the media pass, plus compression and
 encryption of the database.
@@ -548,25 +571,53 @@ Oversized HTTP requests return `413`; an already staged restore returns `409`
 
 ### Restore lifecycle and recovery
 
-**A `202` response means staged, not restored. A restart is required.** The app
-continues serving its current data until stopped; any changes after the backup
-point, including changes while a restore is pending, will be discarded. Tell
-readers to stop syncing, stop external folder writers, and restart promptly.
+Restoring from the page stages first, then closes and restarts the site. The
+server validates the archive, keeps only the verified SQLite snapshot
+(`backups/.pending-restore.db`, mode `0600`) plus a `.pending-restore.json`
+marker, and starts a maintenance window with a countdown of about 30 seconds.
+Any change made after the backup point, including uploads and reading progress
+during the countdown, is discarded. A `202` response means staged, not yet
+restored.
 
-The server decrypts an uploaded database archive while staging and keeps only the
-verified SQLite snapshot (`backups/.pending-restore.db`, mode `0600`) plus a
-`.pending-restore.json` marker, so startup never needs the passphrase again.
-Protect the data directory accordingly; the passphrase itself is not persisted.
-Media volumes merge into the live store as they are uploaded: blobs are immutable
-and content addressed, so an existing file is skipped and re-uploading a volume is
-harmless. On the next startup, before SQLite is opened or workers/listeners start,
-the database is validated once more and replaced. A recovery journal and
+The restart is performed by the same PandaLibrary process (`syscall.Exec`), not
+by the container runtime, and usually takes one to two seconds. After the
+restart, and before SQLite is opened or workers and listeners start, the
+snapshot is validated once more and the database is replaced. The maintenance
+window stays on after the restart, so review the restored accounts, libraries
+and reading state before turning the lock switch off. Readers see the
+site-wide maintenance banner within about 10 seconds, including the restart
+countdown and a warning that records made during the window will not be kept.
+If the restart does not come back, the server log says so and the process or
+container must be started by hand.
+
+Before the countdown ends, **Cancel Staged Restore** discards the staged
+snapshot and turns off a maintenance window that the restore opened (a window
+opened by hand stays on). With the UI unavailable, stop the server and remove
+`backups/.pending-restore.json` together with `backups/.pending-restore.db`
+(version 2), or `backups/.pending-restore.tar.gz` for a legacy archive,
+**provided no `.restore-journal.json` exists**.
+
+Staging errors are reported on the page and leave live data untouched: a
+missing, too short or incorrect passphrase, an invalid, damaged or incompatible
+archive, and a restore that is already staged. A failed restore no longer
+prevents the server from starting. If the staged database is missing or
+corrupt, or referenced media files are still missing, the server starts on the
+current data instead of refusing to start and reports the reason at the top of
+the Backup Restore page as an error notice: the localized conclusion, the
+failure time and the original reason stay visible until the next successful
+staging. An unusable staged database is moved to
+`backups/.failed-restore-*` and its rejection is recorded in
+`backups/.restore-failure.json`. Only a failure while rolling back a recovery
+journal still aborts startup.
+
+The server decrypts an uploaded database archive while staging, so startup never
+needs the passphrase again. Protect the data directory accordingly; the
+passphrase itself is not persisted. Media volumes merge into the live store as
+they are uploaded: blobs are immutable and content addressed, so an existing
+file is skipped and re-uploading a volume is harmless. A recovery journal and
 same-filesystem sibling renames permit rollback after replacement errors or an
-interrupted process. If referenced media is still missing, startup keeps the
-pending restore, starts on the current data and reports the missing count so the
-administrator can upload the remaining volumes and restart. Legacy version-1
-archives still replace the database and every managed directory, and a failed
-restore aborts startup and reports the error in logs.
+interrupted process. Legacy version-1 archives still replace the database and
+every managed directory.
 
 Allow free disk space for the snapshot database, the encrypted upload while it is
 decrypted, and the old database kept during the rename. Media volumes only write
@@ -602,10 +653,6 @@ cannot replace a database still open by another cooperating PandaLibrary process
 Do not run older binaries or external SQLite tools against the same directory.
 Keep the configured external folders exclusive to this application.
 
-To cancel a staged restore, stop the server and remove
-`backups/.pending-restore.json` together with `backups/.pending-restore.db`
-(version 2), or `backups/.pending-restore.tar.gz` for a legacy archive,
-**provided no `.restore-journal.json` exists**.
 The pending database is plaintext; keep the data directory private. Never delete
 or edit the recovery journal or `.panda-old-*` siblings during an interrupted
 restore; let startup recover them first. Restoring also restores

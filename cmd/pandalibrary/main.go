@@ -82,7 +82,13 @@ func runServe(args []string, stderr io.Writer) error {
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return app.Run(ctx, cfg, logger)
+	if err := app.Run(ctx, cfg, logger); err != nil {
+		if errors.Is(err, app.ErrRestartRequested) {
+			return restartProcess()
+		}
+		return err
+	}
+	return nil
 }
 
 func runHealthcheck(args []string, stderr io.Writer) error {

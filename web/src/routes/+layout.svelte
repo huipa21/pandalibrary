@@ -11,6 +11,7 @@
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import ConfirmationDialog from '#lib/shell/ConfirmationDialog.svelte';
 	import { readerChrome } from '#lib/shell/reader-chrome.js';
+	import { siteStatus, startSiteStatus } from '#lib/shell/site-status.svelte.js';
 	import { initializeBookDisplay } from '#lib/catalog/book-display.svelte.js';
 	import { initializeViewMode } from '#lib/catalog/view-mode.svelte.js';
 	import { forgetDisplayOverrides, loadUserDisplayOverrides } from '#lib/display/user.js';
@@ -80,6 +81,15 @@
 	let settingsPushed = $state(false);
 	let lastSettingsPath = $state('');
 	let shellPathname = $state(page.url.pathname);
+	/** Ticks once a second so the maintenance countdown advances without a poll. */
+	let clock = $state(Date.now());
+	const restartCountdown = $derived.by(() => {
+		void clock;
+		const deadline = siteStatus.restartDeadline;
+		return deadline === null ? null : Math.max(0, Math.ceil((deadline - clock) / 1000)) || null;
+	});
+	/** The deadline passed but the next poll has not noticed the outage yet. */
+	const restartDue = $derived(siteStatus.restartDeadline !== null && clock >= siteStatus.restartDeadline);
 	const publicRoute = $derived(
 		page.url.pathname === '/login' ||
 			page.url.pathname === '/setup' ||
@@ -95,6 +105,10 @@
 	onMount(() => {
 		const disposeBookDisplay = initializeBookDisplay();
 		const disposeViewMode = initializeViewMode();
+		const stopSiteStatus = startSiteStatus();
+		const clockTimer = setInterval(() => {
+			clock = Date.now();
+		}, 1000);
 		refreshDisplayContext();
 		const accountChanged = () => {
 			viewer = null;
@@ -114,9 +128,11 @@
 		}
 		void checkAuth();
 		return () => {
+			clearInterval(clockTimer);
 			window.removeEventListener('pandalibrary-account-invalid', accountChanged);
 			disposeBookDisplay();
 			disposeViewMode();
+			stopSiteStatus();
 		};
 	});
 
@@ -376,6 +392,23 @@
 	{:else if checkingAuth && !publicRoute}
 		<p use:showLoadingAfterDelay class="text-slate-600" role="status">{m['auth.loading']()}</p>
 	{:else}
+		{#if $readerChrome !== 'full' && siteStatus.maintenance.enabled}
+			<div class="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+				<p class="font-medium">{m['site.maintenance.title']()}</p>
+				<p>{m['site.maintenance.read_only']()} {m['site.maintenance.records_lost']()}</p>
+				{#if restartCountdown !== null}
+					<p class="tabular-nums">{m['site.maintenance.restarting_in']({ seconds: restartCountdown })}</p>
+				{/if}
+				{#if siteStatus.restarting || restartDue}
+					<p role="status">{m['site.maintenance.restarting']()}</p>
+				{/if}
+				{#if viewer?.role === 'admin'}
+					<a class="font-medium underline focus-visible:outline-2" href="/admin/backup">
+						{m['site.maintenance.admin_link']()}
+					</a>
+				{/if}
+			</div>
+		{/if}
 		{#if $readerChrome !== 'full' && viewer && (!$offlineStatus.available || !$offlineStatus.online || $offlineStatus.issues || $offlineStatus.error || $offlineStatus.pending)}
 			<div class="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
 				<p role="status">

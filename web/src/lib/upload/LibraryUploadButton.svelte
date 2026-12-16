@@ -3,6 +3,7 @@
 	import UploadDialog from '#lib/upload/UploadDialog.svelte';
 	import Icon from '#lib/bookview/Icon.svelte';
 	import { controlIconClass, primaryIconControlClass } from '#lib/catalog/filter-styles.js';
+	import { siteStatus } from '#lib/shell/site-status.svelte.js';
 
 	interface Props {
 		libraryId: number;
@@ -15,6 +16,8 @@
 	let open = $state(false);
 
 	const label = $derived(submitForReview ? m['upload.open_submit']() : m['upload.open']());
+	const disabled = $derived(siteStatus.maintenance.enabled);
+	const title = $derived(disabled ? m['upload.dialog.error_maintenance']() : label);
 
 	function close() {
 		open = false;
@@ -26,7 +29,8 @@
 	type="button"
 	class={primaryIconControlClass}
 	aria-label={label}
-	title={label}
+	{title}
+	{disabled}
 	onclick={() => (open = true)}
 	data-testid="library-upload-button"
 >

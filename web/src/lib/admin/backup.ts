@@ -42,7 +42,15 @@ export interface BackupList {
 	restore_pending: boolean;
 	restore_kind?: 'database' | 'full';
 	restore_error?: string;
+	/** Set when the previous startup rejected the staged restore; the server runs on the current data. */
+	restore_failed_at?: string;
 	progress: BackupProgress;
+}
+
+export interface ApplyResult {
+	status: 'restarting';
+	restart_in_seconds: number;
+	restart_at: string;
 }
 
 export interface StagedRestore {
@@ -103,6 +111,25 @@ export async function restoreBackup(
 	const response = await fetch('/api/v1/admin/backups/restore', { method: 'POST', body: form });
 	if (!response.ok) throw await toApiError(response);
 	return (await response.json()) as StagedRestore | MediaRestore;
+}
+
+/** Schedules the staged restore; the server answers 202 and restarts after `restartInSeconds`. */
+export function applyRestore(restartInSeconds?: number, signal?: AbortSignal): Promise<ApplyResult> {
+	const body: Record<string, number> = {};
+	if (restartInSeconds !== undefined) body.restart_in_seconds = restartInSeconds;
+	return api.request<ApplyResult>('/admin/backups/apply', { method: 'POST', body, signal });
+}
+
+/** Cancels the staged restore and closes restore-driven maintenance mode. */
+export function cancelRestore(signal?: AbortSignal): Promise<void> {
+	return api.request('/admin/backups/restore', { method: 'DELETE', signal });
+}
+
+export function setMaintenance(
+	enabled: boolean,
+	signal?: AbortSignal
+): Promise<{ maintenance: { enabled: boolean } }> {
+	return api.request('/admin/site/maintenance', { method: 'PUT', body: { enabled }, signal });
 }
 
 /** Media volumes are plain `.tar` parts; database archives end in `.tar.gz.age`. */

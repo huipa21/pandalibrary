@@ -9,21 +9,35 @@ import (
 	"pandalibrary/internal/httpapi"
 )
 
-const backupPathPrefix = "/api/v1/admin/backups"
+const (
+	backupPathPrefix = "/api/v1/admin/backups"
+	sitePathPrefix   = "/api/v1/admin/site"
+)
 
-// writeGate turns a running full-data backup into a read-only maintenance
-// window: reads pass, mutations fail fast with 503 instead of hanging on the
-// snapshot gate, and background writers still serialize through the gate.
-func writeGate(next http.Handler, gate *sync.RWMutex, creating func() bool, logger *slog.Logger) http.Handler {
-	readOnly := func(w http.ResponseWriter) {
+// writeGate turns a running full-data backup or an enabled site-wide
+// maintenance window into a read-only site: reads pass, mutations fail fast
+// with 503 instead of hanging on the snapshot gate, and background writers
+// still serialize through the gate. Recovery endpoints stay reachable so an
+// operator can restore, cancel, or toggle maintenance while it is active.
+func writeGate(next http.Handler, gate *sync.RWMutex, creating func() bool, readOnly func() (bool, string), logger *slog.Logger) http.Handler {
+	backupReadOnly := func(w http.ResponseWriter) {
 		w.Header().Set("Retry-After", "3")
 		httpapi.WriteProblemWith(w, logger, http.StatusServiceUnavailable,
 			"The site is read-only while a backup is being created. Retry shortly.",
 			map[string]any{"maintenance": true, "retry_after": 3})
 	}
+	maintenanceReadOnly := func(w http.ResponseWriter, reason string) {
+		w.Header().Set("Retry-After", "3")
+		extensions := map[string]any{"maintenance": true, "retry_after": 3}
+		if reason != "" {
+			extensions["reason"] = reason
+		}
+		httpapi.WriteProblemWith(w, logger, http.StatusServiceUnavailable,
+			"The site is read-only while maintenance is in progress. Retry shortly.", extensions)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		if path == backupPathPrefix || strings.HasPrefix(path, backupPathPrefix+"/") {
+		if underPathPrefix(path, backupPathPrefix) || underPathPrefix(path, sitePathPrefix) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -36,19 +50,29 @@ func writeGate(next http.Handler, gate *sync.RWMutex, creating func() bool, logg
 			next.ServeHTTP(w, r)
 			return
 		}
+		if readOnly != nil {
+			if active, reason := readOnly(); active {
+				maintenanceReadOnly(w, reason)
+				return
+			}
+		}
 		if creating != nil && creating() {
-			readOnly(w)
+			backupReadOnly(w)
 			return
 		}
 		if gate != nil {
 			// TryRLock instead of RLock: a create that grabbed the exclusive
 			// lock between the check and here must answer 503, not hang.
 			if !gate.TryRLock() {
-				readOnly(w)
+				backupReadOnly(w)
 				return
 			}
 			defer gate.RUnlock()
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func underPathPrefix(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }

@@ -31,6 +31,7 @@ import (
 	"pandalibrary/internal/importer"
 	"pandalibrary/internal/jobs"
 	"pandalibrary/internal/kosync"
+	"pandalibrary/internal/maintenance"
 	"pandalibrary/internal/messages"
 	"pandalibrary/internal/metadata"
 	"pandalibrary/internal/opds"
@@ -47,6 +48,10 @@ import (
 
 const shutdownTimeout = 10 * time.Second
 
+// ErrRestartRequested reports a clean shutdown that must be followed by a new
+// process so a staged restore is applied by startup.
+var ErrRestartRequested = errors.New("restart requested")
+
 // pendingNotifier adapts the uploads service to bookheap's PendingNotifier.
 type pendingNotifier struct {
 	service *uploads.Service
@@ -62,9 +67,12 @@ type application struct {
 	handler     http.Handler
 	scheduler   *jobs.Scheduler
 	maintenance *jobs.Maintenance
+	mode        *maintenance.Mode
 	importer    *importer.Service
 	bookheap    *bookheap.Service
 	dictCache   *dictionary.Cache
+	restart     chan struct{}
+	restartOnce sync.Once
 	ready       atomic.Bool
 	logger      *slog.Logger
 }
@@ -93,8 +101,29 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("configure backups: %w", err)
 	}
+	mode, err := maintenance.Open(cfg.DataDir, logger)
+	if err != nil {
+		return nil, fmt.Errorf("open maintenance mode: %w", err)
+	}
 	if err := backups.ApplyPending(ctx); err != nil {
-		return nil, fmt.Errorf("apply staged restore before startup: %w", err)
+		if errors.Is(err, backup.ErrRejected) {
+			// An unusable staged restore must not block startup: keep the live
+			// data, report the rejection through the backups API, and run.
+			logger.Error("staged restore rejected; starting on current data", "error", err)
+			if qerr := backups.Quarantine(err); qerr != nil {
+				return nil, fmt.Errorf("quarantine rejected restore: %w", qerr)
+			}
+		} else {
+			return nil, fmt.Errorf("apply staged restore before startup: %w", err)
+		}
+	}
+	// Any scheduled restart belonged to the staged restore this startup just
+	// applied or quarantined. Keeping it would make the fresh process restart
+	// itself again on every start while the site stays closed for the operator.
+	if !mode.State().RestartsAt.IsZero() {
+		if err := mode.CancelRestart(); err != nil {
+			return nil, fmt.Errorf("clear scheduled restart: %w", err)
+		}
 	}
 	for _, directory := range []string{
 		cfg.DataDir, filepath.Join(cfg.DataDir, "files"), filepath.Join(cfg.DataDir, "covers"), filepath.Join(cfg.DataDir, "assets"),
@@ -300,9 +329,11 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		databases:   databases,
 		scheduler:   scheduler,
 		maintenance: maintenance,
+		mode:        mode,
 		importer:    importService,
 		bookheap:    bookheapService,
 		dictCache:   dictionaryCache,
+		restart:     make(chan struct{}),
 		logger:      logger,
 	}
 	app.handler, err = httpapi.NewRouter(httpapi.RouterOptions{
@@ -310,7 +341,8 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		TrustedProxies: cfg.TrustedProxies, MaxBodyBytes: cfg.MaxUploadBytes, BaseURL: cfg.BaseURL,
 		TrustedOrigins: cfg.TrustedOrigins, DevFrontendPort: cfg.DevFrontendPort,
 		Mounts: []httpapi.Mount{
-			httpapi.BackupMount(backups, authentication, logger),
+			httpapi.BackupMount(backups, mode, authentication, logger),
+			httpapi.SiteMount(mode, authentication, logger),
 			httpapi.AuthMount(authentication, logger),
 			httpapi.AdminUsersMount(authentication, logger),
 			httpapi.BookCoverMount(coverService, authentication, logger),
@@ -345,8 +377,12 @@ func newApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	}
 	handler := app.handler
 	// Reads keep working during a backup; mutations either fail fast with 503
-	// or serialize through the snapshot gate.
-	app.handler = writeGate(handler, snapshotGate, backups.Creating, logger)
+	// or serialize through the snapshot gate. An enabled maintenance window
+	// makes the same gate read-only for the same reason.
+	app.handler = writeGate(handler, snapshotGate, backups.Creating, func() (bool, string) {
+		state := mode.State()
+		return state.Enabled, state.Reason
+	}, logger)
 	app.ready.Store(true)
 	return app, nil
 }
@@ -421,15 +457,15 @@ func (a *application) serve(ctx context.Context, listener net.Listener) error {
 		serveResult <- server.Serve(listener)
 	}()
 	a.logger.Info("HTTP server listening", "address", listener.Addr().String())
+	watchDone := make(chan struct{})
+	defer close(watchDone)
+	go a.watchRestart(ctx, watchDone)
 
 	var serveErr, stopErr error
-	select {
-	case serveErr = <-serveResult:
-		a.ready.Store(false)
-		if err := server.Close(); err != nil {
-			stopErr = errors.Join(stopErr, fmt.Errorf("close HTTP server: %w", err))
-		}
-	case <-ctx.Done():
+	restartRequested := false
+	// shutdownHTTP drains the serving goroutine so serveResult is consumed
+	// exactly once, whichever branch asked for the shutdown.
+	shutdownHTTP := func() {
 		a.ready.Store(false)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		if err := server.Shutdown(shutdownCtx); err != nil {
@@ -440,6 +476,19 @@ func (a *application) serve(ctx context.Context, listener net.Listener) error {
 		}
 		cancel()
 		serveErr = <-serveResult
+	}
+	select {
+	case serveErr = <-serveResult:
+		a.ready.Store(false)
+		if err := server.Close(); err != nil {
+			stopErr = errors.Join(stopErr, fmt.Errorf("close HTTP server: %w", err))
+		}
+	case <-ctx.Done():
+		shutdownHTTP()
+	case <-a.restart:
+		a.logger.Info("restarting after scheduled maintenance")
+		restartRequested = true
+		shutdownHTTP()
 	}
 	stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	if err := a.maintenance.Stop(stopCtx); err != nil {
@@ -458,7 +507,37 @@ func (a *application) serve(ctx context.Context, listener net.Listener) error {
 	if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 		stopErr = errors.Join(stopErr, fmt.Errorf("serve HTTP: %w", serveErr))
 	}
+	if restartRequested {
+		return errors.Join(ErrRestartRequested, stopErr)
+	}
 	return stopErr
+}
+
+// watchRestart polls the maintenance state and ends the process once a
+// scheduled restart is due. The HTTP handler only records RestartsAt; this
+// loop performs the shutdown so the restart is ordered after cleanup.
+func (a *application) watchRestart(ctx context.Context, done <-chan struct{}) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-done:
+			return
+		case <-ticker.C:
+			state := a.mode.State()
+			if state.Enabled && !state.RestartsAt.IsZero() && !time.Now().Before(state.RestartsAt) {
+				a.requestRestart()
+				return
+			}
+		}
+	}
+}
+
+// requestRestart signals the serving loop at most once.
+func (a *application) requestRestart() {
+	a.restartOnce.Do(func() { close(a.restart) })
 }
 
 // cloudTargets maps configured targets into the cloud service types.

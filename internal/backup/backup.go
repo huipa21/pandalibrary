@@ -43,6 +43,8 @@ const (
 	pendingArchiveName  = ".pending-restore.tar.gz"
 	pendingDatabaseName = ".pending-restore.db"
 	pendingMetaName     = ".pending-restore.json"
+
+	failureName = ".restore-failure.json"
 )
 
 var (
@@ -50,6 +52,9 @@ var (
 	ErrPending  = errors.New("a restore is already pending")
 	ErrNotFound = errors.New("backup not found")
 	ErrBusy     = errors.New("a backup operation is already running")
+
+	// ErrRejected marks a staged restore whose content failed validation and may be quarantined.
+	ErrRejected = errors.New("staged restore rejected")
 )
 
 // roots lists every managed directory; mediaRoots and databaseRoots decide

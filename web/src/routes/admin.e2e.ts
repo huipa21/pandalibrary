@@ -163,6 +163,7 @@ test('creates an encrypted server backup and stages a confirmed replacement rest
 	let pending = false;
 	let createBody: unknown;
 	let restoreBody: unknown;
+	let applyBody: unknown;
 	await page.route('**/api/v1/admin/backups', (route) => {
 		if (route.request().method() === 'POST') {
 			createBody = route.request().postDataJSON();
@@ -191,6 +192,13 @@ test('creates an encrypted server backup and stages a confirmed replacement rest
 		return route.fulfill({
 			status: 202,
 			json: { status: 'staged', kind: 'database', missing: 0, total: 3, restore_pending: true, restart_required: true }
+		});
+	});
+	await page.route('**/api/v1/admin/backups/apply', (route) => {
+		applyBody = route.request().postDataJSON();
+		return route.fulfill({
+			status: 202,
+			json: { status: 'restarting', restart_in_seconds: 30, restart_at: '2026-12-15T06:00:30Z' }
 		});
 	});
 	await page.goto('/admin/backup');
@@ -228,12 +236,73 @@ test('creates an encrypted server backup and stages a confirmed replacement rest
 	await expect(restoreDialog.getByText(`Backup: ${backup.name}`)).toBeVisible();
 	await restoreDialog.getByLabel('Backup Passphrase').fill(passphrase);
 	await restoreDialog.getByRole('button', { name: 'Restore Backup' }).click();
-	await expect(page.getByText('Restore is staged. Restart the PandaLibrary server to apply it. Data has not been replaced yet.')).toBeVisible();
+	await expect(page.getByText('Restore is staged. The site is in maintenance mode and restarts automatically in about 30 seconds to apply it; writes made in that window are discarded.')).toBeVisible();
 	expect(restoreBody).toEqual({ name: backup.name, confirm: true, passphrase });
+	expect(applyBody).toEqual({});
+	await expect(page.getByText(/Restarting in \d+s/)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Cancel Staged Restore' })).toBeEnabled();
+	await expect(page.getByRole('button', { name: 'Turn On Maintenance Mode' })).toHaveAttribute('aria-pressed', 'false');
 	await expect(page.getByRole('button', { name: 'Create Backup', exact: true })).toBeDisabled();
 	await page.reload();
-	await expect(page.getByText('Restore is staged. Restart the PandaLibrary server to apply it. Data has not been replaced yet.')).toBeVisible();
+	await expect(page.getByText('Restore is staged. The site is in maintenance mode and restarts automatically in about 30 seconds to apply it; writes made in that window are discarded.')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Upload Backup', exact: true })).toBeDisabled();
+});
+
+test('reports the finished restore without a manual refresh', async ({ page }) => {
+	await authenticate(page);
+	const idle = { state: 'idle', percent: 0, entries_done: 0, entries_total: 0, bytes_done: 0, bytes_total: 0 };
+	const backup = {
+		name: 'full-20261216-124534-0123456789abcdef0123456789abcdef.tar.gz.age',
+		size_bytes: 53760, created_at: stamp, encrypted: true
+	};
+	const passphrase = 'correct horse battery staple';
+	let pending = false;
+	await page.route('**/api/v1/site', (route) =>
+		route.fulfill({ json: { maintenance: pending ? { enabled: true, reason: 'restore' } : { enabled: false } } }));
+	await page.route('**/api/v1/admin/backups', (route) =>
+		route.fulfill({ json: { backups: [backup], restore_pending: pending, progress: idle } }));
+	await page.route('**/api/v1/admin/backups/restore', (route) => {
+		pending = true;
+		return route.fulfill({
+			status: 202,
+			json: { status: 'staged', kind: 'database', missing: 0, total: 3, restore_pending: true, restart_required: true }
+		});
+	});
+	await page.route('**/api/v1/admin/backups/apply', (route) => {
+		pending = false;
+		return route.fulfill({
+			status: 202,
+			json: { status: 'restarting', restart_in_seconds: 1, restart_at: stamp }
+		});
+	});
+	await page.goto('/admin/backup');
+	const item = page.getByRole('row').filter({ hasText: 'full-20261216-124534' });
+	await confirmInApp(page, () => item.getByRole('button', { name: `Restore ${backup.name}` }).click());
+	const dialog = page.getByRole('dialog', { name: 'Restore Backup' });
+	await dialog.getByLabel('Backup Passphrase').fill(passphrase);
+	await dialog.getByRole('button', { name: 'Restore Backup' }).click();
+	await expect(page.getByRole('progressbar')).toBeVisible();
+	await expect(page.getByTestId('toast').filter({
+		hasText: 'Backup restored. Turn off maintenance mode when you have verified the data.'
+	})).toBeVisible({ timeout: 15_000 });
+	await expect(page.getByText(/^Restore is staged/)).toHaveCount(0);
+});
+
+test('counts the maintenance restart down every second', async ({ page }) => {
+	await authenticate(page);
+	const idle = { state: 'idle', percent: 0, entries_done: 0, entries_total: 0, bytes_done: 0, bytes_total: 0 };
+	await page.route('**/api/v1/site', (route) =>
+		route.fulfill({ json: { maintenance: { enabled: true, reason: 'restore', restarts_in_seconds: 30 } } }));
+	await page.route('**/api/v1/admin/backups', (route) =>
+		route.fulfill({ json: { backups: [], restore_pending: true, progress: idle } }));
+	await page.goto('/admin/backup');
+	const countdown = page.getByText(/Restarting in \d+s/).first();
+	await expect(countdown).toBeVisible();
+	const before = Number(/Restarting in (\d+)/.exec((await countdown.textContent()) ?? '')?.[1]);
+	await page.waitForTimeout(1500);
+	const after = Number(/Restarting in (\d+)/.exec((await countdown.textContent()) ?? '')?.[1]);
+	expect(before).toBeGreaterThan(0);
+	expect(after).toBeLessThanOrEqual(before - 1);
 });
 
 test('deletes a server backup after confirmation', async ({ page }) => {
@@ -257,6 +326,27 @@ test('deletes a server backup after confirmation', async ({ page }) => {
 	await expect(page.getByTestId('toast').filter({ hasText: `Backup deleted: ${backup.name}` })).toBeVisible();
 	await expect(item).toHaveCount(0);
 	expect(deleted).toBe(backup.name);
+});
+
+test('shows why a staged restore was rejected at startup', async ({ page }) => {
+	await authenticate(page);
+	const idle = { state: 'idle', percent: 0, entries_done: 0, entries_total: 0, bytes_done: 0, bytes_total: 0 };
+	const reason = 'staged restore rejected; live data unchanged: staged database is corrupt';
+	await page.route('**/api/v1/admin/backups', (route) =>
+		route.fulfill({
+			json: {
+				backups: [], restore_pending: false, progress: idle,
+				restore_error: reason, restore_failed_at: stamp
+			}
+		}));
+	await page.goto('/admin/backup');
+	const alert = page.getByRole('main').getByRole('alert');
+	await expect(alert).toContainText('The last staged restore was rejected at startup. The server is running on the current data.');
+	await expect(alert.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+	const detail = page.locator('main p').filter({ hasText: reason });
+	await expect(detail).toBeVisible();
+	await expect(detail).toContainText(/Nov \d{1,2}, 2026/);
+	await expect(detail).toContainText(/\d{1,2}:\d{2}/);
 });
 
 test('uploads an encrypted backup for restore and reports invalid archives without staging', async ({ page }) => {

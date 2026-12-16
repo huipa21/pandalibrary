@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # Dev supervisor for PandaLibrary: native Go backend + Vite hot-reload frontend.
 #
-#   ./deploy/dev.sh start             stop both, install deps, rebuild stale UI/Go, start fresh
-#   ./deploy/dev.sh stop              stop both and remove generated dev artifacts
-#   ./deploy/dev.sh logs [name]       follow logs (backend|frontend); default both
+#   ./deploy/dev.sh start             stop both, install deps, rebuild stale UI/Go, start OpenList + local services
+#   ./deploy/dev.sh stop              stop everything, remove dev artifacts and the OpenList container
+#   ./deploy/dev.sh logs [name]       follow logs (backend|frontend|openlist); default both local services
 #
 # `start` always performs a fresh start and prints URLs plus embedded UI state.
 # While the dev servers run, Vite hot-reloads UI edits without a command.
 #
 # State (pids, logs, compiled binary) lives in deploy/.dev/.
 # `stop` deletes deploy/.dev, web/build, .svelte-kit, Paraglide output, and the
-# Vite cache. It keeps deploy/data so local libraries survive.
+# Vite cache. It also removes the OpenList container but keeps deploy/data so
+# local libraries survive.
+#
+# OpenList is the WebDAV bridge for cloud-backup tests. `start` brings it up on
+# 127.0.0.1:5244 before the backend and waits until it answers; `stop` removes
+# the container, so a finished session never leaves it behind. `logs openlist`
+# follows its output. Without Docker the bridge is skipped with a warning and
+# the rest of the dev stack still starts.
 #
 # Browser UI: use http://<host>:5173 (Vite, hot reload).
 # Port 8080 redirects browser navigations to Vite so it cannot show stale embedded UI.
@@ -36,6 +43,7 @@ set -euo pipefail
 
 ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 WEB_DIR="$ROOT_DIR/web"
+COMPOSE_FILE="$ROOT_DIR/deploy/docker-compose.yml"
 RUN_DIR="$ROOT_DIR/deploy/.dev"
 LOG_DIR="$RUN_DIR/logs"
 BIN="$RUN_DIR/pandalibrary"
@@ -357,6 +365,7 @@ cmd_start() {
 	else
 		log "web: embedded build is current"
 	fi
+	start_openlist
 	start_backend
 	start_frontend
 	print_status
@@ -367,8 +376,60 @@ cmd_stop_services() {
 	stop_one backend
 }
 
+# OpenList is a Docker container, not a local process: the compose project name
+# comes from deploy/, matching the container `deploy-openlist-1`.
+openlist_compose() {
+	command -v docker >/dev/null || die "docker not found in PATH"
+	docker compose -f "$COMPOSE_FILE" --profile cloud "$@"
+}
+
+openlist_running() {
+	command -v docker >/dev/null 2>&1 || return 1
+	local id
+	id=$(openlist_compose ps -q openlist 2>/dev/null) || return 1
+	[[ -n $id ]]
+}
+
+wait_openlist() {
+	command -v curl >/dev/null 2>&1 || return 1
+	local waited=0
+	while ((waited < 60)); do
+		if curl -fs -o /dev/null --max-time 2 http://127.0.0.1:5244/; then return 0; fi
+		sleep 0.5
+		waited=$((waited + 1))
+	done
+	return 1
+}
+
+start_openlist() {
+	if ! command -v docker >/dev/null 2>&1; then
+		log "openlist: docker not found, skipping WebDAV bridge"
+		return 0
+	fi
+	log "openlist: starting WebDAV bridge"
+	if ! openlist_compose up -d openlist; then
+		log "openlist: failed to start; continuing without the bridge"
+		return 0
+	fi
+	if wait_openlist; then
+		log "openlist: ready  http://127.0.0.1:5244"
+	else
+		log "openlist: started but not answering at http://127.0.0.1:5244"
+	fi
+}
+
+stop_openlist() {
+	if ! command -v docker >/dev/null 2>&1; then
+		log "openlist: docker not found, skipping container cleanup"
+		return 0
+	fi
+	log "openlist: stopping and removing bridge container (if any)"
+	openlist_compose rm -sf openlist || log "openlist: cleanup failed (continuing)"
+}
+
 cmd_stop() {
 	cmd_stop_services
+	stop_openlist
 	rm -rf "$RUN_DIR" "$WEB_DIR/build" "$WEB_DIR/.svelte-kit" \
 		"$WEB_DIR/src/lib/paraglide" "$WEB_DIR/src/lib/paraglide-dev" \
 		"$WEB_DIR/project.inlang/cache" "$WEB_DIR/node_modules/.vite"
@@ -385,6 +446,12 @@ print_status() {
 		fi
 		printf '%-9s %s\n' "$name:" "$state"
 	done
+	if openlist_running; then
+		state="running  http://127.0.0.1:5244"
+	else
+		state=stopped
+	fi
+	printf '%-9s %s\n' "openlist:" "$state"
 	log ""
 	log "UI (hot reload)  http://127.0.0.1:$VITE_PORT"
 	lan=$(detect_lan_ip)
@@ -408,7 +475,11 @@ cmd_logs() {
 	case "$name" in
 		"") files=("$(log_file backend)" "$(log_file frontend)") ;;
 		backend | frontend) files=("$(log_file "$name")") ;;
-		*) die "unknown log target '$name' (backend|frontend)" ;;
+		openlist)
+			openlist_compose logs -f --tail 40 openlist
+			return 0
+			;;
+		*) die "unknown log target '$name' (backend|frontend|openlist)" ;;
 	esac
 	touch "${files[@]}"
 	tail -n 40 -f "${files[@]}"
